@@ -14,6 +14,9 @@ def server_count_category(read):
     diff=differences[0]
     if not isinstance(diff,dict) or diff.get("path")!=["servers-count"]:
         return None
+    count = diff.get("local_value")
+    if type(count) is not int or not 0 <= count <= 4294967295:
+        return None
     relation=server_count_relationship(read,diff)
     return {"equals_observed_server_count":"server_count_consistent_omission",
             "server_list_unavailable":"server_count_list_unavailable",
