@@ -1242,6 +1242,26 @@ def policy_evidence_view(workspace, root, name, bundle, query):
     return '<template data-advisor-evidence><div class="inspector-title"><h2>' + e(label) + '</h2></div>' + content + '</template>'
 
 
+def policy_evidence_filters():
+    from .policy_service_review import SERVICE_STATES
+    from .policy_transport_review import TRANSPORT_STATES
+    return {"": "All policy bodies",
+            **{"service:"+state: "Service: "+pretty(state) for state in SERVICE_STATES},
+            **{"transport:"+state: "Transport: "+pretty(state) for state in TRANSPORT_STATES}}
+
+
+def policy_evidence_count(group, selector):
+    """Count matching captured occurrences, not unique defects or rules."""
+    if selector not in policy_evidence_filters():
+        raise ValueError("Unknown policy evidence filter")
+    if not selector:
+        return 1
+    kind, state = selector.split(":", 1)
+    records = (ref for location in group.get("service_definition_evidence", [])
+               for ref in location["references"]) if kind == "service" else group.get("transport_evidence", [])
+    return sum(row["status"] == state for row in records)
+
+
 def engineering_view(workspace, query):
     from .advanced_review import library_usage, preferred_duplicate
     from .central_tool import field_differences
@@ -1431,16 +1451,35 @@ def engineering_view(workspace, query):
     panel("variants", "Policy variants", "Review same-name effective profiles with different captured settings within the same device function. These may be intentional site or device differences, not necessarily policy conflicts.",
           ("Module", "Profile", "Function", "Variants", "Observed devices", "Unknown presence", "Evidence", ""), rows, counts["variants"])
     rows = []
+    policy_filter = query.get("policy_filter", "")
+    matching_occurrences = 0
     if selected == "rules":
+        if policy_filter not in policy_evidence_filters():
+            raise ValueError("Unknown policy evidence filter")
         for index, finding in enumerate(rules):
+            matches = policy_evidence_count(finding, policy_filter)
+            if not matches:
+                continue
+            matching_occurrences += matches
             observations = finding["findings"]
             rows.append(tr(e(module_label(finding["module"])), e(finding["identity"]), e(persona_label(finding["persona"])),
                            str(len(finding["locations"])), str(finding["rules"]), str(finding["unsupported_rules"]),
-                           str(len(observations)), badge(pretty(finding["status"])) + ('<small>'+e(pretty(finding["body_shape"]))+'</small>' if finding.get("body_shape") and finding["status"]=="rule_schema_unqualified" else ""),
+                           str(len(observations)), str(matches) if policy_filter else "—", badge(pretty(finding["status"])) + ('<small>'+e(pretty(finding["body_shape"]))+'</small>' if finding.get("body_shape") and finding["status"]=="rule_schema_unqualified" else ""),
                            policy_control("rules", index, "Review rules")))
     panel("rules", "Policy rule review", "Inspect duplicate conditions, differing actions, partial intersections and broader matches within captured ordered policies. Role ACLs also compare literal IPv4 and IPv6 destinations within the same explicit source role and VRF. Unsupported matches and missing order remain unqualified; do not treat these as proven unreachable rules.",
-          ("Module", "Policy", "Function", "Locations", "Rules", "Unsupported", "Observations", "Evidence", ""), rows, counts["rules"])
+          ("Module", "Policy", "Function", "Locations", "Rules", "Unsupported", "Observations", "Matching evidence", "Evidence", ""), rows, counts["rules"])
     if selected == "rules":
+        filter_form = (f'<form class="filter-bar" method="get" action="{e(root+"advanced")}">'
+                       f'<input type="hidden" name="snapshot" value="{e(name)}">'
+                       '<input type="hidden" name="workflow" value="rules">'
+                       + select("policy_filter", list(policy_evidence_filters().items()), policy_filter, "Captured evidence")
+                       + '<button type="submit">Filter policy bodies</button></form>')
+        filter_form += f'<p>{len(rows)} matching policy bodies'
+        if policy_filter:
+            filter_form += f' · {matching_occurrences} matching evidence occurrences'
+        filter_form += '. Counts are captured observations, not proven defects.</p>'
+        key, label, count, content = panels[-1]
+        panels[-1] = (key, label, count, filter_form + content)
         sequence_rows = []
         sequence_reports=workspace.policy_snapshot(bundle, "sequences")
         for index, report in enumerate(sequence_reports):
@@ -1450,7 +1489,7 @@ def engineering_view(workspace, query):
                                     str(sum(v.get("unsupported_rule_count", 0) > 0 for v in report["references"])),
                                     str(len(report["findings"])),
                                     str(len(report["library_preview"]["findings"])) if "library_preview" in report else "—", policy_control("sequences", index, "Review order")))
-        section = '<section><h2>Policy group evaluation order</h2><p>Compare only policy bodies visible in the same captured scope and function. Missing policy definitions or ambiguous order are not interpreted.</p>' + table(("Scope", "Function", "Sequence evidence", "Target context", "Entries", "Unqualified targets", "Targets with unsupported rules", "Effective candidates", "Library-only candidates", ""), sequence_rows, search=True) + '</section>'
+        section = '<section><h2>Policy group evaluation order</h2><p>Independent of the policy body filter. Compare only policy bodies visible in the same captured scope and function. Missing policy definitions or ambiguous order are not interpreted.</p>' + table(("Scope", "Function", "Sequence evidence", "Target context", "Entries", "Unqualified targets", "Targets with unsupported rules", "Effective candidates", "Library-only candidates", ""), sequence_rows, search=True) + '</section>'
         key, label, count, content = panels[-1]
         panels[-1] = (key, label, count, content + section)
     rows = []
