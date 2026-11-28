@@ -875,7 +875,8 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
     """Bound the rendered worklist and load exact snapshot-bound evidence on demand."""
     from .review_dispositions import snapshot_binding, digest
     from .history_view import private_export
-    from .dependency_evidence import reference_semantics, REFERENCE_SEMANTICS
+    from .dependency_evidence import (reference_semantics, REFERENCE_SEMANTICS, REFERENCE_ALTERNATIVE_CONTEXTS,
+                                      positive_reference_contexts, named_target_without_positive_context)
     from .vlan_membership import target_matches, member_count
     binding = digest([snapshot_binding(workspace, name, bundle), workflow])
     params = {"snapshot": name, "workflow": workflow}
@@ -903,7 +904,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
     target_kind=query.get("ref_target_kind","")
     evidence_reasons = ("identity_unqualified", "target_view_unqualified", "identity_observed", "count_confirmed_absence", "target_collection_incomplete", "set_target_view_unqualified", "set_target_collection_incomplete", "set_count_confirmed_absence")
     reason = query.get("ref_evidence", "")
-    contexts = ("library_definition","other_function_same_scope","same_site_observation")
+    contexts = REFERENCE_ALTERNATIVE_CONTEXTS
     context = query.get("ref_context","")
     semantics = query.get("ref_semantics","")
     role_states=("single_candidate_id","multiple_candidate_ids","no_observed_candidate","conflicting_evidence")
@@ -918,9 +919,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
         return r["status"] == "not_observed" and r.get("target_evidence") in ("count_confirmed_absence","set_count_confirmed_absence") and reference_semantics(r)!="direct_or_unclassified"
     def set_id(r):
         return digest([binding,set_key(r)])
-    def positive_contexts(row):
-        return {obs.get("context") for obs in row.get("target_alternative_observations",[])
-                if obs.get("status") == "identity_observed" and obs.get("context") in contexts}
+    positive_contexts = positive_reference_contexts
     state, persona, module, keyword = (query.get(k, "") for k in ("ref_state", "ref_persona", "ref_module", "ref_q"))
     if state not in ("", *states) or persona not in ("", *personas) or module not in ("", *modules) or reason not in ("", *evidence_reasons) or source not in ("", *sources) or context not in ("","no_positive_context",*contexts) or semantics not in ("",*REFERENCE_SEMANTICS) or role_state not in ("",*role_states) or conflict_kind not in ("",*CONFLICT_KINDS) or conflict_side not in ("","source","target") or len(set_group)>128 or len(keyword) > 200 or len(field_filter) > 4096 or len(exact_target)>512 or target_kind not in ("","scalar","set","unknown"):
         raise ValueError("Invalid reference filter")
@@ -940,7 +939,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 and (not conflict_side or r.get(conflict_side+"_body_conflict") is True)
                 and (not conflict_kind or (r.get(conflict_side+"_conflict_kind")==conflict_kind if conflict_side else conflict_kind in (r.get("source_conflict_kind"),r.get("target_conflict_kind"))))
                 and (not set_group or (set_member(r) and set_id(r)==set_group))
-                and (not context or (context == "no_positive_context" and r["status"] == "unresolved" and r.get("target") is not None and not positive_contexts(r)) or context in positive_contexts(r))
+                and (not context or (context == "no_positive_context" and named_target_without_positive_context(r)) or context in positive_contexts(r))
                 and all(term in " ".join(str(r.get(k, "")) for k in (*fields,"role_vlan_name_review")).casefold() or (r.get("target_member_ranges") and target_matches(r,"layer2-vlan",term)) for term in terms)]
     filters = {**params, "ref_state": state, "ref_persona": persona, "ref_module": module, "ref_evidence": reason, "ref_q": keyword,
                "ref_source": source, "ref_field": field_filter, "ref_context": context, "ref_semantics":semantics,"ref_role_name":role_state,"ref_set_group":set_group,"ref_conflict_kind":conflict_kind,"ref_conflict_side":conflict_side,"ref_target":exact_target,"ref_target_kind":target_kind}
@@ -1046,7 +1045,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                      '<p>Exact field paths, with list positions grouped. Showing the 50 largest patterns; use source and target filters to narrow the remainder. These are observations, not confirmed dependencies.</p>'
                      + table(("Source module","Target module","Field pattern","Observations",""),group_rows)+'</details>')
     named_gaps=Counter((r["source_module"],r["target_module"],field(r)) for _,r in selected
-                       if r["status"]=="unresolved" and r.get("target") is not None and not positive_contexts(r))
+                       if named_target_without_positive_context(r))
     if named_gaps and workflow=="references" and not field_filter:
         controls += '<details open><summary>Named targets without positive alternative evidence ('+str(len(named_gaps))+')</summary><p>Grouped by exact source field. These require targeted evidence review; no identity or applicability is inferred.</p>'+table(("Source module","Target module","Field pattern","Observations",""),[
             tr(e(module_label(source_module)),e(module_label(target_module)),e(pattern),str(count),
@@ -1055,7 +1054,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
     if named_gaps and workflow=="references" and not exact_target:
         target_groups={}
         for _,r in selected:
-            if r["status"]!="unresolved" or r.get("target") is None or positive_contexts(r):
+            if not named_target_without_positive_context(r):
                 continue
             key=(r["target_module"],r["target"])
             group=target_groups.setdefault(key,{"count":0,"scopes":set(),"reasons":Counter(),"sources":set()})
