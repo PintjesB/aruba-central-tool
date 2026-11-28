@@ -2143,7 +2143,8 @@ def coverage_view(workspace, query):
         body += endpoint_disposition_summary(root, name, operations, query, DISPOSITIONS)
         priority = ("planned_not_read", "failed_read", "mixed_read", "adapter_available",
                     "plan_unqualified", "contract_review", "selector_review", "observed_id_required",
-                    "no_candidates", "principal_required", "privacy_excluded", "response_observed")
+                    "alternate_unqualified", "no_candidates", "principal_required", "privacy_excluded",
+                    "alternate_observed", "response_observed")
         ordered_operations = sorted(operations, key=lambda r: (priority.index(r["disposition"]), r["path"]))
         operation_batch, operation_controls = coverage_batch(root, name, query, "operations", ordered_operations,
             lambda r: " ".join((*r["groups"], r["path"], labels.get(r["status"], r["status"]),
