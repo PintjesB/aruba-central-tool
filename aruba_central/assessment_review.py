@@ -6,6 +6,7 @@ from .consolidation import profile_recommendations
 from .policy_variants import policy_variants
 from .policy_rule_review import policy_rule_groups, POLICY_SCHEMA_STATES, POLICY_BODY_SHAPES, predicate_pattern_summary
 from .policy_service_review import SERVICE_STATES
+from .policy_network_group_review import NETWORK_GROUP_STATES
 from .policy_transport_review import TRANSPORT_STATES
 from .policy_clause_evidence import policy_clause_gaps
 from .policy_sequence_review import policy_sequence_reviews
@@ -53,6 +54,7 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
     conditional_previews=[row["conditional_security_preview"] for row in rules if "conditional_security_preview" in row]
     service_states=Counter(ref["status"] for group in rules for location in group.get("service_definition_evidence",[]) for ref in location["references"])
     transport_states=Counter(ref["status"] for group in rules for ref in group.get("transport_evidence",[]))
+    network_group_states=Counter(ref["status"] for group in rules for location in group.get("network_group_evidence",[]) for ref in location["references"])
     for row in rules:
         if row.get("module") == "policies":
             security_reasons.update(row.get("unsupported_reasons", {}))
@@ -190,6 +192,7 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 "unsupported_schema_groups":sum(row["status"]=="rule_schema_unqualified" for row in rules),
                 **{"service_"+key:service_states[key] for key in SERVICE_STATES},
                 **{"transport_"+key:transport_states[key] for key in TRANSPORT_STATES},
+                **{"network_group_"+key:network_group_states[key] for key in NETWORK_GROUP_STATES},
                 "conditional_preview_groups":len(conditional_previews),
                 "conditional_preview_order_verified":sum(row["order_verified"] for row in conditional_previews),
                 "conditional_preview_rules":sum(row["rules"] for row in conditional_previews),
