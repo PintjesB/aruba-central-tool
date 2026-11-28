@@ -2,6 +2,7 @@
 from collections import Counter
 from .central_tool import canonical, profile_body
 from .consolidation import scope_memberships
+from .standard_evidence import conflicting_profiles
 
 
 def group_inventory(bundle, persona):
@@ -63,18 +64,31 @@ def group_move_review(bundle, persona, device, target):
             profiles = [v.get("profiles", {}) if v.get("status") == "list_parsed" else {} for v in captures]
             counted = [v.get("status") == "list_parsed" and v.get("count_confirmed") is True
                        and v.get("pagination_status") in (None, "complete", "pagination_exhausted") for v in captures]
+            conflicts = [conflicting_profiles(bundle, persona, module, sid, capture, side=view)
+                         for sid, capture in zip((source, target), captures)]
+            direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {})
+            direct_positive = [{identity for identity, sides in direct.get(sid, {}).get(module, {}).items()
+                                if sides.get(view, {}).get("status") == "identity_observed"
+                                and isinstance(sides[view].get("profile"), dict)}
+                               for sid in (source, target)]
             identities = []
-            for identity in sorted(profiles[0].keys() | profiles[1].keys()):
+            for identity in sorted(profiles[0].keys() | profiles[1].keys() | direct_positive[0] | direct_positive[1]):
                 left, right = [p.get(identity) for p in profiles]
-                if isinstance(left, dict) and isinstance(right, dict):
+                evidence_conflicts = [sid for sid, conflict in zip((source, target), conflicts) if identity in conflict]
+                if evidence_conflicts:
+                    state = "individual_evidence_conflict"
+                elif isinstance(left, dict) and isinstance(right, dict):
                     state = "matching" if canonical(profile_body(left)) == canonical(profile_body(right)) else "different"
                 elif isinstance(left, dict):
-                    state = "source_only" if counted[1] else "unqualified"
+                    state = "source_only" if counted[1] and identity not in direct_positive[1] else "unqualified"
                 elif isinstance(right, dict):
-                    state = "target_only" if counted[0] else "unqualified"
+                    state = "target_only" if counted[0] and identity not in direct_positive[0] else "unqualified"
                 else:
                     state = "unqualified"
-                identities.append({"identity": identity, "state": state})
+                identities.append({"identity": identity, "state": state,
+                                   "conflicting_scopes": evidence_conflicts,
+                                   "individual_only_scopes": [sid for sid, positive, collection in zip(
+                                       (source, target), direct_positive, profiles) if identity in positive and identity not in collection]})
             result["modules"].append({"module": module, "view": view, "counts": dict(Counter(
                 row["state"] for row in identities)), "identities": identities,
                 "count_confirmed": all(counted), "source_status": captures[0].get("status", "not_collected"),
