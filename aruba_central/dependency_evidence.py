@@ -13,6 +13,7 @@ def positive_reference_contexts(row):
 def named_target_without_positive_context(row):
     """Scalar named configuration reference, separate from conditional NAC."""
     return (row.get("status") == "unresolved" and row.get("target") is not None
+            and isinstance(row.get("target_module"), str) and bool(row["target_module"])
             and not row.get("target_member_ranges") and row.get("source_evidence") != "nac_enforcement"
             and not positive_reference_contexts(row))
 
