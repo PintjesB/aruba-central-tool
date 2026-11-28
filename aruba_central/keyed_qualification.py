@@ -5,7 +5,7 @@ from .coverage_diagnostics import raw_shape
 from .applicability_evidence import applicability_evidence
 
 MODULE_KEYS = {"role-gpids": "name", "roles": "name", "server-groups": "name"}
-PUBLIC_FIELDS = frozenset(("name", "servers", "type", "count-servers", "description",
+PUBLIC_FIELDS = frozenset(("name", "servers", "type", "count-servers", "servers-count", "description",
                            "assignment-rules", "attribute-profile", "fail-through",
                            "load-balance", "load-balance-algo"))
 SIDES = frozenset(("local", "effective", "library", "tenant"))
@@ -150,6 +150,8 @@ def server_count_contract(read, diff):
     field=diff["path"][0]
     if field=="count-servers":
         spelling="documented_exact"
+    elif field=="servers-count":
+        spelling="observed_collection_count_field"
     elif isinstance(field,str) and ":" in field and field.rsplit(":",1)[1]=="count-servers":
         spelling="documented_local_name_only"
     else:
