@@ -400,6 +400,7 @@ def diagnostics(bundle):
     if bundle.get("schema") != 1 or bundle.get("kind") != "configuration_audit":
         raise ValueError("Expected a configuration audit")
     from .central_tool import CONFIG_MODULES, NETWORK_PERSONAS
+    from .membership_review import anonymous_membership_review
     catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
     paths = {r["path"] for r in catalog["get_requests"] if r["method"] == "GET"}
     paths.update(r["path"] for r in catalog.get("release_note_collections", []))
@@ -662,6 +663,7 @@ def diagnostics(bundle):
         "nac": nac, "attempted_operations": sorted(operations, key=lambda row: row["path"]),
         "catalog_operations": len(paths), "operation_groups": operation_groups,
         "unattempted_operations": gaps, "endpoint_review": endpoint_review_diagnostics(bundle, groups),
+        "membership_review": anonymous_membership_review(bundle),
         "complete": False,
     }
 
