@@ -756,3 +756,31 @@ class ConsolidationTests(unittest.TestCase):
         self.assertEqual({r["reason"] for r in rows}, {"HTTP 400", "Unverified empty response",
             "Pagination unverified: Request failed", "Record count unverified", "Scopes not surveyed"})
         self.assertFalse(any(r["source"] == "Supplemental Library" for r in rows))
+
+    def test_svi_associated_promotion_retains_private_layer3_evidence_and_blocks_preview(self):
+        data = fixture()
+        entry = data["results"]["ACCESS_SWITCH"]
+        from aruba_central.central_tool import review_module_scope
+        for row in entry["modules"]["layer2-vlan"]["scope_results"]:
+            for key in ("local_view", "effective_view"):
+                profile = row[key].get("profiles", {}).get("20")
+                if profile is not None:
+                    profile["is-l3-vlan"] = True
+            row["review"] = review_module_scope(row["local_view"], row["effective_view"], {})
+        entry["modules"]["vlan-interfaces"] = {"scope_results": [
+            {"scope": sid, "effective_view": {"status": "list_parsed", "count_confirmed": True,
+                  "profiles": {"vlan20": {"id": "vlan20", "ipv4": ip}}},
+             "local_view": {"status": "list_parsed", "count_confirmed": True, "profiles": {}}}
+            for sid, ip in (("3", "PRIVATE-A"), ("4", "PRIVATE-B"))]}
+        finding = next(f for f in profile_recommendations(data) if f["identity"] == "20")
+        self.assertEqual(finding["action"], "promote_local")
+        self.assertFalse(finding["preview_selectable"])
+        self.assertFalse(finding["safe_to_apply"])
+        review = finding["protected_svi_review"]
+        self.assertEqual(review["observed_effective_body_variants"], 2)
+        self.assertEqual(review["effective_outcomes"], {"svi_observed": 2})
+        self.assertFalse(review["routing_behavior_verified"])
+        from aruba_central.vlan_review_qualification import candidate_requests
+        candidates, counts = candidate_requests([finding])
+        self.assertEqual(candidates, [])
+        self.assertEqual(counts["protected_svi_review"], 1)

@@ -23,6 +23,9 @@ def candidate_requests(findings):
         if finding.get("module") != "layer2-vlan":
             continue
         counts["vlan_findings"] += 1
+        if finding.get("protected_svi_review"):
+            counts["protected_svi_review"] += 1
+            continue
         if finding.get("preview_selectable") is not True or finding.get("persona") not in PERSONAS:
             counts["review_blocked"] += 1
             continue
@@ -133,6 +136,7 @@ def inspect_workspace(directory, snapshot=None):
     candidates, counts = candidate_requests(findings)
     action_counts = Counter()
     body_blocks = Counter()
+    svi_counts = Counter()
     known_actions = {"remove_override", "promote_local", "reuse_library", "default_review",
                      "conflict", "create_library", "unassigned_library"}
     for finding in findings:
@@ -140,6 +144,14 @@ def inspect_workspace(directory, snapshot=None):
             continue
         action = finding.get("action")
         action_counts[action if action in known_actions else "other"] += 1
+        if svi := finding.get("protected_svi_review"):
+            body_blocks["SVI-associated VLAN is protected"] += 1
+            svi_counts["findings"] += 1
+            svi_counts["known_recipients"] += svi["known_recipients"]
+            svi_counts["unknown_membership"] += len(svi["unknown_membership"])
+            for state, count in svi["effective_outcomes"].items():
+                svi_counts[state] += count
+            continue
         if action not in ("remove_override", "promote_local") or finding.get("preview_selectable") is not True:
             continue
         try:
@@ -149,6 +161,7 @@ def inspect_workspace(directory, snapshot=None):
     report = {"schema": 1, "kind": "anonymous_vlan_review_qualification", "counts": counts,
               "supported_options": len(candidates), "central_mutations": 0,
               "actions": dict(action_counts), "lab_body_block_reasons": dict(body_blocks),
+              "protected_svi_observations": dict(svi_counts),
               "write_authorized": False, "safe_to_apply": False, "production_qualified": False,
               "status": "no_supported_saved_candidate", "live_qualification": "not_requested"}
     fallback = (workspace, name, bundle, binding, None, None)
