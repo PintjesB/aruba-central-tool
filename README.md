@@ -186,6 +186,14 @@ Track implementation and live acceptance in [issue #170](https://github.com/Pint
 
 After a fresh Deep collection, use `python -m aruba_central.coverage_diagnostics --directory <private-workspace> --output <new-json-file>`. Both output commands refuse to overwrite existing files. The workspace displays overall estimated progress, a read-only preview of completed structured modules during collection, and collection performance history for the five latest saved snapshots. The preview is not a complete snapshot and is unavailable to change planning. Compact snapshots retain the existing JSON schema; an optional small fingerprint-bound performance sidecar accelerates historical comparisons. The original capture remains authoritative. All request reduction and throughput claims require comparable live acceptance.
 
+For paired Deep collection acceptance, choose the exact prior benchmark filename and the exact newer fresh Deep snapshot, then run:
+
+```shell
+python -m aruba_central.coverage_diagnostics --directory <private-workspace> --snapshot <new-filename> --baseline <prior-filename> --performance-acceptance --confirm-same-tenant --output <new-json-file>
+```
+
+The report checks chronological order, region/Global/common-serial continuity, exact scope topology, Deep adaptive strategy, no resumed evidence, retained exact selectors and prior qualified observations, duplicate selectors, timing and HTTP GET metrics. It rejects rate-limit observations for the improvement verdict. It reports observed reductions only when both duration and GET attempts decrease without the stated regressions. A positive verdict is not authoritative tenant identity, unchanged configuration semantics, exhaustive coverage, incremental reuse qualification or production authorization. This is an offline comparison of two actual measured captures, not another Central run.
+
 ### Tenant snapshot names
 
 Optionally enter a tenant/customer name in the connection form. New snapshots include a filesystem-safe version of that label in the filename, and the exact display label in private snapshot metadata. The label is operator supplied (not an authenticated tenant identifier), is not included in anonymous diagnostics, and does not replace the existing workspace identity guard. Previously saved snapshots are unchanged. Keep one workspace directory per customer.
