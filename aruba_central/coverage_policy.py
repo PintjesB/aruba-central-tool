@@ -58,13 +58,25 @@ def coverage_action(row):
             "read_state": row.get("status", "not_attempted")}
 
 
+def alternate_response_observed(path, context):
+    rows = context.get("ledger", {}).get(path, [])
+    if len(rows) != 1:
+        return False
+    attempted, received = (rows[0].get(key) for key in ("attempted", "received"))
+    return type(attempted) is int and type(received) is int and 0 < received <= attempted
+
+
 def keyed_gap_context(bundle):
     """Use the actual saved detail plan, not a guessed reason for absence."""
+    from collections import defaultdict
+    ledger = defaultdict(list)
+    for row in (bundle.get("api_read_coverage") or {}).get("operations", []):
+        if isinstance(row, dict) and isinstance(row.get("path"), str):
+            ledger[row["path"]].append(row)
     return {"contracts": keyed_profile_contracts(include_raw=True),
             "plan": bundle.get("keyed_profile_details") or {},
             "raw": bundle.get("unadapted_profiles") or {},
-            "ledger": {r["path"]: r for r in (bundle.get("api_read_coverage") or {}).get("operations", [])
-                       if isinstance(r, dict) and isinstance(r.get("path"), str)}}
+            "ledger": ledger}
 
 
 def gap_handling(row, context):
@@ -73,9 +85,7 @@ def gap_handling(row, context):
     if row.get("attempted"):
         return base
     if path in SCOPE_ALTERNATES:
-        alternate = context.get("ledger", {}).get(SCOPE_ALTERNATES[path], {})
-        received = alternate.get("received")
-        return base + ("; response observed in this capture" if type(received) is int and received > 0
+        return base + ("; response observed in this capture" if alternate_response_observed(SCOPE_ALTERNATES[path], context)
                        else "; alternate response not established") + "; equivalence unverified"
     match = re.fullmatch(re.escape(ALPHA) + r"/([a-z][a-z0-9-]*)/:([a-z][a-z0-9-]*)", path)
     if not match or context["contracts"].get(match[1]) != match[2]:
@@ -143,8 +153,7 @@ def endpoint_disposition(row, context):
             return "mixed_read"
         return "response_observed"
     if path in SCOPE_ALTERNATES:
-        received = context.get("ledger", {}).get(SCOPE_ALTERNATES[path], {}).get("received")
-        return "alternate_observed" if type(received) is int and received > 0 else "alternate_unqualified"
+        return "alternate_observed" if alternate_response_observed(SCOPE_ALTERNATES[path], context) else "alternate_unqualified"
     if handling == "requires_user_principal_name":
         return "principal_required"
     if handling == "observed_id_only":
