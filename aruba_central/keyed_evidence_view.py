@@ -6,6 +6,25 @@ from .workspace_ui import e, page, intro, metrics, table, tr, badge, inspect, di
 from .workspace_views import load, select, url
 
 
+def server_count_category(read):
+    """Only classify the captured sole root count difference."""
+    differences=read.get("differences")
+    if read.get("status")!="identity_observed" or not isinstance(differences,list) or len(differences)!=1:
+        return None
+    diff=differences[0]
+    if not isinstance(diff,dict) or diff.get("path")!=["servers-count"]:
+        return None
+    relation=server_count_relationship(read,diff)
+    return {"equals_observed_server_count":"server_count_consistent_omission",
+            "server_list_unavailable":"server_count_list_unavailable",
+            "differs_from_observed_server_count":"server_count_mismatch"}.get(relation)
+
+
+SERVER_COUNT_CATEGORIES={"server_count_consistent_omission":"Count-consistent server-group omission",
+                         "server_count_list_unavailable":"Server-group count without server list",
+                         "server_count_mismatch":"Server-group count mismatch"}
+
+
 def keyed_observations(bundle):
     names = {(p, str(s["id"])): s.get("name") or s["id"]
              for p, entry in bundle.get("results", {}).items() for s in entry.get("scopes", [])}
@@ -27,14 +46,14 @@ def keyed_observations(bundle):
                         elif all(isinstance(d, dict) and difference_category(d) == "order_only" for d in differences):
                             category = "order_only"
                         else:
-                            category = "different"
+                            category = (server_count_category(read) if module=="server-groups" else None) or "different"
                         yield {"persona": persona, "scope": str(scope), "name": names.get((persona, str(scope)), str(scope) or persona),
                                "module": module, "identity": identity, "view": side, "category": category, "read": read}
 
 
 CATEGORIES = {"unqualified": "Unqualified individual response", "order_only": "List order differs",
               "different": "Other field differences", "not_compared": "No collection comparison",
-              "identical": "Exact body match", "sampled": "Collection-only sampled observation"}
+              "identical": "Exact body match", "sampled": "Collection-only sampled observation", **SERVER_COUNT_CATEGORIES}
 
 
 def keyed_view(workspace, query):
@@ -87,8 +106,10 @@ def keyed_view(workspace, query):
                 continue
         counts[row["category"]] += 1
         if category == "attention":
-            if row["category"] not in ("unqualified", "different", "order_only", "not_compared"):
+            if row["category"] not in ("unqualified", "different", "order_only", "not_compared", *SERVER_COUNT_CATEGORIES):
                 continue
+        elif category == "different" and row["category"] in SERVER_COUNT_CATEGORIES:
+            pass  # Preserve the existing all-other-differences filter.
         elif category != "all" and row["category"] != category:
             continue
         if offset <= total < offset + 200:
@@ -103,9 +124,11 @@ def keyed_view(workspace, query):
     if scope:
         body += '<p class="note">Exact scope filter: ' + e(scope) + '</p>'
     body += metrics([("Unqualified", counts["unqualified"], "Individual read could not be qualified"),
-                     ("Differing bodies", counts["different"] + counts["order_only"], "Exact field comparisons"),
+                     ("Differing bodies", counts["different"] + counts["order_only"] + sum(counts[k] for k in SERVER_COUNT_CATEGORIES), "Exact field comparisons"),
                      ("Order-only", counts["order_only"], "Order may be significant"),
                      ("Collection-only", counts["sampled"], "No individual read at this selector")])
+    if any(counts[k] for k in SERVER_COUNT_CATEGORIES):
+        body += metrics([(label,counts[k],"Captured sole-field difference; still requires review") for k,label in SERVER_COUNT_CATEGORIES.items()])
     if not bundle.get("keyed_profile_details"):
         body += '<p class="note">Individual profile evidence was not collected in this snapshot.</p>'
     body += (f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}">'
