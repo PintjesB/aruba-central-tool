@@ -1,8 +1,9 @@
 """Read-only VLAN discovery acceptance, independent of migration eligibility."""
-from collections import Counter
+from collections import Counter, defaultdict
 from .central_tool import (PERSONAS, inventory, inventory_capabilities, discover_shared_scopes,
     discover_scopes, health_serial, read_module_view, recover_local_view, review_module_scope,
-    profile_inventory_view, probe_operational_vlans, parse_reference_ids, profile_body, canonical)
+    profile_inventory_view, probe_operational_vlans, parse_reference_ids, profile_body, canonical,
+    check_empty_local, collect_scoped_assignments)
 from .configuration_history import snapshot_identity_checks
 
 KINDS = ("global", "collection", "site", "group", "device")
@@ -11,13 +12,29 @@ SOURCE_FIELDS = ("aruba-annotation:object_type", "aruba-annotation:inherited",
                  "aruba-annotation:is_default")
 
 
+def correlated_local_view(local, effective):
+    # Correlation qualifies a consistent observed empty response; it is not
+    # a declared committed collection count and must not prove absence.
+    if (local.get("status") == "empty_object" and effective.get("status") == "list_parsed"
+            and effective.get("count_confirmed") is True
+            and check_empty_local(list(effective["profiles"].values())) in
+            ("consistent_with_effective_annotations", "no_effective_profiles")):
+        return {"status": "list_parsed", "profiles": {}, "count_confirmed": False, "correlated_empty": True}
+    return local
+
+
 def view_comparison(saved, live, *, annotated=False):
     result = Counter()
     if saved.get("status") != "list_parsed" or live.get("status") != "list_parsed":
         result["unqualified_view_pairs"] += 1
         return result
     a, b = saved["profiles"], live["profiles"]
-    result["parsed_view_pairs"] += 1
+    if saved.get("correlated_empty") or live.get("correlated_empty"):
+        result["correlated_empty_pairs"] += 1
+        if not a and not b:
+            result["matching_empty_observations"] += 1
+    else:
+        result["parsed_view_pairs"] += 1
     result["both_count_confirmed"] += (saved.get("count_confirmed") is True and live.get("count_confirmed") is True)
     for identity in a.keys() & b.keys():
         x, y = a[identity], b[identity]
@@ -127,7 +144,9 @@ def read_only_baseline(client, bundle, *, max_scopes=20):
     coverage["not_attempted_budget"] = max(0, len(jobs)-max_scopes)
     grouped = {}
     operational = Counter()
+    attempted_scopes = defaultdict(list)
     for persona, sid, scope, saved in jobs[:max_scopes]:
+        attempted_scopes[persona].append(scope)
         counts = grouped.setdefault(scope["kind"], {"local": Counter(), "effective": Counter(), "local_status": Counter(),
                                                      "effective_status": Counter(), "scope_review": Counter()})
         params = {"view-type": "LOCAL", "scope-id": sid, "device-function": persona}
@@ -139,7 +158,9 @@ def read_only_baseline(client, bundle, *, max_scopes=20):
         counts["local_status"][review["local_status"]] += 1
         counts["effective_status"][review["effective_status"]] += 1
         counts["scope_review"]["qualified" if review["qualified"] else "unqualified"] += 1
-        counts["local"].update(view_comparison(saved.get("local_view", {}), local))
+        counts["local"].update(view_comparison(
+            correlated_local_view(saved.get("local_view", {}), saved.get("effective_view", {})),
+            correlated_local_view(local, effective)))
         counts["effective"].update(view_comparison(saved.get("effective_view", {}), effective, annotated=True))
         coverage["attempted_scopes"] += 1
         if scope["kind"] == "device":
@@ -168,10 +189,27 @@ def read_only_baseline(client, bundle, *, max_scopes=20):
     library = read_module_view(client, "layer2-vlan", "vlan", {"view-type": "LIBRARY", "detailed": "true"})
     assignment = profile_inventory_view(client, "config-assignments", "config-assignment")
     saved_library = bundle.get("library") or {}
+    # Use the same observed-assignment aggregation as the saved Deep audit,
+    # limited to the exact selected switch scopes. Keep the tenant-wide
+    # initial result separate so that disagreement is not silently masked.
+    scoped = collect_scoped_assignments(client, assignment, attempted_scopes)
+    scoped_status = Counter()
+    for reads in scoped.get("scope_reads", {}).values():
+        for read in reads.values():
+            scoped_status["count_confirmed" if read.get("collection_count_verified") is True
+                          and read.get("status") == "response_received" else "count_unqualified"] += 1
     report.update(status="read_only_baseline_collected", scope_coverage=dict(coverage),
                   by_scope_kind={kind: {name: dict(values) for name, values in counts.items()} for kind, counts in grouped.items()},
                   library_status=library["status"],
                   library_comparison=dict(view_comparison(saved_library.get("modules", {}).get("layer2-vlan", {}), library)),
                   assignments=assignment_comparison(saved_library.get("assignments") or {}, assignment),
-                  assignment_status=assignment["status"], operational_observations=dict(operational))
+                  assignment_status=assignment["status"],
+                  scoped_assignment_observations={
+                      "attempted_scope_selectors": sum(map(len, attempted_scopes.values())),
+                      "outcomes": scoped.get("scope_read_outcomes", {}),
+                      "count_evidence": dict(scoped_status),
+                      "additional_observed_assignments_all_modules": scoped.get("additional_assignments", 0),
+                      "combined_vlan_comparison": assignment_comparison(saved_library.get("assignments") or {}, scoped),
+                      "assignment_completeness_verified": False},
+                  operational_observations=dict(operational))
     return report
