@@ -2,6 +2,22 @@
 from .central_tool import canonical, profile_body
 
 
+REFERENCE_ALTERNATIVE_CONTEXTS = ("library_definition", "other_function_same_scope", "same_site_observation")
+
+
+def positive_reference_contexts(row):
+    return {obs.get("context") for obs in row.get("target_alternative_observations", [])
+            if obs.get("status") == "identity_observed" and obs.get("context") in REFERENCE_ALTERNATIVE_CONTEXTS}
+
+
+def named_target_without_positive_context(row):
+    """Scalar named configuration reference, separate from conditional NAC."""
+    return (row.get("status") == "unresolved" and row.get("target") is not None
+            and isinstance(row.get("target_module"), str) and bool(row["target_module"])
+            and not row.get("target_member_ranges") and row.get("source_evidence") != "nac_enforcement"
+            and not positive_reference_contexts(row))
+
+
 def reference_semantics(ref):
     """Classify documented set membership separately from direct references.
 

@@ -2,7 +2,7 @@
 from .central_tool import refresh_configuration_review
 from .assessment_review import (assessment, SECURITY_REASONS, ACL_REASONS, SEQUENCE_CONTEXTS, SEQUENCE_TARGET_STATES,
     POLICY_SCHEMA_STATES, ALTERNATIVE_POLICY_CONTEXTS, ASSIGNMENT_FUNCTION_CONTEXTS, POLICY_BODY_SHAPES, POLICY_LIBRARY_RELATIONS)
-from .dependency_evidence import REFERENCE_SEMANTICS, reference_semantics
+from .dependency_evidence import REFERENCE_SEMANTICS, reference_semantics, named_target_without_positive_context
 from .policy_service_review import SERVICE_STATES
 from .policy_transport_review import TRANSPORT_STATES
 from .standard_evidence import CONFLICT_KINDS
@@ -17,6 +17,7 @@ FIELDS={
                    "unresolved_references","conditional_nac_observations","conflicting_reference_observations",
                    "reference_alternative_library_definition","reference_alternative_other_function_same_scope",
                    "reference_alternative_same_site_observation","reference_alternative_any","reference_alternative_none",
+                   "reference_distinct_named_targets_without_positive_context","reference_named_observations_without_positive_context",
                    "both_ends","source_only","target_only","other_conflict","unknown_identity","named_target_not_observed","named_target_unqualified",
                    "reference_absent_set_source_fields","compact_membership","compact_membership_fields","compact_membership_members",
                    "compact_membership_unresolved_fields","compact_membership_absent_fields","compact_membership_conflicting_fields","unresolved_member_equivalents") + tuple("reference_absence_"+key for key in REFERENCE_SEMANTICS) + tuple("reference_conflict_"+key for key in CONFLICT_KINDS),
@@ -189,12 +190,9 @@ def named_reference_target_groups(references):
     """
     from collections import Counter,defaultdict
     from .central_tool import CONFIG_MODULES
-    contexts={"library_definition","other_function_same_scope","same_site_observation"}
     groups=defaultdict(lambda:defaultdict(list))
     for row in references:
-        if row.get("status")!="unresolved" or row.get("target") is None or row.get("source_evidence")=="nac_enforcement":
-            continue
-        if any(obs.get("status")=="identity_observed" and obs.get("context") in contexts for obs in row.get("target_alternative_observations",[])):
+        if not named_target_without_positive_context(row):
             continue
         module=row.get("target_module")
         category=module if module in CONFIG_MODULES else "other"
