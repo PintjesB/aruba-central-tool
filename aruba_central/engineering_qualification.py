@@ -6,6 +6,7 @@ from .dependency_evidence import REFERENCE_SEMANTICS, reference_semantics
 from .policy_service_review import SERVICE_STATES
 from .policy_transport_review import TRANSPORT_STATES
 from .standard_evidence import CONFLICT_KINDS
+from .policy_clause_evidence import policy_clause_gaps
 
 # Fixed output keys only. Do not serialize action names, checkpoint data,
 # timestamps, names, identities, values or any raw report structures.
@@ -79,7 +80,7 @@ def engineering_qualification(bundle, *, include_reference_patterns=False):
         result["reference_absence_patterns"] = reference_absence_patterns(engineering["references"])
         result["role_vlan_name_evidence"] = role_vlan_name_evidence(engineering["references"])
         result["reference_conflict_patterns"] = reference_conflict_patterns(engineering["references"])
-        result["policy_clause_gaps"] = policy_clause_gaps(rules)
+        result["policy_clause_gaps"] = report["policy_clause_gaps"]
         result["named_reference_target_groups"] = named_reference_target_groups(engineering["references"])
     return result
 
@@ -268,33 +269,6 @@ def reference_conflict_patterns(references):
     return [{"side":s,"module":m,"kind":k,"observations":n,"distinct_endpoints":len(endpoints[s,m,k])}
             for (s,m,k),n in sorted(counts.items(),key=lambda item:(-item[1],item[0]))]
 
-
-def policy_clause_gaps(groups):
-    from collections import Counter
-    from .policy_service_review import SERVICE_SHAPES
-    from .policy_transport_review import PORT_CLAUSE_SHAPES
-    service, transport=Counter(),Counter()
-    conditional_service,conditional_transport=0,Counter()
-    for group in groups:
-        for loc in group.get("service_definition_evidence",[]):
-            for ref in loc["references"]:
-                if ref.get("conditional_single_port") is not None:
-                    conditional_service+=1
-                if ref.get("status")=="service_schema_unqualified":
-                    shape=ref.get("definition_shape")
-                    service[shape if shape in SERVICE_SHAPES else "unknown"]+=1
-        for row in group.get("transport_evidence",[]):
-            for side in ("source_port","destination_port"):
-                clause=row[side]
-                if clause.get("conditional_single_port") is not None:
-                    conditional_transport[side]+=1
-                if clause["state"]=="unqualified":
-                    shape=clause.get("shape")
-                    transport[side,shape if shape in PORT_CLAUSE_SHAPES else "unknown"]+=1
-    return {"service":[{"shape":s,"observations":n} for s,n in sorted(service.items())],
-            "transport":[{"side":side,"shape":s,"observations":n} for (side,s),n in sorted(transport.items())],
-            "conditional_single_port_service_observations":conditional_service,
-            "conditional_single_port_transport_clauses":dict(sorted(conditional_transport.items()))}
 
 
 def main():
