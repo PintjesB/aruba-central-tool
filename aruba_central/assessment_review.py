@@ -128,7 +128,9 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
     unresolved_assignment_reads=Counter(row.get("assignment_evidence_state","not_collected") for row in assignments["rows"] if not row["scope_resolved"])
     actions = Counter(f["action"] for f in findings)
     review = [f for f in findings if f["action"] in ("remove_override", "promote_local", "reuse_library")]
+    from .keyed_evidence_view import server_count_summary
     return {"device_function_pairs": len(devices), "coverage": dict(coverage),
+            "server_group_individual_evidence": server_count_summary(bundle),
             "actions": dict(actions), "consolidation": {"groups": len(review),
                 "reviewable": sum(f.get("preview_selectable") is True for f in review),
                 "source_definitions": sum(len(f["sources"]) for f in review)},
