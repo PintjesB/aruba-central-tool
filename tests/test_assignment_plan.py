@@ -60,3 +60,43 @@ class AssignmentPlanTests(unittest.TestCase):
             self.assertIn("Additional observed recipients", html)
             self.assertIn("Unresolved destination membership", html)
             self.assertIn("No operations generated", html)
+
+
+    def test_destination_dependencies_use_each_recipient_and_retain_conflicts(self):
+        bundle = self.fixture()
+        library = bundle["library"]["modules"]
+        library["roles"] = {"status": "list_parsed", "profiles": {
+            "example": {"name": "example", "vlan-parameters": {"wired-access-vlan-id": 10}}}}
+        vlan_rows = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        left = next(r for r in vlan_rows if r["scope"] == "3")["effective_view"]
+        right = next(r for r in vlan_rows if r["scope"] == "4")["effective_view"]
+        left["profiles"]["10"] = {"vlan": 10, "name": "Observed"}
+        right["profiles"].pop("10", None)
+        right["count_confirmed"] = True
+        result = assignment_plan_preview(bundle, "ACCESS_SWITCH", "roles", "example", ["6", "7"])
+        rows = {r["device"]: r for r in result["dependencies"]["rows"] if r["target"] == "10"}
+        self.assertEqual(rows["3"]["status"], "observed")
+        self.assertEqual(rows["4"]["status"], "not_observed")
+        self.assertFalse(result["dependencies"]["complete"])
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {
+            "4": {"layer2-vlan": {"10": {"effective": {
+                "status": "identity_observed", "profile": {"vlan": 10}}}}}}}}
+        result = assignment_plan_preview(bundle, "ACCESS_SWITCH", "roles", "example", ["7"])
+        self.assertTrue(any(r["status"] == "evidence_conflict" for r in result["dependencies"]["rows"]))
+        right["count_confirmed"] = False
+        result = assignment_plan_preview(bundle, "ACCESS_SWITCH", "roles", "example", ["7"])
+        self.assertTrue(any(r["status"] == "individual_only" for r in result["dependencies"]["rows"]))
+
+    def test_destination_dependency_section_is_rendered(self):
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            bundle = self.fixture()
+            bundle["library"]["modules"]["roles"] = {"status": "list_parsed", "profiles": {
+                "example": {"name": "example", "vlan-parameters": {"wired-access-vlan-id": 10}}}}
+            (Path(directory) / name).write_text(json.dumps(bundle))
+            html = Workspace(directory).assignments({"snapshot": name, "mode": "plan",
+                "persona": "ACCESS_SWITCH", "module": "roles", "identity": "example", "scope_ids": "6,7"})
+            self.assertIn("Destination dependency evidence", html)
+            self.assertIn("wired-access-vlan-id", html)
+            self.assertIn("Open target", html)
