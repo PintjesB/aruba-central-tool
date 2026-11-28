@@ -44,6 +44,21 @@ def port_clause_shape(value):
     return "other_operator"
 
 
+def captured_port_fields(value):
+    """Retain valid observed bounds and explicit operator, without defaults."""
+    if not isinstance(value,dict):
+        return {}
+    result={}
+    for key in ("min","max"):
+        number=value.get(key)
+        if type(number) is int and 0<=number<=65535:
+            result[key]=number
+    if isinstance(value.get("operator"),str):
+        result["operator"]=value["operator"]
+    result["operator_present"]="operator" in value
+    return result
+
+
 def transport_review(body):
     security=body.get("security-policy")
     if not isinstance(security,dict) or not isinstance(security.get("policy-rule"),list):
@@ -75,7 +90,7 @@ def transport_review(body):
                 if key not in transport:
                     continue
                 clause=port_clause(transport[key])
-                row[field]={"state":"literal_observed",**clause} if clause is not None else {"state":"unqualified","shape":port_clause_shape(transport[key])}
+                row[field]={"state":"literal_observed",**clause} if clause is not None else {"state":"unqualified","shape":port_clause_shape(transport[key]),"captured_fields":captured_port_fields(transport[key])}
                 if clause is None:
                     state="port_clause_unqualified"
             if "established" in transport:
