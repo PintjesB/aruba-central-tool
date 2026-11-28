@@ -173,10 +173,10 @@ def library_usage(bundle, module, identities, references):
         views = {s["scope"]: s.get("effective_view", {}) for s in entry["modules"][module]["scope_results"]}
         for device in (s for s in entry["scopes"] if s["kind"] == "device"):
             sid = device["id"]
-            record = {"persona": persona, "scope": sid, "name": device.get("name") or sid}
             actual = views.get(sid, {})
             individual = direct.get(persona, {}).get(str(sid), {}).get(module, {})
             for identity, usage in result.items():
+                record = {"persona": persona, "scope": sid, "name": device.get("name") or sid}
                 conflict = contradicts(actual, identity, individual.get(identity, {}).get("effective", {}))
                 if usage.get("library_individual_conflict") or conflict:
                     evidence = {**record, "individual_conflict": True,
