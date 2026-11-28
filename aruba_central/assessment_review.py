@@ -7,6 +7,7 @@ from .policy_variants import policy_variants
 from .policy_rule_review import policy_rule_groups, POLICY_SCHEMA_STATES, POLICY_BODY_SHAPES, predicate_pattern_summary
 from .policy_service_review import SERVICE_STATES
 from .policy_transport_review import TRANSPORT_STATES
+from .policy_clause_evidence import policy_clause_gaps
 from .policy_sequence_review import policy_sequence_reviews
 from .dependency_evidence import reference_semantics, REFERENCE_SEMANTICS
 
@@ -130,6 +131,7 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
     review = [f for f in findings if f["action"] in ("remove_override", "promote_local", "reuse_library")]
     from .keyed_evidence_view import server_count_summary
     return {"device_function_pairs": len(devices), "coverage": dict(coverage),
+            "policy_clause_gaps": policy_clause_gaps(rules),
             "server_group_individual_evidence": server_count_summary(bundle),
             "actions": dict(actions), "consolidation": {"groups": len(review),
                 "reviewable": sum(f.get("preview_selectable") is True for f in review),
