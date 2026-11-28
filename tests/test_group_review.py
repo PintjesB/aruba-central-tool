@@ -89,3 +89,25 @@ class GroupReviewTests(unittest.TestCase):
             self.assertIn("scope2=7", html)
             self.assertIn("scope3=3", html)
             self.assertIn("Assignment coverage is incomplete", html)
+
+
+    def test_group_move_retains_conflicting_and_individual_only_profiles(self):
+        bundle = group_fixture()
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {
+            "6": {"layer2-vlan": {"10": {"effective": {"status": "identity_observed",
+                                                        "profile": {"vlan": 10, "name": "Conflict"}}}}},
+            "7": {"layer2-vlan": {"999": {"effective": {"status": "identity_observed",
+                                                        "profile": {"vlan": 999}}}}}}}}
+        result = group_move_review(bundle, "ACCESS_SWITCH", "3", "7")
+        row = next(r for r in result["modules"] if r["module"] == "layer2-vlan" and r["view"] == "effective")
+        records = {r["identity"]: r for r in row["identities"]}
+        self.assertEqual(records["10"]["state"], "individual_evidence_conflict")
+        self.assertEqual(records["10"]["conflicting_scopes"], ["6"])
+        self.assertEqual(records["999"]["state"], "individual_evidence_conflict")
+        self.assertEqual(records["999"]["individual_only_scopes"], ["7"])
+        self.assertEqual(row["counts"]["individual_evidence_conflict"], 2)
+        target = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][-1]
+        target["effective_view"]["count_confirmed"] = False
+        result = group_move_review(bundle, "ACCESS_SWITCH", "3", "7")
+        row = next(r for r in result["modules"] if r["module"] == "layer2-vlan" and r["view"] == "effective")
+        self.assertEqual(next(r for r in row["identities"] if r["identity"] == "999")["state"], "unqualified")

@@ -102,19 +102,20 @@ def group_review_view(workspace, query):
                 counts.update(c)
                 module_rows.append(tr(e(module_label(row["module"])), e(pretty(row["view"])),
                     str(c.get("matching", 0)), str(c.get("different", 0)), str(c.get("source_only", 0)),
-                    str(c.get("target_only", 0)), str(c.get("unqualified", 0)),
+                    str(c.get("target_only", 0)), str(c.get("unqualified", 0)), str(c.get("individual_evidence_conflict", 0)),
                     ("Both count confirmed" if row["count_confirmed"] else "Count unverified") +
                     '<small>' + e(pretty(row["source_status"]) + " / " + pretty(row["target_status"])) + '</small>',
                     f'<a href="{url(root, "scopes", **params, group_module=row["module"], group_view=row["view"])}#group-identities">Inspect profiles</a>'))
             body += metrics([("Differing observed profiles", counts["different"], "Saved and effective comparisons"),
                              ("Source-only / target-only", f'{counts["source_only"]} / {counts["target_only"]}', "Opposite collection count confirmed"),
-                             ("Unqualified identities", counts["unqualified"], "Missing or incomplete evidence")])
-            body += table(("Module", "View", "Match", "Different", "Source only", "Target only", "Unqualified", "Read qualification", ""), module_rows, search=True) + '</section>'
+                             ("Unqualified identities", counts["unqualified"], "Missing or incomplete evidence"),
+                             ("Individual evidence conflicts", counts["individual_evidence_conflict"], "Collection and keyed observations disagree")])
+            body += table(("Module", "View", "Match", "Different", "Source only", "Target only", "Unqualified", "Individual conflicts", "Read qualification", ""), module_rows, search=True) + '</section>'
             if module:
                 selected = next(row for row in result["modules"] if row["module"] == module and row["view"] == view)
                 body += '<section id="group-identities"><h2>' + e(module_label(module) + " / " + pretty(view)) + '</h2>' + table(
                     ("Exact profile identity", "Observed comparison", "Evidence"),
-                    [tr(e(row["identity"]), e(pretty(row["state"])), f'<a href="{url(root, "compare", snapshot=name, mode="matrix", persona=persona, module=module, identity=row["identity"], view=view, scope1=source, scope2=group, scope3=device, depth="nested")}">Compare source, target and device</a>')
+                    [tr(e(row["identity"]), e(pretty(row["state"])) + ("<small>Conflicting scopes: " + e(", ".join(label(groups[sid]) for sid in row["conflicting_scopes"])) + "</small>" if row["conflicting_scopes"] else "") + ("<small>Individual-only scopes: " + e(", ".join(label(groups[sid]) for sid in row["individual_only_scopes"])) + "</small>" if row["individual_only_scopes"] else ""), f'<a href="{url(root, "compare", snapshot=name, mode="matrix", persona=persona, module=module, identity=row["identity"], view=view, scope1=source, scope2=group, scope3=device, depth="nested")}">Compare source, target and device</a>')
                      for row in selected["identities"]], search=True) + '</section>'
             body += '<section><h2>Observed group Library assignments</h2><p>Assignment coverage is incomplete. An assignment observed on only one group is not proof that it is absent on the other or will be removed on move.</p>' + table(
                 ("Profile type", "Identity", "Observed placement", "Evidence"),
