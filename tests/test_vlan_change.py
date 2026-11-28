@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from aruba_central.vlan_change import (prepare, execute, transition, inverse, perform, direct_state,
-                         device_state, writable, digest)
+                         device_state, writable, digest, preflight)
 
 BODY = {"vlan": 100, "name": "Example", "enable": True}
 LOCAL = {"aruba-annotation:object_type": "LOCAL", "aruba-annotation:inherited": False,
@@ -21,7 +21,8 @@ def state(mode):
                               "collection": None, "complete": True} for i in ("3", "4")},
           "local": {i: {} for i in ids}, "effective": {i: {} for i in ids},
           "annotations": {i: {} for i in ids}, "assignments": [], "library": {},
-          "svis": {"3": [], "4": []}, "operational": {"3": {"name": "Example"}, "4": {"name": "Example"}}}
+          "svis": {"3": [], "4": []}, "operational": {"3": {"name": "Example"}, "4": {"name": "Example"}},
+          "dependencies": {"3": {"roles": {}}, "4": {"roles": {}}}}
     for i in ("3", "4"):
         st["local"][i]["100"] = copy.deepcopy(BODY)
         st["effective"][i]["100"] = copy.deepcopy(BODY)
@@ -141,3 +142,48 @@ class VlanChangeTests(unittest.TestCase):
         perform(client, "ACCESS_SWITCH", "100", {"kind": "unassign", "scope": "123"})
         client.change.assert_called_once_with("DELETE",
             "/network-config/v1alpha1/config-assignments/123/ACCESS_SWITCH/layer2-vlan/100", {}, None)
+
+    def test_preflight_is_read_only_and_exposes_drift(self):
+        initial = state("remove")
+        plan = prepare(initial, "remove", ["3", "4"])
+        sim = Simulator(initial)
+        with patch("aruba_central.vlan_change.perform") as write:
+            result = preflight(Mock(), plan, reader=sim.read)
+            self.assertEqual(result["status"], "fresh_plan_matches")
+            self.assertFalse(result["write_authorized"])
+            self.assertFalse(result["write_permissions_verified"])
+            self.assertEqual(result["central_mutations"], 0)
+            sim.state["dependencies"]["3"]["roles"]["r"] = {"name": "r"}
+            result = preflight(Mock(), plan, reader=sim.read)
+            self.assertEqual(result["status"], "plan_drift_detected")
+            self.assertEqual(result["changed_sections"], ["dependencies"])
+            sim.state["svis"]["3"] = ["100"]
+            self.assertEqual(preflight(Mock(), plan, reader=sim.read)["status"], "plan_reconstruction_blocked")
+            write.assert_not_called()
+        result = preflight(Mock(), plan, reader=Mock(side_effect=ValueError))
+        self.assertEqual(result["status"], "capture_unqualified")
+
+    def test_dependency_drift_prevents_any_mutation(self):
+        initial = state("remove")
+        plan = prepare(initial, "remove", ["3", "4"])
+        changed = copy.deepcopy(initial)
+        changed["dependencies"]["3"]["roles"]["r"] = {"name": "r"}
+        reader = Mock(side_effect=[initial, changed, initial])
+        with patch("aruba_central.vlan_change.perform") as write:
+            result = execute(Mock(), plan, Mock(), reader=reader, attempts=1)
+            self.assertEqual(result, "restored")
+            write.assert_not_called()
+
+    def test_strict_vlan_count_rejects_unconfirmed_scope(self):
+        from aruba_central.central_tool import vlan_rows, VLANResponseError
+        client = Mock()
+        client.get.return_value = {"l2-vlan": [BODY]}
+        params = {"view-type": "LOCAL", "scope-id": "3", "effective": "true"}
+        self.assertEqual(vlan_rows(client, **params), [BODY])
+        with self.assertRaises(VLANResponseError):
+            vlan_rows(client, require_count=True, **params)
+        client.get.return_value = {"metadata": {"total": 1}, "l2-vlan": [BODY]}
+        self.assertEqual(vlan_rows(client, require_count=True, **params), [BODY])
+        client.get.return_value = {"metadata": {"count_objects_in_module": {"ANY": 2}}, "l2-vlan": [BODY]}
+        with self.assertRaises(VLANResponseError):
+            vlan_rows(client, require_count=True, **params)
