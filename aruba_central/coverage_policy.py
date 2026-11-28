@@ -86,3 +86,57 @@ def gap_handling(row, context):
                 return f"No individual candidates planned; {empty}/{len(reads)} unverified empty collection responses, other views require review; absence not established"
         return "No individual candidates planned; absence not established"
     return f"{count} individual candidates planned; no matching GET attempt recorded"
+
+
+# Stable review buckets, independent of the transport status and module qualification.
+DISPOSITIONS = {
+    "privacy_excluded": "Privacy exclusion",
+    "principal_required": "Principal selector required",
+    "failed_read": "Failed read review",
+    "mixed_read": "Mixed read review",
+    "response_observed": "Response observed",
+    "planned_not_read": "Planned detail not read",
+    "no_candidates": "No planned detail candidates",
+    "plan_unqualified": "Detail plan unqualified",
+    "observed_id_required": "Observed service identity required",
+    "adapter_available": "Capture adapter available",
+    "selector_review": "Resource selector review",
+    "contract_review": "Resource contract review",
+}
+
+
+def endpoint_disposition(row, context):
+    """One actionable disposition per path, not a completeness or support claim."""
+    path = row["path"]
+    endpoint = path[len(ALPHA) + 1:] if path.startswith(ALPHA + "/") else ""
+    handling = ENDPOINTS.get(endpoint, "")
+    if "excluded_" in handling:
+        return "privacy_excluded"
+    if row.get("attempted"):
+        if not row.get("received"):
+            return "failed_read"
+        if row.get("status") == "mixed_outcomes":
+            return "mixed_read"
+        return "response_observed"
+    if handling == "requires_user_principal_name":
+        return "principal_required"
+    if handling == "observed_id_only":
+        return "observed_id_required"
+    if endpoint in NAC_CAPTURE:
+        return "adapter_available"
+    match = re.fullmatch(re.escape(ALPHA) + r"/([a-z][a-z0-9-]*)/:([a-z][a-z0-9-]*)", path)
+    if match and context["contracts"].get(match[1]) == match[2]:
+        plan = context["plan"]
+        candidates = plan.get("candidate_reads_by_module")
+        if match[1] not in plan.get("supported_modules", []) or not isinstance(candidates, dict):
+            return "plan_unqualified"
+        count = candidates.get(match[1], 0)
+        if type(count) is not int or count < 0:
+            return "plan_unqualified"
+        # An observed positive omitted by the planner is not a no-candidate disposition.
+        if count or "saved detail plan omitted" in gap_handling(row, context):
+            return "planned_not_read"
+        return "no_candidates"
+    if any(part.startswith((":", "{")) for part in path.split("/")):
+        return "selector_review"
+    return "contract_review"
