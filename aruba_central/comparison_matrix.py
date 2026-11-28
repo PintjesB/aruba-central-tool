@@ -1,6 +1,7 @@
 """Side-by-side captured configuration comparison across scopes."""
 from .central_tool import canonical, profile_body
-from .workspace_ui import e, page, intro, table, tr, setting_value, badge
+from .workspace_ui import e, page, intro, table, tr, setting_value, badge, property_table, raw
+from .standard_evidence import conflicting_profiles
 from .workspace_views import load, scope_filter_form, module_options, url
 
 
@@ -13,16 +14,31 @@ def comparison_matrix(bundle, persona, module, identity, scopes, *, view="effect
     names = {s["id"]: s for s in entry["scopes"]}
     if module not in entry["modules"] or any(sid not in names for sid in scopes):
         raise ValueError("Unknown comparison scope or module")
-    observations = {r["scope"]: r.get(view + "_view", {}) for r in entry["modules"][module]["scope_results"]}
+    from collections import defaultdict
+    observations = defaultdict(list)
+    for record in entry["modules"][module]["scope_results"]:
+        observations[record["scope"]].append(record.get(view + "_view", {}))
+    direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {})
     columns = []
     for sid in scopes:
-        capture = observations.get(sid, {})
-        raw = capture.get("profiles", {}).get(identity) if capture.get("status") == "list_parsed" else None
-        body = profile_body(raw) if isinstance(raw, dict) else None
-        state = ("observed" if body is not None else "confirmed_absent" if capture.get("status") == "list_parsed"
-                 and capture.get("count_confirmed") is True else "unqualified")
+        records = observations[sid]
+        capture = records[0] if len(records) == 1 else {}
+        if capture.get("pagination_status") not in (None, "complete", "pagination_exhausted"):
+            capture = {**capture, "count_confirmed": False}
+        observed = capture.get("profiles", {}).get(identity) if capture.get("status") == "list_parsed" else None
+        body = profile_body(observed) if isinstance(observed, dict) else None
+        counted = capture.get("status") == "list_parsed" and capture.get("count_confirmed") is True
+        individual = direct.get(sid, {}).get(module, {}).get(identity, {}).get(view, {})
+        individual_body = profile_body(individual["profile"]) if individual.get("status") == "identity_observed" and isinstance(individual.get("profile"), dict) else None
+        conflict = conflicting_profiles(bundle, persona, module, sid, capture, {identity}, side=view).get(identity)
+        state = ("individual_conflict" if conflict else "ambiguous_collection" if len(records) > 1
+                 else "observed" if body is not None else "individual_only" if individual_body is not None
+                 else "confirmed_absent" if counted else "unqualified")
         columns.append({"scope": sid, "name": names[sid].get("name") or sid, "kind": names[sid]["kind"],
-                        "state": state, "body": body, "count_confirmed": capture.get("count_confirmed") is True})
+                        "state": state, "body": body if state == "observed" else None,
+                        "count_confirmed": counted, "collection_body": body, "individual_body": individual_body,
+                        "individual_status": individual.get("status", "not_collected"),
+                        "collection_conflict": conflict, "collection_records": len(records)})
     rows = []
     def compare_fields(path, cells):
         observed = [cell["value"] for cell in cells if cell["state"] == "observed"]
@@ -93,6 +109,15 @@ def matrix_view(workspace, query):
             capture = record.get(view + "_view", {})
             if capture.get("status") == "list_parsed":
                 observed.update(capture.get("profiles", {}))
+    if module:
+        direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {})
+        known_scopes = {s["id"] for s in entry["scopes"]}
+        for sid, modules in direct.items():
+            if sid not in known_scopes or (scopes and sid not in scopes):
+                continue
+            observed.update(identity for identity, sides in modules.get(module, {}).items()
+                            if sides.get(view, {}).get("status") == "identity_observed"
+                            and isinstance(sides[view].get("profile"), dict))
     options = "".join(f'<option value="{e(value)}"></option>' for value in sorted(observed))
     controls = controls.replace('<button type="submit">Compare scopes</button>',
         f'<label>Exact profile identity<input name="identity" list="matrix-identities" value="{e(identity)}" maxlength="512"></label>'
@@ -100,7 +125,7 @@ def matrix_view(workspace, query):
     controls = controls.replace('class="button reset-link" href="' + url(root, "compare", snapshot=name) + '"',
         'class="button reset-link" href="' + url(root, "compare", snapshot=name, mode="matrix") + '"')
     controls += '<p class="filter-hint">Choose scopes and a module, then submit to populate the observed profile suggestions. Manual identities remain valid for absence checks.</p>'
-    body += '<section>' + controls + '<p class="note">Use the same device function and profile identity. Missing fields, confirmed profile absence and unavailable reads are distinct. This compares collection evidence, not deployed behavior or a removal simulation.</p></section>'
+    body += '<section>' + controls + '<p class="note">Use the same device function and profile identity. Missing fields, confirmed profile absence and unavailable reads are distinct. This compares collection evidence and retains independent profile observations, not deployed behavior or a removal simulation.</p></section>'
     scopes = [sid for sid in slots if sid]
     if module and identity and scopes:
         if len(scopes) < 2 or len(set(scopes)) != len(scopes):
@@ -108,7 +133,9 @@ def matrix_view(workspace, query):
         else:
             result = comparison_matrix(bundle, persona, module, identity, scopes, view=view, depth=depth)
             labels = {"observed": "Profile observed", "confirmed_absent": "Profile absent (count confirmed)",
-                      "unqualified": "Read or presence unqualified", "not_returned": "Field not returned"}
+                      "unqualified": "Read or presence unqualified", "not_returned": "Field not returned",
+                      "individual_conflict": "Conflicting profile evidence", "individual_only": "Individual identity only",
+                      "ambiguous_collection": "Duplicate collection observations"}
             headers = ("Setting", "Comparison") + tuple(c["kind"].title() + " / " + c["name"] for c in result["columns"])
             rows = [tr("Profile evidence", "", *(badge(labels[c["state"]]) for c in result["columns"])),
                     tr("Collection count", "", *(e("Confirmed" if c["count_confirmed"] else "Unverified") for c in result["columns"]))]
@@ -130,4 +157,17 @@ def matrix_view(workspace, query):
                 rows.append(tr(e(row["field"]), badge({"matching": "Observed values match", "different": "Observed values differ",
                     "unqualified": "Insufficient comparison"}[row["state"]]), *cells))
             body += '<section><h2>Profile comparison: ' + e(identity) + '</h2>' + table(headers, rows, search=False, style="setting-table") + '</section>'
+            independent = [c for c in result["columns"] if c["state"] in ("individual_conflict", "individual_only", "ambiguous_collection")]
+            if independent:
+                body += '<section><h2>Independent profile evidence</h2><p>Disputed or individual-only profiles do not participate in qualified field matching. Review the literal observations separately.</p>'
+                for column in independent:
+                    body += '<h3>' + e(column["name"]) + ' · ' + e(labels[column["state"]]) + '</h3>'
+                    body += '<p>Collection observations: ' + str(column["collection_records"]) + '. Individual status: ' + e(column["individual_status"]) + '</p>'
+                    if column["collection_body"] is not None:
+                        body += '<h4>Captured collection body</h4>' + property_table(column["collection_body"])
+                    if column["individual_body"] is not None:
+                        body += '<h4>Captured individual body</h4>' + property_table(column["individual_body"])
+                    if column["collection_conflict"]:
+                        body += raw(column["collection_conflict"], "Exact contradiction evidence")
+                body += '</section>'
     return page("Compare devices", body, workspace.nav(name))
