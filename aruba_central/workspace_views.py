@@ -2132,13 +2132,19 @@ def coverage_view(workspace, query):
         body += '<p class="note">Search by endpoint or category to identify collection gaps. Path parameters and query values are not recorded. A received response may still be empty, partial or uninterpretable. Not attempted includes endpoints outside the collection scope.</p>'
         labels = {"not_attempted": "Not attempted", "no_response": "No successful response",
                   "mixed_outcomes": "Mixed outcomes", "response_received": "Response received"}
-        from .coverage_policy import keyed_gap_context, gap_handling
+        from .coverage_policy import keyed_gap_context, gap_handling, endpoint_disposition, DISPOSITIONS
+        from .coverage_navigation import endpoint_disposition_summary
         gap_context = keyed_gap_context(bundle)
-        ordered_operations = sorted(operations, key=lambda r: ({"no_response": 0, "mixed_outcomes": 1, "not_attempted": 2,
-                                                      "response_received": 3}.get(r["status"], 4), r["path"]))
+        operations = [{**r, "disposition": endpoint_disposition(r, gap_context)} for r in operations]
+        body += endpoint_disposition_summary(root, name, operations, query, DISPOSITIONS)
+        priority = ("planned_not_read", "failed_read", "mixed_read", "adapter_available",
+                    "plan_unqualified", "contract_review", "selector_review", "observed_id_required",
+                    "no_candidates", "principal_required", "privacy_excluded", "response_observed")
+        ordered_operations = sorted(operations, key=lambda r: (priority.index(r["disposition"]), r["path"]))
         operation_batch, operation_controls = coverage_batch(root, name, query, "operations", ordered_operations,
             lambda r: " ".join((*r["groups"], r["path"], labels.get(r["status"], r["status"]),
                 str(r["attempted"]), str(r["received"]), " ".join(f"{pretty(k)}: {v}" for k, v in r["outcomes"].items()),
+                "disposition:" + r["disposition"], DISPOSITIONS[r["disposition"]],
                 gap_handling(r, gap_context))))
         body += operation_controls
         operation_rows = []
@@ -2147,7 +2153,8 @@ def coverage_view(workspace, query):
             operation_rows.append(tr(e(", ".join(row["groups"])), e(row["path"]),
                                      e(labels.get(row["status"], row["status"])),
                                      str(row["attempted"]), str(row["received"]), e(outcomes or "None"),
-                                     e(gap_handling(row, gap_context))))
+                                     e(DISPOSITIONS[row["disposition"]]) + "<small>" +
+                                     e(gap_handling(row, gap_context)) + "</small>"))
         body += table(("Category", "GET path", "Read result", "Attempts", "Responses", "Outcomes", "Current handling / next step"), operation_rows, search=True)
         body += '<p class="note">Current handling describes tool policy, not whether the saved capture attempted or qualified the endpoint. A path selector is not the only possible required parameter.</p>'
         body += '<p>Other or ambiguous GET paths: ' + str(sum(ledger.get("unmatched_get_outcomes", {}).values())) + ' calls. These are not attributed to a documented path.</p></section>'

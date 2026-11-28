@@ -58,3 +58,45 @@ class CoveragePolicyTests(unittest.TestCase):
             result = keyed_profile_read(client, module, key, identity, {}, None)
             client.get.assert_called_once_with(ALPHA + "/" + module + "/" + identity)
             self.assertEqual(result["status"], "identity_observed")
+
+
+    def test_endpoint_dispositions_keep_policy_and_transport_separate(self):
+        from aruba_central.coverage_policy import endpoint_disposition, keyed_gap_context
+        context = keyed_gap_context({"keyed_profile_details": {
+            "supported_modules": ["roles"], "candidate_reads_by_module": {"roles": 2}}})
+        def classify(suffix, **values):
+            return endpoint_disposition({"path": ALPHA + "/" + suffix, **values}, context)
+        self.assertEqual(classify("roles/:name"), "planned_not_read")
+        self.assertEqual(classify("roles/:name", attempted=2, received=1, status="mixed_outcomes"), "mixed_read")
+        self.assertEqual(classify("roles/:name", attempted=1, received=0), "failed_read")
+        self.assertEqual(classify("roles/:name", attempted=1, received=1), "response_observed")
+        self.assertEqual(classify("cnac-named-mpsk-reg", attempted=1, received=1), "privacy_excluded")
+        self.assertEqual(classify("cnac-certificate"), "principal_required")
+        self.assertEqual(classify("cnac-job/:job-id/status"), "observed_id_required")
+        self.assertEqual(classify("cnac-job"), "adapter_available")
+        self.assertEqual(classify("hypothetical/:id"), "selector_review")
+        self.assertEqual(classify("hypothetical"), "contract_review")
+        context["plan"]["candidate_reads_by_module"]["roles"] = 0
+        self.assertEqual(classify("roles/:name"), "no_candidates")
+        context["plan"]["candidate_reads_by_module"]["roles"] = False
+        self.assertEqual(classify("roles/:name"), "plan_unqualified")
+        context["plan"] = {}
+        self.assertEqual(classify("roles/:name"), "plan_unqualified")
+
+    def test_endpoint_backlog_keeps_every_documented_path(self):
+        from aruba_central.coverage_policy import endpoint_disposition, keyed_gap_context, DISPOSITIONS
+        from aruba_central.coverage_navigation import endpoint_disposition_summary, coverage_batch
+        rows = [{"path": ALPHA + "/roles/:name"}, {"path": ALPHA + "/cnac-visitor"},
+                {"path": ALPHA + "/custom-get-api", "attempted": 1, "received": 0}]
+        context = keyed_gap_context({})
+        for row in rows:
+            row["disposition"] = endpoint_disposition(row, context)
+            self.assertIn(row["disposition"], DISPOSITIONS)
+        query = {"coverage_table": "operations", "coverage_q": "disposition:privacy_excluded"}
+        html = endpoint_disposition_summary("/test/", "config-audit-example.json", rows, query, DISPOSITIONS)
+        self.assertIn("<strong>3</strong><span>All documented paths</span>", html)
+        self.assertIn('aria-current="true"', html)
+        self.assertIn("coverage_q=disposition%3Aprivacy_excluded", html)
+        batch, _ = coverage_batch("/test/", "config-audit-example.json", query, "operations", rows,
+                                  lambda row: row["path"] + " disposition:" + row["disposition"])
+        self.assertEqual(batch, [rows[1]])

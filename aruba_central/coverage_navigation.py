@@ -99,3 +99,20 @@ def coverage_batch(root, snapshot, query, section, records, search_text, *, page
     if offset and not batch:
         controls += f'<a class="button" href="{url(root, "coverage", **params) + anchor}">First batch</a> '
     return batch, controls
+
+
+def endpoint_disposition_summary(root, snapshot, records, query, labels):
+    """Counts cover all saved paths, not only the loaded table batch."""
+    counts = Counter(row["disposition"] for row in records)
+    selected = query.get("coverage_q", "") if query.get("coverage_table") == "operations" else ""
+    def item(key, label, count):
+        token = "disposition:" + key if key else ""
+        href = url(root, "coverage", snapshot=snapshot, coverage_table="operations",
+                   **({"coverage_q": token} if token else {})) + "#coverage-operations"
+        current = ' aria-current="true"' if selected == token else ""
+        return f'<a class="gap-filter"{current} href="{href}"><strong>{count}</strong><span>{e(label)}</span></a>'
+    return ('<h3>Endpoint review backlog</h3><p class="note">One disposition per documented path. '
+            'Counts describe current handling and saved request evidence, not configuration completeness. '
+            'Select a disposition to inspect all matching paths.</p><div class="gap-filter-grid">' +
+            item("", "All documented paths", len(records)) +
+            "".join(item(key, label, counts[key]) for key, label in labels.items() if counts[key]) + "</div>")
