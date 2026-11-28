@@ -76,7 +76,11 @@ def assignment_tuple(row):
     keys = ("scope-id", "device-function", "profile-type", "profile-instance")
     require(all(type(row.get(k)) in (int, str) and str(row[k]) for k in keys),
             "Unqualified assignment record")
-    return [str(row[k]) for k in keys]
+    values = [str(row[k]) for k in keys]
+    if values[2] == "layer2-vlan":
+        require(values[3].isdigit() and 1 <= int(values[3]) <= 4094
+                and values[3] == str(int(values[3])), "Unqualified VLAN assignment identity")
+    return values
 
 
 def capture(client, persona, vid, sources):
@@ -232,6 +236,10 @@ def prepare(state, mode, sources, target=None):
             existing = state["library"].get(vid)
             require(existing is None or exact(existing, body), "Existing Library VLAN differs")
             if existing is None:
+                # Creating a definition could activate a previously dangling
+                # assignment at any function or scope, not only the target.
+                require(not any(a[2:] == ["layer2-vlan", vid] for a in state["assignments"]),
+                        "Missing Library VLAN has existing assignment references")
                 ops.append({"kind": "create_shared", "body": body})
             if direct_assignment(state, target, vid) not in state["assignments"]:
                 require(current is None, "Destination already inherits a VLAN; review assignment precedence manually")
@@ -366,6 +374,7 @@ def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sle
             "Plan is stale or differs from freshly reconstructed plan")
     expected = baseline
     applied = []
+    mutation_attempted = False
     journal.record("prepared", plan=plan)
     def confirm(expected_state, preserve_devices=True, predicate=None):
         current = None
@@ -389,6 +398,7 @@ def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sle
                         "Matching inherited source is not observed")
             after = transition(expected, op)
             journal.record("write_pending", operation=op)
+            mutation_attempted = True
             try:
                 perform(client, persona, vid, op)
             except Exception:
@@ -396,7 +406,12 @@ def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sle
                 # or attempt compensating changes against an uncertain state.
                 journal.record("uncertain_write", operation=op)
                 return "manual_recovery_required"
-            journal.record("write_acknowledged", operation=op)
+            try:
+                journal.record("write_acknowledged", operation=op)
+            except Exception:
+                # A write response without a durable acknowledgement is
+                # uncertain for recovery. Do not attempt further mutations.
+                return "manual_recovery_required"
             applied.append(op)
             expected = after
             def postcondition(current):
@@ -419,16 +434,22 @@ def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sle
         return "verified_complete"
     except Exception:
         journal.record("verification_failed")
+        if not mutation_attempted:
+            journal.record("blocked_before_write")
+            return "blocked_before_write"
         try:
             for op in reversed(applied):
                 current = read()
-                require(exact(direct_state(current), direct_state(expected)), "Unknown drift; cannot safely compensate")
+                require(exact(direct_state(current), direct_state(expected))
+                        and exact(current.get("dependencies", {}), baseline.get("dependencies", {})),
+                        "Unknown direct state or dependency drift; cannot safely compensate")
                 undo = inverse(op)
                 after = transition(expected, undo)
                 journal.record("rollback_pending", operation=undo)
                 perform(client, persona, vid, undo)
                 journal.record("rollback_acknowledged", operation=undo)
-                current, ok = confirm(after, preserve_devices=False)
+                current, ok = confirm(after, preserve_devices=False,
+                    predicate=lambda s: exact(s.get("dependencies", {}), baseline.get("dependencies", {})))
                 require(ok, "Rollback operation not confirmed")
                 expected = after
                 journal.record("rollback_verified", operation=undo)
@@ -454,17 +475,32 @@ def main():
     f = sub.add_parser("preflight", help="Read-only fresh reconstruction of a private lab plan")
     f.add_argument("plan", type=Path)
     f.add_argument("--output", type=Path, required=True)
+    j = sub.add_parser("inspect-journal", help="Inspect a private laboratory journal without writes")
+    j.add_argument("journal", type=Path)
+    j.add_argument("--output", type=Path, required=True)
+    j.add_argument("--live", action="store_true", help="Compare with fresh read-only Central evidence")
     a = sub.add_parser("apply")
     a.add_argument("plan", type=Path)
     a.add_argument("--approve", required=True, help="Exact SHA256 of reviewed plan")
     a.add_argument("--lab-only", action="store_true", required=True)
     a.add_argument("--journal", type=Path, required=True)
-    for cmd in (p, f, a):
+    for cmd in (p, f, j, a):
         cmd.add_argument("--region", choices=EU_REGIONS)
     args = parser.parse_args()
     try:
-        if args.command in ("apply", "preflight"):
-            plan = json.loads(args.plan.read_text(encoding="utf-8"))
+        if args.command == "inspect-journal":
+            from .vlan_recovery import read_journal, recovery_report
+            require(not args.output.exists() and not args.output.is_symlink(), "Recovery output already exists")
+            replay = read_journal(args.journal)
+            plan = replay["plan"]
+            if not args.live:
+                report = recovery_report(replay)
+                write_private(args.output, report)
+                print("Read-only laboratory journal inspection:", report["journal_status"])
+                return 0
+        if args.command in ("apply", "preflight", "inspect-journal"):
+            if args.command != "inspect-journal":
+                plan = json.loads(args.plan.read_text(encoding="utf-8"))
             require(plan.get("schema") == 1 and plan.get("kind") == "lab_vlan_plan"
                     and plan.get("production_qualified") is False, "Invalid laboratory plan")
             if args.command == "apply":
@@ -491,6 +527,15 @@ def main():
                 print("Laboratory preview only; no writes. Approval SHA256:", digest(plan))
                 return 0
             require(client.base == preferred, "Connected region differs from plan")
+            if args.command == "inspect-journal":
+                try:
+                    current = capture(client, plan["persona"], plan["vlan"], plan["sources"])
+                except (ValueError, KeyError, TypeError, OSError, RuntimeError):
+                    current = None
+                report = recovery_report(replay, current=current, live_requested=True)
+                write_private(args.output, report)
+                print("Read-only laboratory journal inspection:", report["live_comparison"])
+                return 0 if current is not None else 1
             if args.command == "preflight":
                 report = preflight(client, plan)
                 write_private(args.output, report)
