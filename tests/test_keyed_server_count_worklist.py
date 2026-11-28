@@ -13,6 +13,8 @@ class KeyedServerCountWorklistTests(unittest.TestCase):
         def read(count,body):
             return {"status":"identity_observed","profile":body,
                     "differences":field_differences({**body,"servers-count":count},body)}
+        for invalid_count in (-1, 4294967296, True):
+            self.assertIsNone(server_count_category(read(invalid_count, {"servers": []})))
         data=fixture()
         reads={"consistent":read(1,{"servers":[{"name":"server"}]}),
                "unavailable":read(0,{}),"mismatch":read(2,{"servers":[]})}
