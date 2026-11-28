@@ -85,6 +85,22 @@ field.addEventListener('input',sync);sync();
             (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>'
              if module in entry["modules"] else f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
          for row in result["recipients"]], search=True) + '</section>'
+    dependencies = result["dependencies"]
+    dep_counts = Counter(row["status"] for row in dependencies["rows"])
+    from .vlan_membership import target_label
+    body += '<section><h2>Destination dependency evidence</h2><p>Reference candidates extracted from the selected Library body are evaluated separately against each known destination device. Named VLAN mappings can differ by device. A matching identity or body is not proof of usable configuration; unresolved identities, set membership and conflicting evidence need review. No transitive completeness or deployment claim.</p>'
+    body += metrics([("Observed reference candidates", len(dependencies["rows"]), "Device / field observations"),
+                     ("Target observed", dep_counts["observed"], "Current collection identity"),
+                     ("Unresolved or not observed", dep_counts["unresolved"] + dep_counts["not_observed"] + dep_counts["individual_only"], "Includes incomplete collection evidence"),
+                     ("Evidence conflicts", dep_counts["evidence_conflict"], "Library or recipient collection disagrees with individual read")])
+    body += table(("Device", "Source field", "Target module", "Target", "Evidence", "Library comparison", "Reference semantics", "Review"), [
+        tr(e(row["name"]), e(" / ".join(map(str, row["path"]))), e(module_label(row["target_module"])), e(target_label(row)),
+           e(pretty(row["status"])) + "<small>" + e(pretty(row["target_evidence"])) + "</small>",
+           e(pretty(row["library_comparison"])), e(pretty(row["semantics"])),
+           (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=row["target_module"], scope=row["device"], identity=row["target"], view="all")}">Open target</a>'
+            if row["target"] is not None and row["target_module"] in entry["modules"] else
+            f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
+        for row in sorted(dependencies["rows"], key=lambda r: (r["status"] == "observed", r["name"], r["target_module"], target_label(r)))], search=True) + '</section>'
     if result["unknown_members"]:
         body += '<section><h2>Unresolved destination membership</h2>' + table(("Device", "Evidence"), [
             tr(e(names[sid]), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
