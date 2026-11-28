@@ -129,13 +129,31 @@ def inspect_workspace(directory, snapshot=None):
     name = snapshot or files[0].name
     bundle = workspace.reviewed_snapshot(name)
     binding = snapshot_binding(workspace, name, bundle)
-    candidates, counts = candidate_requests(workspace.consolidation_snapshot(bundle))
+    findings = workspace.consolidation_snapshot(bundle)
+    candidates, counts = candidate_requests(findings)
+    action_counts = Counter()
+    body_blocks = Counter()
+    known_actions = {"remove_override", "promote_local", "reuse_library", "default_review",
+                     "conflict", "create_library", "unassigned_library"}
+    for finding in findings:
+        if finding.get("module") != "layer2-vlan":
+            continue
+        action = finding.get("action")
+        action_counts[action if action in known_actions else "other"] += 1
+        if action not in ("remove_override", "promote_local") or finding.get("preview_selectable") is not True:
+            continue
+        try:
+            writable(finding.get("local"))
+        except LabEvidenceError as exc:
+            body_blocks[str(exc)] += 1
     report = {"schema": 1, "kind": "anonymous_vlan_review_qualification", "counts": counts,
               "supported_options": len(candidates), "central_mutations": 0,
+              "actions": dict(action_counts), "lab_body_block_reasons": dict(body_blocks),
               "write_authorized": False, "safe_to_apply": False, "production_qualified": False,
               "status": "no_supported_saved_candidate", "live_qualification": "not_requested"}
+    fallback = (workspace, name, bundle, binding, None, None)
     if not candidates:
-        return report, None
+        return report, fallback
     # Choose one bounded read-only candidate. The selection is independently
     # reconstructed; the actual plan is never published or executed.
     for request in candidates:
@@ -157,14 +175,15 @@ def inspect_workspace(directory, snapshot=None):
                       selected_source_devices=len(request["sources"]))
         return report, (workspace, name, bundle, binding, request, identity)
     report["status"] = "saved_selection_blocked"
-    return report, None
+    return report, fallback
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--snapshot")
-    parser.add_argument("--live", action="store_true", help="Read fresh Central evidence for one supported proposal; no writes")
+    parser.add_argument("--live", action="store_true", help="Read fresh VLAN discovery evidence and optionally qualify one supported proposal; no writes")
+    parser.add_argument("--max-scopes", type=int, choices=range(1, 41), default=20, help="Bound independent live VLAN discovery scope reads")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():
@@ -173,7 +192,7 @@ def main():
         report, context = inspect_workspace(args.directory, args.snapshot)
         if args.live and context is not None:
             workspace, name, bundle, binding, request, identity = context
-            region = identity["region"]
+            region = bundle["region"]
             if region not in EU_REGIONS:
                 raise ValueError("Unqualified API region")
             token = os.getenv("CENTRAL_ACCESS_TOKEN")
@@ -185,7 +204,12 @@ def main():
             client = Central(region, token, client_id, secret)
             try:
                 detect_region(client, region)
-                report["live_qualification"] = qualify_candidate(client, request, identity)
+                from .vlan_live_baseline import read_only_baseline
+                report["live_baseline"] = read_only_baseline(client, bundle, max_scopes=args.max_scopes)
+                if request is not None and report["live_baseline"]["status"] == "read_only_baseline_collected":
+                    report["live_qualification"] = qualify_candidate(client, request, identity)
+                else:
+                    report["live_qualification"] = "no_supported_candidate" if request is None else "identity_continuity_unqualified"
             finally:
                 client.client_id = client.client_secret = client.token = None
             if snapshot_binding(workspace, name, bundle) != binding:

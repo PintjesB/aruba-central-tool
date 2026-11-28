@@ -51,3 +51,21 @@ class VlanReviewQualificationTests(unittest.TestCase):
             self.assertEqual(qualify_candidate(Mock(), request, identity, reader=Mock(return_value=changed))["status"],
                              "saved_source_body_changed")
             write.assert_not_called()
+
+    def test_baseline_reads_even_without_supported_candidate(self):
+        import tempfile
+        from pathlib import Path
+        from aruba_central.vlan_review_qualification import inspect_workspace
+        from test_consolidation import fixture
+        data = fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            name = "config-audit-example.json"
+            (Path(tmp) / name).write_text(json.dumps(data))
+            with patch("aruba_central.config_app.Workspace.consolidation_snapshot",
+                       return_value=[{**self.finding(), "action": "conflict"}]):
+                report, context = inspect_workspace(Path(tmp), name)
+                self.assertEqual(report["supported_options"], 0)
+                self.assertEqual(report["actions"], {"conflict": 1})
+                self.assertIsNotNone(context)
+                self.assertIsNone(context[4])
+                self.assertEqual(context[2]["kind"], "configuration_audit")
