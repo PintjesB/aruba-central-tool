@@ -1775,6 +1775,9 @@ def library_view(workspace, query):
 
 
 def inventory_view(workspace, query):
+    if query.get("mode") == "security":
+        from .switch_security_view import switch_security_view
+        return switch_security_view(workspace, query)
     if query.get("mode") == "groups":
         from .group_review_view import group_review_view
         return group_review_view(workspace, query)
@@ -1800,6 +1803,7 @@ def inventory_view(workspace, query):
                            f'{qualified}/{totals[sid]}', ((f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a> · ' + f'<a href="{url(root, "overrides", snapshot=name, persona=persona, device=sid)}">Compare overrides</a> · ') if s["kind"] == "device" else "") + f'<a href="{href}">Open configuration</a>'))
     return page("Scopes", intro("Inventory", "Browse captured devices and configuration scopes.", picker)
                 + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="groups")}">Review device groups</a></p>'
+                + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="security")}">Review switch security</a></p>'
                 + '<section>' + table(("Scope / device", "Type", "Function", "Qualified modules", ""), rows, search=True) + '</section>', workspace.nav(name))
 
 
