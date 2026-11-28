@@ -171,7 +171,7 @@ class VlanChangeTests(unittest.TestCase):
         reader = Mock(side_effect=[initial, changed, initial])
         with patch("aruba_central.vlan_change.perform") as write:
             result = execute(Mock(), plan, Mock(), reader=reader, attempts=1)
-            self.assertEqual(result, "restored")
+            self.assertEqual(result, "blocked_before_write")
             write.assert_not_called()
 
     def test_strict_vlan_count_rejects_unconfirmed_scope(self):
@@ -187,3 +187,35 @@ class VlanChangeTests(unittest.TestCase):
         client.get.return_value = {"metadata": {"count_objects_in_module": {"ANY": 2}}, "l2-vlan": [BODY]}
         with self.assertRaises(VLANResponseError):
             vlan_rows(client, require_count=True, **params)
+
+    def test_dangling_library_assignment_and_noncanonical_vlan_identity_block(self):
+        from aruba_central.vlan_change import assignment_tuple
+        initial = state("library")
+        initial["assignments"] = [["999", "AGG_SWITCH", "layer2-vlan", "100"]]
+        with self.assertRaisesRegex(ValueError, "existing assignment references"):
+            prepare(initial, "library", ["3", "4"], "2")
+        with self.assertRaises(ValueError):
+            assignment_tuple({"scope-id": 3, "device-function": "ACCESS_SWITCH",
+                              "profile-type": "layer2-vlan", "profile-instance": "0100"})
+
+    def test_no_rollback_after_dependency_drift_or_journal_ack_failure(self):
+        initial = state("remove")
+        plan = prepare(initial, "remove", ["3", "4"])
+        sim = Simulator(initial)
+        def drift(*args):
+            sim.write(*args)
+            sim.state["dependencies"]["3"]["roles"]["new"] = {"name": "new"}
+        with patch("aruba_central.vlan_change.perform", side_effect=drift):
+            result = execute(Mock(), plan, Mock(), reader=sim.read, attempts=1)
+        self.assertEqual(result, "manual_recovery_required")
+        self.assertEqual(sim.calls, ["delete_local"])
+        sim = Simulator(initial)
+        journal = Mock()
+        def record(event, **kwargs):
+            if event == "write_acknowledged":
+                raise OSError("journal unavailable")
+        journal.record.side_effect = record
+        with patch("aruba_central.vlan_change.perform", side_effect=sim.write):
+            result = execute(Mock(), plan, journal, reader=sim.read, attempts=1)
+        self.assertEqual(result, "manual_recovery_required")
+        self.assertEqual(sim.calls, ["delete_local"])
