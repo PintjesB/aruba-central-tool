@@ -82,7 +82,8 @@ field.addEventListener('input',sync);sync();
             "Observed" if row["existing_same_profile_recipient"] else "Not observed",
             e(", ".join(names.get(p["scope"], p["scope"]) + " / " + p["identity"] for p in row["existing_placements"]) or "None observed")
             + ("<small>Other atomic profile observed</small>" if row["other_atomic_profile_observed"] else ""),
-            f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>')
+            (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>'
+             if module in entry["modules"] else f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
          for row in result["recipients"]], search=True) + '</section>'
     if result["unknown_members"]:
         body += '<section><h2>Unresolved destination membership</h2>' + table(("Device", "Evidence"), [
