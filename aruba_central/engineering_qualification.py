@@ -5,6 +5,7 @@ from .assessment_review import (assessment, SECURITY_REASONS, ACL_REASONS, SEQUE
 from .dependency_evidence import REFERENCE_SEMANTICS, reference_semantics
 from .policy_service_review import SERVICE_STATES
 from .policy_transport_review import TRANSPORT_STATES
+from .standard_evidence import CONFLICT_KINDS
 
 # Fixed output keys only. Do not serialize action names, checkpoint data,
 # timestamps, names, identities, values or any raw report structures.
@@ -17,7 +18,7 @@ FIELDS={
                    "reference_alternative_same_site_observation","reference_alternative_any","reference_alternative_none",
                    "both_ends","source_only","target_only","other_conflict","unknown_identity","named_target_not_observed","named_target_unqualified",
                    "reference_absent_set_source_fields","compact_membership","compact_membership_fields","compact_membership_members",
-                   "compact_membership_unresolved_fields","compact_membership_absent_fields","compact_membership_conflicting_fields","unresolved_member_equivalents") + tuple("reference_absence_"+key for key in REFERENCE_SEMANTICS),
+                   "compact_membership_unresolved_fields","compact_membership_absent_fields","compact_membership_conflicting_fields","unresolved_member_equivalents") + tuple("reference_absence_"+key for key in REFERENCE_SEMANTICS) + tuple("reference_conflict_"+key for key in CONFLICT_KINDS),
     "identity_collisions":("groups","same_context_groups","linked_individual_responses","linked_same_context_responses"),
     "variants":("groups","explicit","groups_with_conflicts","mixed_site_groups"),
     "policy_rules":("groups","groups_with_findings","observations","groups_with_unsupported_rules","unsupported_schema_groups","unsupported_rule_occurrences","unsupported_order_occurrences",
