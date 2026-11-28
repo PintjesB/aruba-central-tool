@@ -177,7 +177,10 @@ def assessment_view(workspace, query):
         ("Literal transport clauses",rules.get("transport_literal_clauses_observed",0),"Explicitly captured source/destination comparisons"),
         ("Unqualified transport port clauses",rules.get("transport_port_clause_unqualified",0),"Missing or unsupported operators")]
     body += '<section><h2>Policy definition evidence</h2><p>Service observations may repeat across captured locations. Transport rows are grouped policy body records. Neither count establishes effective rule matching.</p>'+table(("Evidence","Observations","Interpretation",""),[
-        linked(label,count,hint,"advanced",workflow="rules") for label,count,hint in service_rows])+'</section>'
+        linked(label,count,hint,"advanced",workflow="rules",policy_filter=selector)
+        for (label,count,hint),selector in zip(service_rows,(
+            "service:literal_service_observed","service:protocol_only_observed","service:service_schema_unqualified",
+            "transport:literal_clauses_observed","transport:port_clause_unqualified"))])+'</section>'
     body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
     body += '<section><h2>Assessment scope</h2><p>Counts describe independent worklists and may overlap. They must not be summed as unique defects, affected devices or safe removals. No health score is inferred from missing or partial evidence.</p>'
     body += '<p>' + e(str(consolidation["reviewable"])) + ' consolidation groups are selectable for preview; ' + e(str(engineering["ports_in_groups"])) + ' ports occur in repeated-setting groups.</p>'
