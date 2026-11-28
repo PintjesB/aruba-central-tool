@@ -9,7 +9,9 @@ from .policy_service_review import SERVICE_STATES
 from .policy_transport_review import TRANSPORT_STATES
 from .policy_clause_evidence import policy_clause_gaps
 from .policy_sequence_review import policy_sequence_reviews
-from .dependency_evidence import reference_semantics, REFERENCE_SEMANTICS
+from .dependency_evidence import (reference_semantics, REFERENCE_SEMANTICS,
+                                  REFERENCE_ALTERNATIVE_CONTEXTS, positive_reference_contexts,
+                                  named_target_without_positive_context)
 
 SECURITY_REASONS = ("rule_not_object", "additional_rule_fields", "condition_not_object",
     "unsupported_condition_fields", "unsupported_condition_type", "unsupported_rule_type",
@@ -114,13 +116,17 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
         else:
             continue
         reference_reasons[reason]+=1
-    reference_contexts = ("library_definition","other_function_same_scope","same_site_observation")
+    reference_contexts = REFERENCE_ALTERNATIVE_CONTEXTS
     reference_alternatives = Counter()
+    distinct_named_gaps = set()
+    named_gap_observations = 0
     for ref in engineering["references"]:
         if ref["status"] != "unresolved" or ref.get("target") is None or ref.get("source_evidence") == "nac_enforcement":
             continue
-        contexts = {obs.get("context") for obs in ref.get("target_alternative_observations",[])
-                    if obs.get("status") == "identity_observed" and obs.get("context") in reference_contexts}
+        contexts = positive_reference_contexts(ref)
+        if named_target_without_positive_context(ref):
+            distinct_named_gaps.add((ref["target_module"], ref["target"]))
+            named_gap_observations += 1
         reference_alternatives.update(contexts)
         reference_alternatives["any" if contexts else "none"] += 1
     scope_reasons=Counter(row.get("scope_resolution","unknown") for row in assignments["rows"] if not row["scope_resolved"])
@@ -155,6 +161,8 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 "reference_target_count_confirmed_absence": sum(member_count(r) for r in engineering["references"] if r.get("target_evidence") in ("count_confirmed_absence","set_count_confirmed_absence")),
                 "unresolved_reference_target_individual_identity": sum(r.get("status") == "unresolved" and r.get("target_individual_status") == "identity_observed" for r in engineering["references"]),
                 **{"reference_alternative_"+key:reference_alternatives[key] for key in reference_contexts+("any","none")},
+                "reference_distinct_named_targets_without_positive_context": len(distinct_named_gaps),
+                "reference_named_observations_without_positive_context": named_gap_observations,
                 "unresolved_references": sum(ref["status"] not in ("observed", "definition_observed") and ref.get("source_evidence")!="nac_enforcement" for ref in engineering["references"]),
                 "unresolved_member_equivalents":sum(member_count(ref) for ref in engineering["references"] if ref["status"] not in ("observed","definition_observed") and ref.get("source_evidence")!="nac_enforcement"),
                 "compact_membership_conflicting_fields":compact_fields["conflicting_observation"],
