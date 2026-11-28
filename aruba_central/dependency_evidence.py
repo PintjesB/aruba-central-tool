@@ -41,7 +41,7 @@ def qualify_reference_edges(bundle, references, effective):
              for persona, entry in bundle["results"].items()}
     cache = {}
     conflict_kinds={}
-    from .standard_evidence import body_conflict_kind
+    from .standard_evidence import profile_conflict_kind
     def individual(persona, sid, module, identity, side):
         if identity is None:
             return {}
@@ -66,7 +66,7 @@ def qualify_reference_edges(bundle, references, effective):
         profile = collection.get("profiles", {}).get(identity)
         # Positive evidence can contradict only an observed body or a
         # count-confirmed absence, never an unqualified collection gap.
-        kind = ("count_confirmed_absence" if collection.get("count_confirmed") is True else None) if profile is None else body_conflict_kind(profile_body(profile),profile_body(read["profile"]))
+        kind = ("count_confirmed_absence" if collection.get("count_confirmed") is True else None) if profile is None else profile_conflict_kind(module,profile_body(profile),profile_body(read["profile"]))
         conflict_kinds[key]=kind
         cache[key] = kind is not None
         return cache[key]

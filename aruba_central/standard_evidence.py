@@ -19,12 +19,15 @@ def conflicting_profiles(bundle,persona,module,scope,view,identities=None,*,side
             saved=profile_body(raw)
             if canonical(saved)!=canonical(body):
                 output[identity]={"collection_state":"present","collection_body":saved,"individual_body":body}
+                if module=="server-groups":
+                    output[identity]["difference_kind"]=profile_conflict_kind(module,saved,body)
         elif view.get("count_confirmed") is True:
             output[identity]={"collection_state":"count_confirmed_absent","individual_body":body}
     return output
 
 CONFLICT_KINDS=("count_confirmed_absence","collection_missing_fields","individual_missing_fields",
-                "field_presence_difference","list_order_difference","value_difference","mixed_difference")
+                "field_presence_difference","list_order_difference","value_difference","mixed_difference",
+                "server_count_consistent_omission","server_count_list_unavailable","server_count_mismatch")
 
 
 def body_conflict_kind(collection, individual):
@@ -55,3 +58,20 @@ def body_conflict_kind(collection, individual):
     if flags=={"collection_missing_fields","individual_missing_fields"}:
         return "field_presence_difference"
     return "mixed_difference"
+
+
+def profile_conflict_kind(module, collection, individual):
+    """Distinguish the captured servers-count projection from other changes.
+
+    The live probe identifies servers-count, not the documented count-servers.
+    Only the sole omitted root field and an exactly equal remaining body
+    qualify for this descriptive classification. No raw conflict is suppressed.
+    """
+    if module=="server-groups" and "servers-count" in collection and "servers-count" not in individual:
+        count=collection["servers-count"]
+        if type(count) is int and 0<=count<=4294967295 and canonical({k:v for k,v in collection.items() if k!="servers-count"})==canonical(individual):
+            servers=individual.get("servers")
+            if not isinstance(servers,list):
+                return "server_count_list_unavailable"
+            return "server_count_consistent_omission" if count==len(servers) else "server_count_mismatch"
+    return body_conflict_kind(collection,individual)
