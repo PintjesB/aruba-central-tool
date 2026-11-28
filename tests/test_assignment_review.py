@@ -258,3 +258,24 @@ class AssignmentReviewTests(unittest.TestCase):
             self.assertIn("review-119",w.assignments({**query,"detail":"assignment","index":"119","binding":binding}))
             with self.assertRaises(ValueError):
                 w.assignments({**query,"assignment_offset":"150"})
+
+    def test_monitoring_gap_is_independent_of_configuration_and_membership(self):
+        from aruba_central.assignment_review import filter_assignment_review
+        entry = fixture(group="Office", global_="Office")
+        body = {"vlan": 20, "name": "Office"}
+        entry["modules"]["layer2-vlan"]["scope_results"].append({"scope": "5", "effective_view": {
+            "status": "list_parsed", "count_confirmed": True, "profiles": {"20": {**body, "@": {"aruba-annotation:object_type": "SHARED"}}}}})
+        bundle = {"results": {"ACCESS_SWITCH": entry}, "library": {
+            "modules": {"layer2-vlan": {"status": "list_parsed", "profiles": {"20": body}}},
+            "assignments": {"status": "response_received", "rows": [
+                {"profile-type": "layer2-vlan", "profile-instance": "20", "device-function": "ACCESS_SWITCH", "scope-id": "1"}]}},
+            "operational_vlans": {"ACCESS_SWITCH": {"5": {"status": "response_received", "payload": {"vlans": []}}}}}
+        report = assignment_review(bundle)
+        selected = filter_assignment_review(report, state="operational_not_observed")
+        self.assertEqual(len(selected["rows"]), 1)
+        recipient = next(d for d in selected["rows"][0]["recipients"] if d["scope"] == "5")
+        self.assertEqual(recipient["status"], "matching_shared")
+        self.assertEqual(recipient["operational_vlan"]["status"], "not_observed")
+        self.assertFalse(recipient["operational_vlan"]["usage_verified"])
+        bundle["operational_vlans"]["ACCESS_SWITCH"]["5"]["payload"]["vlans"] = [{"id": 20}]
+        self.assertEqual(filter_assignment_review(assignment_review(bundle), state="operational_not_observed")["rows"], [])
