@@ -69,3 +69,33 @@ def switch_security_review(bundle, persona, device):
                              "observations": observations, "conflict": conflict})
     return {"modules": modules, "rows": rows, "complete": False,
             "operational_protection_verified": False, "safe_to_apply": False}
+
+
+def anonymous_switch_security_review(bundle):
+    """Fixed module/field/state counters; no customer values or selectors."""
+    from collections import Counter
+    states = {"profile_unavailable", "not_returned", "null_returned", "settings_observed",
+              "empty_object", "shape_unqualified"}
+    counts = Counter()
+    devices = 0
+    conflicts = 0
+    for persona, entry in bundle.get("results", {}).items():
+        if persona not in PERSONAS:
+            continue
+        for scope in entry.get("scopes", []):
+            if scope["kind"] != "device":
+                continue
+            devices += 1
+            result = switch_security_review(bundle, persona, scope["id"])
+            for row in result["rows"]:
+                conflicts += row["conflict"]
+                for side, observations in row["observations"].items():
+                    for source in ("collection", "individual"):
+                        state = observations[source]["state"]
+                        counts[row["module"], row["field"], side, source,
+                               state if state in states else "unknown"] += 1
+    return {"switches_reviewed": devices, "conflicting_field_observations": conflicts,
+            "observations": [{"module": module, "field": field, "view": view, "source": source,
+                              "state": state, "count": count}
+                             for (module, field, view, source, state), count in sorted(counts.items())],
+            "complete": False, "operational_protection_verified": False, "safe_to_apply": False}
