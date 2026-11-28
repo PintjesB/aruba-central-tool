@@ -1,0 +1,92 @@
+"""Private, review-only Library assignment planning in the existing workspace."""
+from collections import Counter
+from .assignment_plan import assignment_plan_preview
+from .consolidation import placement_index
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, persona_label
+from .workspace_views import load, select, url
+
+
+def assignment_plan_view(workspace, query):
+    loaded, empty = load(workspace, query, "Library assignments", "assignments")
+    if empty:
+        return empty
+    root, name, bundle, picker = loaded
+    body = intro("Bulk assignment planning", "Select an existing Library profile and one or more destination scopes. Review observed recipients and placement overlaps.", picker)
+    body += f'<p><a href="{url(root, "assignments", snapshot=name)}">Return to observed assignments</a></p>'
+    personas = sorted(bundle["results"])
+    if not personas:
+        return page("Bulk assignment planning", body, workspace.nav(name))
+    persona = query.get("persona") or personas[0]
+    if persona not in personas:
+        raise ValueError("Unknown device function")
+    library = (bundle.get("library") or {}).get("modules", {})
+    modules = {m: v["profiles"] for m, v in library.items() if v.get("status") == "list_parsed"
+               and isinstance(v.get("profiles"), dict) and v["profiles"]}
+    module, identity = query.get("module", ""), query.get("identity", "")
+    if module and module not in modules:
+        raise ValueError("Unknown or unqualified Library collection")
+    entry = bundle["results"][persona]
+    _, scopes, names, recipient_sets = placement_index(entry["scopes"])
+    targets = [sid.strip() for sid in query.get("scope_ids", "").split(",")] if query.get("scope_ids") else []
+    allowed = {sid for sid, s in scopes.items() if s["kind"] in ("global", "collection", "site", "group", "device")}
+    if any(sid not in allowed for sid in targets) or len(targets) > 100 or len(set(targets)) != len(targets):
+        raise ValueError("Unknown, duplicate or excessive assignment destinations")
+    common = {"snapshot": name, "mode": "plan", "persona": persona, "module": module, "identity": identity}
+    controls = (f'<form method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
+                '<div class="filter-bar">' + select("persona", [(p, persona_label(p)) for p in personas], persona, "Device function")
+                + select("module", [("", "Select Library collection")] + [(m, module_label(m)) for m in sorted(modules)], module, "Library collection")
+                + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
+                + '<datalist id="assignment-plan-identities">' + "".join(f'<option value="{e(i)}"></option>' for i in sorted(modules.get(module, {}))) + '</datalist>'
+                + '<button type="submit">Review selection</button></div>'
+                + '<p class="filter-hint">Submit the selected collection to populate profile suggestions. To change device function, clear the destination selection first.</p>'
+                + f'<label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label>')
+    scope_rows = []
+    for sid in sorted(allowed, key=lambda sid: (scopes[sid]["kind"] == "device", scopes[sid]["kind"], names[sid].casefold(), sid)):
+        known, unknown = recipient_sets[sid]
+        checked = " checked" if sid in targets else ""
+        scope_rows.append(tr(f'<input type="checkbox" data-assignment-target="{e(sid)}" aria-label="{e("Select " + names[sid] + " (" + sid + ")")}"{checked}>',
+                             e(names[sid]), e(pretty(scopes[sid]["kind"])), e(sid), str(len(known)), str(len(unknown))))
+    body += '<section><h2>Proposed destinations</h2>' + controls + table(
+        ("Select", "Scope", "Type", "Scope ID", "Known devices", "Unknown membership"), scope_rows, search=True)
+    body += '<p><button type="submit">Preview selected scopes</button> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></p></form>'
+    body += """<script>
+(function(){
+const field=document.getElementById('assignment-plan-targets');
+const boxes=Array.from(document.querySelectorAll('[data-assignment-target]'));
+function read(){return new Set(field.value.split(',').map(x=>x.trim()).filter(Boolean));}
+function sync(){const ids=read();boxes.forEach(b=>b.checked=ids.has(b.dataset.assignmentTarget));}
+boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read();if(b.checked)ids.add(b.dataset.assignmentTarget);else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');}));
+field.addEventListener('input',sync);sync();
+})();
+</script>"""
+    body += '<p class="note">This is a local review, not an assignment request. Scope applicability, full recipient coverage, precedence, permissions and deployment behavior are not verified.</p></section>'
+    if not (module and identity and targets):
+        return page("Bulk assignment planning", body, workspace.nav(name))
+    result = assignment_plan_preview(bundle, persona, module, identity, targets)
+    counts = Counter(row["status"] for row in result["recipients"])
+    body += metrics([("Distinct observed recipients", len(result["recipients"]), "Union of selected targets"),
+                     ("Additional observed recipients", len(result["additional_observed_recipients"]), "Not covered by observed same-profile assignments"),
+                     ("Unknown membership", len(result["unknown_members"]), "Distinct unresolved devices"),
+                     ("Different effective body", counts["different_body"], "Observed comparison only"),
+                     ("Overlapping proposed targets", sum(r["multiple_proposed_targets"] for r in result["recipients"]), "Same device in multiple selected scopes")])
+    body += '<section><h2>Scope placement review</h2>' + table(("Destination", "Type", "Same assignment", "Known devices", "Unknown membership", "Evidence"), [
+        tr(e(row["name"]), e(pretty(row["kind"])), "Observed" if row["assignment_observed"] else "Not observed",
+           str(row["known_members"]), str(row["unknown_members"]),
+           f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=module, identity=identity, scope=row["scope"])}">Observed assignments</a>')
+        for row in result["targets"]], search=True) + '</section>'
+    if result["library_individual_conflict"]:
+        body += '<section class="review-decision"><strong>Library collection and individual profile evidence disagree.</strong> Review before planning a change.</section>'
+    body += '<section><h2>Recipient review</h2><p>Matching bodies do not prove assignment source. Multiple destinations or existing atomic-module profiles require precedence review.</p>' + table(
+        ("Device", "Selected destinations", "Current effective comparison", "Observed same-profile recipient", "Existing relevant placements", "Review"),
+        [tr(e(row["name"]), e(", ".join(names[sid] for sid in row["targets"])), e(pretty(row["status"])),
+            "Observed" if row["existing_same_profile_recipient"] else "Not observed",
+            e(", ".join(names.get(p["scope"], p["scope"]) + " / " + p["identity"] for p in row["existing_placements"]) or "None observed")
+            + ("<small>Other atomic profile observed</small>" if row["other_atomic_profile_observed"] else ""),
+            f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>')
+         for row in result["recipients"]], search=True) + '</section>'
+    if result["unknown_members"]:
+        body += '<section><h2>Unresolved destination membership</h2>' + table(("Device", "Evidence"), [
+            tr(e(names[sid]), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
+            for sid in result["unknown_members"]], search=True) + '</section>'
+    body += '<section><h2>Capture limitations</h2><p>Unresolved relevant existing assignment scopes: ' + str(len(result["unresolved_existing_placements"])) + '. Invalid assignment records in capture: ' + str(result["invalid_assignment_records"]) + '. Existing same-profile assignments with unknown device membership: ' + str(len(result["existing_same_profile_unknown"])) + ' distinct devices. These observations do not establish assignment completeness.</p><p>No operations generated. Review supported scope and module semantics, exact membership, current assignments and deployment before any change.</p></section>'
+    return page("Bulk assignment planning", body, workspace.nav(name))
