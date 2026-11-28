@@ -25,6 +25,19 @@ SERVER_COUNT_CATEGORIES={"server_count_consistent_omission":"Count-consistent se
                          "server_count_mismatch":"Server-group count mismatch"}
 
 
+def server_count_summary(bundle):
+    """Count distinct individual GET observations, not their referring edges."""
+    counts = dict.fromkeys(SERVER_COUNT_CATEGORIES, 0)
+    for scopes in ((bundle.get("keyed_profile_details") or {}).get("profiles") or {}).values():
+        for modules in scopes.values():
+            for views in modules.get("server-groups", {}).values():
+                for read in views.values():
+                    category = server_count_category(read)
+                    if category is not None:
+                        counts[category] += 1
+    return counts
+
+
 def keyed_observations(bundle):
     names = {(p, str(s["id"])): s.get("name") or s["id"]
              for p, entry in bundle.get("results", {}).items() for s in entry.get("scopes", [])}
