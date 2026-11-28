@@ -1,6 +1,6 @@
 """Separate observed API coverage from current endpoint handling policy."""
 from .nac_service_probe import ENDPOINTS
-from .central_tool import ALPHA, keyed_profile_contracts, observed_profile_candidates
+from .central_tool import ALPHA, CONFIG, keyed_profile_contracts, observed_profile_candidates
 import re
 
 NAC_CAPTURE = {"cnac-dpp-reg": "Bounded DPP registration summary",
@@ -24,7 +24,22 @@ NAC_HANDLING = {
 }
 
 
+# HPE September 2025: device-collections GET replaced by device-groups.
+# HPE February 2026: v1 group/site/collection and hierarchy GETs introduced.
+# Alternate response receipt is not proof of matching bodies or completeness.
+SCOPE_ALTERNATES = {
+    ALPHA + "/device-collections": CONFIG + "/device-groups",
+    ALPHA + "/device-groups": CONFIG + "/device-groups",
+    ALPHA + "/sites": CONFIG + "/sites",
+    ALPHA + "/site-collections": CONFIG + "/site-collections",
+}
+
+
 def operation_handling(path):
+    if path in SCOPE_ALTERNATES:
+        return ("Removed path; current scope inventory uses " if path.endswith("/device-collections")
+                else "Current scope inventory uses ") + SCOPE_ALTERNATES[path]
+
     prefix = ALPHA + "/"
     if path.startswith(prefix):
         endpoint = path[len(prefix):]
@@ -43,11 +58,25 @@ def coverage_action(row):
             "read_state": row.get("status", "not_attempted")}
 
 
+def alternate_response_observed(path, context):
+    rows = context.get("ledger", {}).get(path, [])
+    if len(rows) != 1:
+        return False
+    attempted, received = (rows[0].get(key) for key in ("attempted", "received"))
+    return type(attempted) is int and type(received) is int and 0 < received <= attempted
+
+
 def keyed_gap_context(bundle):
     """Use the actual saved detail plan, not a guessed reason for absence."""
+    from collections import defaultdict
+    ledger = defaultdict(list)
+    for row in (bundle.get("api_read_coverage") or {}).get("operations", []):
+        if isinstance(row, dict) and isinstance(row.get("path"), str):
+            ledger[row["path"]].append(row)
     return {"contracts": keyed_profile_contracts(include_raw=True),
             "plan": bundle.get("keyed_profile_details") or {},
-            "raw": bundle.get("unadapted_profiles") or {}}
+            "raw": bundle.get("unadapted_profiles") or {},
+            "ledger": ledger}
 
 
 def gap_handling(row, context):
@@ -55,6 +84,9 @@ def gap_handling(row, context):
     base = operation_handling(path)
     if row.get("attempted"):
         return base
+    if path in SCOPE_ALTERNATES:
+        return base + ("; response observed in this capture" if alternate_response_observed(SCOPE_ALTERNATES[path], context)
+                       else "; alternate response not established") + "; equivalence unverified"
     match = re.fullmatch(re.escape(ALPHA) + r"/([a-z][a-z0-9-]*)/:([a-z][a-z0-9-]*)", path)
     if not match or context["contracts"].get(match[1]) != match[2]:
         return base
@@ -102,6 +134,8 @@ DISPOSITIONS = {
     "adapter_available": "Capture adapter available",
     "selector_review": "Resource selector review",
     "contract_review": "Resource contract review",
+    "alternate_observed": "Current API response observed",
+    "alternate_unqualified": "Current API response unverified",
 }
 
 
@@ -118,6 +152,8 @@ def endpoint_disposition(row, context):
         if row.get("status") == "mixed_outcomes":
             return "mixed_read"
         return "response_observed"
+    if path in SCOPE_ALTERNATES:
+        return "alternate_observed" if alternate_response_observed(SCOPE_ALTERNATES[path], context) else "alternate_unqualified"
     if handling == "requires_user_principal_name":
         return "principal_required"
     if handling == "observed_id_only":

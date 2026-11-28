@@ -100,3 +100,20 @@ class CoveragePolicyTests(unittest.TestCase):
         batch, _ = coverage_batch("/test/", "config-audit-example.json", query, "operations", rows,
                                   lambda row: row["path"] + " disposition:" + row["disposition"])
         self.assertEqual(batch, [rows[1]])
+
+
+    def test_legacy_scope_paths_have_current_api_evidence_not_equivalence(self):
+        from aruba_central.coverage_policy import endpoint_disposition, keyed_gap_context, gap_handling, SCOPE_ALTERNATES
+        for old, current in SCOPE_ALTERNATES.items():
+            row = {"path": old, "attempted": 0, "received": 0}
+            self.assertEqual(endpoint_disposition(row, keyed_gap_context({})), "alternate_unqualified")
+            evidence = {"path": current, "attempted": 2, "received": 1}
+            bundle = {"api_read_coverage": {"operations": [row, evidence]}}
+            context = keyed_gap_context(bundle)
+            self.assertEqual(endpoint_disposition(row, context), "alternate_observed")
+            self.assertIn("equivalence unverified", gap_handling(row, context))
+            self.assertIn(current, gap_handling(row, context))
+            self.assertEqual(endpoint_disposition({**row, "attempted": 1}, context), "failed_read")
+            for rows in ([evidence, evidence], [{**evidence, "received": True}], [{**evidence, "received": 3}]):
+                self.assertEqual(endpoint_disposition(row, keyed_gap_context(
+                    {"api_read_coverage": {"operations": rows}})), "alternate_unqualified")
