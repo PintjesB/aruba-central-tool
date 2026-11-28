@@ -41,3 +41,21 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(report["policy_rules"]["groups_with_findings"], 1)
         self.assertEqual(report["policy_sequences"]["cross_policy_candidates"], 2)
         self.assertTrue(report["checkpoint"]["mixed_capture_times"])
+
+    def test_conflict_counts_are_per_record_per_kind_and_preserve_blocking_state(self):
+        base={"status":"conflicting_observation","source_body_conflict":True,
+              "source_conflict_kind":"server_count_consistent_omission","target_body_conflict":True,
+              "target_conflict_kind":"server_count_consistent_omission","target_module":"server-groups",
+              "source_module":"server-groups","target":"g","source":"g","persona":"Library","scope":"",
+              "source_view":"library","path":["server-name"]}
+        records=[base,{**base,"target_conflict_kind":"server_count_list_unavailable"}]
+        from aruba_central.advanced_review import advanced_analysis
+        data=fixture()
+        engineering=advanced_analysis(data)
+        engineering["references"]=records
+        report=assessment(data,engineering=engineering)
+        counts=report["engineering"]
+        self.assertEqual(counts["conflicting_reference_observations"],2)
+        self.assertEqual(counts["reference_conflict_server_count_consistent_omission"],2)
+        self.assertEqual(counts["reference_conflict_server_count_list_unavailable"],1)
+        self.assertFalse(report["safe_to_apply"])
