@@ -1464,10 +1464,10 @@ def engineering_view(workspace, query):
             observations = finding["findings"]
             rows.append(tr(e(module_label(finding["module"])), e(finding["identity"]), e(persona_label(finding["persona"])),
                            str(len(finding["locations"])), str(finding["rules"]), str(finding["unsupported_rules"]),
-                           str(len(observations)), badge(pretty(finding["status"])) + ('<small>'+e(pretty(finding["body_shape"]))+'</small>' if finding.get("body_shape") and finding["status"]=="rule_schema_unqualified" else ""),
+                           str(len(observations)), str(matches) if policy_filter else "—", badge(pretty(finding["status"])) + ('<small>'+e(pretty(finding["body_shape"]))+'</small>' if finding.get("body_shape") and finding["status"]=="rule_schema_unqualified" else ""),
                            policy_control("rules", index, "Review rules")))
     panel("rules", "Policy rule review", "Inspect duplicate conditions, differing actions, partial intersections and broader matches within captured ordered policies. Role ACLs also compare literal IPv4 and IPv6 destinations within the same explicit source role and VRF. Unsupported matches and missing order remain unqualified; do not treat these as proven unreachable rules.",
-          ("Module", "Policy", "Function", "Locations", "Rules", "Unsupported", "Observations", "Evidence", ""), rows, counts["rules"])
+          ("Module", "Policy", "Function", "Locations", "Rules", "Unsupported", "Observations", "Matching evidence", "Evidence", ""), rows, counts["rules"])
     if selected == "rules":
         filter_form = (f'<form class="filter-bar" method="get" action="{e(root+"advanced")}">'
                        f'<input type="hidden" name="snapshot" value="{e(name)}">'
