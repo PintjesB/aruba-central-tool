@@ -51,6 +51,7 @@ def assessment_view(workspace, query):
         linked("Parsed views without confirmed count", parsed-confirmed, "Verify missing collection counts", "coverage"),
         linked("Unresolved dependency records", engineering["unresolved_references"], "Compact VLAN sets count once; individual membership evidence is retained", "advanced", workflow="references"),
         linked("Conditional NAC enforcement observations", engineering["conditional_nac_observations"], "Review potential role and VLAN consumers separately from device references", "nac"),
+        linked("Contradictory dependency observations", engineering["conflicting_reference_observations"], "Review differences without assuming conflicting responses are equivalent", "advanced", workflow="references", ref_state="conflicting_observation"),
         linked("Contradictory policy bodies", rules["individual_conflict_groups"], "Inspect contradictory individual and collection evidence", "advanced", workflow="rules"),
         linked("Assignments with unresolved scope", assignments["unknown_scopes"], "Verify membership and scope identity", "assignments", state="scope_unresolved"),
         linked("Policy groups with unsupported rule evidence", rules["groups_with_unsupported_rules"], "Qualify rule schemas and predicates", "advanced", workflow="rules"),
@@ -76,6 +77,14 @@ def assessment_view(workspace, query):
         linked("Assignment function not collected", assignments["function_not_collected"], "Check the assigned device function", "assignments", state="function_not_collected"),
         linked("Assignment scope observed in another function", assignments["scope_observed_other_function"], "Inspect other-function scope evidence without inferring recipients", "assignments", state="scope_observed_other_function"),
         linked("Assignment scope not observed", assignments["scope_not_observed"], "Establish the assigned scope identity", "assignments", state="scope_not_observed")]
+    count_discrepancies=(
+        ("server_count_consistent_omission","Count-consistent server-group omission","Other fields and ordered server list match; raw response difference remains blocking"),
+        ("server_count_list_unavailable","Server-group count without server list","Confirm server membership independently; an absent list is not empty"),
+        ("server_count_mismatch","Server-group count mismatch","Review the count against the observed list"))
+    for kind,label,hint in count_discrepancies:
+        count=engineering.get("reference_conflict_"+kind,0)
+        if count:
+            evidence_breakdown.append(linked(label,count,hint,"advanced",workflow="references",ref_state="conflicting_observation",ref_conflict_kind=kind))
     opportunities = [
         linked("Matching override candidates", report["actions"].get("remove_override", 0), "Verify nearest inherited definition", "advisor", finding="remove_override"),
         linked("Repeated local profile groups", report["actions"].get("promote_local", 0), "Review intended placement", "advisor", finding="promote_local"),
@@ -161,6 +170,14 @@ def assessment_view(workspace, query):
     body += '</section><script>' + BULK_REVIEW_JS + '</script>'
     body += '<section><h2>Evidence to resolve</h2>' + table(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
     body += '<section><h2>Evidence gap breakdown</h2><p>Independent observations; counts can overlap and are not unique defects. Target evidence filters apply to the complete captured reference worklist.</p>' + table(("Evidence gap", "Observed count", "Next step", ""), evidence_breakdown) + "</section>"
+    service_rows=[
+        ("Explicit TCP/UDP service definitions",rules.get("service_literal_service_observed",0),"Explicit port comparison or list"),
+        ("Explicit IP protocol-only definitions",rules.get("service_protocol_only_observed",0),"No port or ALG semantics inferred"),
+        ("Service definitions requiring interpretation",rules.get("service_service_schema_unqualified",0),"Omitted operators, ALG or other unsupported shapes"),
+        ("Literal transport clauses",rules.get("transport_literal_clauses_observed",0),"Explicitly captured source/destination comparisons"),
+        ("Unqualified transport port clauses",rules.get("transport_port_clause_unqualified",0),"Missing or unsupported operators")]
+    body += '<section><h2>Policy definition evidence</h2><p>Service observations may repeat across captured locations. Transport rows are grouped policy body records. Neither count establishes effective rule matching.</p>'+table(("Evidence","Observations","Interpretation",""),[
+        linked(label,count,hint,"advanced",workflow="rules") for label,count,hint in service_rows])+'</section>'
     body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
     body += '<section><h2>Assessment scope</h2><p>Counts describe independent worklists and may overlap. They must not be summed as unique defects, affected devices or safe removals. No health score is inferred from missing or partial evidence.</p>'
     body += '<p>' + e(str(consolidation["reviewable"])) + ' consolidation groups are selectable for preview; ' + e(str(engineering["ports_in_groups"])) + ' ports occur in repeated-setting groups.</p>'
