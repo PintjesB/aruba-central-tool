@@ -1173,6 +1173,19 @@ def policy_rule_detail(finding):
                + ('<small>Conditional exact port if omitted operator means EQ (unverified)</small>'+property_table(ref["conditional_single_port"]) if ref.get("conditional_single_port") else ""))
             for group in evidence for ref in group["references"]])
         detail += raw(evidence,"Full private grouped service evidence (all locations)")
+    if finding.get("network_group_evidence"):
+        from .policy_network_group_review import grouped_network_group_evidence
+        evidence = grouped_network_group_evidence(finding["network_group_evidence"])
+        detail += '<h3>Referenced network groups</h3><p>Trace documented exclusion identities in the same captured effective scope or Library. Inversion, address family and item counts are literal observations. Missing flags are not defaults. Address, port, interface and other match semantics remain unverified.</p>'
+        def chain_summary(ref):
+            return " → ".join(node["identity"] for node in ref["chain"]) or "Unavailable"
+        def components(ref):
+            return "".join("<small>"+e(node["identity"])+"</small>"+property_table(node["components"]) for node in ref["chain"])
+        detail += table(("Contexts","Condition field","Group","Evidence","Exclusion chain","Captured components"),[
+            tr(str(len(group["locations"])), e(" / ".join(map(str,ref["path"]))), e(ref["group"] or "Unknown"),
+               e(pretty(ref["status"])), e(chain_summary(ref)), components(ref))
+            for group in evidence for ref in group["references"]])
+        detail += raw(evidence,"Full private network group definitions and locations")
     if finding.get("unsupported_predicate_shapes"):
         detail += '<h3>Unsupported predicate structure</h3><p>These fixed categories describe captured shapes, not matching semantics.</p>'+table(("Reason","Condition type","Rule type","Source","Destination","Additional sections","Rules"),[
             tr(e(pretty(v["reason"])),e(pretty(v["condition_shape"])),e(v["rule_kind"]),e(v["source_kind"]),e(v["destination_kind"]),
@@ -1268,7 +1281,9 @@ def policy_evidence_filters():
     from .policy_service_review import SERVICE_STATES
     from .policy_transport_review import TRANSPORT_STATES
     from .policy_clause_evidence import CLAUSE_FILTERS
+    from .policy_network_group_review import NETWORK_GROUP_STATES
     return {"": "All policy bodies", **CLAUSE_FILTERS,
+            **{"network_group:"+state: "Network group: "+pretty(state) for state in NETWORK_GROUP_STATES},
             **{"service:"+state: "Service: "+pretty(state) for state in SERVICE_STATES},
             **{"transport:"+state: "Transport: "+pretty(state) for state in TRANSPORT_STATES}}
 
@@ -1283,8 +1298,11 @@ def policy_evidence_count(group, selector):
         from .policy_clause_evidence import policy_clause_gaps, clause_review_counts
         return clause_review_counts(policy_clause_gaps([group]))[selector]
     kind, state = selector.split(":", 1)
-    records = (ref for location in group.get("service_definition_evidence", [])
-               for ref in location["references"]) if kind == "service" else group.get("transport_evidence", [])
+    if kind in ("service", "network_group"):
+        key = "service_definition_evidence" if kind == "service" else "network_group_evidence"
+        records = (ref for location in group.get(key, []) for ref in location["references"])
+    else:
+        records = group.get("transport_evidence", [])
     return sum(row["status"] == state for row in records)
 
 

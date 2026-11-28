@@ -1,5 +1,5 @@
 """Customer assessment with linked review queues and private JSON report."""
-from .workspace_ui import e, page, intro, metrics, table, tr, module_label, persona_label, badge
+from .workspace_ui import e, page, intro, metrics, table, tr, module_label, persona_label, badge, pretty
 from .workspace_views import load, url
 from .history_view import private_export
 
@@ -193,6 +193,10 @@ def assessment_view(workspace, query):
         for (label,count,hint),selector in zip(service_rows,(
             "service:literal_service_observed","service:protocol_only_observed","service:service_schema_unqualified",
             "transport:literal_clauses_observed","transport:port_clause_unqualified"))])+'</section>'
+    from .policy_network_group_review import NETWORK_GROUP_STATES
+    body += '<section><h2>Network group evidence</h2><p>Captured policy reference occurrences, not unique defects or verified address sets.</p>'+table(("Evidence","Observations","Next step",""),[
+        linked(pretty(state),rules.get("network_group_"+state,0),"Inspect exact group definitions and exclusion chain","advanced",workflow="rules",policy_filter="network_group:"+state)
+        for state in NETWORK_GROUP_STATES])+'</section>'
     from .policy_clause_evidence import CLAUSE_FILTERS, clause_review_counts
     if "policy_clause_gaps" in report:
         clause_counts = clause_review_counts(report["policy_clause_gaps"])

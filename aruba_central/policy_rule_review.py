@@ -351,10 +351,15 @@ def policy_rule_groups(bundle):
     from .standard_evidence import conflicting_profiles
     groups = {}
     from .policy_service_review import service_evidence
+    from .policy_network_group_review import network_group_evidence
     service_views={(persona,row["scope"]):row.get("effective_view",{})
                    for persona,entry in bundle["results"].items()
                    for row in entry["modules"].get("net-services",{}).get("scope_results",[])}
     service_views["Library",""]=(bundle.get("library") or {}).get("modules",{}).get("net-services",{})
+    group_views={(persona,row["scope"]):row.get("effective_view",{})
+                 for persona,entry in bundle["results"].items()
+                 for row in entry["modules"].get("net-groups",{}).get("scope_results",[])}
+    group_views["Library",""]=(bundle.get("library") or {}).get("modules",{}).get("net-groups",{})
     library = (bundle.get("library") or {}).get("modules", {}).get("policies", {})
     library_conflicts = conflicting_profiles(bundle,"Library","policies","",library,side="library")
     def add_conflicts(persona,module,location,conflicts):
@@ -394,6 +399,9 @@ def policy_rule_groups(bundle):
             evidence=service_evidence(bundle,persona,location["scope"],body,service_views.get((persona,location["scope"]),{}))
             if evidence:
                 group.setdefault("service_definition_evidence",[]).append({"location":location,"references":evidence})
+            network=network_group_evidence(bundle,persona,location["scope"],body,group_views.get((persona,location["scope"]),{}))
+            if network:
+                group.setdefault("network_group_evidence",[]).append({"location":location,"references":network})
     modules = ("policies", "role-acls")
     for persona, entry in sorted(bundle["results"].items()):
         scopes = {s["id"]: s for s in entry["scopes"]}
