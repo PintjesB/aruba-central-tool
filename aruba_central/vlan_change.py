@@ -17,13 +17,18 @@ from urllib.parse import quote
 from .central_tool import (ALPHA, VLAN, PERSONAS, EU_REGIONS, Central, canonical,
     detect_region, scan, vlan_map, profile_body, rows, device_identity,
     read_module_view, svi_vlan_id, probe_operational_vlans, parse_reference_ids,
-    write_private)
+    write_private, CONFIG_MODULES)
 from .consolidation import scope_memberships
 
 SIMPLE_FIELDS = {"vlan", "name", "description", "enable", "voice-enable",
                  "is-l3-vlan", "igmp", "mld", "dhcpv4-snooping", "dhcpv6-snooping"}
 OBSERVED_FIELDS = ("name", "taggedPorts", "untaggedPorts", "voice", "ipv4", "status", "type")
 ORDER = ("group", "site", "collection", "global")
+# These are qualified read requirements for the limited lab workflow, not a
+# declaration that every possible reference module has been discovered.
+LAB_DEPENDENCY_MODULES = ("vlan-interfaces", "ethernet-interfaces", "portchannels",
+                          "sw-port-profiles", "interface-profiles", "roles",
+                          "aaa-profile", "aliases", "mgmd-global")
 
 
 def require(condition, message):
@@ -77,7 +82,9 @@ def assignment_tuple(row):
 def capture(client, persona, vid, sources):
     require(persona in PERSONAS and vid.isdigit() and 2 <= int(vid) <= 4094
             and all(isinstance(s, str) and s.isdigit() for s in sources), "Invalid scope or VLAN selectors")
-    snapshot = scan(client, persona)
+    snapshot = scan(client, persona, require_counts=True)
+    require(all(device_identity(row)["persona"] != "UNKNOWN" for row in snapshot.get("excluded_devices", [])),
+            "Inventory contains unqualified device functions")
     scopes = snapshot["scopes"]
     membership = explicit_memberships(scopes)
     state = {"region": snapshot["region"], "persona": persona, "vlan": vid,
@@ -85,7 +92,7 @@ def capture(client, persona, vid, sources):
              "local": {}, "effective": {}, "annotations": {},
              "library": {k: profile_body(v) for k, v in vlan_map(snapshot["library"]).items()},
              "assignments": sorted(assignment_tuple(r) for r in rows(snapshot["assignments_raw"], ("config-assignment",))),
-             "operational": {}, "svis": {}}
+             "operational": {}, "svis": {}, "dependencies": {}}
     require(len({tuple(a) for a in state["assignments"]}) == len(state["assignments"]), "Duplicate assignment records")
     for scope in scopes:
         sid, kind = scope["id"], scope["kind"]
@@ -112,9 +119,17 @@ def capture(client, persona, vid, sources):
         require(kind == "device", "Only device sources are supported")
         params = {"view-type": "LOCAL", "scope-id": sid, "device-function": persona,
                   "effective": "true", "detailed": "true"}
-        svi = read_module_view(client, "vlan-interfaces", "id", params)
-        require(svi["status"] == "list_parsed", "SVI evidence unavailable")
-        state["svis"][sid] = sorted(svi_vlan_id(v) for v in svi["profiles"].values())
+        dependencies = {}
+        for module in LAB_DEPENDENCY_MODULES:
+            identity = CONFIG_MODULES[module][0]
+            view = read_module_view(client, module, identity, params)
+            require(view.get("status") == "list_parsed" and view.get("count_confirmed") is True,
+                    "Dependency collection count or identity unqualified: " + module)
+            dependencies[module] = {key: profile_body(value) for key, value in view["profiles"].items()}
+        state["dependencies"][sid] = dependencies
+        ids = [svi_vlan_id(value) for value in dependencies["vlan-interfaces"].values()]
+        require(len(set(ids)) == len(ids), "Duplicate SVI identity")
+        state["svis"][sid] = sorted(ids)
         evidence = probe_operational_vlans(client, metadata)
         require(evidence["status"] == "response_received", "Operational VLAN evidence unavailable")
         payload = evidence["payload"]
@@ -240,7 +255,8 @@ def direct_state(state):
 
 def device_state(state):
     return {"effective": {sid: state["effective"][sid] for sid in state["memberships"]},
-            "operational": state["operational"], "svis": state["svis"]}
+            "operational": state["operational"], "svis": state["svis"],
+            "dependencies": state.get("dependencies", {})}
 
 
 def transition(state, op):
@@ -307,6 +323,33 @@ class Journal:
         self.file.write(canonical({"status": status, **data}) + "\n")
         self.file.flush()
         os.fsync(self.file.fileno())
+
+
+def preflight(client, plan, *, reader=capture):
+    """Fresh read-only reconstruction; never implies permission to write."""
+    report = {"schema": 1, "kind": "lab_vlan_preflight", "write_authorized": False,
+              "write_permissions_verified": False, "production_qualified": False,
+              "central_mutations": 0, "plan_sha256": digest(plan),
+              "status": "capture_unqualified", "changed_sections": []}
+    try:
+        current = reader(client, plan["persona"], plan["vlan"], plan["sources"])
+    except (ValueError, KeyError, OSError, RuntimeError):
+        return report
+    baseline = plan["baseline"]
+    sections = ("region", "persona", "vlan", "scope_identity", "memberships", "kinds",
+                "local", "effective", "annotations", "library", "assignments", "operational",
+                "svis", "dependencies")
+    report["changed_sections"] = [key for key in sections
+                                  if key not in baseline or key not in current or not exact(baseline[key], current[key])]
+    try:
+        rebuilt = prepare(current, plan["mode"], plan["sources"], plan["target"])
+    except (ValueError, KeyError, TypeError):
+        report["status"] = "plan_reconstruction_blocked"
+        return report
+    report["status"] = "fresh_plan_matches" if exact(rebuilt, plan) else "plan_drift_detected"
+    report["source_devices"] = len(rebuilt["sources"])
+    report["operations"] = len(rebuilt["operations"])
+    return report
 
 
 def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sleep):
@@ -408,24 +451,31 @@ def main():
     p.add_argument("--source", action="append", required=True)
     p.add_argument("--target")
     p.add_argument("--output", type=Path, required=True)
+    f = sub.add_parser("preflight", help="Read-only fresh reconstruction of a private lab plan")
+    f.add_argument("plan", type=Path)
+    f.add_argument("--output", type=Path, required=True)
     a = sub.add_parser("apply")
     a.add_argument("plan", type=Path)
     a.add_argument("--approve", required=True, help="Exact SHA256 of reviewed plan")
     a.add_argument("--lab-only", action="store_true", required=True)
     a.add_argument("--journal", type=Path, required=True)
-    for cmd in (p, a):
+    for cmd in (p, f, a):
         cmd.add_argument("--region", choices=EU_REGIONS)
     args = parser.parse_args()
     try:
-        if args.command == "apply":
+        if args.command in ("apply", "preflight"):
             plan = json.loads(args.plan.read_text(encoding="utf-8"))
-            require(plan.get("kind") == "lab_vlan_plan" and plan.get("production_qualified") is False,
-                    "Invalid laboratory plan")
-            require(digest(plan) == args.approve, "Approval digest mismatch")
+            require(plan.get("schema") == 1 and plan.get("kind") == "lab_vlan_plan"
+                    and plan.get("production_qualified") is False, "Invalid laboratory plan")
+            if args.command == "apply":
+                require(digest(plan) == args.approve, "Approval digest mismatch")
             require(args.region is None or args.region == plan["region"], "Region mismatch")
             preferred = plan["region"]
             require(preferred in EU_REGIONS, "Invalid plan region")
-            require(not args.journal.exists(), "Journal already exists")
+            if args.command == "apply":
+                require(not args.journal.exists(), "Journal already exists")
+            else:
+                require(not args.output.exists() and not args.output.is_symlink(), "Preflight output already exists")
         else:
             preferred = args.region
             require(not args.output.exists(), "Plan output already exists")
@@ -441,6 +491,11 @@ def main():
                 print("Laboratory preview only; no writes. Approval SHA256:", digest(plan))
                 return 0
             require(client.base == preferred, "Connected region differs from plan")
+            if args.command == "preflight":
+                report = preflight(client, plan)
+                write_private(args.output, report)
+                print("Read-only laboratory preflight:", report["status"])
+                return 0 if report["status"] == "fresh_plan_matches" else 1
             with Journal(args.journal) as journal:
                 result = execute(client, plan, journal)
             print("Laboratory transaction:", result)
