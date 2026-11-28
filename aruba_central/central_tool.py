@@ -619,7 +619,7 @@ def scoped_vlan_rows(payload, object_type="ANY"):
     raise ValueError(f"Unrecognized scoped VLAN envelope: {canonical(shape)}")
 
 
-def vlan_rows(client, **params):
+def vlan_rows(client, *, require_count=False, **params):
     """Retrieve full VLAN views and independently check the Library total."""
     try:
         if params.get("view-type") != "LIBRARY":
@@ -628,7 +628,20 @@ def vlan_rows(client, **params):
                     and params.get("object-type") == "LOCAL"
                     and params.get("effective") == "false"):
                 return EmptyCommittedLocal()
-            return scoped_vlan_rows(payload, params.get("object-type", "ANY"))
+            records = scoped_vlan_rows(payload, params.get("object-type", "ANY"))
+            if require_count:
+                # Strict lab reads require a declared total or requested object
+                # count, not merely a successfully parsed nonempty list.
+                meta = payload.get("metadata", {})
+                expected = meta.get("count_objects_in_module", {}).get(params.get("object-type", "ANY"))
+                totals = [n for n in (meta.get("total"), expected) if n is not None]
+                if not totals or any(type(n) is not int or n != len(records) for n in totals):
+                    raise ValueError("Scoped VLAN collection count not confirmed")
+                if "count" in meta and (type(meta["count"]) is not int or meta["count"] != len(records)):
+                    raise ValueError("Scoped VLAN page count mismatch")
+                if "offset" in meta and (type(meta["offset"]) is not int or meta["offset"] not in (0, len(records))):
+                    raise ValueError("Scoped VLAN page offset unqualified")
+            return records
 
         # The live unpaginated Library view returned all 29 profiles.
         # Cross-check against the independently reported paginated total and
@@ -715,7 +728,7 @@ def discover_scopes(client, persona, devices, *, shared_scopes=None):
     return scopes, excluded
 
 
-def scan(client, persona, devices=None):
+def scan(client, persona, devices=None, *, require_counts=False):
     if devices is None:
         devices = inventory(client)
     scopes, excluded = discover_scopes(client, persona, devices)
@@ -723,7 +736,13 @@ def scan(client, persona, devices=None):
     print(f"Discovered {len(scopes)} scopes ({device_count} matching devices); reading VLAN Library", flush=True)
     library = vlan_rows(client, **{"view-type": "LIBRARY", "detailed": "false"})
     print(f"Library VLAN profiles: {len(library)}; reading shared assignments", flush=True)
-    assignments = client.get(ALPHA + "/config-assignments")
+    if require_counts:
+        assignment_view = profile_inventory_view(client, "config-assignments", "config-assignment")
+        if assignment_view.get("status") != "response_received" or assignment_view.get("collection_count_verified") is not True:
+            raise ValueError("Shared assignment collection count not confirmed")
+        assignments = assignment_view["raw"]
+    else:
+        assignments = client.get(ALPHA + "/config-assignments")
     assignment_count = len(rows(assignments, ("config-assignment",)))
     print(f"Shared assignments: {assignment_count}", flush=True)
     failures = []
@@ -737,7 +756,7 @@ def scan(client, persona, devices=None):
             ("annotated", {"effective": "true", "detailed": "true"}),
         ):
             try:
-                scope[view] = vlan_rows(client, **params, **query)
+                scope[view] = vlan_rows(client, **params, **query, **({"require_count": True} if require_counts else {}))
                 print(f"  {view}: {len(scope[view])} profiles", flush=True)
                 if isinstance(scope[view], EmptyCommittedLocal):
                     scope["local_response_format"] = "empty_object"
