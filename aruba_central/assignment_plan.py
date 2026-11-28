@@ -96,7 +96,10 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
                            "existing_placements": placements, "existing_same_profile_recipient": device in existing_devices,
                            "multiple_proposed_targets": len(proposed) > 1,
                            "other_atomic_profile_observed": any(p["identity"] != identity for p in placements)})
+    from .assignment_dependencies import assignment_dependency_review
+    dependencies = assignment_dependency_review(bundle, persona, module, identity, recipients)
     return {"persona": persona, "module": module, "identity": identity, "targets": target_rows,
+            "dependencies": dependencies,
             "recipients": recipients, "unknown_members": sorted(unknown_members),
             "existing_same_profile_unknown": sorted(existing_unknown),
             "additional_observed_recipients": sorted(set(recipient_targets) - existing_devices),
