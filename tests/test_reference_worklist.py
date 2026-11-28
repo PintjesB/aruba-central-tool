@@ -212,3 +212,24 @@ class ReferenceWorklistTests(unittest.TestCase):
                 html=w.advanced({**query,"ref_target":"10","ref_context":"no_positive_context","ref_target_kind":"scalar"})
                 self.assertIn("of 58 matching observations",html)
                 self.assertNotIn("Distinct named targets without positive alternative evidence",html)
+
+    def test_conflict_groups_and_side_specific_type_filters(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-test.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            w=Workspace(directory)
+            base={"persona":"ACCESS_SWITCH","scope":"1","device":"Switch","source_view":"effective",
+                  "source_module":"server-groups","source":"group","path":["servers",0,"server-name"],
+                  "target_module":"auth-servers","target":"server","status":"conflicting_observation",
+                  "source_body_conflict":True,"source_conflict_kind":"individual_missing_fields"}
+            refs=[base,{**base,"path":["servers",1,"server-name"],"target_body_conflict":True,
+                       "target_conflict_kind":"value_difference"}]
+            with patch.object(w,"advanced_snapshot",return_value={"references":refs,"shadowed":[],"port_groups":[],"library_duplicates":[]}):
+                query={"snapshot":name,"workflow":"references"}
+                html=w.advanced(query)
+                self.assertIn("Conflicting reference endpoints (2)",html)
+                self.assertIn("ref_conflict_side=source",html)
+                self.assertIn("ref_conflict_side=target",html)
+                self.assertIn("of 2 matching observations",w.advanced({**query,"ref_conflict_side":"source","ref_conflict_kind":"individual_missing_fields"}))
+                self.assertIn("of 1 matching observations",w.advanced({**query,"ref_conflict_side":"target","ref_conflict_kind":"value_difference"}))
+                self.assertIn("of 0 matching observations",w.advanced({**query,"ref_conflict_side":"target","ref_conflict_kind":"individual_missing_fields"}))

@@ -910,6 +910,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
     role_state=query.get("ref_role_name","")
     from .standard_evidence import CONFLICT_KINDS
     conflict_kind=query.get("ref_conflict_kind","")
+    conflict_side=query.get("ref_conflict_side","")
     set_group=query.get("ref_set_group","")
     def set_key(r):
         return (r["persona"],r["scope"],r.get("source_view"),r["source_module"],r["source"],tuple(r.get("path",[])))
@@ -921,7 +922,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
         return {obs.get("context") for obs in row.get("target_alternative_observations",[])
                 if obs.get("status") == "identity_observed" and obs.get("context") in contexts}
     state, persona, module, keyword = (query.get(k, "") for k in ("ref_state", "ref_persona", "ref_module", "ref_q"))
-    if state not in ("", *states) or persona not in ("", *personas) or module not in ("", *modules) or reason not in ("", *evidence_reasons) or source not in ("", *sources) or context not in ("","no_positive_context",*contexts) or semantics not in ("",*REFERENCE_SEMANTICS) or role_state not in ("",*role_states) or conflict_kind not in ("",*CONFLICT_KINDS) or len(set_group)>128 or len(keyword) > 200 or len(field_filter) > 4096 or len(exact_target)>512 or target_kind not in ("","scalar","set","unknown"):
+    if state not in ("", *states) or persona not in ("", *personas) or module not in ("", *modules) or reason not in ("", *evidence_reasons) or source not in ("", *sources) or context not in ("","no_positive_context",*contexts) or semantics not in ("",*REFERENCE_SEMANTICS) or role_state not in ("",*role_states) or conflict_kind not in ("",*CONFLICT_KINDS) or conflict_side not in ("","source","target") or len(set_group)>128 or len(keyword) > 200 or len(field_filter) > 4096 or len(exact_target)>512 or target_kind not in ("","scalar","set","unknown"):
         raise ValueError("Invalid reference filter")
     terms = keyword.casefold().split()
     fields = ("device", "persona", "scope", "source_view", "source_module", "source",
@@ -936,12 +937,13 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 and (not field_filter or field(r) == field_filter)
                 and (not semantics or reference_semantics(r) == semantics)
                 and (not role_state or r.get("role_vlan_name_review",{}).get("status")==role_state)
-                and (not conflict_kind or conflict_kind in (r.get("source_conflict_kind"),r.get("target_conflict_kind")))
+                and (not conflict_side or r.get(conflict_side+"_body_conflict") is True)
+                and (not conflict_kind or (r.get(conflict_side+"_conflict_kind")==conflict_kind if conflict_side else conflict_kind in (r.get("source_conflict_kind"),r.get("target_conflict_kind"))))
                 and (not set_group or (set_member(r) and set_id(r)==set_group))
                 and (not context or (context == "no_positive_context" and r["status"] == "unresolved" and r.get("target") is not None and not positive_contexts(r)) or context in positive_contexts(r))
                 and all(term in " ".join(str(r.get(k, "")) for k in (*fields,"role_vlan_name_review")).casefold() or (r.get("target_member_ranges") and target_matches(r,"layer2-vlan",term)) for term in terms)]
     filters = {**params, "ref_state": state, "ref_persona": persona, "ref_module": module, "ref_evidence": reason, "ref_q": keyword,
-               "ref_source": source, "ref_field": field_filter, "ref_context": context, "ref_semantics":semantics,"ref_role_name":role_state,"ref_set_group":set_group,"ref_conflict_kind":conflict_kind,"ref_target":exact_target,"ref_target_kind":target_kind}
+               "ref_source": source, "ref_field": field_filter, "ref_context": context, "ref_semantics":semantics,"ref_role_name":role_state,"ref_set_group":set_group,"ref_conflict_kind":conflict_kind,"ref_conflict_side":conflict_side,"ref_target":exact_target,"ref_target_kind":target_kind}
     if query.get("reference_export") == "1":
         if query.get("binding") != binding:
             raise ValueError("Reference evidence changed; reopen the worklist")
@@ -963,6 +965,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 + (f'<input type="hidden" name="ref_field" value="{e(field_filter)}">' if field_filter else "")
                 + select("ref_evidence", [("", "All target evidence")] + [(v, pretty(v)) for v in evidence_reasons], reason, "Target evidence")
                 + (f'<input type="hidden" name="ref_set_group" value="{e(set_group)}">' if set_group else "")
+                + select("ref_conflict_side",[("","Either endpoint"),("source","Source conflict"),("target","Target conflict")],conflict_side,"Conflicting endpoint")
                 + select("ref_conflict_kind",[("","All conflict types")]+[(v,pretty(v)) for v in CONFLICT_KINDS],conflict_kind,"Conflict type")
                 + select("ref_role_name",[("","All role VLAN name states")]+[(v,pretty(v)) for v in role_states],role_state,"Role VLAN name evidence")
                 + select("ref_target_kind",[("","All target representations"),("scalar","Individual identity"),("set","Compact VLAN membership"),("unknown","Unknown identity")],target_kind,"Target representation")
@@ -976,6 +979,31 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
         if 0 <= position < len(selected):
             controls += f'<a class="button" href="{url(root,"advanced",**filters,ref_offset=position)}">{label}</a> '
     controls += f'<a class="button" href="{url(root,"advanced",**filters,reference_export="1",binding=binding)}">Export all matching private JSON</a></p>'
+    if workflow=="references":
+        conflict_groups={}
+        for _,row in selected:
+            if row["status"]!="conflicting_observation":
+                continue
+            for side in ("source","target"):
+                if not row.get(side+"_body_conflict") or (conflict_side and side!=conflict_side):
+                    continue
+                kind=row.get(side+"_conflict_kind","unknown")
+                if conflict_kind and kind!=conflict_kind:
+                    continue
+                module=row[side+"_module"]
+                group=conflict_groups.setdefault((side,module,kind),{"count":0,"endpoints":set()})
+                group["count"]+=1
+                view=row.get("source_view") if side=="source" else "library" if row["persona"]=="Library" else "effective"
+                group["endpoints"].add((row["persona"],row["scope"],view,row[side]))
+        if conflict_groups:
+            group_rows=[]
+            for (side,module,kind),g in sorted(conflict_groups.items()):
+                link=url(root,"advanced",**{**filters,"ref_state":"conflicting_observation",
+                         "ref_conflict_side":side,"ref_conflict_kind":kind if kind in CONFLICT_KINDS else "",
+                         ("ref_source" if side=="source" else "ref_module"):module})
+                group_rows.append(tr(e(pretty(side)),e(module_label(module)),e(pretty(kind)),
+                     str(g["count"]),str(len(g["endpoints"])),f'<a href="{link}">Review endpoints</a>'))
+            controls+='<details open><summary>Conflicting reference endpoints ('+str(len(conflict_groups))+')</summary><p>Distinct endpoint counts retain function, scope, view, module and identity. One reference can contribute to both sides. No equivalence or precedence is inferred.</p>'+table(("Endpoint","Module","Difference","Observations","Distinct endpoints",""),group_rows)+'</details>'
     absence_groups = Counter()
     absence_fields = {}
     for _, r in selected:
