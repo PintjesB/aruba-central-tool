@@ -59,6 +59,11 @@ def assessment_view(workspace, query):
         linked("Unqualified sequence targets", sequences["unqualified_targets"], "Verify policy visibility in the captured scope", "advanced", workflow="rules"),
         linked("Conditional security policy previews", rules.get("conditional_preview_groups",0), "Review captured rule structure without assigning a missing policy type", "advanced", workflow="rules"),
         linked("Distinct Library-only candidate bodies", sequences.get("library_preview_distinct_candidate_bodies",0), "Separate repeated definition comparisons from effective findings", "advanced", workflow="rules")]
+    if engineering.get("reference_distinct_named_targets_without_positive_context", 0):
+        evidence.append(linked("Distinct unresolved named targets without positive alternative evidence",
+            engineering["reference_distinct_named_targets_without_positive_context"],
+            str(engineering["reference_named_observations_without_positive_context"]) + " configuration reference observations; inspect exact targets",
+            "advanced", workflow="references", ref_state="unresolved", ref_context="no_positive_context", ref_target_kind="scalar"))
     evidence_breakdown = [
         linked("Unresolved member-equivalent observations", engineering.get("unresolved_member_equivalents",engineering["unresolved_references"]), "Expanded equivalent count; not unique defects or graph records", "advanced", workflow="references"),
         linked("Compact VLAN membership records", engineering.get("compact_membership_fields",0), "Exact membership intervals, separate from unknown identities", "advanced", workflow="references"),
