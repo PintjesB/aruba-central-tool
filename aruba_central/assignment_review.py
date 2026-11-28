@@ -151,6 +151,9 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
                          if comparable and not same_body else []}
             if direct_conflict:
                 recipient["individual_conflict"] = direct_conflict
+            if module == "layer2-vlan" and device in known_set:
+                from .vlan_operational_review import vlan_operational_review
+                recipient["operational_vlan"] = vlan_operational_review(bundle, persona, device, identity)
             recipients.append(recipient)
             if device in known_set:
                 overlap_key = (persona, device, module, "*" if module in ATOMIC else identity)
@@ -185,6 +188,7 @@ ASSIGNMENT_FILTERS = {
     "different_body": "Different effective settings",
     "individual_evidence_conflict": "Contradictory individual evidence",
     "not_visible": "Count-confirmed profile absence",
+    "operational_not_observed": "Configured VLAN not observed in monitoring",
     "membership_unverified": "Unknown recipient membership",
     "unverified": "Unverified effective evidence",
     "matching_source_unverified": "Matching body, source unverified",
@@ -219,8 +223,12 @@ def filter_assignment_review(report, module="", persona="", identity="", state="
             return True
         conflict = bool(row.get("library_individual_conflict") or any(r.get("individual_conflict") for r in row["recipients"]))
         assignment_state = row.get("assignment_evidence_state", "not_collected")
+        from .vlan_operational_review import assignment_operational_attention
+        operational_attention = any(assignment_operational_attention(d) for d in row["recipients"])
+        if state == "operational_not_observed":
+            return operational_attention
         if state == "attention":
-            return (unresolved or overlap or not row["library_present"] or no_recipients
+            return (operational_attention or unresolved or overlap or not row["library_present"] or no_recipients
                     or assignment_state in ("body_difference_observed", "multiple_observations")
                     or conflict or bool(states - {"matching_shared"}))
         if state == "assignment_identity_observed":

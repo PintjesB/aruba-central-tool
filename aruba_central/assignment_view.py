@@ -115,6 +115,10 @@ def assignments_view(workspace, query):
         profile = e(row["identity"]) + '<small>' + badge("Library observed" if row["library_present"] else "Library unverified",
                     "neutral" if row["library_present"] else "warn") + '</small>'
         profile += '<small>Individual assignment: '+e(pretty(row.get("assignment_evidence_state", "not_collected")))+'</small>'
+        from .vlan_operational_review import assignment_operational_attention
+        monitoring_gaps = sum(assignment_operational_attention(d) for d in row["recipients"])
+        if monitoring_gaps:
+            profile += '<small>' + badge(str(monitoring_gaps) + " configured VLANs not observed in monitoring", "warn") + '</small>'
         if row.get("library_individual_conflict") or any(d.get("individual_conflict") for d in row["recipients"]):
             profile += '<small>' + badge("Individual evidence conflict", "warn") + '</small>'
         scope_label = e(row["scope_name"]) + '<small>' + badge("Scope resolved" if row["scope_resolved"] else "Scope unresolved",
@@ -153,4 +157,8 @@ def assignment_detail(row):
         tr(e(d["device"]), badge(pretty(d["status"])) + (('<small>' + badge("Individual evidence conflict", "warn") + '</small>') if d.get("individual_conflict") else ""),
            inspect(d["device"], diff_table(d["differences"], "Library", "Effective device") + raw(d), "Compare"))
         for d in row["recipients"]], search=True)
+    operational = [d for d in row["recipients"] if "operational_vlan" in d]
+    if operational:
+        detail += '<h3>Captured operational VLAN observations</h3><p>Configuration visibility and monitoring are independent observations. Missing monitoring records do not prove deployment failure; capture times and response completeness may differ.</p>' + table(("Device", "Configuration", "Monitoring", "Port membership"), [
+            tr(e(d["device"]), e(pretty(d["status"])), e(pretty(d["operational_vlan"]["status"])), e(pretty(d["operational_vlan"]["port_state"]))) for d in operational])
     return detail + '<p>Library definition captured: ' + e(str(row["library_present"])) + '</p>' + raw(row)

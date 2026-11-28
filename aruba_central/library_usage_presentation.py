@@ -16,6 +16,8 @@ def visibility_filter(usage, selected):
         return set(usage)
     if selected == "individual_conflicts":
         return {identity for identity,u in usage.items() if u.get("library_individual_conflict") or u.get("individual_conflict_devices")}
+    if selected == "empty_port_review":
+        return {identity for identity,u in usage.items() if u.get("empty_port_review_devices")}
     if selected not in {key for key, _ in STATES}:
         raise ValueError("Unknown Library visibility filter")
     return {identity for identity, u in usage.items() if u.get(selected)}
@@ -24,6 +26,8 @@ def visibility_filter(usage, selected):
 def usage_summary(root, snapshot, module, usage, selected):
     # Categories may overlap across profiles; do not sum as distinct devices.
     labels = [("all", "All profiles")] + list(STATES) + [("individual_conflicts", "Contradictory individual evidence")]
+    if module == "layer2-vlan":
+        labels.append(("empty_port_review", "Empty reported ports; review usage"))
     links = []
     for key, label in labels:
         count = len(visibility_filter(usage, key))
@@ -44,9 +48,15 @@ def device_visibility(usage, *, root=None, snapshot=None, module=None):
             display = "Contradictory individual evidence" if device.get("individual_conflict") else label
             if device.get("effective_conflict") and root and snapshot and module:
                 action += f' · <a href="{url(root,"assessment",snapshot=snapshot,mode="keyed",persona=device["persona"],scope=device["scope"],module=module,q=usage["identity"])}">Individual evidence</a>'
-            rows.append(tr(e(device["name"]), e(persona_label(device.get("persona", ""))),
-                           badge(display, "warn" if key in ("different_devices", "unknown_devices") else "neutral"), action))
-    return '<h3>Observed device visibility</h3><p>Each device/function pair is listed with its captured relationship to this Library definition.</p>' + (
+            evidence = badge(display, "warn" if key in ("different_devices", "unknown_devices") else "neutral")
+            if device.get("operational_vlan"):
+                operational = device["operational_vlan"]
+                evidence += '<small>Monitoring: ' + e(operational["status"].replace("_", " ")) + '; ' + e(operational["port_state"].replace("_", " ")) + '</small>'
+                evidence += '<small>Observed effective reference records: ' + str(device["observed_effective_reference_count"]) + '</small>'
+                if device in usage.get("empty_port_review_devices", []):
+                    evidence += '<small>' + badge("Review usage; not proven unused", "warn") + '</small>'
+            rows.append(tr(e(device["name"]), e(persona_label(device.get("persona", ""))), evidence, action))
+    return '<h3>Observed device visibility</h3><p>Each device/function pair is listed with its captured relationship to this Library definition. Empty reported port lists and zero observed reference records do not prove disuse; traffic, routing, dynamic assignments and uncaptured references remain unverified.</p>' + (
         table(("Device", "Function", "Visibility", "Action"), rows, search=True) if rows else
         '<p class="note">No device observations available; usage is not established.</p>')
 
