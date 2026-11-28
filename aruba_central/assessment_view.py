@@ -85,6 +85,12 @@ def assessment_view(workspace, query):
         count=engineering.get("reference_conflict_"+kind,0)
         if count:
             evidence_breakdown.append(linked(label,count,hint,"advanced",workflow="references",ref_state="conflicting_observation",ref_conflict_kind=kind))
+    from .keyed_evidence_view import SERVER_COUNT_CATEGORIES
+    individual_count_rows = [
+        linked(label, report.get("server_group_individual_evidence", {}).get(kind, 0),
+               "Inspect exact collection and individual response difference",
+               "assessment", mode="keyed", module="server-groups", category=kind)
+        for kind, label in SERVER_COUNT_CATEGORIES.items()]
     opportunities = [
         linked("Matching override candidates", report["actions"].get("remove_override", 0), "Verify nearest inherited definition", "advisor", finding="remove_override"),
         linked("Repeated local profile groups", report["actions"].get("promote_local", 0), "Review intended placement", "advisor", finding="promote_local"),
@@ -170,6 +176,7 @@ def assessment_view(workspace, query):
     body += '</section><script>' + BULK_REVIEW_JS + '</script>'
     body += '<section><h2>Evidence to resolve</h2>' + table(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
     body += '<section><h2>Evidence gap breakdown</h2><p>Independent observations; counts can overlap and are not unique defects. Target evidence filters apply to the complete captured reference worklist.</p>' + table(("Evidence gap", "Observed count", "Next step", ""), evidence_breakdown) + "</section>"
+    body += '<section><h2>Server-group individual API discrepancies</h2><p>Counts refer to individual GET observations, not dependency references. One observation may affect many references. All discrepancies remain blocking evidence.</p>'+table(("Evidence","Individual observations","Next step",""),individual_count_rows)+'</section>'
     service_rows=[
         ("Explicit TCP/UDP service definitions",rules.get("service_literal_service_observed",0),"Explicit port comparison or list"),
         ("Explicit IP protocol-only definitions",rules.get("service_protocol_only_observed",0),"No port or ALG semantics inferred"),

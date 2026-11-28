@@ -14,6 +14,9 @@ def server_count_category(read):
     diff=differences[0]
     if not isinstance(diff,dict) or diff.get("path")!=["servers-count"]:
         return None
+    count = diff.get("local_value")
+    if type(count) is not int or not 0 <= count <= 4294967295:
+        return None
     relation=server_count_relationship(read,diff)
     return {"equals_observed_server_count":"server_count_consistent_omission",
             "server_list_unavailable":"server_count_list_unavailable",
@@ -23,6 +26,19 @@ def server_count_category(read):
 SERVER_COUNT_CATEGORIES={"server_count_consistent_omission":"Count-consistent server-group omission",
                          "server_count_list_unavailable":"Server-group count without server list",
                          "server_count_mismatch":"Server-group count mismatch"}
+
+
+def server_count_summary(bundle):
+    """Count distinct individual GET observations, not their referring edges."""
+    counts = dict.fromkeys(SERVER_COUNT_CATEGORIES, 0)
+    for scopes in ((bundle.get("keyed_profile_details") or {}).get("profiles") or {}).values():
+        for modules in scopes.values():
+            for views in modules.get("server-groups", {}).values():
+                for read in views.values():
+                    category = server_count_category(read)
+                    if category is not None:
+                        counts[category] += 1
+    return counts
 
 
 def keyed_observations(bundle):
