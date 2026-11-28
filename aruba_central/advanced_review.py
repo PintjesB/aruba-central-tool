@@ -197,6 +197,18 @@ def library_usage(bundle, module, identities, references):
                     usage["different_devices"].append(record)
                     continue
                 annotation = profile.get("@", {})
+                if module == "layer2-vlan":
+                    from .vlan_operational_review import vlan_operational_review, apparent_unused_review
+                    operational = vlan_operational_review(bundle, persona, sid, identity)
+                    # Known VLAN identities are retained as individual edges by the
+                    # dependency index, including classified VLAN set memberships.
+                    refs = [r for r in usage["references"] if r.get("persona") == persona
+                            and r.get("scope") == sid and r.get("source_view", "effective") == "effective"]
+                    record = {**record, "operational_vlan": operational,
+                              "observed_effective_reference_count": len(refs),
+                              "svi_protected": profile.get("is-l3-vlan") is not False}
+                    if apparent_unused_review(record):
+                        usage.setdefault("empty_port_review_devices", []).append(record)
                 if isinstance(annotation, dict) and annotation.get("aruba-annotation:object_type") == "SHARED":
                     usage["shared_devices"].append(record)
                 else:
