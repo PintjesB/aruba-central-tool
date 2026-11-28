@@ -1,0 +1,96 @@
+"""Browser acceptance of local management workbenches using synthetic captures."""
+import copy
+import json
+import shutil
+import tempfile
+import unittest
+from contextlib import contextmanager
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlencode
+
+from aruba_central.config_app import Workspace, handler_for
+from test_group_review import group_fixture
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+
+@contextmanager
+def served(workspace):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(workspace))
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/{workspace.token}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+@unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+class ManagementWorkbenchBrowserTests(unittest.TestCase):
+    def test_group_and_assignment_review_interactions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            bundle = group_fixture()
+            bundle["results"]["CAMPUS_AP"] = copy.deepcopy(bundle["results"]["ACCESS_SWITCH"])
+            bundle["library"]["modules"]["roles"] = {"status": "list_parsed", "profiles": {
+                "example": {"name": "example", "vlan-parameters": {"wired-access-vlan-id": 10}}}}
+            (Path(directory) / name).write_text(json.dumps(bundle))
+            with served(Workspace(directory)) as address, sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"), args=["--no-sandbox"])
+                tab = browser.new_page(viewport={"width": 1440, "height": 900})
+                tab.set_default_timeout(5000)
+                errors = []
+                tab.on("pageerror", lambda exc: errors.append(str(exc)))
+                try:
+                    def go(route, **query):
+                        response = tab.goto(address + route + "?" + urlencode({"snapshot": name, **query}))
+                        self.assertEqual(response.status, 200)
+                    def layout():
+                        for width in (1440, 390):
+                            tab.set_viewport_size({"width": width, "height": 900})
+                            for theme in ("light", "dark"):
+                                tab.evaluate("(theme) => document.documentElement.setAttribute('data-theme', theme)", theme)
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 2)
+                        tab.set_viewport_size({"width": 1440, "height": 900})
+                    go("scopes")
+                    tab.get_by_role("link", name="Review device groups", exact=True).click()
+                    tab.locator('select[name="group"]').select_option("7")
+                    tab.locator('select[name="device"]').select_option("3")
+                    tab.locator('input[name="proposed_name"]').fill("Source")
+                    tab.get_by_role("button", name="Review group", exact=True).click()
+                    self.assertTrue(tab.get_by_role("heading", name="Membership change review").is_visible())
+                    self.assertTrue(tab.get_by_text("Observed case-insensitive name collision", exact=False).is_visible())
+                    layout()
+                    go("assignments")
+                    tab.get_by_role("link", name="Plan bulk assignments", exact=True).click()
+                    tab.locator('select[name="module"]').select_option("roles")
+                    tab.get_by_role("button", name="Review selection", exact=True).click()
+                    tab.locator('input[name="identity"]').fill("example")
+                    tab.locator('[data-assignment-target="6"]').check()
+                    tab.locator('[data-assignment-target="7"]').check()
+                    self.assertEqual(set(tab.locator("#assignment-plan-targets").input_value().split(",")), {"6", "7"})
+                    tab.get_by_role("button", name="Preview selected scopes", exact=True).click()
+                    self.assertTrue(tab.get_by_role("heading", name="Destination dependency evidence").is_visible())
+                    self.assertTrue(tab.locator('[data-assignment-target="6"]').is_checked())
+                    self.assertTrue(tab.locator('[data-assignment-target="7"]').is_checked())
+                    layout()
+                    tab.locator('select[name="persona"]').select_option("CAMPUS_AP")
+                    self.assertEqual(tab.locator("#assignment-plan-targets").input_value(), "")
+                    self.assertTrue(tab.locator('[data-assignment-target="6"]').is_disabled())
+                    tab.get_by_role("button", name="Review selection", exact=True).click()
+                    self.assertFalse(tab.locator('[data-assignment-target="6"]').is_disabled())
+                    tab.locator('select[name="module"]').select_option("layer2-vlan")
+                    self.assertEqual(tab.locator('input[name="identity"]').input_value(), "")
+                    go("scopes", mode="security", persona="ACCESS_SWITCH", device="3")
+                    self.assertTrue(tab.get_by_role("heading", name="Switch security evidence", exact=True).is_visible())
+                    layout()
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
