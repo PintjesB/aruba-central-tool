@@ -1,5 +1,5 @@
 """Customer assessment with linked review queues and private JSON report."""
-from .workspace_ui import e, page, intro, metrics, table, tr, module_label, persona_label, badge
+from .workspace_ui import e, page, intro, metrics, table, tr, module_label, persona_label, badge, pretty
 from .workspace_views import load, url
 from .history_view import private_export
 
