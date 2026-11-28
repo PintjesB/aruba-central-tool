@@ -1132,7 +1132,9 @@ def policy_rule_detail(finding):
             if clause["state"]!="literal_observed":
                 captured=clause.get("captured_fields",{})
                 observed=", ".join(k+"="+str(captured[k]) for k in ("min","max","operator") if k in captured)
-                return pretty(clause["state"])+(f" ({observed}; operator omitted)" if observed and captured.get("operator_present") is False else f" ({observed})" if observed else "")
+                preview=clause.get("conditional_single_port")
+                suffix=f"; if EQ: {preview['port_ranges'][0][0]} (unverified)" if preview else ""
+                return pretty(clause["state"])+(f" ({observed}; operator omitted{suffix})" if observed and captured.get("operator_present") is False else f" ({observed})" if observed else "")
             return str(clause["min"]) if "max" not in clause else str(clause["min"])+"–"+str(clause["max"])
         detail += '<h3>Captured transport clauses</h3><p>Literal port clauses and explicit protocol evidence only. Omitted ports remain not specified; other conditions and policy family can restrict packet matching.</p>'+table(("Position","Protocol","Source port","Destination port","Established","Evidence"),[
             tr(e(str(v.get("position"))),e(v.get("protocol","Unknown")),e(clause_text(v["source_port"])),e(clause_text(v["destination_port"])),
@@ -1145,7 +1147,8 @@ def policy_rule_detail(finding):
         detail += '<p>Repeated exact evidence is grouped across locations. Captured protocol numbers, ALG types and bounds are not complete matching predicates.</p>'
         detail += table(("Locations","Rule position","Service","Evidence","Definition components"),[
             tr(str(len(group["locations"]))+' captured contexts',e(str(ref.get("position"))),e(ref.get("service") or "Unknown"),e(pretty(ref["status"])),
-               property_table(ref["literal_service"]) if ref.get("literal_service") else property_table(ref.get("captured_components",{})) if ref.get("captured_components") else e("Unknown"))
+               (property_table(ref["literal_service"]) if ref.get("literal_service") else property_table(ref.get("protocol_only",ref.get("captured_components",{}))) if ref.get("captured_components") else e("Unknown"))
+               + ('<small>Conditional exact port if omitted operator means EQ (unverified)</small>'+property_table(ref["conditional_single_port"]) if ref.get("conditional_single_port") else ""))
             for group in evidence for ref in group["references"]])
         detail += raw(evidence,"Full private grouped service evidence (all locations)")
     if finding.get("unsupported_predicate_shapes"):
