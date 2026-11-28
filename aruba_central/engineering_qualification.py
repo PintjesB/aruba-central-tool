@@ -5,6 +5,9 @@ from .assessment_review import (assessment, SECURITY_REASONS, ACL_REASONS, SEQUE
 from .dependency_evidence import REFERENCE_SEMANTICS, reference_semantics, named_target_without_positive_context
 from .policy_service_review import SERVICE_STATES
 from .policy_transport_review import TRANSPORT_STATES
+from .policy_network_group_review import NETWORK_GROUP_STATES
+from .membership_review import anonymous_membership_review
+from .switch_security_review import anonymous_switch_security_review
 from .standard_evidence import CONFLICT_KINDS
 from .policy_clause_evidence import policy_clause_gaps
 
@@ -34,6 +37,7 @@ FIELDS={
                     + tuple("library_relation_" + key for key in POLICY_LIBRARY_RELATIONS)
                     + tuple("service_" + key for key in SERVICE_STATES)
                     + tuple("transport_" + key for key in TRANSPORT_STATES)
+                    + tuple("network_group_" + key for key in NETWORK_GROUP_STATES)
                     + tuple("security_" + key for key in SECURITY_REASONS)
                     + tuple("acl_" + key for key in ACL_REASONS),
     "policy_sequences":("captures","unqualified_order","unqualified_targets","cross_policy_candidates","qualified_rule_occurrences","unsupported_rule_occurrences","targets_with_unsupported_rules",
@@ -72,7 +76,9 @@ def engineering_qualification(bundle, *, include_reference_patterns=False):
                 raise ValueError("Invalid aggregate engineering count")
             counts[category][field]=value
     result = {"schema":1,"kind":"anonymous_engineering_qualification","counts":counts,
-              "central_api_requests":0,"complete":False,"safe_to_apply":False}
+              "central_api_requests":0,"complete":False,"safe_to_apply":False,
+              "membership_review":anonymous_membership_review(reviewed),
+              "switch_security_review":anonymous_switch_security_review(reviewed)}
     if engineering is not None:
         result["policy_predicate_patterns"] = report["policy_predicate_patterns"]
         result["reference_identity_patterns"] = reference_identity_patterns(engineering["references"])
