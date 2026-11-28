@@ -354,6 +354,8 @@ def advisor_view(workspace, query):
             names += f" +{len(sources)-2}"
         summary = f'<strong>{e(profile)}</strong><small>{e(module_label(f["module"]))} · {e(persona_label(f["persona"]))}</small>'
         placement = e(f["target"] if action == "remove_override" or f.get("individual_conflicts") or f.get("blocked_destinations") else ACTION_GUIDE[action][2])
+        if f.get("protected_svi_review"):
+            placement = e(f["target"])
         if action == "promote_local" and f["preview_selectable"]:
             choices = [("", "Choose destination for review")]
             if not any(d["destination"] == "library" for d in f.get("blocked_destinations", [])):
@@ -430,11 +432,20 @@ def advisor_view(workspace, query):
                                + table(("Relationship", "Scope", "Source", "Target", "Evidence"), dependency_rows, search=True)
                                + cross_context
                                + f'<p><a href="{url(root, "impact", snapshot=name, module=f["module"], identity=f["identity"])}">Trace direct and transitive impact</a></p>')
+            svi = f.get("protected_svi_review")
+            svi_html = ""
+            if svi:
+                svi_html = '<h3>Protected Layer 3 association</h3><p>Keep the VLAN and its routed interface configuration. The captured SVI bodies are not transferable policy; routing behavior and dependency safety are unverified.</p>'
+                svi_html += '<p>' + str(svi["known_recipients"]) + ' known recipients; ' + str(len(svi["unknown_membership"])) + ' unknown membership observations; ' + str(svi["observed_effective_body_variants"]) + ' distinct observed SVI bodies.</p>'
+                svi_html += table(("Device", "Committed SVI", "Effective SVI", "Monitoring", "Private evidence"), [
+                    tr(e(d["name"]), e(pretty(d["local"]["status"])), e(pretty(d["effective"]["status"])),
+                       e(pretty(d["monitoring_status"])), inspect(d["name"], raw(d), "Inspect SVI"))
+                    for d in svi["devices"]], search=True)
             details = (
-                f'<div class="review-decision"><div><strong>{e(f["target"] if action == "remove_override" else ACTION_GUIDE[action][2])}</strong><p>{e(ACTION_GUIDE[action][1])}</p></div></div>'
-                + fallback_html + comparison + dependency_html
+                f'<div class="review-decision"><div><strong>{e(f["target"] if action == "remove_override" or svi else ACTION_GUIDE[action][2])}</strong><p>{e("Inspection only. No migration preview is available for the protected VLAN." if svi else ACTION_GUIDE[action][1])}</p></div></div>'
+                + svi_html + fallback_html + comparison + dependency_html
                 + ('<h3>Destination impact</h3>' + table(("Destination", "Type", "Intended", "Additional", "Additional not confirmed matching", "Unknown", "Current"), placement_rows) if placement_rows else "")
-                + '<h3>Proposed workflow</h3>' + list_items(f["steps"], ordered=True)
+                + ('<h3>Proposed workflow</h3>' + list_items(f["steps"], ordered=True) if not svi else '')
                 + '<h3>Validation required</h3>' + list_items(f["blockers"])
                 + '<details><summary>Affected scopes and devices</summary>' + source_table
                 + ('<h3>Observed device configuration</h3>' + table(("Device", "Profile state"), device_rows) if device_rows else "")
@@ -456,8 +467,9 @@ def advisor_view(workspace, query):
         selectable = action in OPPORTUNITIES and f["preview_selectable"]
         readiness = ("destination" if selectable and action == "promote_local" else
                      "selectable" if selectable else "blocked" if action in OPPORTUNITIES else "review")
-        readiness_text = {"destination": "Choose destination", "selectable": "Preview available",
-                          "blocked": "Evidence blocks preview", "review": "Inspection only"}[readiness]
+        readiness_text = ("Protected SVI; review only" if f.get("protected_svi_review") else
+                          {"destination": "Choose destination", "selectable": "Preview available",
+                           "blocked": "Evidence blocks preview", "review": "Inspection only"}[readiness])
         # Inspection-only findings cannot enter selection() or preview export.
         # Keep only the fields required by the filtered CSV and row identity.
         plan = advisor_preview_payload(f) if selectable else {k: f[k] for k in ("id", "identity", "module", "persona", "action")}
