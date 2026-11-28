@@ -1245,7 +1245,8 @@ def policy_evidence_view(workspace, root, name, bundle, query):
 def policy_evidence_filters():
     from .policy_service_review import SERVICE_STATES
     from .policy_transport_review import TRANSPORT_STATES
-    return {"": "All policy bodies",
+    from .policy_clause_evidence import CLAUSE_FILTERS
+    return {"": "All policy bodies", **CLAUSE_FILTERS,
             **{"service:"+state: "Service: "+pretty(state) for state in SERVICE_STATES},
             **{"transport:"+state: "Transport: "+pretty(state) for state in TRANSPORT_STATES}}
 
@@ -1256,6 +1257,9 @@ def policy_evidence_count(group, selector):
         raise ValueError("Unknown policy evidence filter")
     if not selector:
         return 1
+    if selector.startswith("clause:"):
+        from .policy_clause_evidence import policy_clause_gaps, clause_review_counts
+        return clause_review_counts(policy_clause_gaps([group]))[selector]
     kind, state = selector.split(":", 1)
     records = (ref for location in group.get("service_definition_evidence", [])
                for ref in location["references"]) if kind == "service" else group.get("transport_evidence", [])
