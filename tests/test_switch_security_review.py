@@ -47,3 +47,16 @@ class SwitchSecurityReviewTests(unittest.TestCase):
             self.assertIn("False", html)
             self.assertIn("True", html)
             self.assertIn("No operational or security compliance verdict", html)
+
+
+    def test_anonymous_security_evidence_counts_do_not_export_private_values(self):
+        from aruba_central.switch_security_review import anonymous_switch_security_review
+        bundle = self.fixture()
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][2]["name"] = "PRIVATE-DEVICE"
+        result = anonymous_switch_security_review(bundle)
+        self.assertEqual(result["switches_reviewed"], 3)
+        self.assertEqual(result["conflicting_field_observations"], 1)
+        self.assertTrue(any(row["field"] == "dynamic-arp-inspection" and
+                            row["state"] == "settings_observed" for row in result["observations"]))
+        self.assertNotIn("PRIVATE-DEVICE", json.dumps(result))
+        self.assertFalse(result["operational_protection_verified"])
