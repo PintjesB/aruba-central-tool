@@ -1,0 +1,117 @@
+"""Read-only group review in the existing private scope workspace."""
+from collections import Counter
+from .group_review import group_inventory, rename_review, group_move_review
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label
+from .workspace_views import load, scope_filter_form, device_options, url, select
+
+
+def group_review_view(workspace, query):
+    loaded, empty = load(workspace, query, "Scopes", "scopes")
+    if empty:
+        return empty
+    root, name, bundle, picker = loaded
+    body = intro("Device groups", "Review captured membership, proposed names and the configuration differences between device groups.", picker)
+    body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Return to scope inventory</a></p>'
+    personas = sorted(bundle["results"])
+    if not personas:
+        return page("Device groups", body, workspace.nav(name))
+    persona = query.get("persona", personas[0])
+    if persona not in personas:
+        raise ValueError("Unknown device function")
+    group, device, proposed = (query.get(key, "") for key in ("group", "device", "proposed_name"))
+    inventory = group_inventory(bundle, persona)
+    groups = inventory["groups"]
+    devices = inventory["devices"]
+    if group and group not in groups or device and device not in devices:
+        raise ValueError("Unknown group or device")
+    def label(row):
+        return row.get("name") or row["id"]
+    def group_options(entry):
+        return [("", "Select device group")] + sorted(
+            [(s["id"], label(s)) for s in entry["scopes"] if s["kind"] == "group"],
+            key=lambda item: (item[1].casefold(), item[0]))
+    controls = scope_filter_form(root, "scopes", name, bundle, persona,
+        (("group", "Group to review / destination", group, group_options),
+         ("device", "Optional device to move", device, lambda entry: device_options(entry, "No move selected"))),
+        submit="Review group", extra_fields=(("mode", "Workspace", "groups", [("groups", "Device groups")]),))
+    controls = controls.replace('<button type="submit">Review group</button>',
+        f'<label>Optional proposed group name<input name="proposed_name" maxlength="128" value="{e(proposed)}"></label>'
+        '<button type="submit">Review group</button>')
+    controls = controls.replace('class="button reset-link" href="' + url(root, "scopes", snapshot=name) + '"',
+        'class="button reset-link" href="' + url(root, "scopes", snapshot=name, mode="groups") + '"')
+    body += '<section>' + controls + '<p class="note">This workspace does not change group names, membership or configuration. Only explicit captured IDs resolve membership. A group configuration comparison does not predict a moved device\'s effective configuration.</p></section>'
+    body += metrics([("Captured groups", len(groups), "Selected device function"),
+                     ("Known group members", len(devices)-len(inventory["unknown"]), "Captured devices with resolved group ID"),
+                     ("Unresolved membership", len(inventory["unknown"]), "Not proof of an unassigned device")])
+    rows = []
+    for sid, row in sorted(groups.items(), key=lambda item: (label(item[1]).casefold(), item[0])):
+        rows.append(tr(e(label(row)), e(sid), str(len(inventory["members"][sid])),
+                       f'<a href="{url(root, "scopes", snapshot=name, mode="groups", persona=persona, group=sid)}">Review group</a>'))
+    body += '<section><h2>Captured groups</h2>' + table(("Group", "Scope ID", "Observed members", ""), rows, search=True) + '</section>'
+    if inventory["unknown"]:
+        body += '<section><h2>Unresolved membership</h2>' + table(("Device", "Evidence"), [
+            tr(e(label(devices[sid])), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
+            for sid in inventory["unknown"]], search=True) + '</section>'
+    if group:
+        body += '<section><h2>Members of ' + e(label(groups[group])) + '</h2>'
+        body += f'<p><a href="{url(root, "report", snapshot=name, persona=persona, scope=group)}">Open group configuration</a> · <a href="{url(root, "assignments", snapshot=name, persona=persona, scope=group)}">Observed Library assignments</a></p>'
+        body += table(("Observed device", "Evidence"), [
+            tr(e(label(devices[sid])), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
+            for sid in inventory["members"][group]], search=True)
+        body += '<p class="note">Members are limited to this captured device function. Other functions and unresolved inventory may contain additional members.</p></section>'
+        if proposed:
+            review = rename_review(bundle, persona, group, proposed)
+            body += '<section><h2>Rename review</h2>' + table(("Current name", "Proposed name"), [
+                tr(e(review["current"] or "Unavailable"), e(review["proposed"]))])
+            if review["conflicts"]:
+                body += '<p class="note">Observed case-insensitive name collision with another group:</p>' + table(
+                    ("Group scope", "Captured name"), [tr(e(sid), e(value)) for sid, value in review["conflicts"]])
+            elif review["observed_name_unchanged"]:
+                body += '<p>The proposed name is unchanged.</p>'
+            else:
+                body += '<p>No matching name was observed on another captured group.</p>'
+            if len(review["observed_names"]) > 1:
+                body += '<p class="note">The selected group ID has inconsistent names across captured functions.</p>'
+            body += '<p class="note">Name availability, allowed characters, permissions and rename behavior are not verified. No rename request is generated.</p></section>'
+    if group and device:
+        result = group_move_review(bundle, persona, device, group)
+        body += '<section><h2>Membership change review</h2>' + table(("Device", "Current group", "Proposed group"), [
+            tr(e(label(devices[device])), e(label(groups[result["source"]])) if result["source"] in groups else "Unavailable", e(label(groups[group])))])
+        if result["status"] != "captured_group_comparison":
+            body += '<p class="note">' + ("Current group membership is unresolved; comparison withheld." if result["status"] == "source_unresolved"
+                                          else "Device already belongs to the selected group.") + '</p></section>'
+        else:
+            body += '<p class="note">Review observed group definitions that may be relevant to this move. Global, site, collection, device overrides, actual precedence and deployment must still be checked. Raw-only modules and device-only settings are not covered by this comparison.</p>'
+            source = result["source"]
+            module = query.get("group_module", "")
+            view = query.get("group_view", "effective")
+            if view not in ("local", "effective") or module and module not in {row["module"] for row in result["modules"]}:
+                raise ValueError("Unknown group comparison selector")
+            counts = Counter()
+            module_rows = []
+            params = {"snapshot": name, "mode": "groups", "persona": persona, "group": group, "device": device, "proposed_name": proposed}
+            for row in result["modules"]:
+                c = row["counts"]
+                counts.update(c)
+                module_rows.append(tr(e(module_label(row["module"])), e(pretty(row["view"])),
+                    str(c.get("matching", 0)), str(c.get("different", 0)), str(c.get("source_only", 0)),
+                    str(c.get("target_only", 0)), str(c.get("unqualified", 0)),
+                    ("Both count confirmed" if row["count_confirmed"] else "Count unverified") +
+                    '<small>' + e(pretty(row["source_status"]) + " / " + pretty(row["target_status"])) + '</small>',
+                    f'<a href="{url(root, "scopes", **params, group_module=row["module"], group_view=row["view"])}#group-identities">Inspect profiles</a>'))
+            body += metrics([("Differing observed profiles", counts["different"], "Saved and effective comparisons"),
+                             ("Source-only / target-only", f'{counts["source_only"]} / {counts["target_only"]}', "Opposite collection count confirmed"),
+                             ("Unqualified identities", counts["unqualified"], "Missing or incomplete evidence")])
+            body += table(("Module", "View", "Match", "Different", "Source only", "Target only", "Unqualified", "Read qualification", ""), module_rows, search=True) + '</section>'
+            if module:
+                selected = next(row for row in result["modules"] if row["module"] == module and row["view"] == view)
+                body += '<section id="group-identities"><h2>' + e(module_label(module) + " / " + pretty(view)) + '</h2>' + table(
+                    ("Exact profile identity", "Observed comparison", "Evidence"),
+                    [tr(e(row["identity"]), e(pretty(row["state"])), f'<a href="{url(root, "compare", snapshot=name, mode="matrix", persona=persona, module=module, identity=row["identity"], view=view, scope1=source, scope2=group, scope3=device, depth="nested")}">Compare source, target and device</a>')
+                     for row in selected["identities"]], search=True) + '</section>'
+            body += '<section><h2>Observed group Library assignments</h2><p>Assignment coverage is incomplete. An assignment observed on only one group is not proof that it is absent on the other or will be removed on move.</p>' + table(
+                ("Profile type", "Identity", "Observed placement", "Evidence"),
+                [tr(e(module_label(row["module"])), e(row["identity"]), e(pretty(row["state"])),
+                    f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=row["module"], identity=row["identity"])}">Review assignments</a>')
+                 for row in result["assignments"]], search=True) + '</section>'
+    return page("Device groups", body, workspace.nav(name))
