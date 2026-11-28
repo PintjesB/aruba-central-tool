@@ -1,6 +1,7 @@
 """Read-only group review in the existing private scope workspace."""
 from collections import Counter
 from .group_review import group_inventory, rename_review, group_move_review
+from .membership_review import membership_review
 from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label
 from .workspace_views import load, scope_filter_form, device_options, url, select
 
@@ -43,11 +44,17 @@ def group_review_view(workspace, query):
     body += metrics([("Captured groups", len(groups), "Selected device function"),
                      ("Known group members", len(devices)-len(inventory["unknown"]), "Captured devices with resolved group ID"),
                      ("Unresolved membership", len(inventory["unknown"]), "Not proof of an unassigned device")])
+    membership = membership_review(bundle)
+    count_rows = {row["scope"]: row for row in membership["rows"] if row["kind"] == "group"}
     rows = []
     for sid, row in sorted(groups.items(), key=lambda item: (label(item[1]).casefold(), item[0])):
+        counts = count_rows.get(sid, {})
+        def number(key):
+            return str(counts[key]) if counts.get(key) is not None else "Unavailable"
         rows.append(tr(e(label(row)), e(sid), str(len(inventory["members"][sid])),
+                       number("observed"), number("reported"), e(pretty(counts.get("state", "unavailable"))),
                        f'<a href="{url(root, "scopes", snapshot=name, mode="groups", persona=persona, group=sid)}">Review group</a>'))
-    body += '<section><h2>Captured groups</h2>' + table(("Group", "Scope ID", "Observed members", ""), rows, search=True) + '</section>'
+    body += '<section><h2>Captured groups</h2><p>Function members are the selected configuration capture. Inventory members use explicit IDs across all saved inventory records, including uncollected functions. Reported deviceCount comes from scope metadata. Equal counts do not prove complete or current membership.</p>' + table(("Group", "Scope ID", "Function members", "Inventory members", "Central device count", "Count comparison", ""), rows, search=True) + '</section>'
     if inventory["unknown"]:
         body += '<section><h2>Unresolved membership</h2>' + table(("Device", "Evidence"), [
             tr(e(label(devices[sid])), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
