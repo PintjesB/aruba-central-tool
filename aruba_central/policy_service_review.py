@@ -7,7 +7,7 @@ ALG and proxy options affect interpretation and are not flattened.
 from .central_tool import profile_body, canonical
 from .standard_evidence import conflicting_profiles
 
-SERVICE_STATES=("literal_service_observed","service_schema_unqualified","service_reference_shape_unqualified",
+SERVICE_STATES=("literal_service_observed","protocol_only_observed","service_schema_unqualified","service_reference_shape_unqualified",
                 "service_view_unqualified","service_not_observed","service_collection_incomplete",
                 "service_individual_conflict")
 
@@ -56,6 +56,32 @@ def literal_service(body):
     return {"protocol":kind,"port_ranges":merged}
 
 
+def protocol_only_service(body):
+    """Explicit numeric IP protocol definition, not a full rule predicate."""
+    if not isinstance(body,dict) or set(body)-{"name","description","protocol","http-proxy","https-proxy"}:
+        return None
+    if any(k in body and body[k] is not False for k in ("http-proxy","https-proxy")):
+        return None
+    protocol=body.get("protocol")
+    if type(protocol) is int and 0<=protocol<=255 and protocol not in (6,17):
+        return {"ip_protocol_number":protocol}
+    return None
+
+
+def conditional_service_port(body):
+    """A separate hypothetical EQ interpretation of the exact min-only shape."""
+    from .policy_transport_review import conditional_single_port
+    if not isinstance(body,dict) or set(body)-{"name","description","protocol","port-range","http-proxy","https-proxy"}:
+        return None
+    if any(k in body and body[k] is not False for k in ("http-proxy","https-proxy")):
+        return None
+    protocol=body.get("protocol")
+    if type(protocol) not in (str,int) or protocol not in ("IP_TCP",6,"IP_UDP",17):
+        return None
+    preview=conditional_single_port(body.get("port-range"))
+    return {"protocol":"tcp" if protocol in ("IP_TCP",6) else "udp",**preview} if preview else None
+
+
 def service_shape(body):
     """Fixed public schema categories; never emit service values or names."""
     if not isinstance(body,dict):
@@ -80,6 +106,8 @@ def service_shape(body):
         return "invalid_port_range"
     if set(spec)-{"operator","min","max"}:
         return "additional_range_fields"
+    if "operator" not in spec:
+        return "missing_operator"
     if spec.get("operator")=="COMPARISON_EQ":
         return "eq_with_max" if "max" in spec else "eq_without_max"
     if spec.get("operator")=="COMPARISON_RANGE":
@@ -89,7 +117,7 @@ def service_shape(body):
 
 SERVICE_SHAPES=("invalid_body","alg_configuration","proxy_configuration","additional_fields",
                 "non_tcp_udp_or_missing_protocol","conflicting_port_forms","no_port_clause","port_list",
-                "invalid_port_range","additional_range_fields","eq_with_max","eq_without_max","range","other_operator")
+                "invalid_port_range","additional_range_fields","missing_operator","eq_with_max","eq_without_max","range","other_operator")
 
 
 ALG_TYPES=("DHCP","DNS","FACETIME","FTP","H323","ICMP","JABBER","MSRPC","NOE","RTSP","SCCP","SIP","SIPS","SUNRPC","SVP","TFTP","VOCERA")
@@ -171,12 +199,18 @@ def service_evidence(bundle,persona,scope,body,view):
         else:
             raw=view["profiles"][name]
             literal=literal_service(profile_body(raw)) if isinstance(raw,dict) else None
-            state="literal_service_observed" if literal is not None else "service_schema_unqualified"
+            protocol_only=protocol_only_service(profile_body(raw) if isinstance(raw,dict) else None)
+            state="literal_service_observed" if literal is not None else "protocol_only_observed" if protocol_only is not None else "service_schema_unqualified"
             row["definition"]=raw
             row["definition_shape"]=service_shape(profile_body(raw) if isinstance(raw,dict) else None)
             row["captured_components"]=service_components(profile_body(raw) if isinstance(raw,dict) else None)
             if literal is not None:
                 row["literal_service"]=literal
+            if protocol_only is not None:
+                row["protocol_only"]=protocol_only
+            preview=conditional_service_port(profile_body(raw) if isinstance(raw,dict) else None)
+            if preview is not None:
+                row["conditional_single_port"]=preview
         row["status"]=state
         row["context"]="library_definition" if library else "same_effective_scope"
         row["safe_to_apply"]=False
