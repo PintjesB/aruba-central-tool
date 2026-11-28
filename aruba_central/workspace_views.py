@@ -1712,7 +1712,7 @@ def library_view(workspace, query):
             return page("Library", body, workspace.nav(name))
         from .library_usage_presentation import visibility_filter, usage_summary, STATES
         visibility = query.get("visibility", "all")
-        if visibility not in {"all", *(key for key, _ in STATES)}:
+        if visibility not in {"all", "individual_conflicts", *(key for key, _ in STATES)} | ({"empty_port_review"} if module == "layer2-vlan" else set()):
             raise ValueError("Unknown Library visibility filter")
         selected_profile = query.get("profile")
         if selected_profile is not None:
