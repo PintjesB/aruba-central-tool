@@ -7,9 +7,10 @@ from aruba_central.central_tool import field_differences
 class SchemaProbeTests(unittest.TestCase):
     def test_exact_schema_tokens_without_configuration_values(self):
         profile={"servers":[{"name":"private-server","address":"192.0.2.1"}]}
-        bundle={"keyed_profile_details":{"profiles":{"Library":{"":{"server-groups":{
-            "private-group":{"library":{"status":"identity_observed","profile":profile,
-                "differences":field_differences({**profile,"server-count":1},profile)}}}}}}}
+        read={"status":"identity_observed","profile":profile,
+              "differences":field_differences({**profile,"server-count":1},profile)}
+        modules={"server-groups":{"private-group":{"library":read}}}
+        bundle={"keyed_profile_details":{"profiles":{"Library":{"":modules}}}}
         groups=[{"service_definition_evidence":[{"location":{"name":"private-location"},"references":[
             {"status":"service_schema_unqualified","definition":{"name":"private-service","description":"private-description",
                 "protocol":6,"port-range":{"operator":"COMPARISON_OTHER","min":12345,"max":54321}}}]}],
