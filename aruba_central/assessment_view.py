@@ -188,6 +188,12 @@ def assessment_view(workspace, query):
         for (label,count,hint),selector in zip(service_rows,(
             "service:literal_service_observed","service:protocol_only_observed","service:service_schema_unqualified",
             "transport:literal_clauses_observed","transport:port_clause_unqualified"))])+'</section>'
+    from .policy_clause_evidence import CLAUSE_FILTERS, clause_review_counts
+    if "policy_clause_gaps" in report:
+        clause_counts = clause_review_counts(report["policy_clause_gaps"])
+        body += '<section><h2>Vendor contract review</h2><p>Conditional single-port previews assume an omitted EQ operator, which is not verified. ALG configurations require separate interpretation. No packet predicate or migration is qualified.</p>'+table(("Evidence","Observations","Next step",""),[
+            linked(label,clause_counts[selector],"Inspect captured fields and unverified interpretation","advanced",workflow="rules",policy_filter=selector)
+            for selector,label in CLAUSE_FILTERS.items()])+'</section>'
     body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
     body += '<section><h2>Assessment scope</h2><p>Counts describe independent worklists and may overlap. They must not be summed as unique defects, affected devices or safe removals. No health score is inferred from missing or partial evidence.</p>'
     body += '<p>' + e(str(consolidation["reviewable"])) + ' consolidation groups are selectable for preview; ' + e(str(engineering["ports_in_groups"])) + ' ports occur in repeated-setting groups.</p>'
