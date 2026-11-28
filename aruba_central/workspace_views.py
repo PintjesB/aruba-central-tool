@@ -1091,6 +1091,17 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
 
 def policy_variant_detail(finding, root, name):
     variants = finding["variants"]
+    if finding.get("comparison_kind") == "cross_function":
+        detail = '<p>Literal comparisons across device functions. Schema equivalence, policy intent and applicability are not verified. No cross-function standard or migration is proposed.</p>'
+        for i, variant in enumerate(variants, 1):
+            detail += '<h3>Variant ' + str(i) + ' · ' + e(persona_label(variant["persona"])) + ' · ' + str(len(variant["devices"])) + ' devices</h3>' + property_table(variant["body"])
+            detail += table(("Device", "Source evidence"), [tr(e(d["name"]), f'<a href="{url(root, "sources", snapshot=name, persona=d["persona"], device=d["scope"], module=finding["module"], identity=finding["identity"])}">Trace source</a>') for d in variant["devices"]])
+        for pair in finding["comparisons"]:
+            left, right = pair["left_variant"], pair["right_variant"]
+            detail += '<h3>Variant ' + str(left) + ' versus ' + str(right) + '</h3>' + diff_table(pair["differences"], "Variant " + str(left), "Variant " + str(right))
+        for key, label in (("absent", "Count-confirmed absent within observed functions"), ("unknown", "Unqualified presence"), ("individual_conflicts", "Contradictory individual evidence")):
+            detail += '<h3>' + label + '</h3>' + table(("Function", "Device", "Evidence"), [tr(e(persona_label(d["persona"])), e(d["name"]), raw(d) if key == "individual_conflicts" else "—") for d in finding[key]])
+        return detail
     detail = '<p>The largest observed variant is a comparison reference only; it is not automatically an approved standard.</p>'
     for i, variant in enumerate(variants, 1):
         detail += '<h3>Variant ' + str(i) + ' · ' + str(len(variant["devices"])) + ' devices</h3>' + property_table(variant["body"])
@@ -1448,10 +1459,10 @@ def engineering_view(workspace, query):
     rows = []
     if selected == "variants":
         for index, finding in enumerate(variants):
-            rows.append(tr(e(module_label(finding["module"])), e(finding["identity"]), e(persona_label(finding["persona"])),
+            rows.append(tr(e(module_label(finding["module"])), e(finding["identity"]), e(", ".join(persona_label(p) for p in finding["functions"]) if finding.get("comparison_kind") == "cross_function" else persona_label(finding["persona"])),
                            str(len(finding["variants"])), str(finding["present_count"]), str(len(finding["unknown"])) + (f'<small>{len(finding["individual_conflicts"])} conflicting</small>' if finding.get("individual_conflicts") else ""),
                            badge(pretty(finding["status"])), policy_control("variants", index, "Compare variants")))
-    panel("variants", "Policy variants", "Review same-name effective profiles with different captured settings within the same device function. These may be intentional site or device differences, not necessarily policy conflicts.",
+    panel("variants", "Policy variants", "Review same-identity effective profiles with different captured settings within and across device functions. Cross-function comparisons retain separate function contexts and do not establish schema equivalence, applicability or a shared policy.",
           ("Module", "Profile", "Function", "Variants", "Observed devices", "Unknown presence", "Evidence", ""), rows, counts["variants"])
     rows = []
     policy_filter = query.get("policy_filter", "")

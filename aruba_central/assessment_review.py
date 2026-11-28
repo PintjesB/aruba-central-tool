@@ -181,6 +181,7 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 "linked_individual_responses":sum(len(r["unresolved_individual_responses"]) for r in collisions),
                 "linked_same_context_responses":sum(v["both_names_observed_in_context"] for r in collisions for v in r["unresolved_individual_responses"])},
             "variants": {"groups": len(variants), "explicit": sum(v["status"] == "explicit_differences" for v in variants),
+                "cross_function_groups":sum(v.get("comparison_kind") == "cross_function" for v in variants),
                 "groups_with_conflicts":sum(bool(r.get("individual_conflicts")) for r in variants),
                 "mixed_site_groups":sum(any(m["scope"] is not None and len(m["variant_numbers"])>1 for m in r.get("membership_distribution",{}).get("site",[])) for r in variants)},
             "policy_rules": {"groups": len(rules), "groups_with_findings": sum(bool(row["findings"]) for row in rules),

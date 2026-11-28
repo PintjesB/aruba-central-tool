@@ -48,3 +48,31 @@ class PolicyVariantTests(unittest.TestCase):
         row=policy_variants(data)[0]
         self.assertEqual(row["status"],"explicit_differences")
         self.assertEqual(row["membership_distribution"]["site"][0]["variant_numbers"],[1,2])
+
+    def test_cross_function_comparison_preserves_function_identity_and_unknowns(self):
+        def entry(persona, name):
+            return {"scopes": [{"id": "1", "kind": "device", "name": persona},
+                               {"id": "2", "kind": "device"}],
+                    "modules": {"layer2-vlan": {"scope_results": [
+                        {"scope": "1", "effective_view": {"status": "list_parsed", "count_confirmed": True,
+                         "profiles": {"20": {"vlan": 20, "name": name}}}},
+                        {"scope": "2", "effective_view": {"status": "list_parsed", "profiles": {}}}]}}}
+        bundle = {"results": {"ACCESS_SWITCH": entry("Switch", "Office"),
+                              "CAMPUS_AP": entry("AP", "Wireless")}}
+        result = policy_variants(bundle)
+        self.assertEqual(len(result), 1)
+        row = result[0]
+        self.assertEqual(row["comparison_kind"], "cross_function")
+        self.assertEqual(row["present_count"], 2)
+        self.assertEqual(row["status"], "cross_function_body_difference")
+        self.assertEqual(len(row["comparisons"]), 1)
+        self.assertEqual({(d["persona"], d["scope"]) for d in row["unknown"]},
+                         {("ACCESS_SWITCH", "2"), ("CAMPUS_AP", "2")})
+        self.assertFalse(row["applicability_verified"])
+        self.assertFalse(row["safe_to_apply"])
+        bundle["results"]["CAMPUS_AP"] = entry("AP", "Office")
+        self.assertEqual(policy_variants(bundle), [])
+        bundle["results"]["CAMPUS_AP"] = entry("AP", "Wireless")
+        bundle["keyed_profile_details"] = {"profiles": {"CAMPUS_AP": {"1": {"layer2-vlan": {"20": {
+            "effective": {"status": "identity_observed", "profile": {"vlan": 20, "name": "Contradiction"}}}}}}}}
+        self.assertFalse(any(r.get("comparison_kind") == "cross_function" for r in policy_variants(bundle)))
