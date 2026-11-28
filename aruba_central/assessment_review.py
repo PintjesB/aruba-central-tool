@@ -83,11 +83,17 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                         if view.get("count_confirmed") is True:
                             coverage["count_confirmed"] += 1
     reference_reasons=Counter()
+    from .standard_evidence import CONFLICT_KINDS
+    conflict_types=Counter()
     from .vlan_membership import member_count
     absent_semantics = Counter()
     compact_fields=Counter()
     absent_fields = set()
     for ref in engineering["references"]:
+        if ref.get("status")=="conflicting_observation":
+            kinds={ref.get(side+"_conflict_kind") for side in ("source","target") if ref.get(side+"_body_conflict")}
+            for kind in kinds.intersection(CONFLICT_KINDS):
+                conflict_types[kind]+=1
         if ref.get("source_evidence")=="nac_enforcement":
             continue
         if ref.get("target_member_ranges"):
@@ -150,6 +156,7 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 "compact_membership_conflicting_fields":compact_fields["conflicting_observation"],
                 "conditional_nac_observations":sum(ref.get("source_evidence")=="nac_enforcement" for ref in engineering["references"]),
                 "conflicting_reference_observations":sum(ref.get("status")=="conflicting_observation" for ref in engineering["references"]),
+                **{"reference_conflict_"+kind:conflict_types[kind] for kind in CONFLICT_KINDS},
                 **{key:reference_reasons[key] for key in ("both_ends","source_only","target_only","other_conflict","unknown_identity","named_target_not_observed","named_target_unqualified","compact_membership")}},
             "assignments": {"observed": len(assignments["rows"]), "overlaps": len(assignments["overlaps"]),
                 "unknown_scopes": sum(not row["scope_resolved"] for row in assignments["rows"]),
