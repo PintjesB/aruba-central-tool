@@ -44,6 +44,14 @@ def port_clause_shape(value):
     return "other_operator"
 
 
+def conditional_single_port(value):
+    """Hypothetical equality only, with an explicit unresolved assumption."""
+    if isinstance(value,dict) and set(value)=={"min"} and type(value["min"]) is int and 0<=value["min"]<=65535:
+        return {"assumption":"omitted_operator_means_eq","port_ranges":[[value["min"],value["min"]]],
+                "qualified":False,"safe_to_apply":False}
+    return None
+
+
 def captured_port_fields(value):
     """Retain valid observed bounds and explicit operator, without defaults."""
     if not isinstance(value,dict):
@@ -92,6 +100,9 @@ def transport_review(body):
                 clause=port_clause(transport[key])
                 row[field]={"state":"literal_observed",**clause} if clause is not None else {"state":"unqualified","shape":port_clause_shape(transport[key]),"captured_fields":captured_port_fields(transport[key])}
                 if clause is None:
+                    preview=conditional_single_port(transport[key])
+                    if preview is not None:
+                        row[field]["conditional_single_port"]=preview
                     state="port_clause_unqualified"
             if "established" in transport:
                 if kind=="RULE_TCP" and type(transport["established"]) is bool:
