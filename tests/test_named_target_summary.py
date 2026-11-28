@@ -17,3 +17,6 @@ class NamedTargetSummaryTests(unittest.TestCase):
         result = named_reference_target_groups(rows)
         self.assertEqual(sum(row["distinct_target_identities"] for row in result), 2)
         self.assertEqual(sum(row["observations"] for row in result), 3)
+
+    def test_missing_target_module_is_not_an_exact_identity(self):
+        self.assertFalse(named_target_without_positive_context({"status": "unresolved", "target": "10"}))
