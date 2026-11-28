@@ -36,3 +36,10 @@ class TransportReviewTests(unittest.TestCase):
                                 ({"established":"false"},"additional_transport_fields"),
                                 ({},"transport_without_port_clauses")):
             self.assertEqual(transport_review(self.body(transport))[0]["status"],state)
+
+    def test_missing_operator_preserves_bounds_without_qualifying_clause(self):
+        row=transport_review(self.body({"destination-port":{"min":53,"max":53}}))[0]
+        self.assertEqual(row["status"],"port_clause_unqualified")
+        self.assertEqual(row["destination_port"]["captured_fields"],{"min":53,"max":53,"operator_present":False})
+        self.assertEqual(row["destination_port"]["state"],"unqualified")
+        self.assertFalse(row["safe_to_apply"])

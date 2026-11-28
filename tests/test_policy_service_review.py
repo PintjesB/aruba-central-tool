@@ -48,3 +48,21 @@ class ServiceReviewTests(unittest.TestCase):
         from aruba_central.policy_service_review import service_shape
         self.assertEqual(service_shape({"protocol":6,"alg-service":"private"}),"alg_configuration")
         self.assertEqual(service_shape({"protocol":6,"private-field":True}),"additional_fields")
+
+    def test_partial_components_preserve_unknown_semantics_and_group_exact_evidence(self):
+        from aruba_central.policy_service_review import service_components,grouped_service_evidence
+        body={"protocol":47,"alg-service":"SVP","port-range":{"min":10,"max":20}}
+        components=service_components(body)
+        self.assertEqual(components["ip_protocol_number"],47)
+        self.assertEqual(components["documented_alg"],"SVP")
+        self.assertEqual(components["captured_port_fields"],{"min":10,"max":20,"operator_present":False})
+        self.assertIsNone(literal_service(body))
+        self.assertNotIn("ip_protocol_number",service_components({"alg-service":"ICMP"}))
+        self.assertEqual(service_components({"protocol":True}),{})
+        refs=[{"status":"service_schema_unqualified","definition":body}]
+        grouped=grouped_service_evidence([{"location":{"scope":"1"},"references":refs},
+            {"location":{"scope":"2"},"references":refs},
+            {"location":{"scope":"3"},"references":[{"status":"service_schema_unqualified","definition":{"protocol":48}}]}])
+        self.assertEqual(len(grouped),2)
+        self.assertEqual(grouped[0]["locations"],[{"scope":"1"},{"scope":"2"}])
+        self.assertEqual(grouped[0]["references"],refs)

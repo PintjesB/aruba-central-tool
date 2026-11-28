@@ -1102,20 +1102,24 @@ def policy_rule_detail(finding):
     if finding.get("transport_evidence"):
         def clause_text(clause):
             if clause["state"]!="literal_observed":
-                return pretty(clause["state"])
+                captured=clause.get("captured_fields",{})
+                observed=", ".join(k+"="+str(captured[k]) for k in ("min","max","operator") if k in captured)
+                return pretty(clause["state"])+(f" ({observed}; operator omitted)" if observed and captured.get("operator_present") is False else f" ({observed})" if observed else "")
             return str(clause["min"]) if "max" not in clause else str(clause["min"])+"–"+str(clause["max"])
         detail += '<h3>Captured transport clauses</h3><p>Literal port clauses and explicit protocol evidence only. Omitted ports remain not specified; other conditions and policy family can restrict packet matching.</p>'+table(("Position","Protocol","Source port","Destination port","Established","Evidence"),[
             tr(e(str(v.get("position"))),e(v.get("protocol","Unknown")),e(clause_text(v["source_port"])),e(clause_text(v["destination_port"])),
                e(str(v["established"]) if "established" in v else "Not specified"),e(pretty(v["status"]))) for v in finding["transport_evidence"]])
         detail += raw(finding["transport_evidence"],"Full private transport evidence")
     if finding.get("service_definition_evidence"):
-        evidence=finding["service_definition_evidence"]
+        from .policy_service_review import grouped_service_evidence
+        evidence=grouped_service_evidence(finding["service_definition_evidence"])
         detail += '<h3>Referenced network service definitions</h3><p>Exact captured scope or Library evidence. Literal protocol and ports describe the referenced definition, not the complete policy predicate.</p>'
-        detail += table(("Location","Rule position","Service","Evidence","Literal service"),[
-            tr(e(group["location"]["name"]),e(str(ref.get("position"))),e(ref.get("service") or "Unknown"),e(pretty(ref["status"])),
-               property_table(ref["literal_service"]) if ref.get("literal_service") else e("Unknown"))
+        detail += '<p>Repeated exact evidence is grouped across locations. Captured protocol numbers, ALG types and bounds are not complete matching predicates.</p>'
+        detail += table(("Locations","Rule position","Service","Evidence","Definition components"),[
+            tr(str(len(group["locations"]))+' captured contexts',e(str(ref.get("position"))),e(ref.get("service") or "Unknown"),e(pretty(ref["status"])),
+               property_table(ref["literal_service"]) if ref.get("literal_service") else property_table(ref.get("captured_components",{})) if ref.get("captured_components") else e("Unknown"))
             for group in evidence for ref in group["references"]])
-        detail += raw(evidence,"Full private service evidence")
+        detail += raw(evidence,"Full private grouped service evidence (all locations)")
     if finding.get("unsupported_predicate_shapes"):
         detail += '<h3>Unsupported predicate structure</h3><p>These fixed categories describe captured shapes, not matching semantics.</p>'+table(("Reason","Condition type","Rule type","Source","Destination","Additional sections","Rules"),[
             tr(e(pretty(v["reason"])),e(pretty(v["condition_shape"])),e(v["rule_kind"]),e(v["source_kind"]),e(v["destination_kind"]),
