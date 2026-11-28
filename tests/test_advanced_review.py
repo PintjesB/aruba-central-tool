@@ -561,3 +561,23 @@ class AdvancedTests(unittest.TestCase):
                      {"trunk-vlan-ranges":["10"],"allowed-vlan-name":"named"}):
             self.assertTrue(refs(port))
             self.assertTrue(all(target is None for _,target,_ in refs(port)))
+
+    def test_empty_port_usage_review_never_claims_unused(self):
+        from aruba_central.advanced_review import library_usage
+        from aruba_central.library_usage_presentation import visibility_filter
+        body = {"vlan": 20, "name": "Office", "is-l3-vlan": False}
+        bundle = {"results": {"ACCESS_SWITCH": {"scopes": [{"id": "1", "kind": "device"}],
+            "modules": {"layer2-vlan": {"scope_results": [{"scope": "1", "effective_view": view({"20": body})}]}}}},
+            "library": {"modules": {"layer2-vlan": view({"20": body})}},
+            "operational_vlans": {"ACCESS_SWITCH": {"1": {"status": "response_received", "payload": {
+                "vlans": [{"id": 20, "taggedPorts": [], "untaggedPorts": []}]}}}}}
+        usage = library_usage(bundle, "layer2-vlan", ["20"], [])
+        self.assertEqual(visibility_filter(usage, "empty_port_review"), {"20"})
+        record = usage["20"]["empty_port_review_devices"][0]
+        self.assertFalse(record["operational_vlan"]["usage_verified"])
+        self.assertFalse(usage["20"]["coverage_complete"])
+        ref = {"target_module": "layer2-vlan", "target": "20", "persona": "ACCESS_SWITCH",
+               "scope": "1", "source_module": "ethernet-interfaces", "source": "1", "source_view": "effective"}
+        self.assertEqual(visibility_filter(library_usage(bundle, "layer2-vlan", ["20"], [ref]), "empty_port_review"), set())
+        bundle["operational_vlans"]["ACCESS_SWITCH"]["1"]["payload"]["vlans"][0].pop("untaggedPorts")
+        self.assertEqual(visibility_filter(library_usage(bundle, "layer2-vlan", ["20"], []), "empty_port_review"), set())
