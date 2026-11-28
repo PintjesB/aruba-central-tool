@@ -87,6 +87,9 @@ def device_view(workspace, query):
             ("Review local overrides", "overrides", {"device": device}),
             ("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),
             ("Compare with another device", "compare", {"left": device}))) + '</div></section>'
+    from .central_tool import PERSONAS
+    if persona in PERSONAS:
+        body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a></p>'
     body += '<section><h2>Observed scope membership</h2>' + table(("Scope type", "Scope", ""), [
         tr(e(kind.title()), e((scope.get("name") or scope["id"]) if scope else "Not established"),
            f'<a href="{url(root, "report", **params, scope=scope["id"], view="all")}">Inspect configuration</a>' if scope else "")
