@@ -708,8 +708,15 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--compare-previous", action="store_true", help="Compare exact selector coverage with the preceding saved audit, offline")
     modes.add_argument("--keyed-qualification", action="store_true", help="Anonymous shape and difference classification for role and server-group reads, offline")
+    modes.add_argument("--performance-acceptance", action="store_true", help="Evaluate an explicitly selected earlier Deep benchmark")
+    parser.add_argument("--baseline", help="Exact earlier saved capture for performance acceptance")
+    parser.add_argument("--confirm-same-tenant", action="store_true", help="Confirm the selected baseline and current capture belong to the same tenant")
     parser.add_argument("--output", type=Path, help="Write JSON to a new private file instead of standard output")
     args = parser.parse_args()
+    if args.performance_acceptance and (not args.baseline or not args.confirm_same_tenant):
+        parser.error("Performance acceptance requires --baseline and --confirm-same-tenant")
+    if (args.baseline or args.confirm_same_tenant) and not args.performance_acceptance:
+        parser.error("Baseline options require --performance-acceptance")
     if args.output is not None and (args.output.exists() or args.output.is_symlink()):
         parser.error("Output already exists; choose a new filename")
     from .config_app import audit_files, read_audit
@@ -718,7 +725,29 @@ def main():
         parser.error("No configuration audit snapshots found")
     selected = args.snapshot or files[0].name
     bundle = read_audit(args.directory, selected)
-    if args.keyed_qualification:
+    if args.performance_acceptance:
+        from .performance_acceptance import deep_collection_acceptance
+        if args.baseline == selected:
+            parser.error("Select two different saved captures")
+        try:
+            baseline_path = next(p for p in files if p.name == args.baseline)
+            current_path = next(p for p in files if p.name == selected)
+            def stamp(path):
+                if path.is_symlink():
+                    raise ValueError("Unqualified capture")
+                stat = path.stat()
+                return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+            pair = (baseline_path, current_path)
+            initial = tuple(map(stamp, pair))
+            before = read_audit(args.directory, baseline_path.name)
+            bundle = read_audit(args.directory, current_path.name)
+            result = deep_collection_acceptance(before, bundle, confirmed=True)
+            result["current_diagnostics"] = diagnostics(bundle)
+            if initial != tuple(map(stamp, pair)):
+                raise ValueError("Capture changed")
+        except (StopIteration, OSError, ValueError, KeyError, TypeError):
+            parser.error("Performance acceptance could not establish the selected unchanged capture pair and identity continuity")
+    elif args.keyed_qualification:
         from .keyed_qualification import keyed_qualification
         result = keyed_qualification(bundle)
     else:
