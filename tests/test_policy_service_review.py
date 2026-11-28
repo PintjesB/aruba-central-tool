@@ -66,3 +66,20 @@ class ServiceReviewTests(unittest.TestCase):
         self.assertEqual(len(grouped),2)
         self.assertEqual(grouped[0]["locations"],[{"scope":"1"},{"scope":"2"}])
         self.assertEqual(grouped[0]["references"],refs)
+
+    def test_protocol_only_and_minimum_only_shapes_are_distinct(self):
+        from aruba_central.policy_service_review import protocol_only_service,conditional_service_port,service_shape
+        for protocol in (1,47,58,119,50):
+            self.assertEqual(protocol_only_service({"name":"svc","protocol":protocol}),{"ip_protocol_number":protocol})
+        for body in ({"protocol":6},{"protocol":True},{"protocol":256},{"protocol":47,"ports":[1]},
+                     {"protocol":1,"alg-service":"ICMP"},{"protocol":47,"unexpected":True}):
+            self.assertIsNone(protocol_only_service(body))
+        body={"protocol":"IP_TCP","port-range":{"min":443}}
+        self.assertIsNone(literal_service(body))
+        self.assertEqual(service_shape(body),"missing_operator")
+        preview=conditional_service_port(body)
+        self.assertEqual(preview["port_ranges"],[[443,443]])
+        self.assertFalse(preview["qualified"])
+        for invalid in ({**body,"alg-service":"SIPS"},{**body,"port-range":{"min":443,"operator":None}},
+                        {**body,"port-range":{"min":443,"max":443}},{**body,"port-range":{"min":True}}):
+            self.assertIsNone(conditional_service_port(invalid))

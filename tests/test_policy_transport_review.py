@@ -43,3 +43,11 @@ class TransportReviewTests(unittest.TestCase):
         self.assertEqual(row["destination_port"]["captured_fields"],{"min":53,"max":53,"operator_present":False})
         self.assertEqual(row["destination_port"]["state"],"unqualified")
         self.assertFalse(row["safe_to_apply"])
+
+    def test_conditional_single_port_does_not_change_transport_state(self):
+        row=transport_review(self.body({"source-port":{"min":53},"destination-port":{"min":443}}))[0]
+        self.assertEqual(row["status"],"port_clause_unqualified")
+        self.assertEqual(row["source_port"]["conditional_single_port"]["port_ranges"],[[53,53]])
+        self.assertEqual(row["destination_port"]["conditional_single_port"]["port_ranges"],[[443,443]])
+        self.assertFalse(row["source_port"]["conditional_single_port"]["qualified"])
+        self.assertFalse(row["safe_to_apply"])
