@@ -92,6 +92,47 @@ SERVICE_SHAPES=("invalid_body","alg_configuration","proxy_configuration","additi
                 "invalid_port_range","additional_range_fields","eq_with_max","eq_without_max","range","other_operator")
 
 
+ALG_TYPES=("DHCP","DNS","FACETIME","FTP","H323","ICMP","JABBER","MSRPC","NOE","RTSP","SCCP","SIP","SIPS","SUNRPC","SVP","TFTP","VOCERA")
+
+
+def service_components(body):
+    """Present explicit components even when full service interpretation fails.
+
+    Documented ALG names and numeric protocol identifiers are independent
+    evidence, not a complete service match. Do not infer omitted protocols
+    (including ICMP ALG) or omitted comparison operators.
+    """
+    if not isinstance(body,dict):
+        return {}
+    result={}
+    protocol=body.get("protocol")
+    if type(protocol) is int and 0<=protocol<=255:
+        result["ip_protocol_number"]=protocol
+    elif protocol in ("IP_TCP","IP_UDP"):
+        result["ip_protocol_number"]=6 if protocol=="IP_TCP" else 17
+    if isinstance(body.get("alg-service"),str) and body["alg-service"] in ALG_TYPES:
+        result["documented_alg"]=body["alg-service"]
+    if "alg-config" in body:
+        result["alg_configuration_present"]=True
+    for key in ("http-proxy","https-proxy"):
+        if type(body.get(key)) is bool:
+            result[key]=body[key]
+    from .policy_transport_review import captured_port_fields
+    if "port-range" in body:
+        result["captured_port_fields"]=captured_port_fields(body["port-range"])
+    return result
+
+
+def grouped_service_evidence(evidence):
+    """Losslessly group exact rule evidence lists across captured locations."""
+    groups={}
+    for entry in evidence:
+        key=canonical(entry["references"])
+        group=groups.setdefault(key,{"locations":[],"references":entry["references"]})
+        group["locations"].append(entry["location"])
+    return list(groups.values())
+
+
 def service_references(body):
     sec=body.get("security-policy")
     if not isinstance(sec,dict) or not isinstance(sec.get("policy-rule"),list):
@@ -133,6 +174,7 @@ def service_evidence(bundle,persona,scope,body,view):
             state="literal_service_observed" if literal is not None else "service_schema_unqualified"
             row["definition"]=raw
             row["definition_shape"]=service_shape(profile_body(raw) if isinstance(raw,dict) else None)
+            row["captured_components"]=service_components(profile_body(raw) if isinstance(raw,dict) else None)
             if literal is not None:
                 row["literal_service"]=literal
         row["status"]=state
