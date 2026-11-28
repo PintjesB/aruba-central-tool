@@ -1298,8 +1298,11 @@ def policy_evidence_count(group, selector):
         from .policy_clause_evidence import policy_clause_gaps, clause_review_counts
         return clause_review_counts(policy_clause_gaps([group]))[selector]
     kind, state = selector.split(":", 1)
-    records = (ref for location in group.get("service_definition_evidence", [])
-               for ref in location["references"]) if kind == "service" else group.get("transport_evidence", [])
+    if kind in ("service", "network_group"):
+        key = "service_definition_evidence" if kind == "service" else "network_group_evidence"
+        records = (ref for location in group.get(key, []) for ref in location["references"])
+    else:
+        records = group.get("transport_evidence", [])
     return sum(row["status"] == state for row in records)
 
 
