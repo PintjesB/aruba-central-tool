@@ -38,7 +38,7 @@ def assignment_plan_view(workspace, query):
                 + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
                 + '<datalist id="assignment-plan-identities">' + "".join(f'<option value="{e(i)}"></option>' for i in sorted(modules.get(module, {}))) + '</datalist>'
                 + '<button type="submit">Review selection</button></div>'
-                + '<p class="filter-hint">Submit the selected collection to populate profile suggestions. To change device function, clear the destination selection first.</p>'
+                + '<p class="filter-hint">Submit a changed device function to load its destination scopes. Submit a changed collection to load its profile suggestions.</p>'
                 + f'<label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label>')
     scope_rows = []
     for sid in sorted(allowed, key=lambda sid: (scopes[sid]["kind"] == "device", scopes[sid]["kind"], names[sid].casefold(), sid)):
@@ -55,6 +55,20 @@ const field=document.getElementById('assignment-plan-targets');
 const boxes=Array.from(document.querySelectorAll('[data-assignment-target]'));
 function read(){return new Set(field.value.split(',').map(x=>x.trim()).filter(Boolean));}
 function sync(){const ids=read();boxes.forEach(b=>b.checked=ids.has(b.dataset.assignmentTarget));}
+const form=field.form;
+const originalPersona=form.elements.namedItem('persona').value;
+const originalModule=form.elements.namedItem('module').value;
+form.elements.namedItem('persona').addEventListener('change',()=>{
+ field.value='';sync();
+ const stale=form.elements.namedItem('persona').value!==originalPersona;
+ boxes.forEach(b=>b.disabled=stale);field.readOnly=stale;
+});
+form.elements.namedItem('module').addEventListener('change',()=>{
+ form.elements.namedItem('identity').value='';
+ if(form.elements.namedItem('module').value!==originalModule){
+  document.getElementById('assignment-plan-identities').replaceChildren();
+ }
+});
 boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read();if(b.checked)ids.add(b.dataset.assignmentTarget);else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');}));
 field.addEventListener('input',sync);sync();
 })();
