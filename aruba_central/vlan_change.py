@@ -31,9 +31,13 @@ LAB_DEPENDENCY_MODULES = ("vlan-interfaces", "ethernet-interfaces", "portchannel
                           "aaa-profile", "aliases", "mgmd-global")
 
 
+class LabEvidenceError(ValueError):
+    """Fixed, code-authored laboratory evidence failure."""
+
+
 def require(condition, message):
     if not condition:
-        raise ValueError(message)
+        raise LabEvidenceError(message)
 
 
 def writable(body):
@@ -341,7 +345,10 @@ def preflight(client, plan, *, reader=capture):
               "status": "capture_unqualified", "changed_sections": []}
     try:
         current = reader(client, plan["persona"], plan["vlan"], plan["sources"])
-    except (ValueError, KeyError, OSError, RuntimeError):
+    except LabEvidenceError as exc:
+        report["reason"] = str(exc)
+        return report
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError):
         return report
     baseline = plan["baseline"]
     sections = ("region", "persona", "vlan", "scope_identity", "memberships", "kinds",
@@ -351,8 +358,10 @@ def preflight(client, plan, *, reader=capture):
                                   if key not in baseline or key not in current or not exact(baseline[key], current[key])]
     try:
         rebuilt = prepare(current, plan["mode"], plan["sources"], plan["target"])
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError) as exc:
         report["status"] = "plan_reconstruction_blocked"
+        if isinstance(exc, LabEvidenceError):
+            report["reason"] = str(exc)
         return report
     report["status"] = "fresh_plan_matches" if exact(rebuilt, plan) else "plan_drift_detected"
     report["source_devices"] = len(rebuilt["sources"])
