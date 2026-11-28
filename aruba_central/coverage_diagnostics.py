@@ -357,6 +357,45 @@ def specialized_response_shapes(entry, name):
     return [{"shape": json.loads(key), "responses": n} for key, n in sorted(counts.items())]
 
 
+def endpoint_review_diagnostics(bundle, groups):
+    """Allowlisted endpoint dispositions, separating missing ledger from zero calls."""
+    from .coverage_policy import endpoint_disposition, keyed_gap_context
+    ledger = {}
+    duplicates = set()
+    for row in (bundle.get("api_read_coverage") or {}).get("operations", []):
+        if not isinstance(row, dict) or not isinstance(row.get("path"), str) or row["path"] not in groups:
+            continue
+        path = row["path"]
+        if path in ledger:
+            duplicates.add(path)
+        ledger[path] = row
+    context = keyed_gap_context(bundle)
+    counts = Counter()
+    category_counts = {}
+    records = []
+    for path, categories in sorted(groups.items()):
+        row = ledger.get(path)
+        if row is None:
+            state, disposition = "not_recorded", "ledger_not_recorded"
+        elif (path in duplicates or type(row.get("attempted")) is not int
+                or type(row.get("received")) is not int
+                or not 0 <= row["received"] <= row["attempted"]):
+            state, disposition = "unqualified", "ledger_unqualified"
+        else:
+            attempted, received = row["attempted"], row["received"]
+            state = ("not_attempted" if not attempted else "no_response" if not received
+                     else "mixed_outcomes" if attempted != received else "response_received")
+            disposition = endpoint_disposition({**row, "status": state}, context)
+        group = " / ".join(sorted(categories))
+        counts[disposition] += 1
+        category_counts.setdefault(group, Counter())[disposition] += 1
+        records.append({"path": path, "group": group, "read_state": state, "disposition": disposition})
+    return {"catalog_paths": len(groups), "paths_in_saved_ledger": len(ledger),
+            "duplicate_ledger_paths": len(duplicates), "dispositions": dict(sorted(counts.items())),
+            "groups": {group: dict(sorted(values.items())) for group, values in sorted(category_counts.items())},
+            "paths": records, "complete": False, "safe_to_apply": False}
+
+
 def diagnostics(bundle):
     if bundle.get("schema") != 1 or bundle.get("kind") != "configuration_audit":
         raise ValueError("Expected a configuration audit")
@@ -622,7 +661,8 @@ def diagnostics(bundle):
                                for (m, s), n in sorted(raw.items())],
         "nac": nac, "attempted_operations": sorted(operations, key=lambda row: row["path"]),
         "catalog_operations": len(paths), "operation_groups": operation_groups,
-        "unattempted_operations": gaps, "complete": False,
+        "unattempted_operations": gaps, "endpoint_review": endpoint_review_diagnostics(bundle, groups),
+        "complete": False,
     }
 
 

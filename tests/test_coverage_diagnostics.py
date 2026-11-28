@@ -316,3 +316,34 @@ class DiagnosticsTests(unittest.TestCase):
                                  "custom_500_retry_sequences_suppressed": 2, "http_get_transient_errors": 0})
         del bundle["http_get_transport"]
         self.assertIsNone(diagnostics(bundle)["collection_performance"]["http_get_transport"])
+
+
+    def test_endpoint_review_dispositions_are_anonymous_and_reconcile_catalog(self):
+        prefix = "/network-config/v1alpha1/"
+        private = "PRIVATE-IDENTIFIER"
+        bundle = {"schema": 1, "kind": "configuration_audit",
+                  "api_read_coverage": {"operations": [
+                      {"path": prefix + "roles/:name", "attempted": 0, "received": 0},
+                      {"path": prefix + "cnac-visitor", "attempted": 0, "received": 0},
+                      {"path": prefix + "layer2-vlan", "attempted": 2, "received": 1, "status": private},
+                      {"path": prefix + "custom-get-api", "attempted": 1, "received": 0},
+                      {"path": prefix + "dns", "attempted": 1, "received": 1},
+                      {"path": prefix + "dns", "attempted": 1, "received": 1},
+                      {"path": prefix + "ntp", "attempted": True, "received": 1},
+                      {"path": "/" + private, "attempted": 0, "received": 0}]},
+                  "keyed_profile_details": {"supported_modules": ["roles"], "candidate_reads_by_module": {"roles": 3, private: 2}}}
+        report = diagnostics(bundle)["endpoint_review"]
+        rows = {r["path"]: r for r in report["paths"]}
+        self.assertEqual(rows[prefix + "roles/:name"]["disposition"], "planned_not_read")
+        self.assertEqual(rows[prefix + "cnac-visitor"]["disposition"], "privacy_excluded")
+        self.assertEqual(rows[prefix + "layer2-vlan"]["read_state"], "mixed_outcomes")
+        self.assertEqual(rows[prefix + "custom-get-api"]["disposition"], "failed_read")
+        self.assertEqual(rows[prefix + "dns"]["disposition"], "ledger_unqualified")
+        self.assertEqual(rows[prefix + "ntp"]["disposition"], "ledger_unqualified")
+        self.assertEqual(rows[prefix + "roles"]["disposition"], "ledger_not_recorded")
+        self.assertEqual(report["duplicate_ledger_paths"], 1)
+        self.assertEqual(report["paths_in_saved_ledger"], 6)
+        self.assertEqual(sum(report["dispositions"].values()), report["catalog_paths"])
+        self.assertEqual(sum(sum(g.values()) for g in report["groups"].values()), report["catalog_paths"])
+        self.assertNotIn(private, json.dumps(report))
+        self.assertFalse(report["complete"])
