@@ -161,6 +161,14 @@ def profile_recommendations(bundle):
             payload["blocked_destinations"] = list(blocked_destinations)
             if any(d["destination"] == "library" for d in blocked_destinations) and not placement:
                 payload["preview_selectable"] = False
+        if (module == "layer2-vlan" and persona in PERSONAS and action in
+                ("remove_override", "promote_local", "reuse_library") and isinstance(body, dict)
+                and body.get("is-l3-vlan") is True):
+            from .svi_review import protected_svi_review
+            payload["protected_svi_review"] = protected_svi_review(bundle, persona, identity, sources)
+            payload["preview_selectable"] = False
+            payload["target"] = "Retain: SVI-associated VLAN; inspect Layer 3 configuration"
+            payload["blockers"].append("The VLAN has an explicit Layer 3 association. No generic consolidation preview is allowed; qualify the separate SVI and routing workflow first.")
         payload["id"] = hashlib.sha256(canonical(payload).encode()).hexdigest()[:24]
         findings.append(payload)
     for persona, entry in sorted(bundle["results"].items()):
