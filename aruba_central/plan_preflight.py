@@ -14,11 +14,40 @@ from .remediation_review import comparable, same_device, scope_meta
 from .central_tool import canonical, write_private
 
 
-def assignment_evidence(bundle, module, identity):
+def assignment_evidence(bundle, module, identity, *, contexts=()):
+    """Preserve qualification changes as well as the exact assignment records.
+
+    The merged inventory may keep a positive row when a scoped read disagrees.
+    An unchanged row is therefore not sufficient evidence of an unchanged read.
+    """
+    from .scope_evidence import assignment_identity
     view = (bundle.get("library") or {}).get("assignments") or {}
     rows = [row for row in view.get("rows",[]) if isinstance(row,dict)
             and row.get("profile-type") == module and str(row.get("profile-instance")) == identity]
-    return view.get("status","not_collected"), sorted({canonical(row) for row in rows})
+    def quality(read):
+        return {"status": read.get("status", "not_collected"),
+                **{key: read[key] for key in ("collection_count_verified","pagination_status",
+                    "http_error","rejected_rows") if key in read}}
+    exact = set(contexts)
+    for row in rows:
+        selector = assignment_identity(row)
+        if selector is not None:
+            exact.add((selector[1], selector[0]))
+    scoped = [{"persona": persona, "scope": sid, **quality(
+        view.get("scope_reads", {}).get(persona, {}).get(sid, {}))}
+        for persona,sid in sorted(exact)]
+    keyed = []
+    for record in (bundle.get("keyed_assignment_details") or {}).get("records", []):
+        if not isinstance(record,dict):
+            continue
+        selector = assignment_identity(record.get("selector"))
+        if selector is None or selector[2:] != (module, identity):
+            continue
+        keyed.append({"selector": list(selector), "status": record.get("status","not_collected"),
+                      **{key: record[key] for key in ("identity_format","body_matches_inventory",
+                          "missing_identity_fields","http_error") if key in record}})
+    return {"inventory":quality(view), "rows":sorted({canonical(row) for row in rows}),
+            "scope_reads":scoped, "keyed_reads":sorted(keyed,key=canonical)}
 
 
 def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
@@ -88,8 +117,9 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
         if profile_changes:
             reasons.append("exact_profile_evidence_changed")
         if library_destination:
-            old_assignments = assignment_evidence(before,module,identity)
-            new_assignments = assignment_evidence(after,module,identity)
+            assignment_contexts = {(persona, str(sid)) for sid in destination.get("assignment_scopes", [])}
+            old_assignments = assignment_evidence(before,module,identity,contexts=assignment_contexts)
+            new_assignments = assignment_evidence(after,module,identity,contexts=assignment_contexts)
             if old_assignments != new_assignments:
                 reasons.append("library_assignment_evidence_changed")
         if current_plan is None and not reasons:
