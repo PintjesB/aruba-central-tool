@@ -99,6 +99,7 @@ def drift_view(workspace, query):
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
     body = intro("Configuration drift", "Compare configuration and assignments across snapshots.", picker)
+    body += f'<p><a class="button" href="{url(root,"drift",snapshot=name,mode="timeline")}">Profile history timeline</a></p>'
     if not others:
         return page("Configuration drift", body + "<section>Collect a second snapshot to compare historical changes.</section>", workspace.nav(name))
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "drift")}">'
