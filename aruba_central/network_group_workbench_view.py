@@ -33,6 +33,14 @@ def network_group_workbench_view(workspace,query):
     body+='<section><h2>Literal address union relationships</h2><p>Compare captured HOST/NETWORK components only; no group equivalence or safe replacement is established.</p>'+table(
         ("Group A","Group B","Shared addresses","Relationship"),[
         tr(link(r["left"]),link(r["right"]),e(r["intersection_address_count"]),e(pretty(r["relationship"]))) for r in result["unions"]["pairs"]],search=True)+'</section>'
+    mixed=result["mixed_family_relationships"]
+    if mixed["pairs"] or mixed["truncated"]:
+        body+='<section><h2>Mixed-family literal address partitions</h2><p>Compare fully parsed literal lists by address family. Matching one partition does not establish whole-group equality.</p>'+table(
+            ("Group A","Group B","Family","Shared addresses","Relationship"),[
+            tr(link(r["left"]),link(r["right"]),"IPv"+str(r["family"]),e(r["intersection_address_count"]),e(pretty(r["relationship"])))
+            for r in mixed["pairs"]],search=True)+'</section>'
+        if mixed["truncated"]:
+            body+='<p class="note">Mixed-family comparison limit reached.</p>'
     body+='<section><h2>Explicit single-level address subtraction</h2>'+table(
         ("Group","Excluded group","Removed addresses","Remaining addresses"),[
         tr(link(r["group"]),link(r["excluded_group"]),e(r["removed_address_count"]),e(r["remaining_address_count"])) for r in result["exclusions"]["rows"]],search=True)+'</section>'
