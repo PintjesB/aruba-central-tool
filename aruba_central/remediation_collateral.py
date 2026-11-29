@@ -16,7 +16,11 @@ def collateral_review(before, after, module, covered):
     for persona in sorted(before["results"].keys() | after["results"].keys()):
         def index(bundle):
             entry = bundle["results"].get(persona, {})
-            devices = {s["id"]: s for s in entry.get("scopes", []) if s["kind"] == "device"}
+            scopes=entry.get("scopes",[])
+            scope_counts=Counter(s["id"] for s in scopes)
+            serial_counts=Counter(health_serial(s.get("metadata")) for s in scopes if s["kind"]=="device")
+            devices={s["id"]: s if scope_counts[s["id"]]==1 and serial_counts[health_serial(s.get("metadata"))]==1 else
+                     {"id":s["id"],"kind":"device","name":s["id"]} for s in scopes if s["kind"]=="device"}
             views = {}
             for row in entry.get("modules", {}).get(module, {}).get("scope_results", []):
                 sid = row["scope"]
