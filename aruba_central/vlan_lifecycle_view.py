@@ -1,0 +1,26 @@
+"""VLAN lifecycle review across captured device contexts."""
+from .vlan_lifecycle import vlan_lifecycle
+from .workspace_views import load,url,select
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
+
+def vlan_lifecycle_view(workspace,query):
+    loaded,empty=load(workspace,query,"Scopes","scopes")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    personas=sorted(bundle["results"])
+    body=intro("VLAN lifecycle review","Review configuration, SVI protection, consumers and monitoring together. No observation establishes safe retirement.",picker)
+    if not personas:return page("Scopes",body,workspace.nav(name))
+    persona=query.get("persona") or personas[0]
+    identity=query.get("identity","")
+    if persona not in personas:raise ValueError("Unknown function")
+    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="vlan-lifecycle">'
+    body+=select("persona",[(p,p) for p in personas],persona,"Function")+f'<label>VLAN ID<input name="identity" type="number" min="1" max="4094" value="{e(identity)}" required></label><button>Investigate VLAN</button></form></section>'
+    if identity:
+        result=vlan_lifecycle(bundle,workspace.advanced_snapshot(bundle)["references"],persona,identity)
+        body+=metrics([("Devices",len(result["rows"]),"Captured device contexts"),("Body variants",result["effective_variants"],"Qualified effective bodies"),("Library",pretty(result["library"]["state"]),"Separate definition evidence")])
+        body+='<section><h2>Device lifecycle evidence</h2>'+table(("Scope","Effective definition","Consumers","Monitoring","Review state","Review"),[
+            tr(e(r["scope"]),e(pretty(r["definition"]["state"])),str(r["effective_reference_count"]),
+               e(pretty(r["operational"]["port_state"])),e(pretty(r["status"])),
+               f'<a href="{url(root,"impact",snapshot=name,module="layer2-vlan",identity=identity,persona=persona,scope=r["scope"])}">Trace dependencies</a>') for r in result["rows"]],search=True)+'</section>'
+        body+='<section><h2>Review shared definition</h2>'+property_table(result["library"].get("body",{}))+'</section>'
+    return page("Scopes",body,workspace.nav(name),context_title="VLAN lifecycle review")
