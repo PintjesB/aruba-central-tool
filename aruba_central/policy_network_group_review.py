@@ -98,7 +98,8 @@ def literal_ip_components(body, *, limit=2000):
     import ipaddress
     from collections import Counter
     items=body.get("items")
-    family={"IPV4_ONLY":4,"IPV6_ONLY":6}.get(body.get("netdestination-type"))
+    family_value=body.get("netdestination-type")
+    family={"IPV4_ONLY":4,"IPV6_ONLY":6}.get(family_value) if isinstance(family_value,str) else None
     result={"items":[],"unqualified":0,"truncated":False,"match_set_verified":False}
     if not isinstance(items,list):
         result["item_list_unqualified"]=True
