@@ -163,3 +163,19 @@ Every engineering finding must expose the evidence, a useful next action, the af
 - Scope precedence: show the applied definition, higher-scope alternative, affected devices and whether to review lower-scope redundancy or retain intentional settings.
 - Library: distinguish assignment counts from observed shared deployments and referencing objects. Never infer unused from zero observations.
 - Configuration and comparison: show actual values and provenance, affected devices, and direct navigation to the relevant engineering workflow. Continue validating the real browser against customer snapshots and prioritize decision clarity over additional raw tables.
+
+
+## Engineering workbench expansion
+
+- [x] Captured scope topology, bounded device-by-Library-profile matrix and direct dependency graph.
+- [x] Rank existing placement alternatives by explicit review objectives with independent membership and reference evidence.
+- [x] Customer-defined typed literal configuration audit and hypothetical role/transport predicate review.
+- [x] Integrated VLAN lifecycle investigation and selected-port common field design.
+- [x] Bounded profile history and printable private architecture inventory.
+- [ ] Expand topology to multi-level dependency exploration, visual source tracing and user-selected cohorts.
+- [ ] Qualify module-specific prospective inheritance simulation; compare combined optimization scenarios without double-counting or unintended recipients.
+- [ ] Save reusable audit rule collections, named engineering projects and snapshot-bound change sets.
+- [ ] Extend supported policy and NAC criteria, explicit operational evidence and user-defined audit scope.
+- [ ] Extend professional exports and customer-snapshot usability acceptance.
+
+All review tools remain Central-only and offline unless separately qualified. No write or rollback authorization follows from these additions.
