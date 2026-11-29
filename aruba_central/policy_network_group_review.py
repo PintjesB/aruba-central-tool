@@ -138,7 +138,7 @@ def literal_ip_components(body, *, limit=2000):
 
 
 def literal_group_relationships(references, *, limit=1000, comparison_limit=50000):
-    """Intersect literal components of distinct referenced definitions only.
+    """Intersect literal components of distinct observed reference-chain definitions.
 
     No expansion of exclusions or inversion, no policy equivalence claim.
     Conflicting/unresolved chain definitions are not substituted from Library.
@@ -146,15 +146,22 @@ def literal_group_relationships(references, *, limit=1000, comparison_limit=5000
     import ipaddress
     definitions={}
     ambiguous=set()
+    # Include observed exclusion targets, not just directly referenced roots.
+    # Never substitute an ambiguous identity from another observation.
+    exclusion_edges=set()
     for ref in references:
-        if not ref.get("chain"):
-            continue
-        node=ref["chain"][0]
-        identity=node["identity"]
-        signature=canonical(node["definition"])
-        if identity in definitions and definitions[identity][0]!=signature:
-            ambiguous.add(identity)
-        definitions[identity]=(signature,node["definition"])
+        chain=ref.get("chain", [])
+        for node in chain:
+            identity=node["identity"]
+            signature=canonical(node["definition"])
+            if identity in definitions and definitions[identity][0]!=signature:
+                ambiguous.add(identity)
+            definitions[identity]=(signature,node["definition"])
+        if ref.get("status")=="individual_evidence_conflict":
+            ambiguous.add(ref.get("conflicting_identity"))
+        for parent, child in zip(chain, chain[1:]):
+            if parent["definition"].get("exclude")==child["identity"]:
+                exclusion_edges.add((parent["identity"],child["identity"]))
     parsed=[(identity,literal_ip_components(body)) for identity,(_,body) in sorted(definitions.items()) if identity not in ambiguous]
     pairs=[]
     comparisons=0
@@ -178,5 +185,7 @@ def literal_group_relationships(references, *, limit=1000, comparison_limit=5000
                               "left_contains_component" if (low,high)==(y["low"],y["high"]) else
                               "right_contains_component" if (low,high)==(x["low"],x["high"]) else "partial_overlap")
                     pairs.append({"left":left,"right":right,"left_item":x,"right_item":y,
-                                  "intersection":[str(ip(low)),str(ip(high))],"relationship":relation})
+                                  "intersection":[str(ip(low)),str(ip(high))],"relationship":relation,
+                                  "left_excludes_right":(left,right) in exclusion_edges,
+                                  "right_excludes_left":(right,left) in exclusion_edges})
     return {"pairs":pairs,"truncated":truncated,"match_set_verified":False}

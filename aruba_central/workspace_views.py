@@ -1273,7 +1273,7 @@ def policy_rule_detail(finding):
                e(pretty(ref["status"])), e(chain_summary(ref)), components(ref))
             for group in evidence for ref in group["references"]])
         from .policy_network_group_review import literal_group_relationships
-        detail += '<details class="evidence-disclosure"><summary>Literal address component relationships</summary><p>Explicit HOST and NETWORK items only. Exclusions, inversion, default-host, VLAN overrides and other items are not expanded. These are not effective group match sets or policy overlaps.</p>'
+        detail += '<details class="evidence-disclosure"><summary>Literal address component relationships</summary><p>Explicit HOST and NETWORK items in observed reference chains, including exclusion targets. Exclusion links identify captured references only; exclusions, inversion, default-host, VLAN overrides and other items are not evaluated. These are not effective group match sets or policy overlaps.</p>'
         pairs=[]
         limited=False
         for group in evidence:
@@ -1283,7 +1283,9 @@ def policy_rule_detail(finding):
         detail += table(("Contexts","Group / item A","Group / item B","Shared addresses","Relationship"),[
             tr(str(len(group["locations"])),e(item["left"]+" / "+item["left_item"]["value"])+'<small>Index '+str(item["left_item"]["index"])+'</small>',
                e(item["right"]+" / "+item["right_item"]["value"])+'<small>Index '+str(item["right_item"]["index"])+'</small>',
-               e(" – ".join(dict.fromkeys(item["intersection"]))),e(pretty(item["relationship"])))
+               e(" – ".join(dict.fromkeys(item["intersection"]))),e(pretty(item["relationship"]))+
+               ('<small>Group A excludes B (captured reference)</small>' if item["left_excludes_right"] else "")+
+               ('<small>Group B excludes A (captured reference)</small>' if item["right_excludes_left"] else ""))
             for group,item in pairs],search=len(pairs)>30)
         if limited:
             detail += '<p class="note">Literal component comparison limit reached.</p>'
