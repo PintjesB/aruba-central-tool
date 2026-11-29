@@ -29,5 +29,13 @@ def collection_view(workspace,query,document=None):
         body+='<section><h2>Rule results</h2>'+table(("Rule","Evaluation","Matches","Differences","Other evidence"),[
             tr(e(r["name"]),e(pretty(r["state"])),str(r["counts"].get("matches_rule",0)+r["counts"].get("matches_literal_absence",0)),
                str(r["counts"].get("does_not_match_rule",0)),str(sum(v for k,v in r["counts"].items() if k not in ("matches_rule","matches_literal_absence","does_not_match_rule")))) for r in report["rules"]],search=True)
+        for rule,result in zip(document["rules"],report["rules"]):
+            if "rows" not in result:continue
+            body+='<details><summary>'+e(rule["name"])+' · '+str(len(result["rows"]))+' result rows</summary>'
+            body+='<p>'+str(result.get("selected_devices",0))+' selected devices; '+str(result.get("uncertain_membership",0))+' uncertain memberships. Collection evidence: '+e(json.dumps(result.get("coverage",{}),ensure_ascii=False))+'</p>'
+            body+=table(("Scope","Profile","Evidence","Captured value"),[
+                tr(e(row["scope"]),f'<a href="{url(root,"report",snapshot=name,persona=rule["persona"],module=rule["module"],scope=row["scope"],identity=row["identity"],view="all")}">{e(row["identity"])}</a>',e(pretty(row["status"])),e(json.dumps(row["value"],ensure_ascii=False)) if "value" in row else "Unavailable") for row in result["rows"][:20]])
+            if len(result["rows"])>20:body+='<p>Showing first 20 result rows. Export the bounded result for remaining rows.</p>'
+            body+='</details>'
         body+=private_export("private-audit-collection-result",{"snapshot":name,"collection":document,"report":report})+'</section>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Audit rule collections")
