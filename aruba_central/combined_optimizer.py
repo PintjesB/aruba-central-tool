@@ -34,3 +34,12 @@ def combined_optimization(workspace,name,bundle,*,objective="minimize_propagatio
             "truncated":ranked["truncated"],"manifest":manifest if accepted else None,
             "validation":plan["validation"] if plan else None,"conditional_reduction":sum(r["conditional_reduction"] for r in accepted),
             "allow_additional":allow_additional,"global_optimum_verified":False,"complete":False,"safe_to_apply":False}
+
+
+def compare_objectives(workspace,name,bundle,*,allow_additional=False,limit=20):
+    from .placement_optimizer import OBJECTIVES
+    binding=snapshot_binding(workspace,name,bundle)
+    scenarios={objective:combined_optimization(workspace,name,bundle,objective=objective,limit=limit,allow_additional=allow_additional) for objective in OBJECTIVES}
+    if snapshot_binding(workspace,name,bundle)!=binding or any(s["manifest"] is not None and s["manifest"]["snapshot_binding"]!=binding for s in scenarios.values()):
+        raise ValueError("Snapshot changed during comparison")
+    return scenarios

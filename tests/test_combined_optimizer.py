@@ -32,3 +32,16 @@ class CombinedOptimizerTests(unittest.TestCase):
             allowed=combined_optimization(Mock(),"capture",{},allow_additional=True)
             self.assertEqual(allowed["selected"][0]["additional_not_confirmed_matching"],1)
             self.assertFalse(allowed["safe_to_apply"])
+
+    def test_comparison_uses_independent_objectives_and_one_binding(self):
+        from aruba_central.combined_optimizer import compare_objectives
+        from aruba_central.placement_optimizer import OBJECTIVES
+        from unittest.mock import Mock
+        result={"manifest":{"snapshot_binding":"same"}}
+        with patch("aruba_central.combined_optimizer.snapshot_binding",return_value="same"),patch("aruba_central.combined_optimizer.combined_optimization",return_value=result) as run:
+            scenarios=compare_objectives(Mock(),"capture",{},allow_additional=True)
+            self.assertEqual(tuple(scenarios),OBJECTIVES)
+            self.assertEqual([call.kwargs["objective"] for call in run.call_args_list],list(OBJECTIVES))
+            self.assertTrue(all(call.kwargs["allow_additional"] for call in run.call_args_list))
+        with patch("aruba_central.combined_optimizer.snapshot_binding",side_effect=["same","changed"]),patch("aruba_central.combined_optimizer.combined_optimization",return_value=result):
+            with self.assertRaises(ValueError):compare_objectives(Mock(),"capture",{})
