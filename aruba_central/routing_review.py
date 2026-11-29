@@ -78,7 +78,8 @@ def routing_review(bundle, persona, device):
             association["vlan_state"] = observation["state"]
             association["duplicate_effective_svi"] = len(effective_svis[association["vlan"]]) > 1
     vrf_review = vrf_compatibility_review(bundle, persona, device, rows)
-    return {"rows": rows, "coverage": coverage, "vrf_review": vrf_review, "complete": False,
+    policy_review = svi_policy_review(bundle, persona, device, rows)
+    return {"rows": rows, "coverage": coverage, "vrf_review": vrf_review, "policy_review": policy_review, "complete": False,
             "forwarding_verified": False, "adjacencies_verified": False, "safe_to_apply": False}
 
 
@@ -150,3 +151,68 @@ def vrf_compatibility_review(bundle, persona, device, routing_rows):
                  for r in refs if r["view"]=="effective" and r["source"]=="collection_body"}
     return {"references":refs,"effective_counts":dict(Counter(key[-1] for key in effective)),
             "complete":False,"forwarding_verified":False,"safe_to_apply":False}
+
+
+def svi_policy_review(bundle, persona, device, routing_rows):
+    """Compare explicitly configured inbound policy names to captured definitions.
+
+    The SVI schema documents ip-access-group-in. The policy schema documents
+    association at security-policy.association and type at the profile root.
+    Neither omitted association nor ACL family is inferred. This is not
+    policy installation, packet matching or platform applicability evidence.
+    """
+    from collections import Counter
+    from .advanced_review import explicit_references
+    entry=bundle["results"][persona]
+    refs=[]
+    targets=set()
+    for row in routing_rows:
+        if row["module"]!="vlan-interfaces":
+            continue
+        for side,evidence in row["evidence"].items():
+            for field in ("collection_body","individual_body"):
+                body=evidence[field]
+                if not isinstance(body,dict):
+                    continue
+                for module,target,path in explicit_references(body,module="vlan-interfaces"):
+                    if module!="policies" or path!=("ip-access-group-in",):
+                        continue
+                    refs.append({"interface":row["identity"],"view":side,"source":field,
+                        "source_state":evidence["state"],"policy":target,"path":list(path)})
+                    if target is not None:
+                        targets.add(target)
+    records=[r for r in entry["modules"].get("policies",{}).get("scope_results",[]) if r["scope"]==device]
+    definitions=device_profile_evidence(bundle,persona,"policies",device,records,targets)
+    for row in refs:
+        target=row["policy"]
+        if target is None:
+            row.update(target_state="identity_unqualified",status="reference_unqualified")
+            continue
+        definition=definitions[target][row["view"]]
+        row["target_state"]=definition["state"]
+        body=definition["collection_body"]
+        if definition["state"]=="observed" and isinstance(body,dict):
+            security=body.get("security-policy")
+            association=security.get("association") if isinstance(security,dict) else None
+            policy_type=body.get("type")
+            row["policy_type"]=policy_type if isinstance(policy_type,str) else None
+            row["association"]=association if isinstance(association,str) else None
+        else:
+            association=None
+        if row["source_state"]!="observed":
+            status="source_unqualified"
+        elif definition["state"]=="count_confirmed_absent":
+            status="effective_policy_not_observed" if row["view"]=="effective" else "saved_definition_not_observed"
+        elif definition["state"]!="observed":
+            status="target_unqualified"
+        elif association=="ASSOCIATION_INTERFACE":
+            status="explicit_interface_association"
+        elif association=="ASSOCIATION_ROLE":
+            status="explicit_role_association_review"
+        else:
+            status="association_unqualified"
+        row["status"]=status
+    effective={(r["interface"],r["policy"],r["status"]) for r in refs
+               if r["view"]=="effective" and r["source"]=="collection_body"}
+    return {"references":refs,"effective_counts":dict(Counter(key[-1] for key in effective)),
+            "complete":False,"enforcement_verified":False,"safe_to_apply":False}

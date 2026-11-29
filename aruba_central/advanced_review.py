@@ -119,6 +119,10 @@ def explicit_references(value, path=(), module=None):
                 yield "vrfs", item if isinstance(item, str) and item.strip() else None, here
             # Role ACL rules explicitly select the routing instance.
             # https://developer.arubanetworks.com/new-central-config/reference/updateroleaclsaclbyid
+            elif module == "vlan-interfaces" and not path and key == "ip-access-group-in":
+                # HPE documents this root field as an inbound policy reference.
+                # Do not infer targets for nested policy or boundary-acl fields.
+                yield "policies", item if isinstance(item, str) and item.strip() else None, here
             elif module == "role-acls" and key == "vrf" and len(path) == 2 and path[0] == "rules" and type(path[1]) is int:
                 yield "vrfs", item if isinstance(item, str) and item.strip() else None, here
             elif module == "snmp" and not path and key == "vrf":

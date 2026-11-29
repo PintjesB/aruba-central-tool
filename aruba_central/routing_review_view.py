@@ -63,6 +63,18 @@ def routing_review_view(workspace, query):
                e(r["vrf"] or "Unqualified"),e(pretty(r["view"]))+'<small>'+e(pretty(r["source"]))+'</small>',
                e(pretty(r["status"])),e(pretty(r["target_state"])))
             for r in vrf["references"]],search=True)+'</details></section>'
+    policies=result["policy_review"]
+    if policies["references"]:
+        body += '<section><h2>Inbound SVI policy associations</h2><p>Explicit captured inbound policy references. Role-associated definitions require review; missing association remains unqualified. No enforcement or platform compatibility is inferred.</p>'
+        body += table(("Effective reference state","Observations"),[
+            tr(e(pretty(state)),str(count)) for state,count in sorted(policies["effective_counts"].items())])
+        body += '<details><summary>Inspect inbound policy evidence</summary>'+table(
+            ("SVI","Policy","View / source","Type / association","Reference state","Definition state"),[
+                tr(e(r["interface"]),e(r["policy"] or "Unqualified"),
+                   e(pretty(r["view"]))+'<small>'+e(pretty(r["source"]))+'</small>',
+                   e(r.get("policy_type") or "Unqualified")+'<small>'+e(r.get("association") or "Unqualified")+'</small>',
+                   e(pretty(r["status"])),e(pretty(r["target_state"])))
+                for r in policies["references"]],search=True)+'</details></section>'
     body += result_count(all_rows, rows)
     body += '<section><h2>Routing profile evidence</h2><details class="context-help"><summary>Only explicit routed Ethernet/LAG settings</summary><p>Omitted defaults are not inferred.</p></details>'+table(
         ("Module","Identity","Saved","Effective","Comparison","VLAN associations","Review"),[
