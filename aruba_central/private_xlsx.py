@@ -78,3 +78,17 @@ def architecture_xlsx(report):
                      ("Profiles",["Function","Family","Profile identity","Observed devices"],profiles),
                      ("Coverage",["Function","Family","State","Observations"],coverage),
                      ("Assignments",["Function","Family","Records"],assignments)])
+
+
+def audit_collection_xlsx(snapshot,document,report):
+    import json
+    summaries=[];coverage=[];observations=[]
+    for rule,result in zip(document["rules"],report["rules"]):
+        summaries.append([rule["name"],rule["persona"],rule["module"],rule.get("scope",""),rule.get("identity",""),rule["field"],rule["operator"],json.dumps(rule["expected"],ensure_ascii=False),result["state"],len(result["rows"]),result.get("selected_devices"),result.get("uncertain_membership")])
+        for state,count in sorted(result.get("coverage",{}).items()):coverage.append([rule["name"],state,count])
+        for row in result["rows"]:
+            observations.append([rule["name"],row["scope"],row["identity"],row["status"],json.dumps(row["value"],ensure_ascii=False) if "value" in row else "Unavailable"])
+    return workbook([("Overview",["Field","Value"],[["Capture",snapshot],["Collection",document["name"]],["Interpretation","Bounded captured evidence, not verified compliance or deployment"]]),
+                     ("Rules",["Rule","Function","Family","Scope","Identity","Field","Operator","Expected JSON","Evaluation","Rows","Selected devices","Uncertain membership"],summaries),
+                     ("Coverage",["Rule","Collection evidence","Device scopes"],coverage),
+                     ("Observations",["Rule","Device scope","Identity","Evidence","Captured JSON"],observations)])
