@@ -92,3 +92,45 @@ class CatalogReconciliationTests(unittest.TestCase):
         self.assertFalse(cross[0]["safe_to_collect"])
         b["get_requests"].append(row("v1/dns/{other}"))
         self.assertEqual(selector_version_candidates(b)[0]["relationship"],"ambiguous_within_version")
+
+
+    def test_public_collection_import_never_uses_raw_urls_or_private_fields(self):
+        from aruba_central.catalog_reconciliation import import_public_collection
+        def request(path,query=None,method="GET"):
+            return {"request":{"method":method,"auth":{"token":"private-token"},
+                    "url":{"path":path,"raw":"https://private-host/private-token",
+                           "query":query or [],"variable":[{"key":"name","value":"private-name"}]},
+                    "header":[{"key":"Authorization","value":"private-token"}]},
+                    "event":[{"script":{"exec":["private-script"]}}],
+                    "response":[{"body":"private-response"}]}
+        public={"info":{"schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+                "item":[{"item":[request(["network-config","v1","dns",":name"],
+                        [{"key":"scope-id","value":"private-scope"},{"key":"effective","value":"true"},
+                         {"key":"excluded","disabled":True,"value":"private-token"}]),
+                        request(["network-config","v1","dns","{name}"],
+                                [{"key":"effective"},{"key":"scope-id"}]),
+                        request(["network-config","v1","dns"],method="POST"),
+                        request(["monitoring","v1","devices"])]}]}
+        catalog,quality=import_public_collection({"collection":public})
+        self.assertEqual(catalog["get_requests"][0],{"method":"GET",
+            "path":"/network-config/v1/dns/{name}","query":["effective","scope-id"]})
+        self.assertEqual(quality["requests"],4)
+        self.assertEqual(quality["non_get"],1)
+        self.assertEqual(quality["non_config_get"],1)
+        self.assertEqual(quality["duplicate_signatures"],1)
+        self.assertEqual(quality["disabled_query_keys"],1)
+        self.assertTrue(quality["qualified_input"])
+        self.assertNotIn("private",str((catalog,quality)))
+        self.assertNotIn("excluded",str(catalog))
+        public["item"].append(request(["network-config","v1","dns","private/identity"]))
+        public["item"].append(request(["network-config","v1","dns"],[{"key":"token=private-secret"}]))
+        public["item"].append({"request":{"method":"GET","url":"https://private-host/private-token"}})
+        public["item"].append({"item":"invalid"})
+        catalog,quality=import_public_collection(public)
+        self.assertEqual(quality["invalid_path"],2)
+        self.assertEqual(quality["invalid_query"],1)
+        self.assertEqual(quality["invalid_item"],1)
+        self.assertFalse(quality["qualified_input"])
+        self.assertNotIn("private",str((catalog,quality)))
+        with self.assertRaises(ValueError):
+            import_public_collection({"item":[]})

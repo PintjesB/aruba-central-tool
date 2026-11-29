@@ -195,9 +195,88 @@ def release_review(catalog=None):
             "complete":False,"safe_to_collect":False}
 
 
+def import_public_collection(document):
+    """Extract only structured GET path templates and enabled query key names.
+
+    Input must be an independently obtained public vendor collection, never
+    a tenant collection. No URL resolution, scripts, examples, authentication,
+    variable values, headers or raw URL strings are used or retained.
+    """
+    if isinstance(document,dict) and isinstance(document.get("collection"),dict):
+        document=document["collection"]
+    info=document.get("info",{}) if isinstance(document,dict) else {}
+    items=document.get("item") if isinstance(document,dict) else None
+    if (not isinstance(info,dict) or info.get("schema") not in (
+            "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+            "https://schema.getpostman.com/json/collection/v2.0.0/collection.json")
+            or not isinstance(items,list)):
+        raise ValueError("Expected a public Postman v2.0 or v2.1 collection")
+    quality={"requests":0,"non_get":0,"non_config_get":0,"invalid_item":0,
+             "invalid_path":0,"invalid_query":0,"accepted_rows":0,
+             "disabled_query_keys":0}
+    rows=[]
+    stack=list(reversed(items))
+    while stack:
+        item=stack.pop()
+        if not isinstance(item,dict):
+            quality["invalid_item"]+=1
+            continue
+        if "item" in item:
+            if not isinstance(item["item"],list) or "request" in item:
+                quality["invalid_item"]+=1
+            else:
+                stack.extend(reversed(item["item"]))
+            continue
+        quality["requests"]+=1
+        request=item.get("request")
+        if not isinstance(request,dict) or not isinstance(request.get("method"),str):
+            quality["invalid_item"]+=1
+            continue
+        if request["method"]!="GET":
+            quality["non_get"]+=1
+            continue
+        url=request.get("url")
+        parts=url.get("path") if isinstance(url,dict) else None
+        if not isinstance(parts,list) or not parts or not all(isinstance(p,str) for p in parts):
+            quality["invalid_path"]+=1
+            continue
+        if parts[0]!="network-config":
+            quality["non_config_get"]+=1
+            continue
+        # Segment boundaries must come from the structured template.
+        if any(not p or "/" in p for p in parts):
+            quality["invalid_path"]+=1
+            continue
+        path=normalized_path("/"+"/".join(parts))
+        if not path:
+            quality["invalid_path"]+=1
+            continue
+        query=url.get("query",[])
+        if not isinstance(query,list) or any(not isinstance(q,dict) or
+                ("disabled" in q and type(q["disabled"]) is not bool) for q in query):
+            quality["invalid_query"]+=1
+            continue
+        enabled=[q for q in query if q.get("disabled") is not True]
+        quality["disabled_query_keys"]+=len(query)-len(enabled)
+        keys=[q.get("key") for q in enabled]
+        if not all(isinstance(k,str) and KEY.fullmatch(k) for k in keys):
+            quality["invalid_query"]+=1
+            continue
+        rows.append({"method":"GET","path":path,"query":sorted(set(keys))})
+        quality["accepted_rows"]+=1
+    signatures,_=catalog_signatures({"get_requests":rows})
+    quality["unique_signatures"]=len(signatures)
+    quality["duplicate_signatures"]=len(rows)-len(signatures)
+    quality["qualified_input"]=bool(signatures) and not any(
+        quality[k] for k in ("invalid_item","invalid_path","invalid_query"))
+    return {"get_requests":rows},quality
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate",type=Path,help="New sanitized get_requests catalog; not a Postman credential export")
+    inputs=parser.add_mutually_exclusive_group()
+    inputs.add_argument("--candidate",type=Path,help="New sanitized get_requests catalog")
+    inputs.add_argument("--public-postman-collection",type=Path,help="Offline public vendor Postman export only; never a tenant collection")
     args=parser.parse_args()
     pinned=json.loads(PINNED.read_text(encoding="utf-8"))
     result=release_review(pinned)
@@ -206,6 +285,14 @@ def main():
         if not isinstance(candidate,dict) or not isinstance(candidate.get("get_requests"),list):
             parser.error("Expected a sanitized get_requests catalog")
         result["catalog_diff"]=compare_catalogs(pinned,candidate)
+    if args.public_postman_collection:
+        try:
+            candidate,quality=import_public_collection(json.loads(args.public_postman_collection.read_text(encoding="utf-8")))
+        except (OSError,ValueError,RecursionError):
+            parser.error("Unable to read a structured public vendor collection")
+        result["import_quality"]=quality
+        result["catalog_diff"]=compare_catalogs(pinned,candidate)
+        result["catalog_diff"]["diff_input_qualified"] &= quality["qualified_input"]
     print(json.dumps(result,indent=2))
     return 0
 
