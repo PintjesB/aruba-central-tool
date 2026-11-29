@@ -30,6 +30,8 @@ def routing_review_view(workspace, query):
     if not device:
         from .access_fleet_view import fleet_view
         body += fleet_view(root,name,bundle,persona,"routing",module,query=query)
+        from .routing_fleet_review_view import routing_fleet_view
+        body += routing_fleet_view(root,name,bundle,persona,query.get("fleet_module",""),query.get("fleet_identity",""))
         return page("Scopes",body,workspace.nav(name))
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
