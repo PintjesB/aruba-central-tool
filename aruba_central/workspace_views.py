@@ -1336,7 +1336,26 @@ def policy_rule_detail(finding):
             for group,row in union_rows],search=len(union_rows)>30)
         if union_limited:
             detail += '<p class="note">Aggregate component comparison limit reached.</p>'
-        detail += '</details>'+raw(evidence,"Full private network group definitions and locations")
+        detail += '</details>'
+        from .policy_network_group_review import explicit_exclusion_review
+        exclusions=[]
+        unqualified=0
+        limited=False
+        for group in evidence:
+            report=explicit_exclusion_review(group["references"],limit=max(0,1000-len(exclusions)))
+            exclusions.extend((group,row) for row in report["rows"])
+            unqualified+=report["unqualified"]
+            limited|=report["truncated"]
+        if exclusions or unqualified:
+            detail += '<details class="evidence-disclosure"><summary>Explicit single-level address subtraction</summary><p>Literal HOST/NETWORK arithmetic for same-family definitions with explicit inversion and failover disabled. Nested exclusions, unknown settings and unsupported items are not evaluated. '+str(unqualified)+' unqualified observations. Actual matching remains unverified.</p>'
+            detail += table(("Contexts","Group","Excluded group","Original addresses","Removed","Remaining"),[
+                tr(str(len(group["locations"])),e(row["group"]),e(row["excluded_group"]),
+                   e(row["original_address_count"]),e(row["removed_address_count"]),e(row["remaining_address_count"]))
+                for group,row in exclusions],search=len(exclusions)>30)
+            if limited:
+                detail += '<p class="note">Exclusion comparison limit reached.</p>'
+            detail += raw([row for _,row in exclusions],"Private literal subtraction results")+'</details>'
+        detail += raw(evidence,"Full private network group definitions and locations")
     if finding.get("unsupported_predicate_shapes"):
         detail += '<h3>Unsupported predicate structure</h3><p>These fixed categories describe captured shapes, not matching semantics.</p>'+table(("Reason","Condition type","Rule type","Source","Destination","Additional sections","Rules"),[
             tr(e(pretty(v["reason"])),e(pretty(v["condition_shape"])),e(v["rule_kind"]),e(v["source_kind"]),e(v["destination_kind"]),
