@@ -1,0 +1,16 @@
+import unittest
+from aruba_central.prospective_inheritance import prospective_inheritance
+
+class ProspectiveInheritanceTests(unittest.TestCase):
+    def test_unknown_higher_precedence_blocks_existing_ancestor(self):
+        direct={"name":"r","@":{"aruba-annotation:inherited":False,"aruba-annotation:object_type":"LOCAL"}}
+        inherited={"name":"r","@":{"aruba-annotation:inherited":True}}
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"group"},{"id":"3","kind":"device","metadata":{"deviceGroupId":2}}]
+        def row(sid,body):return {"scope":sid,"effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":{"r":body}}}
+        data={"results":{"ACCESS_SWITCH":{"scopes":scopes,"modules":{"roles":{"scope_results":[row("1",direct),row("2",direct),row("3",inherited)]}}}}}
+        result=prospective_inheritance(data,"ACCESS_SWITCH","3","roles","r","2")
+        self.assertEqual(result["status"],"matching_literal_candidate")
+        self.assertFalse(result["behavior_verified"])
+        result=prospective_inheritance(data,"ACCESS_SWITCH","3","roles","r","1")
+        self.assertEqual(result["status"],"higher_precedence_unverified")
+        self.assertFalse(result["safe_to_apply"])
