@@ -90,6 +90,7 @@ def explicit_predicate_review(rules, *, limit=1000, comparison_limit=50000):
             candidates.append((rule,predicate))
     result["qualified_rules"]=len(candidates)
     result["unqualified_rules"]=len(rules)-len(candidates)
+    result["combined_port_coverage"]=combined_port_coverage(candidates, limit=limit, work_limit=comparison_limit)
     for i,(later,b) in enumerate(candidates):
         for earlier,a in candidates[:i]:
             if result["comparisons"]>=comparison_limit:
@@ -107,4 +108,77 @@ def explicit_predicate_review(rules, *, limit=1000, comparison_limit=50000):
                 "same_action_body":canonical(earlier["action"])==canonical(later["action"]),
                 "earlier_action":earlier["action"],"later_action":later["action"],
                 "resultant_behavior_verified":False})
+    return result
+
+
+def combined_port_coverage(candidates, *, limit=1000, work_limit=50000):
+    """Find exact combined coverage of later explicit two-axis port rectangles.
+
+    Only earlier predicates that cover both later role axes and have the
+    same protocol and explicit established setting may participate. This is
+    arithmetic on captured predicates, not a first-match/enforcement model.
+    Work is bounded independently of pairwise review.
+    """
+    result={"findings":[],"work":0,"truncated":False,"safe_to_apply":False,
+            "resultant_behavior_verified":False}
+    def spend():
+        if result["work"]>=work_limit:
+            result["truncated"]=True
+            return False
+        result["work"]+=1
+        return True
+    for i,(later,b) in enumerate(candidates):
+        rectangles=[]
+        individually_contained=False
+        x0,x1=b["source_ports"]
+        y0,y1=b["destination_ports"]
+        for earlier,a in candidates[:i]:
+            if not spend():
+                return result
+            if a["protocol"]!=b["protocol"] or a["established"]!=b["established"]:
+                continue
+            if not all(a[k]==("any",) or a[k]==b[k] for k in ("source","destination")):
+                continue
+            u0,u1=max(x0,a["source_ports"][0]),min(x1,a["source_ports"][1])
+            v0,v1=max(y0,a["destination_ports"][0]),min(y1,a["destination_ports"][1])
+            if u0>u1 or v0>v1:
+                continue
+            if (u0,u1,v0,v1)==(x0,x1,y0,y1):
+                individually_contained=True
+                break
+            rectangles.append((u0,u1,v0,v1,earlier))
+        if individually_contained or len(rectangles)<2:
+            continue
+        boundaries=sorted({x0,x1+1}|{v for u0,u1,_,_,_ in rectangles for v in (u0,u1+1)})
+        covered=True
+        witnesses={}
+        for lo,hi in zip(boundaries,boundaries[1:]):
+            intervals=[]
+            for u0,u1,v0,v1,earlier in rectangles:
+                if not spend():
+                    return result
+                if u0<=lo and hi-1<=u1:
+                    intervals.append((v0,v1,earlier["position"],earlier))
+            cursor=y0
+            for v0,v1,pos,earlier in sorted(intervals,key=lambda r:(r[0],-r[1],r[2])):
+                if v0>cursor:
+                    break
+                if v1>=cursor:
+                    witnesses[pos]=earlier
+                    cursor=v1+1
+                if cursor>y1:
+                    break
+            if cursor<=y1:
+                covered=False
+                break
+        if not covered:
+            continue
+        if len(result["findings"])>=limit:
+            result["truncated"]=True
+            return result
+        result["findings"].append({"later_position":later["position"],"earlier_positions":sorted(witnesses),
+            "protocol":b["protocol"],"later_predicate":b,
+            "all_witness_actions_match_later":all(canonical(r["action"])==canonical(later["action"]) for r in witnesses.values()),
+            "later_action":later["action"],"earlier_actions":[{"position":p,"action":witnesses[p]["action"]} for p in sorted(witnesses)],
+            "relationship":"combined_explicit_port_coverage","resultant_behavior_verified":False})
     return result
