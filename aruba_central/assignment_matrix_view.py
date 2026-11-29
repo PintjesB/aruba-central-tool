@@ -1,0 +1,42 @@
+"""Bounded, navigable Library assignment/visibility matrix."""
+from .assignment_matrix import assignment_matrix
+from .workspace_views import load,url,scope_filter_form
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+
+CSS="""
+.assignment-matrix td{min-width:110px;vertical-align:top}
+.assignment-matrix td:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
+.matrix-cell{display:block;border-radius:6px;padding:6px;background:var(--bg);color:var(--text)}
+.matrix-cell[data-state=matching_body]{background:var(--green-bg);color:var(--green)}
+.matrix-cell[data-state=different_body],.matrix-cell[data-state=individual_evidence_conflict]{background:var(--warn-bg);color:var(--warn)}
+.matrix-cell small{display:block}
+"""
+def assignment_matrix_view(workspace,query):
+    loaded,empty=load(workspace,query,"Library","library")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Library assignment matrix","Compare exact Library bodies with captured device visibility. Assignment observations and matching bodies are independent evidence.",picker)
+    personas=sorted(bundle["results"])
+    modules=sorted((bundle.get("library") or {}).get("modules",{}))
+    if not personas or not modules:return page("Library",body+"<section>No captured Library profiles or device functions.</section>",workspace.nav(name))
+    persona=query.get("persona") or personas[0]
+    module=query.get("module") or ("layer2-vlan" if "layer2-vlan" in modules else modules[0])
+    if persona not in personas or module not in modules:raise ValueError("Unknown matrix selection")
+    body+='<section>'+scope_filter_form(root,"library",name,bundle,persona,(),
+        extra_fields=(("mode","Workspace","assignment-matrix",[("assignment-matrix","Assignment matrix")]),
+                      ("module","Profile family",module,[(m,m) for m in modules])),submit="Compare")+'</section>'
+    offset=int(query.get("offset","0"));device_offset=int(query.get("device_offset","0"))
+    report=assignment_matrix(bundle,persona,module,offset=offset,device_offset=device_offset)
+    def link(a,b,label):
+        return f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,module=module,offset=a,device_offset=b)}">{e(label)}</a>'
+    body+=metrics([("Library definitions",report["profile_total"],"Captured collection"),("Devices",report["device_total"],"Observed scope identities")])
+    body+='<section><h2>Profile × device evidence</h2><p>Matching body does not establish inherited source, assignment effectiveness or deployment.</p><div class="filter-bar">'
+    for a,b,label,condition in ((max(0,offset-20),device_offset,"Previous profiles",offset>0),(offset+20,device_offset,"Next profiles",offset+20<report["profile_total"]),
+         (offset,max(0,device_offset-20),"Previous devices",device_offset>0),(offset,device_offset+20,"Next devices",device_offset+20<report["device_total"])):
+        if condition:body+=link(a,b,label)
+    body+='</div>'
+    def cell(identity,c):
+        return f'<a class="matrix-cell" data-state="{e(c["state"])}" href="{url(root,"report",snapshot=name,persona=persona,module=module,scope=c["scope"],identity=identity,view="all")}">{e(pretty(c["state"]))}<small>{len(c["assignments"])} assignment observations</small></a>'
+    body+=table(("Library profile",*[d["name"] for d in report["devices"]]),[
+        tr(f'<a href="{url(root,"library",snapshot=name,module=module,profile=r["identity"])}">{e(r["identity"])}</a>',*[cell(r["identity"],c) for c in r["cells"]]) for r in report["rows"]],style="assignment-matrix")+'</section>'
+    return page("Library",body,workspace.nav(name),CSS,context_title="Library assignment matrix")
