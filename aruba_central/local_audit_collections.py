@@ -11,7 +11,7 @@ def path_for(directory,identity):
 def save_collection(directory,document):
     validate_collection(document)
     payload=json.dumps(document,ensure_ascii=False,allow_nan=False)
-    if len(payload)>16000:raise ValueError("Rule collection too large")
+    if len(payload.encode("utf-8"))>16000:raise ValueError("Rule collection too large")
     identity=uuid.uuid4().hex
     path=path_for(directory,identity)
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -24,7 +24,7 @@ def save_collection(directory,document):
 
 def read_collection(directory,identity):
     path=path_for(directory,identity)
-    if path.is_symlink() or not path.is_file() or path.stat().st_size>64000:raise ValueError("Unknown audit collection")
+    if path.is_symlink() or not path.is_file() or path.stat().st_size>16000:raise ValueError("Unknown audit collection")
     return validate_collection(json.loads(path.read_text(encoding="utf-8")))
 
 def list_collections(directory):
