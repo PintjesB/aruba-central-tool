@@ -352,7 +352,7 @@ def dashboard_tasks(root, snapshot):
 
 
 def navigation(root, snapshot=None):
-    from .workspace_catalog import NAVIGATION, WORKBENCHES
+    from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
     links = []
     for group, items in NAVIGATION:
         links.append(f'<div class="nav-group" data-nav-group="{e(group)}"><button class="nav-group-toggle" type="button" aria-expanded="true" aria-label="{e(group)}">'
@@ -363,7 +363,7 @@ def navigation(root, snapshot=None):
                          f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
         links.append('</div></div>')
     links.append('<template id="workspace-tool-commands">')
-    for entry in WORKBENCHES:
+    for entry in (*WORKBENCHES, *QUICK_WORKBENCHES):
         _, label, glyph, description, aliases, _ = entry
         links.append(f'<a data-nav="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="Workbenches" href="{e(tool_target(root,snapshot,entry))}">'
                      f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
