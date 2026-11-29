@@ -28,3 +28,11 @@ class RetentionReviewTests(unittest.TestCase):
         profiles["B"]["conflicting_reference_count"] = 1
         self.assertIsNone(preferred_duplicate(profiles))
         self.assertIn("Conflicting", retention_comparison(profiles, None)["short_reason"])
+
+
+    def test_ambiguous_collection_prevents_automatic_retention(self):
+        profiles = {"A": usage("A", 2, 1, 2, 1), "B": usage("B", 1, 9, 10, 20)}
+        self.assertEqual(preferred_duplicate(profiles), "A")
+        profiles["B"]["unknown_devices"] = [{"visibility_reason": "ambiguous_collection"}]
+        self.assertIsNone(preferred_duplicate(profiles))
+        self.assertIn("Ambiguous collection", retention_comparison(profiles, None)["short_reason"])
