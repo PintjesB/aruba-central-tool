@@ -23,5 +23,16 @@ def projects_view(workspace,query):
         report=project_review(workspace,selected)
         body+='<section><h2>'+e(selected["name"])+'</h2><p>'+e(pretty(report["state"]))+'</p><p style="white-space:pre-wrap">'+e(selected["note"])+'</p>'+property_table(report["validation"])
         body+='<label>Original selection manifest<textarea readonly rows="8">'+e(json.dumps(selected["manifest"],indent=2,ensure_ascii=False))+'</textarea></label>'
+        if report["state"]=="review_gates_passed":
+            from .config_app import audit_files
+            from .workspace_views import select
+            choices=[(p.name,p.name) for p in audit_files(workspace.directory) if p.name!=selected["manifest"]["snapshot"]]
+            if choices:
+                body+='<h3>Compare against another capture</h3><p>Use a fresh capture from the same tenant. The original selection is reconstructed before comparison. Review-only, not deployment verification.</p>'
+                body+=f'<form method="post" action="{e(root+"verify-plan")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="manifest" value="{e(json.dumps(selected["manifest"],ensure_ascii=False))}">'
+                body+=select("snapshot",choices,name if name in dict(choices) else choices[0][0],"Comparison capture")
+                body+='<label><span><input type="checkbox" name="confirmed" value="yes" required> Both captures are from the same tenant</span></label><button name="operation" value="revalidate">Revalidate plan</button><button name="operation" value="verify">Compare manual change outcome</button></form>'
+            else:
+                body+='<p>Collect a separate fresh capture to revalidate or compare manual changes.</p>'
         body+=f'<form method="post" action="{e(root+"delete-project")}">{hidden}<input type="hidden" name="id" value="{e(identity)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete this local project</span></label><button>Delete project</button></form></section>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects")
