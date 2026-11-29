@@ -111,3 +111,23 @@ class GroupReviewTests(unittest.TestCase):
         result = group_move_review(bundle, "ACCESS_SWITCH", "3", "7")
         row = next(r for r in result["modules"] if r["module"] == "layer2-vlan" and r["view"] == "effective")
         self.assertEqual(next(r for r in row["identities"] if r["identity"] == "999")["state"], "unqualified")
+
+
+    def test_group_comparison_keeps_device_context_separate_from_group_changes(self):
+        bundle = group_fixture()
+        result = group_move_review(bundle, "ACCESS_SWITCH", "3", "7")
+        row = next(r for r in result["modules"] if r["module"] == "layer2-vlan" and r["view"] == "effective")
+        identity = next(r for r in row["identities"] if r["identity"] == "10")
+        self.assertEqual(identity["device_context"]["local"]["state"], "observed")
+        self.assertEqual(identity["device_context"]["effective"]["collection_body"]["name"], "Shared")
+        self.assertEqual(identity["device_group_comparison"], {"source_group": "different_body", "destination_group": "different_body"})
+        self.assertEqual(row["device_local_evidence_counts"]["observed"], 3)
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {"3": {"layer2-vlan": {"10": {
+            "effective": {"status": "identity_observed", "profile": {"vlan": 10, "name": "Conflicting"}}}}}}}}
+        result = group_move_review(bundle, "ACCESS_SWITCH", "3", "7")
+        row = next(r for r in result["modules"] if r["module"] == "layer2-vlan" and r["view"] == "effective")
+        identity = next(r for r in row["identities"] if r["identity"] == "10")
+        self.assertEqual(identity["state"], "different")
+        self.assertEqual(identity["device_context"]["effective"]["state"], "individual_conflict")
+        self.assertEqual(identity["device_group_comparison"]["destination_group"], "unqualified")
+        self.assertFalse(result["safe_to_apply"])
