@@ -197,7 +197,7 @@ Implementation CI passed for #644–653. Customer-snapshot usability, authoritat
 
 - [x] Immutable revision lineage and independent manifest validation; exact same-capture project selection comparisons.
 - [x] Typed allowed/excluded value checks and private audit Excel export.
-- [x] Focused topology recipient review and filtered assignment matrix cohorts.
+- [x] Focused topology recipient review, filtered assignment matrix cohorts and private Excel export of the current matrix window.
 - [x] Compare independently gated, bounded optimization objectives.
 - [x] Extend captured ACL prefix investigation to CIDRs and focus NAC comparison on selected rule occurrences.
 
