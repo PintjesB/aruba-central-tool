@@ -86,7 +86,7 @@ def verify_workspace_identity(directory, incoming):
         raise WorkspaceIdentityError("Workspace identity not established; use a separate customer directory") from exc
 
 
-from .workspace_ui import page, navigation, intro, snapshot_picker, metrics, tool_launcher
+from .workspace_ui import page, navigation, intro, snapshot_picker, metrics, tool_launcher, dashboard_tasks
 
 
 def options(items, selected=None):
@@ -1000,14 +1000,14 @@ if(panel.dataset.state==='running')poll();
         if bundle:
             coverage_count = bundle["coverage_count"]
             qualified = bundle["qualified_count"]
-            summary = metrics([("Devices", bundle["device_count"], "Captured inventory"),
-                               ("Configuration scopes", bundle["scope_count"], "Non-device scopes"),
-                               ("Library profiles", bundle["library_count"], "Observed definitions")])
+            summary = metrics([("Devices", bundle["device_count"], "Captured inventory", root+"scopes?"+urlencode({"snapshot":name,"kind":"device"})),
+                               ("Configuration scopes", bundle["scope_count"], "Browse membership evidence", root+"scopes?"+urlencode({"snapshot":name,"mode":"membership"})),
+                               ("Library profiles", bundle["library_count"], "Observed definitions", root+"library?"+urlencode({"snapshot":name}))])
+            summary = dashboard_tasks(root,name) + summary
             from collections import Counter
             counts = Counter(bundle["counts"])
             opportunities = counts["remove_override"] + counts["promote_local"] + counts["reuse_library"]
             advisor_href = root + "advisor?" + urlencode({"snapshot": name})
-            overrides_href = root + "overrides?" + urlencode({"snapshot": name})
             coverage_href = root + "coverage?" + urlencode({"snapshot": name})
             if not bundle["findings_available"]:
                 summary += '<section><h2>Consolidation analysis unavailable</h2><p>This snapshot lacks the saved configuration evidence needed for review. Collect a new snapshot to calculate recommendations.</p></section>'
@@ -1023,11 +1023,11 @@ if(panel.dataset.state==='running')poll();
                     f'<b>{counts[key]}</b>{icon("chevron")}</a>'
                     for key, label, description in categories)
                 gap = coverage_count - qualified
-                summary = (f'<div class="overview-layout"><section class="overview-focus"><div class="focus-lead">'
+                summary += (f'<div class="overview-layout"><section class="overview-focus"><div class="focus-lead">'
                            '<div class="focus-kicker">' + icon("advisor") + ' Consolidation opportunities</div>'
                            f'<div class="focus-number">{opportunities}</div>'
-                           '<h2>Reduce configuration duplication.</h2>'
-                           '<p>Review the captured evidence and prepare a change preview. No changes are sent to Central.</p>'
+                           '<h2>Review consolidation</h2>'
+                           '<p>Captured opportunities for review, not approved changes.</p>'
                            f'<a class="button primary" href="{e(advisor_href)}">Review opportunities {icon("arrow")}</a></div>'
                            '<div class="overview-breakdown"><h3>Review by recommendation</h3>' + breakdown + '</div></section>'
                            '<section class="coverage-focus"><div class="focus-kicker">' + icon("coverage") + ' Data readiness</div>'
@@ -1036,11 +1036,7 @@ if(panel.dataset.state==='running')poll();
                            f'<div class="coverage-meter" role="img" aria-label="{qualified} of {coverage_count} module reads fully qualified">'
                            f'<span style="width:{100 * qualified / max(1, coverage_count):.2f}%"></span></div>'
                            f'<p>{gap} incomplete or unavailable module reads.</p><a href="{e(coverage_href)}">Inspect coverage {icon("arrow")}</a></section></div>'
-                           + summary
-                           + '<section class="overview-links"><div><h3>Review device overrides</h3><p>Inspect the actual differences between a device and Global before removing local definitions.</p>'
-                           f'<a href="{e(overrides_href + "&result=cleanup")}">Review potential cleanup {icon("arrow")}</a></div>'
-                           '<div><h3>Library engineering</h3><p>Find duplicate definitions, compare individual usage and inspect configuration dependencies.</p>'
-                           f'<a href="{e(root + "advanced?" + urlencode({"snapshot": name}))}">Review engineering {icon("arrow")}</a></div></section>')
+)
         else:
             summary = '<section><h2>Saved snapshots</h2><p>No snapshots yet. Connect to Central to start a read-only configuration audit.</p></section>'
         picker = snapshot_picker(root, "", files, name) if files else ""
