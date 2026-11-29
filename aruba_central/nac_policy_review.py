@@ -85,7 +85,7 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
         body += '<h3>Conditional default and rule attributes</h3>' + attrs(rule["combined_candidate_attributes"]) + list_items(rule["gaps"])
     if rule is not None:
         from .nac_condition_review import condition_relationships
-        comparisons=condition_relationships(authorization)
+        comparisons=condition_relationships(authorization,focus=(identity,rule["captured_index"]))
         pairs=[row for row in comparisons["pairs"] if any(r["policy_id"]==identity and r["rule_index"]==rule["captured_index"] for r in (row["left"],row["right"]))]
         if pairs or comparisons["truncated"]:
             body+='<h3>Identical captured condition candidates</h3><p>Literal policy preconditions, store reference context and rule condition bodies match. This does not establish Boolean equivalence, selection order or actual authorization.</p>'+table(
