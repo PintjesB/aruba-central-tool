@@ -28,7 +28,7 @@ def profile_timeline_view(workspace,query):
                 except (ValueError,OSError,KeyError,TypeError):yield filename,{}
         report=profile_timeline(name,bundle,captures(),persona,scope,module,identity,confirmed=True)
         body+='<section><h2>Captured profile timeline</h2>'+table(("Capture","Definition state","Transition","Evidence"),[
-            tr(e(r["captured_at"] or r["snapshot"]),e(pretty(r["state"])),e(pretty(r["transition"])),
+            tr(e(r["captured_at"] or r["snapshot"])+'<br><small>'+e(r["snapshot"])+'</small>'+ (f'<br><a href="{url(root,"drift",snapshot=r["snapshot"],mode="timeline",persona=persona,scope=scope,module=module,identity=identity)}">Open capture as anchor</a>' if r["observation"] is not None else ""),e(pretty(r["state"])),e(pretty(r["transition"])),
                '<details><summary>Inspect observation</summary>'+e(r.get("reason",""))+property_table(r["observation"])+
                (diff_table(r["differences"],"Previous","Current") if r["differences"] else "")+'</details>') for r in report["rows"]],search=True)
         body+=private_export("private-profile-timeline",{"selection":{"persona":persona,"scope":scope,"module":module,"identity":identity},"report":report})+'</section>'
