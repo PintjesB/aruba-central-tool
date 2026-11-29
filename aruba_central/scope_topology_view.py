@@ -28,6 +28,13 @@ def scope_topology_view(workspace,query):
     body+='<section>'+controls+'</section>'+metrics([("Scopes",len(result["nodes"]),"Exact captured IDs"),
         ("Observed relationships",result["counts"].get("observed_membership",0),"Membership only"),
         ("Unresolved relationships",result["counts"].get("unverified",0),"Not inferred")])
+    if result["cohort"] is not None:
+        cohort=result["cohort"]
+        body+='<section><h2>Focused scope recipients</h2>'+metrics([("Known recipients",len(cohort["known"]),"Observed membership"),("Uncertain recipients",len(cohort["uncertain"]),"Not treated as members")])
+        body+=f'<p><a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,cohort=selected)}">Inspect Library visibility for this cohort</a></p>'
+        for key,label in (("known","Known recipients"),("uncertain","Uncertain recipients")):
+            body+='<details><summary>'+label+'</summary>'+table(("Device","Scope ID"),[tr(f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=d["id"])}">{e(d["name"])}</a>',e(d["id"])) for d in cohort[key]],search=True)+'</details>'
+        body+='</section>'
     body+='<section><h2>Explore scope relationships</h2><p>Select a scope to narrow the relationship view.</p><div class="scope-topology-grid">'
     for kind in ("global","collection","site","group","device","ambiguous"):
         nodes=[n for n in result["nodes"] if n["kind"]==kind]
