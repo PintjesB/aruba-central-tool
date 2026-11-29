@@ -11,6 +11,7 @@ def optimizer_view(workspace,query):
     report=placement_optimizer(bundle,workspace.consolidation_snapshot(bundle),objective=objective)
     body=intro("Configuration placement optimizer","Rank existing review candidates, not a simulated target architecture. Unknown membership, missing references and truncation rank before the selected objective.",picker)
     body+=f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+'<button>Rank alternatives</button></form></section>'
+    body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=name,mode="combined-optimizer",objective=objective)}">Build combined scenario</a></p>'
     body+=metrics([("Eligible proposals",report["eligible"],"Review-only"),("Compared",len(report["rows"]),"Bounded proposals")])
     rows=[]
     for row in report["rows"]:
