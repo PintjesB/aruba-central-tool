@@ -74,6 +74,15 @@ def impact_view(workspace, query):
         body += direction_panel(root, name, module, identity, persona, scope, counts, direction, result["truncated"])
         from .dependency_graph_view import dependency_graph
         body += dependency_graph(root,name,result,persona,scope)
+        if persona and (scope or persona=="Library"):
+            depth=int(query.get("graph_depth","3"))
+            graph_direction=query.get("graph_direction","dependencies")
+            from .dependency_layers_view import layered_graph
+            body += '<section><form class="filter-bar" method="get" action="'+e(root+"impact")+'">'+ "".join(
+                f'<input type="hidden" name="{e(k)}" value="{e(v)}">' for k,v in params.items())
+            body += select("graph_depth",[(str(i),str(i)) for i in range(1,6)],str(depth),"Maximum hops")
+            body += select("graph_direction",[("dependencies","Prerequisites"),("consumers","Consumers")],graph_direction,"Direction")+'<button>Expand graph</button></form></section>'
+            body += layered_graph(root,name,result,persona,scope,depth=depth,direction=graph_direction)
         from .history_view import drift_batch
         common={**params,"direction":direction}
         def batch(kind,fields,predicate=None):
