@@ -1,0 +1,44 @@
+"""Interactive captured scope topology, with a textual evidence fallback."""
+from .scope_topology import scope_topology
+from .workspace_views import load, url, scope_filter_form
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+
+CSS="""
+.scope-topology-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.scope-topology-group {padding:12px;border:1px solid var(--line);border-radius:10px}
+.scope-topology-node {display:block;border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0;overflow-wrap:anywhere}
+.scope-topology-node[aria-current=true]{border-color:var(--accent);background:var(--soft)}
+.scope-topology-node small{display:block;color:var(--muted)}
+@media(max-width:700px){.scope-topology-grid{grid-template-columns:1fr}}
+"""
+
+def scope_topology_view(workspace,query):
+    loaded,empty=load(workspace,query,"Scopes","scopes")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Configuration topology","Explore captured membership and observed assignment records. This is not physical topology or precedence.",picker)
+    if not bundle["results"]:return page("Scopes",body,workspace.nav(name))
+    persona=query.get("persona") or sorted(bundle["results"])[0]
+    if persona not in bundle["results"]:raise ValueError("Unknown function")
+    selected=query.get("selected","")
+    controls=scope_filter_form(root,"scopes",name,bundle,persona,(
+        ("selected","Focus scope",selected,lambda entry:[("","All scopes")]+[(s["id"],s.get("name") or s["id"]) for s in entry["scopes"]]),),
+        extra_fields=(("mode","Workspace","topology",[("topology","Configuration topology")]),),submit="Explore")
+    result=scope_topology(bundle,persona,selected=selected)
+    body+='<section>'+controls+'</section>'+metrics([("Scopes",len(result["nodes"]),"Exact captured IDs"),
+        ("Observed relationships",result["counts"].get("observed_membership",0),"Membership only"),
+        ("Unresolved relationships",result["counts"].get("unverified",0),"Not inferred")])
+    body+='<section><h2>Explore scope relationships</h2><p>Select a scope to narrow the relationship view.</p><div class="scope-topology-grid">'
+    for kind in ("global","collection","site","group","device","ambiguous"):
+        nodes=[n for n in result["nodes"] if n["kind"]==kind]
+        if not nodes:continue
+        body+='<div class="scope-topology-group"><h3>'+e(pretty(kind))+' · '+str(len(nodes))+'</h3>'
+        for n in nodes:
+            body+=f'<a class="scope-topology-node" aria-current="{str(n["id"]==selected).lower()}" href="{url(root,"scopes",snapshot=name,mode="topology",persona=persona,selected=n["id"])}">{e(n["name"])}<small>{n["assignments"]} observed assignment records</small></a>'
+        body+='</div>'
+    body+='</div></section>'
+    names={n["id"]:n["name"] for n in result["nodes"]}
+    body+='<section><h2>Membership evidence</h2>'+table(("Device","Relationship","Target","Evidence"),[
+        tr(f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=r["device"])}">{e(names[r["device"]])}</a>',
+           e(pretty(r["kind"])),e(names.get(r["target"],"Unavailable")),e(pretty(r["status"]))) for r in result["edges"]],search=True)+'</section>'
+    return page("Scopes",body,workspace.nav(name),CSS,context_title="Configuration topology")
