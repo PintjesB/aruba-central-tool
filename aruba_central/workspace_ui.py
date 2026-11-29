@@ -1,6 +1,6 @@
 """Shared, self-contained UI for the local Central workspace.
 
-All captured data is escaped. No third-party assets or network calls.\nOnly the color theme preference is stored in browser session storage.
+All captured data is escaped. No third-party assets or network calls.\nOnly UI preferences are stored in browser session storage.
 """
 import json
 from html import escape
@@ -238,6 +238,17 @@ ICONS = {
     "library": '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="m17 5 4 14-4 1-3-14 3-1Z"/>',
     "compare": '<path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/>',
     "coverage": '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    "wireless": '<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0"/><circle cx="12" cy="20" r="1"/>',
+    "routing": '<path d="M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4"/>',
+    "sources": '<path d="M12 3v18m-5-5 5 5 5-5M5 7h14"/>',
+    "impact": '<circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="m7 11 10-5M7 13l10 5"/>',
+    "assignments": '<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="13" width="7" height="7" rx="1"/><path d="M10 8h8v5m-3-3 3 3 3-3"/>',
+    "remediation": '<path d="M4 12a8 8 0 1 1 2 5M4 12V5m0 7h7m-1 1 2 2 5-5"/>',
+    "assessment": '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m8 9 2 2 5-5M8 16h8"/>',
+    "standards": '<path d="M4 5h16v14H4zM8 5v5m4-5v3m4-3v5"/>',
+    "drift": '<path d="M4 17 9 12l4 3 7-8m-5 0h5v5"/>',
+    "trends": '<path d="M4 20V4m0 16h16M8 16l4-6 4 3 4-8"/>',
+    "filters": '<path d="M4 5h16l-6 7v6l-4 2v-8Z"/>',
     "search": '<circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4 4"/>',
     "arrow": '<path d="M5 12h14m-5-5 5 5-5 5"/>',
     "chevron": '<path d="m9 18 6-6-6-6"/>',
@@ -257,21 +268,45 @@ def icon(name):
             + ICONS.get(name, ICONS["chevron"]) + '</svg>')
 
 
+def tool_target(root, snapshot, entry):
+    route, _, _, _, _, params = entry
+    query = {**({"snapshot": snapshot} if snapshot else {}), **params}
+    return root + ("report" if route == "find" else route) + ("?" + urlencode(query) if query else "")
+
+
+def tool_launcher(root, snapshot, *, inventory=False):
+    from .workspace_catalog import WORKBENCHES
+    entries = [entry for entry in WORKBENCHES if entry[0] == "scopes"] if inventory else WORKBENCHES
+    cards = []
+    for entry in entries:
+        _, label, glyph, description, aliases, _ = entry
+        cards.append(f'<a class="tool-card" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
+                     '<span class="tool-glyph">' + icon(glyph) + '</span><span class="tool-description"><strong>' + e(label)
+                     + '</strong><small>' + e(description) + '</small></span>' + icon("chevron") + '</a>')
+    heading = "Device and scope workbenches" if inventory else "Engineering toolbox"
+    return ('<section class="tool-launcher" data-tool-launcher><div class="tool-launcher-head"><div><h2>' + heading
+            + '</h2><p>Open a focused workflow using the selected saved snapshot.</p></div>'
+            '<label class="searchbox"><span class="sr-only">Filter tools</span>' + icon("search")
+            + '<input type="search" data-tool-filter placeholder="Filter tools"></label></div>'
+            '<div class="tool-grid">' + "".join(cards) + '</div><p class="empty" data-tool-empty hidden>No matching tools.</p></section>')
+
+
 def navigation(root, snapshot=None):
-    suffix = "?" + urlencode({"snapshot": snapshot}) if snapshot else ""
+    from .workspace_catalog import NAVIGATION, WORKBENCHES
     links = []
-    for group, items in (
-        ("Analyze", (("", "Overview"), ("overrides", "Device overrides"), ("advisor", "Consolidation"),
-                       ("assessment", "Configuration assessment"), ("advanced", "Engineering"), ("assignments", "Library assignments"), ("nac", "NAC identities"), ("sources", "Configuration sources"), ("impact", "Dependency impact"), ("drift", "Configuration drift"), ("remediation", "Remediation verification"), ("standards", "Standards compliance"), ("trends", "Compliance trends"))),
-        ("Explore", (("find", "Find devices and profiles"), ("report", "Configuration"), ("scopes", "Inventory"), ("library", "Library"), ("compare", "Compare"))),
-        ("System", (("filters", "Saved filters"), ("coverage", "Coverage")))):
+    for group, items in NAVIGATION:
         links.append(f'<div class="nav-group"><span>{e(group)}</span>')
-        for route, label in items:
-            target = (root + "report?" + urlencode({"mode": "entities", **({"snapshot": snapshot} if snapshot else {})})
-                      if route == "find" else root + route + suffix)
-            links.append(f'<a data-nav="{e(label)}" aria-label="{e(label)}" title="{e(label)}" href="{e(target)}">'
-                         f'{icon("search" if route == "find" else route or "overview")}<span class="nav-label">{e(label)}</span></a>')
+        for entry in items:
+            _, label, glyph, description, aliases, _ = entry
+            links.append(f'<a data-nav="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="{e(group)}" aria-label="{e(label)}" title="{e(label)}" href="{e(tool_target(root,snapshot,entry))}">'
+                         f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
         links.append('</div>')
+    links.append('<template id="workspace-tool-commands">')
+    for entry in WORKBENCHES:
+        _, label, glyph, description, aliases, _ = entry
+        links.append(f'<a data-nav="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="Workbenches" href="{e(tool_target(root,snapshot,entry))}">'
+                     f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
+    links.append('</template>')
     return "".join(links)
 
 
@@ -301,8 +336,8 @@ def page(title, content, nav="", extra_css=""):
             '<button type="button" class="icon-button" id="workspace-close" autofocus aria-label="Close inspector">' + icon("close") + '</button></div></div>'
             '<div id="workspace-inspector-body"></div></dialog>'
             '<dialog id="workspace-palette" class="command-palette" aria-label="Quick navigation"><div class="command-input">' + icon("search")
-            + '<input id="command-query" type="search" placeholder="Find a workspace page..." aria-label="Find a workspace page"><kbd>Esc</kbd></div>'
-            '<div id="command-results" class="command-results"></div><p id="command-empty" class="empty" hidden>No matching pages.</p>'
+            + '<input id="command-query" type="search" placeholder="Find a tool, page or task..." aria-label="Find a workspace page"><kbd>Esc</kbd></div>'
+            '<div id="command-results" class="command-results"></div><p id="command-empty" class="empty" hidden>No matching tools.</p>'
             '<div class="command-footer">Navigate <kbd>↑</kbd> <kbd>↓</kbd><span>Open <kbd>Enter</kbd></span></div></dialog>'
             f'<script>{SCRIPT}</script></body></html>')
 
@@ -609,7 +644,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .connection-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .connection-form button,.connection-form label:first-of-type { grid-column: 1/-1; }
 .split { display: grid; grid-template-columns: minmax(0,1fr) minmax(280px,.7fr); gap: 18px; align-items: start; }
-.command-palette { position: fixed; inset: 12vh 0 auto; margin: 0 auto; width: min(520px,calc(100vw - 28px)); max-width: none; max-height: 76vh;
+.command-palette { position: fixed; inset: 12vh 0 auto; margin: 0 auto; width: min(680px,calc(100vw - 28px)); max-width: none; max-height: 76vh;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0; color: var(--text); box-shadow: 0 20px 80px #0005; overflow: hidden; }
 .command-palette[open] { display: flex; flex-direction: column; }
 .command-input { display: flex; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--line); }
@@ -656,6 +691,23 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
   .inspector-head { padding: 12px 16px; } #workspace-inspector-body { padding: 16px; }
   .comparison-table { min-width: 560px; } .review-decision { flex-wrap: wrap; } .review-context { text-align: left; }
 }
+.tool-launcher-head { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+.tool-launcher-head h2 { margin-bottom:4px; }
+.tool-launcher-head p { color:var(--muted); margin:0; }
+.tool-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:10px; }
+.tool-card { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface); transition:border-color .15s,background .15s; }
+.tool-card[hidden] { display:none; }
+.tool-card:hover,.tool-card:focus-visible { border-color:var(--accent); background:var(--soft); text-decoration:none; }
+.tool-glyph { display:grid; place-items:center; border-radius:8px; width:36px; height:36px; flex:none; background:var(--soft); color:var(--accent); }
+.tool-description { min-width:0; flex:1; }
+.tool-description strong,.tool-description small { display:block; overflow-wrap:anywhere; }
+.tool-description small { color:var(--muted); font-size:12px; margin-top:4px; }
+.tool-card > .ui-icon { color:var(--muted); margin-top:8px; width:15px; }
+.command-text { flex:1; min-width:0; display:grid; gap:3px; }
+.command-text small { color:var(--muted); font-size:11px; line-height:1.3; }
+.command-label { font-weight:600; }
+.command-group { flex:none; color:var(--muted); font-size:10px; }
+@media(max-width: 480px) { .command-group { display:none; } }
 @media(prefers-reduced-motion: reduce) { * { transition: none !important; } }
 """
 
@@ -766,7 +818,8 @@ const palette=document.getElementById('workspace-palette');
 const query=document.getElementById('command-query');
 const results=document.getElementById('command-results');
 const commandButton=document.getElementById('workspace-command');
-const pages=Array.from(document.querySelectorAll('.sidebar a[data-nav]'));
+const extraCommands=document.getElementById('workspace-tool-commands');
+const pages=[...document.querySelectorAll('.sidebar a[data-nav]'),...(extraCommands?extraCommands.content.querySelectorAll('a[data-nav]'):[])];
 let selected=0, matching=[], paletteOpener=null;
 function highlight(){
  matching.forEach((link,index)=>link.classList.toggle('selected',index===selected));
@@ -774,11 +827,14 @@ function highlight(){
 }
 function renderCommands(){
  const terms=query.value.trim().toLowerCase().split(/\s+/);
- matching=pages.filter(a=>terms.every(term=>a.dataset.nav.toLowerCase().includes(term))).map(a=>{
+ matching=pages.filter(a=>terms.every(term=>[a.dataset.nav,a.dataset.commandDescription,a.dataset.commandSearch,a.dataset.commandGroup].join(' ').toLowerCase().includes(term))).map(a=>{
   const item=a.cloneNode(true);
   item.removeAttribute('aria-current');
   item.removeAttribute('data-nav');
   item.className='command-result';
+  const label=item.querySelector('.nav-label');
+  if(label){const stack=document.createElement('span');stack.className='command-text';label.className='command-label';stack.append(label);const description=document.createElement('small');description.textContent=a.dataset.commandDescription||'';stack.append(description);item.append(stack);}
+  if(a.dataset.commandGroup){const group=document.createElement('small');group.className='command-group';group.textContent=a.dataset.commandGroup;item.append(group);}
   return item;
  });
  results.replaceChildren(...matching);selected=0;
@@ -809,6 +865,10 @@ document.addEventListener('keydown',event=>{
 });
 palette.addEventListener('click',event=>{if(event.target===palette)palette.close();});
 palette.addEventListener('close',()=>{if(paletteOpener&&paletteOpener.isConnected)paletteOpener.focus({preventScroll:true});});
+for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
+ const input=launcher.querySelector('[data-tool-filter]'), cards=[...launcher.querySelectorAll('[data-tool-search]')];
+ input.addEventListener('input',()=>{const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0;for(const card of cards){card.hidden=!terms.every(term=>card.dataset.toolSearch.toLowerCase().includes(term));if(!card.hidden)count++;}launcher.querySelector('[data-tool-empty]').hidden=count!==0;});
+}
 
 function updateThemeLabel(){
  const dark=getComputedStyle(document.documentElement).colorScheme==='dark';

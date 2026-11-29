@@ -1837,13 +1837,10 @@ def inventory_view(workspace, query):
             href = url(root, "report", snapshot=name, persona=persona, scope=sid)
             rows.append(tr(f'<strong>{e(s.get("name") or sid)}</strong>', e(pretty(s["kind"])), e(persona_label(persona)),
                            f'{qualified}/{totals[sid]}', ((f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a> · ' + f'<a href="{url(root, "overrides", snapshot=name, persona=persona, device=sid)}">Compare overrides</a> · ') if s["kind"] == "device" else "") + f'<a href="{href}">Open configuration</a>'))
+    from .workspace_ui import tool_launcher
     return page("Scopes", intro("Inventory", "Browse captured devices and configuration scopes.", picker)
-                + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="groups")}">Review device groups</a></p>'
-                + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="membership")}">Review scope membership</a></p>'
-                + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="security")}">Review switch security</a></p>'
-                + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="wireless")}">Review wireless access</a></p>'
-                + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="routing")}">Review routing configuration</a></p>'
-                + '<section>' + table(("Scope / device", "Type", "Function", "Qualified modules", ""), rows, search=True) + '</section>', workspace.nav(name))
+                + tool_launcher(root,name,inventory=True)
+                + '<section><h2>Captured inventory</h2>' + table(("Scope / device", "Type", "Function", "Qualified modules", ""), rows, search=True) + '</section>', workspace.nav(name))
 
 
 def comparison_view(workspace, query):
