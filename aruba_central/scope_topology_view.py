@@ -31,7 +31,9 @@ def scope_topology_view(workspace,query):
     if result["cohort"] is not None:
         cohort=result["cohort"]
         body+='<section><h2>Focused scope recipients</h2>'+metrics([("Known recipients",len(cohort["known"]),"Observed membership"),("Uncertain recipients",len(cohort["uncertain"]),"Not treated as members")])
-        body+=f'<p><a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,cohort=selected)}">Inspect Library visibility for this cohort</a></p>'
+        body+=f'<p><a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,cohort=selected)}">Inspect Library visibility for this cohort</a> '
+        body+=f'<a class="button" href="{url(root,"assessment",snapshot=name,mode="audit-rules",persona=persona,scope=selected)}">Audit this cohort</a> '
+        body+=f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="vlan-lifecycle",persona=persona,cohort=selected)}">Review cohort VLANs</a></p>'
         for key,label in (("known","Known recipients"),("uncertain","Uncertain recipients")):
             body+='<details><summary>'+label+'</summary>'+table(("Device","Scope ID"),[tr(f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=d["id"])}">{e(d["name"])}</a>',e(d["id"])) for d in cohort[key]],search=True)+'</details>'
         body+='</section>'
