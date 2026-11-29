@@ -33,6 +33,12 @@ class PlanPreflightTests(unittest.TestCase):
             self.assertTrue(report["observed_review_matches"])
             self.assertFalse(report["safe_to_apply"])
             self.assertFalse(report["complete"])
+            after["library"]["assignments"]["collection_count_verified"]=False
+            (Path(directory)/after_name).write_text(json.dumps(after))
+            report=revalidate_plan(workspace,manifest,after_name,confirmed=True)
+            self.assertIn("library_assignment_evidence_changed",report["rows"][0]["reasons"])
+            self.assertFalse(report["observed_review_matches"])
+            del after["library"]["assignments"]["collection_count_verified"]
             after["results"]["ACCESS_SWITCH"]["scopes"][-1]["metadata"]["serial"]="Replaced"
             after["library"]["assignments"]["rows"].append({"profile-type":"layer2-vlan","profile-instance":proposal["identity"],"scope-id":"3","device-function":"ACCESS_SWITCH"})
             (Path(directory)/after_name).write_text(json.dumps(after))
@@ -138,3 +144,29 @@ class PlanPreflightTests(unittest.TestCase):
         self.assertEqual(len(evidence["observations"]),2)
         rows.reverse()
         self.assertEqual(compare_profile_evidence(a,b,"ACCESS_SWITCH","layer2-vlan","20",False),changes)
+
+
+    def test_assignment_qualification_changes_even_with_identical_rows(self):
+        from copy import deepcopy
+        from aruba_central.plan_preflight import assignment_evidence
+        row={"scope-id":"3","device-function":"ACCESS_SWITCH","profile-type":"layer2-vlan","profile-instance":"20"}
+        other={**row,"profile-instance":"30"}
+        before={"library":{"assignments":{"status":"response_received","rows":[row,other],
+                   "collection_count_verified":True,"scope_reads":{"ACCESS_SWITCH":{
+                       "3":{"status":"response_received"},"4":{"status":"response_received"}}}}},
+                "keyed_assignment_details":{"records":[{"selector":row,"status":"identity_observed",
+                                                        "body_matches_inventory":True}]}}
+        after=deepcopy(before)
+        after["library"]["assignments"]["scope_reads"]["ACCESS_SWITCH"]["3"]["status"]="tenant_scope_disagreement"
+        self.assertNotEqual(assignment_evidence(before,"layer2-vlan","20"),
+                            assignment_evidence(after,"layer2-vlan","20"))
+        after=deepcopy(before)
+        after["keyed_assignment_details"]["records"][0]["body_matches_inventory"]=False
+        self.assertNotEqual(assignment_evidence(before,"layer2-vlan","20"),
+                            assignment_evidence(after,"layer2-vlan","20"))
+        after=deepcopy(before)
+        after["library"]["assignments"]["scope_reads"]["ACCESS_SWITCH"]["4"]["status"]="read_failed"
+        self.assertEqual(assignment_evidence(before,"layer2-vlan","20"),
+                         assignment_evidence(after,"layer2-vlan","20"))
+        self.assertNotEqual(assignment_evidence(before,"layer2-vlan","20",contexts={("ACCESS_SWITCH","4")}),
+                            assignment_evidence(after,"layer2-vlan","20",contexts={("ACCESS_SWITCH","4")}))
