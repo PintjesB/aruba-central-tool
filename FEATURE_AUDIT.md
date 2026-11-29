@@ -97,4 +97,25 @@ The read-only toolbox is feature-rich and regression-tested. Production configur
 - #560: bulk and duplicate-profile migration worklists preserve ambiguous scope and recipient uncertainty.
 - #561: compare unions of fully parsed literal address components within one captured reference context; exact IPv4/IPv6 overlap cardinality is not an effective group-set or enforcement claim.
 
-P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
+P1 tracks remain active. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
+
+
+### Expanded policy, dependency and migration workflows
+
+- #562: explicit DNS, NTP and SNMP VRF dependencies.
+- #565: strict multidimensional TCP/UDP predicate comparisons within policies and ordered policy groups.
+- #566: same-device/view VRF compatibility review including routing interfaces and service consumers.
+- #567: transitive prerequisite graph and target body comparison across saved captures.
+- #568: selector spelling drift and cross-version route-shape candidates; selector and response equivalence remain unqualified.
+- #569: destination and recipient prerequisite compatibility for exact proposed profile bodies.
+- #570: offline public Postman collection import; no automatic catalog refresh or tenant requests.
+- #571: explicit inbound SVI policy association review.
+- #572: anonymous explicit predicate, sequence, VRF and SVI policy qualification counts.
+- #573: bounded destination prerequisite drift inspector and anonymous planner prerequisite qualification.
+- #574: separate numeric protocol-only service comparisons, bounded comparisons and ambiguous scope detection.
+- #575: mathematical combined earlier two-axis transport coverage, preserving witness positions and action differences.
+- #576: duplicate scope identities cannot qualify reference traversal or alternative scope observations.
+- #577: selected SSID downstream access paths, unqualified boundaries and cycle witnesses in the captured effective context.
+- #578: whole-plan post-change prerequisite comparison at original proposed body and recipient contexts.
+
+All of the above are merged and passed PR CI. No fresh tenant acceptance or production changes were performed. Full policy enforcement, live API contract coverage and isolated write/rollback qualification remain open.
