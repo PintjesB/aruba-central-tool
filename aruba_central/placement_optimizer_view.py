@@ -8,10 +8,14 @@ def optimizer_view(workspace,query):
     if empty:return empty
     root,name,bundle,picker=loaded
     objective=query.get("objective","minimize_propagation")
-    report=placement_optimizer(bundle,workspace.consolidation_snapshot(bundle),objective=objective)
+    from .combined_optimizer import scenario_findings
+    persona=query.get("persona","");module=query.get("module","")
+    findings=scenario_findings(bundle,workspace.consolidation_snapshot(bundle),persona,module)
+    report=placement_optimizer(bundle,findings,objective=objective)
+    modules=sorted({m for entry in bundle["results"].values() for m in entry["modules"]})
     body=intro("Configuration placement optimizer","Rank existing review candidates, not a simulated target architecture. Unknown membership, missing references and truncation rank before the selected objective.",picker)
-    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+'<button>Rank alternatives</button></form></section>'
-    body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=name,mode="combined-optimizer",objective=objective)}">Build combined scenario</a></p>'
+    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+select("persona",[("","All functions")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")+select("module",[("","All families")]+[(m,m) for m in modules],module,"Family")+'<button>Rank alternatives</button></form></section>'
+    body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=name,mode="combined-optimizer",objective=objective,persona=persona,module=module)}">Build combined scenario</a></p>'
     body+=metrics([("Eligible proposals",report["eligible"],"Review-only"),("Compared",len(report["rows"]),"Bounded proposals")])
     rows=[]
     for row in report["rows"]:
