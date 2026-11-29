@@ -58,3 +58,19 @@ class DestinationReviewTests(unittest.TestCase):
         result=destination_prerequisite_review(fixture(),f,f["placement_options"][0],f["recipient_evidence"])
         self.assertNotIn("configured_target_not_observed",result["counts"])
         self.assertGreater(result["counts"].get("set_member_not_observed",0),0)
+
+
+    def test_destination_changes_preserve_same_state_body_changes_and_missing_rows(self):
+        from aruba_central.destination_review import destination_changes
+        bundle=fixture()
+        f=finding()
+        before=destination_prerequisite_review(bundle,f,f["placement_options"][0],f["recipient_evidence"])
+        bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][1]["effective_view"]["profiles"]["20"]["name"]="Changed"
+        after=destination_prerequisite_review(bundle,f,f["placement_options"][0],f["recipient_evidence"])
+        diff=destination_changes(before,after)
+        self.assertEqual(diff["total"],1)
+        self.assertEqual(diff["rows"][0]["scope"],"2")
+        self.assertEqual(diff["rows"][0]["before_status"],"definition_observed")
+        self.assertIn("evidence changed",diff["rows"][0]["after_status"])
+        self.assertTrue(destination_changes(before,after,limit=0)["truncated"])
+        self.assertEqual(destination_changes(before,before)["total"],0)

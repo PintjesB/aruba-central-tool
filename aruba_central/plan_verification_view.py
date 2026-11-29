@@ -137,7 +137,8 @@ def preflight_result(workspace, report):
         prerequisites = row.get("prerequisite_evidence", {}).get("changes", [])
         transitive = row.get("transitive_prerequisite_evidence", {})
         assignment = row.get("assignment_evidence_changes")
-        if changes or prerequisites or transitive.get("changes") or transitive.get("removed_or_changed_edges") or transitive.get("added_or_changed_edges") or transitive.get("truncated") or assignment:
+        compatibility = row.get("destination_prerequisite_changes")
+        if changes or prerequisites or transitive.get("changes") or transitive.get("removed_or_changed_edges") or transitive.get("added_or_changed_edges") or transitive.get("truncated") or assignment or compatibility:
             content += '<details class="evidence-disclosure"><summary>Changed evidence</summary>'
             if changes:
                 content += '<p><strong>Profile observations</strong></p><ul>'
@@ -168,6 +169,17 @@ def preflight_result(workspace, report):
             if assignment:
                 href=url(root,"assignments",snapshot=name,persona=row["persona"],module=row["module"],identity=row["identity"])
                 content += '<p><strong>Library assignment evidence</strong></p><p>Changed sections: '+e(", ".join(pretty(key) for key in assignment["changed_sections"]))+f'. <a href="{href}">Review current assignments</a></p>'
+            if compatibility:
+                from .destination_review import destination_changes
+                diff=destination_changes(compatibility["before"],compatibility["after"])
+                content += '<p><strong>Destination prerequisite changes</strong></p><p>'+str(diff["total"])+' changed reference observations.</p>'
+                content += table(("Context","Target","Before","After"),[
+                    tr(e(change["persona"]+" / "+(change["scope"] or "Library")),
+                       e(change["target_module"]+" / "+str(change["target"] or "Unqualified")),
+                       e(pretty(change["before_status"])),e(pretty(change["after_status"])))
+                    for change in diff["rows"]])
+                if diff["truncated"]:
+                    content += '<small>Additional changes remain in the private export.</small>'
             content += '<small>Full before/after evidence is retained in the private export.</small></details>'
         return content
     def investigation_links(row):

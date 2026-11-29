@@ -59,6 +59,14 @@ def planner_qualification(directory, snapshot, *, max_validations=200, max_pair_
     queues = {key: deque(rows) for key, rows in sorted(buckets.items())}
     checks = {}
     attempted = 0
+    from .destination_review import DestinationEvidence, destination_prerequisite_review
+    from .bulk_review import source_recipient_evidence, source_recipient_index
+    evidence=DestinationEvidence(bundle)
+    recipient_indexes={}
+    compatibility={}
+    compatibility_states={"definition_observed","set_member_not_observed","set_members_require_review",
+                          "reference_unqualified","membership_unverified","destination_definition_not_observed",
+                          "configured_target_not_observed","target_unqualified"}
     while queues and attempted < max_validations:
         for key in list(queues):
             if attempted >= max_validations:
@@ -80,6 +88,24 @@ def planner_qualification(directory, snapshot, *, max_validations=200, max_pair_
                 row["rejected"] += 1
             else:
                 row["passed" if result["review_export_gates_passed"] else "rejected"] += 1
+                if result["review_export_gates_passed"]:
+                    persona=finding["persona"]
+                    entry=bundle["results"][persona]
+                    if persona not in recipient_indexes:
+                        recipient_indexes[persona]=source_recipient_index(entry)
+                    recipients=source_recipient_evidence(entry,finding["sources"],index=recipient_indexes[persona])
+                    target=({"kind":"library"} if destination=="library" or finding["action"]=="reuse_library" else
+                            next((p for p in finding["placement_options"] if p["scope"]==destination),None)
+                            if destination is not None else None)
+                    review=destination_prerequisite_review(bundle,finding,target,recipients,index=evidence)
+                    counts=compatibility.setdefault(key,Counter())
+                    counts["choices"]+=1
+                    counts["contexts"]+=review["contexts"]
+                    counts["truncated_choices"]+=review["truncated"]
+                    counts["choices_without_explicit_references"]+=not review["references"]
+                    for state,n in review["counts"].items():
+                        counts["reference_"+(state if state in compatibility_states else "other")]+=n
+
     pair_checks = qualify_pairs(workspace, snapshot, binding, candidates, max_pair_validations)
     if snapshot_binding(workspace, snapshot, bundle) != binding:
         raise ValueError("Snapshot changed during planner qualification")
@@ -89,6 +115,7 @@ def planner_qualification(directory, snapshot, *, max_validations=200, max_pair_
             "scope_destination_options": [{"kind": k, **dict(v)} for k, v in sorted(options.items())],
             "individual_choice_checks": [{"action": a, "destination_kind": k, **dict(v)}
                                          for (a, k), v in sorted(checks.items())],
+            "destination_prerequisite_checks":[{"action":a,"destination_kind":k,**dict(v)} for (a,k),v in sorted(compatibility.items())],
             "candidate_choices": len(candidates), "validated_choices": attempted,
             "rejected_choices": rejected, "all_choices_checked": attempted == len(candidates),
             "review_choice_validation_passed": bool(candidates) and attempted == len(candidates) and rejected == 0,

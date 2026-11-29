@@ -124,6 +124,9 @@ class PlanPreflightTests(unittest.TestCase):
             self.assertIn("Changed evidence",html)
             self.assertIn("layer2-vlan / 20",html)
             self.assertIn("Full before/after evidence is retained in the private export.",html)
+            self.assertIn("destination_prerequisite_evidence_changed",row["reasons"])
+            self.assertIn("Destination prerequisite changes",html)
+            self.assertIn("evidence changed",html)
 
 
 

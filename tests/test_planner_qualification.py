@@ -17,6 +17,8 @@ class PlannerQualificationTests(unittest.TestCase):
             self.assertGreater(report["candidate_choices"], 0)
             self.assertTrue(report["all_choices_checked"])
             self.assertTrue(report["review_choice_validation_passed"])
+            self.assertEqual(sum(r["choices"] for r in report["destination_prerequisite_checks"]),report["validated_choices"])
+            self.assertFalse(any("private-name" in str(r) for r in report["destination_prerequisite_checks"]))
             self.assertFalse(report["safe_to_apply"])
             self.assertNotIn("private-name", json.dumps(report))
             self.assertNotIn("Switch A", json.dumps(report))
