@@ -1,0 +1,57 @@
+"""Private snapshot-bound engineering project records, never deployment jobs."""
+import json,os,re,uuid
+from pathlib import Path
+from .review_manifest import validate_selection
+from .review_dispositions import snapshot_binding
+
+ID=re.compile(r"[0-9a-f]{32}")
+def project_path(directory,identity):
+    if not isinstance(identity,str) or not ID.fullmatch(identity):raise ValueError("Unknown project")
+    return Path(directory)/("engineering-project-"+identity+".json")
+
+def validate_metadata(name,note):
+    if not isinstance(name,str) or not name.strip() or len(name)>100 or any(ord(c)<32 for c in name):raise ValueError("Invalid project name")
+    if not isinstance(note,str) or len(note)>2000 or any(ord(c)<32 and c not in "\r\n\t" for c in note):raise ValueError("Invalid project notes")
+
+def create_project(workspace,name,note,manifest):
+    validate_metadata(name,note)
+    if not isinstance(manifest,dict) or len(json.dumps(manifest,ensure_ascii=False))>14000:raise ValueError("Invalid or oversized selection")
+    validation=validate_selection(workspace,manifest)
+    if not validation["review_export_gates_passed"]:raise ValueError("Resolve review export blockers before saving")
+    identity=uuid.uuid4().hex
+    record={"schema":1,"id":identity,"name":name.strip(),"note":note,"manifest":manifest,"safe_to_apply":False}
+    path=project_path(workspace.directory,identity)
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as stream:
+            json.dump(record,stream,ensure_ascii=False,allow_nan=False)
+            stream.flush();os.fsync(stream.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True);raise
+    return record
+
+def list_projects(directory):
+    rows=[]
+    for path in sorted(Path(directory).glob("engineering-project-*.json")):
+        try:
+            identity=path.stem.removeprefix("engineering-project-")
+            if path.is_symlink() or project_path(directory,identity)!=path or path.stat().st_size>100000:continue
+            data=json.loads(path.read_text(encoding="utf-8"))
+            if data.get("schema")!=1 or data.get("id")!=identity or data.get("safe_to_apply") is not False:continue
+            validate_metadata(data["name"],data["note"])
+            if not isinstance(data["manifest"],dict):continue
+            rows.append(data)
+        except (ValueError,OSError,KeyError,TypeError,AttributeError):continue
+    return sorted(rows,key=lambda r:(r["name"].casefold(),r["id"]))
+
+def project_review(workspace,record):
+    try:
+        result=validate_selection(workspace,record["manifest"])
+        return {"state":"review_gates_passed" if result["review_export_gates_passed"] else "review_blocked","validation":result}
+    except (ValueError,KeyError,TypeError,OSError):
+        return {"state":"snapshot_or_selection_unverified","validation":None}
+
+def delete_project(directory,identity):
+    path=project_path(directory,identity)
+    if path.is_symlink() or not path.is_file():raise ValueError("Unknown project")
+    path.unlink()
