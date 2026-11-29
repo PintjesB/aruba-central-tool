@@ -1,5 +1,6 @@
 """Private port profile field design, without mutation payload generation."""
-from .port_profile_designer import design_port_profile,port_choices
+import json
+from .port_profile_designer import design_port_profile,port_choices,review_port_template
 from .advanced_review import PORT_FIELDS
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
@@ -15,14 +16,16 @@ def port_designer_view(workspace,query):
     persona=query.get("persona") or functions[0]
     if persona not in functions:raise ValueError("Unknown port function")
     ports=query.get("ports","");fields=query.get("fields","switchport,poe,lldp")
+    template=query.get("template","")
+    if len(template.encode("utf-8"))>4096:raise ValueError("Template too large")
     body+=f'<section><form method="get" id="port-design-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
     body+=select("persona",[(p,p) for p in functions],persona,"Function")
-    body+=f'<label>Scope ID:port, one per line<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><button>Design candidate</button></form>'
+    body+=f'<label>Scope ID:port, one per line<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><label>Optional target template (literal JSON)<textarea name="template" rows="3" maxlength="4096" placeholder="{{&quot;mtu&quot;:1500}}">{e(template)}</textarea></label><button>Design candidate</button></form>'
     body+='<p><small>Available field candidates: '+e(", ".join(sorted(PORT_FIELDS-{"routing"})))+'. This is an exact captured field comparison, not a validated API payload.</small></p></section>'
     device=query.get("device","")
     keyword=query.get("port_q","")
     choices=[("", "Choose captured device")]+[(s["id"],s.get("name") or s["id"]) for s in bundle["results"][persona]["scopes"] if s["kind"]=="device"]
-    body+=f'<section><h2>Find captured ports</h2><form method="get" id="port-search-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer"><input type="hidden" name="persona" value="{e(persona)}"><input type="hidden" name="ports" value="{e(ports)}"><input type="hidden" name="fields" value="{e(fields)}"><input type="hidden" name="action" value="search">'
+    body+=f'<section><h2>Find captured ports</h2><form method="get" id="port-search-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer"><input type="hidden" name="persona" value="{e(persona)}"><input type="hidden" name="ports" value="{e(ports)}"><input type="hidden" name="fields" value="{e(fields)}"><input type="hidden" name="template" value="{e(template)}"><input type="hidden" name="action" value="search">'
     body+=select("device",choices,device,"Device")+f'<label>Port identity contains<input name="port_q" maxlength="128" value="{e(keyword)}"></label><button>Find ports</button></form>'
     if device:
         found=port_choices(bundle,persona,device,keyword=keyword)
@@ -31,7 +34,7 @@ def port_designer_view(workspace,query):
     body+="""<script>
     const designForm=document.getElementById('port-design-form'), searchForm=document.getElementById('port-search-form');
     document.querySelectorAll('[data-add-port]').forEach(button=>button.addEventListener('click',()=>{const input=designForm.elements.ports;const rows=input.value.split(/\\r?\\n/).filter(Boolean);if(!rows.includes(button.dataset.addPort)){rows.push(button.dataset.addPort);input.value=rows.join('\\n');}button.textContent='Added';}));
-    searchForm.addEventListener('submit',()=>{searchForm.elements.ports.value=designForm.elements.ports.value;searchForm.elements.fields.value=designForm.elements.fields.value;});
+    searchForm.addEventListener('submit',()=>{searchForm.elements.ports.value=designForm.elements.ports.value;searchForm.elements.fields.value=designForm.elements.fields.value;searchForm.elements.template.value=designForm.elements.template.value;});
     </script>"""
     body+='</section>'
     if ports and query.get("action")!="search":
@@ -50,4 +53,11 @@ def port_designer_view(workspace,query):
             tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["target_module"]+" / "+(r["target"] or "Unresolved or set")),e("/".join(str(p) for p in r["path"])),e(pretty(r["status"]))) for r in deps["references"]],search=True)
         if deps["truncated"]:body+='<p class="note">Prerequisite evidence is truncated. Do not interpret missing rows as absence.</p>'
         body+=private_export("private-port-design",{"snapshot":name,"persona":persona,"design":result})+'</section>'
+        if template.strip():
+            target=review_port_template(bundle,persona,pairs,json.loads(template))
+            body+='<section><h2>Literal target template comparison</h2><p>Explicit desired values only. Missing or protected fields require review; the template is not a deployment payload.</p>'
+            body+=metrics([(pretty(k),v,"Field observations") for k,v in sorted(target["counts"].items())])
+            body+=table(("Scope / port","Field","Captured value","Target value","Evidence"),[tr(e(row["scope"]+" / "+row["port"]),e(row["field"]),e(json.dumps(row["observed"],ensure_ascii=False)) if "observed" in row else "Unavailable",e(json.dumps(row["expected"],ensure_ascii=False)),e(pretty(row["state"]))) for row in target["rows"]],search=True)
+            body+='<h3>Target prerequisites</h3>'+table(("Evidence","Observations"),[tr(e(pretty(k)),str(v)) for k,v in target["dependencies"]["counts"].items()])
+            body+=private_export("private-port-target-template",{"snapshot":name,"persona":persona,"review":target})+'</section>'
     return page("Engineering review",body,workspace.nav(name),context_title="Port profile designer")
