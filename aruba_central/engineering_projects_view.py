@@ -24,6 +24,7 @@ def projects_view(workspace,query):
         body+='<section><h2>'+e(selected["name"])+'</h2><p>'+e(pretty(report["state"]))+'</p><p style="white-space:pre-wrap">'+e(selected["note"])+'</p>'+property_table(report["validation"])
         body+='<label>Original selection manifest<textarea readonly rows="8">'+e(json.dumps(selected["manifest"],indent=2,ensure_ascii=False))+'</textarea></label>'
         if report["state"]=="review_gates_passed":
+            body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=selected["manifest"]["snapshot"],mode="projects",project=identity)}">Open original capture</a></p>'
             from .config_app import audit_files
             from .workspace_views import select
             choices=[(p.name,p.name) for p in audit_files(workspace.directory) if p.name!=selected["manifest"]["snapshot"]]
