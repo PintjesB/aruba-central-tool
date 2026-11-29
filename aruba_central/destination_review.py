@@ -139,9 +139,12 @@ def destination_prerequisite_review(bundle,finding,destination,recipients,*,inde
                 rows.append(row)
             if truncated:
                 break
+    from .destination_transitive import transitive_destination_review
+    transitive=transitive_destination_review(evidence,rows,limit=limit)
     return {"references":rows,"counts":dict(counts),"contexts":len(contexts),
+            "transitive_prerequisites":transitive,
             "context_observations":[{**context,"roles":sorted(context["roles"])} for _,context in sorted(contexts.items())],
-            "proposed_body_observed":isinstance(body,dict),"truncated":truncated,
+            "proposed_body_observed":isinstance(body,dict),"truncated":truncated or transitive["truncated"],
             "complete":False,"safe_to_apply":False}
 
 
