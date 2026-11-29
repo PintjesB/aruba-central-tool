@@ -29,3 +29,18 @@ class ScopeTopologyTests(unittest.TestCase):
         self.assertEqual([d["id"] for d in result["cohort"]["known"]],["3"])
         self.assertEqual(len(result["cohort"]["uncertain"]),2)
         self.assertFalse(result["safe_to_apply"])
+
+    def test_scope_focus_links_to_exact_cohort_review(self):
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(fixture()))
+            html=Workspace(d).scopes({"snapshot":name,"mode":"topology","persona":"ACCESS_SWITCH","selected":"2"})
+            from html.parser import HTMLParser
+            from urllib.parse import urlsplit,parse_qs
+            class Links(HTMLParser):
+                def __init__(self):super().__init__();self.urls=[]
+                def handle_starttag(self,tag,attrs):
+                    if tag=="a":self.urls.append(parse_qs(urlsplit(dict(attrs).get("href","")).query))
+            parser=Links();parser.feed(html)
+            self.assertTrue(any(q.get("mode")==["audit-rules"] and q.get("scope")==["2"] for q in parser.urls))
+            self.assertTrue(any(q.get("mode")==["vlan-lifecycle"] and q.get("cohort")==["2"] for q in parser.urls))
