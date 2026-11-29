@@ -54,3 +54,28 @@ def port_choices(bundle,persona,scope,*,keyword="",limit=100):
             state="topology_review_required" if body.get("routing") is True or bool(set(body)&PORT_TOPOLOGY) else observation["state"]
             matches.append({"identity":identity,"state":state})
     return {"rows":matches[:limit],"total":len(matches),"collection_state":view.get("status","not_collected"),"truncated":len(matches)>limit,"safe_to_apply":False}
+
+
+def review_port_template(bundle,persona,ports,template):
+    import json
+    from collections import Counter
+    if not isinstance(template,dict) or not template or set(template)-(PORT_FIELDS-{"routing"}):
+        raise ValueError("Use explicit supported top-level port fields")
+    try:payload=json.dumps(template,allow_nan=False,ensure_ascii=False)
+    except (ValueError,TypeError):raise ValueError("Invalid literal template") from None
+    if len(payload.encode("utf-8"))>4096:raise ValueError("Template too large")
+    design=design_port_profile(bundle,persona,ports,template.keys())
+    rows=[]
+    for port in design["ports"]:
+        for field,expected in sorted(template.items()):
+            state=port["state"]
+            actual=port["selected_fields"]
+            if state=="definition_observed":
+                state="field_unavailable" if field not in actual else "literal_match" if canonical(actual[field])==canonical(expected) else "literal_difference"
+            row={"scope":port["scope"],"port":port["port"],"field":field,"expected":expected,"state":state}
+            if field in actual:row["observed"]=actual[field]
+            rows.append(row)
+    finding={"persona":persona,"module":"sw-port-profiles","identity":"review-template","local":template}
+    recipients={"known":[{"scope":sid} for sid in sorted({p[0] for p in ports})],"unknown":[]}
+    dependencies=destination_prerequisite_review(bundle,finding,{"kind":"library"},recipients,limit=500)
+    return {"template":template,"rows":rows,"counts":dict(Counter(row["state"] for row in rows)),"dependencies":dependencies,"complete":False,"safe_to_apply":False}
