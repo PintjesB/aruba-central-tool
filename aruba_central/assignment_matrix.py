@@ -1,0 +1,39 @@
+"""Matrix of exact shared profile visibility and assignment observations."""
+from collections import defaultdict,Counter
+from .assignment_review import assignment_review
+from .destination_review import DestinationEvidence
+from .central_tool import canonical,profile_body
+
+def assignment_matrix(bundle,persona,module,*,offset=0,limit=20,device_offset=0,device_limit=20):
+    if persona not in bundle["results"]:raise ValueError("Unknown function")
+    if offset<0 or device_offset<0 or not 1<=limit<=50 or not 1<=device_limit<=50:raise ValueError("Invalid matrix window")
+    entry=bundle["results"][persona]
+    library=(bundle.get("library") or {}).get("modules",{}).get(module,{})
+    profiles=library.get("profiles",{}) if library.get("status")=="list_parsed" else {}
+    counts=Counter(s["id"] for s in entry["scopes"])
+    devices={s["id"]:s.get("name") or s["id"] if counts[s["id"]]==1 else s["id"] for s in entry["scopes"] if s["kind"]=="device"}
+    ids=sorted(profiles)[offset:offset+limit]
+    device_ids=sorted(devices)[device_offset:device_offset+device_limit]
+    assignments=assignment_review(bundle,module,persona)["rows"]
+    by_pair=defaultdict(list)
+    for a in assignments:
+        for recipient in a["recipients"]:
+            by_pair[a["identity"],recipient["scope"]].append({"scope":a["scope"],"state":recipient["status"]})
+    index=DestinationEvidence(bundle)
+    rows=[]
+    for identity in ids:
+        expected=index.target("Library","",module,identity)
+        cells=[]
+        for sid in device_ids:
+            observed=index.target(persona,sid,module,identity)
+            state=observed["state"]
+            if state=="definition_observed" and expected["state"]=="definition_observed":
+                state="matching_body" if canonical(observed["body"])==canonical(expected["body"]) else "different_body"
+            elif expected["state"]!="definition_observed":
+                state="library_unqualified"
+            refs=by_pair[identity,sid]
+            cells.append({"scope":sid,"state":state,"assignments":refs})
+        rows.append({"identity":identity,"cells":cells})
+    return {"rows":rows,"devices":[{"id":sid,"name":devices[sid]} for sid in device_ids],
+            "profile_total":len(profiles),"device_total":len(devices),"offset":offset,"device_offset":device_offset,
+            "complete":False,"safe_to_apply":False}
