@@ -1,0 +1,35 @@
+"""Exact observed effective profile consistency by captured scope."""
+from .family_consistency import family_consistency
+from .workspace_views import load,url,select
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+from .history_view import private_export
+
+def consistency_view(workspace,query):
+    loaded,empty=load(workspace,query,"Configuration assessment","assessment")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Configuration consistency","Compare identical profile identities across captured device contexts without assuming they should match.",picker)
+    personas=sorted(bundle["results"])
+    if not personas:return page("Configuration assessment",body,workspace.nav(name))
+    persona=query.get("persona") or personas[0]
+    if persona not in personas:raise ValueError("Unknown function")
+    entry=bundle["results"][persona]
+    modules=sorted(entry["modules"])
+    if not modules:return page("Configuration assessment",body,workspace.nav(name))
+    module=query.get("module") or modules[0]
+    cohort=query.get("cohort","");keyword=query.get("keyword","")
+    report=family_consistency(bundle,persona,module,cohort=cohort,keyword=keyword,offset=int(query.get("offset","0")))
+    choices=[("","All captured devices")]+[(s["id"],s.get("name") or s["id"]) for s in entry["scopes"] if s["kind"] in ("global","collection","site","group","device")]
+    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="consistency">'
+    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in modules],module,"Family")+select("cohort",choices,cohort,"Cohort")
+    body+=f'<label>Profile identity contains<input name="keyword" maxlength="256" value="{e(keyword)}"></label><button>Compare</button></form></section>'
+    body+=metrics([("Observed identities",report["total"],"Filtered family"),("Devices",report["devices"],"Known cohort"),("Uncertain membership",report["uncertain_membership"],"Excluded")])
+    body+='<section><h2>Captured consistency evidence</h2><p>Multiple literal body variants may reflect intentional local settings. Missing observations are not mismatches.</p>'
+    def details(row):
+        return '<details><summary>Observed variants</summary>'+''.join('<p>Variant '+str(i+1)+': '+', '.join(f'<a href="{url(root,"report",snapshot=name,persona=persona,module=module,scope=sid,identity=row["identity"],view="all")}">{e(sid)}</a>' for sid in group["devices"])+'</p>' for i,group in enumerate(row["variants"]))+'</details>'
+    body+=table(("Identity","Literal variants","Qualified devices","Other observations","Review"),[tr(e(row["identity"]),str(len(row["variants"])),str(row["states"].get("definition_observed",0)),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items() if k!="definition_observed")),details(row)) for row in report["rows"]],search=True)
+    for label,offset in (("Previous",report["offset"]-report["limit"]),("Next",report["offset"]+report["limit"])):
+        if 0<=offset<report["total"]:
+            body+=f'<a class="button" href="{url(root,"assessment",snapshot=name,mode="consistency",persona=persona,module=module,cohort=cohort,keyword=keyword,offset=offset)}">{label}</a> '
+    body+=private_export("private-family-consistency",{"snapshot":name,"persona":persona,"module":module,"cohort":cohort,"report":report})+'</section>'
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Configuration consistency")
