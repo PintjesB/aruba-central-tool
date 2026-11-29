@@ -14,3 +14,11 @@ class AuditCollectionTests(unittest.TestCase):
         self.assertFalse(result["safe_to_apply"])
         doc["rules"][0]["operator"]="execute"
         with self.assertRaises(ValueError):validate_collection(doc)
+
+    def test_portable_allowed_values_use_same_validation(self):
+        doc=deepcopy(EXAMPLE)
+        doc["rules"][0].update(operator="one_of",expected=[20,30])
+        validate_collection(doc)
+        self.assertGreater(evaluate_collection(fixture(),doc)["rules"][0]["counts"]["matches_rule"],0)
+        doc["rules"][0]["expected"]=[]
+        with self.assertRaises(ValueError):validate_collection(doc)
