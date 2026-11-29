@@ -1569,6 +1569,9 @@ def policy_evidence_count(group, selector):
 
 
 def engineering_view(workspace, query):
+    if query.get("workflow") == "flow":
+        from .policy_flow_view import policy_flow_view
+        return policy_flow_view(workspace,query)
     from .advanced_review import library_usage, preferred_duplicate
     from .central_tool import field_differences
     loaded, empty = load(workspace, query, "Engineering review", "advanced")
