@@ -67,7 +67,8 @@ def acl_match(rule, version):
 
 def acl_prefix_review(body, limit=2000):
     rules = body.get("rules", [])
-    version = {"ACL_IPV4": 4, "ACL_IPV6": 6}.get(body.get("acl-type"))
+    family = body.get("acl-type")
+    version = {"ACL_IPV4": 4, "ACL_IPV6": 6}.get(family) if isinstance(family, str) else None
     result = {"qualified_match_rules": 0, "unsupported_rules": len(rules),
               "order_verified": False, "truncated": False, "findings": [], "acl_unsupported_reasons": {}}
     positions = [r.get("position") if isinstance(r, dict) else None for r in rules]
@@ -82,6 +83,9 @@ def acl_prefix_review(body, limit=2000):
     result["acl_unsupported_reasons"] = dict(Counter(reason for _, reason in qualified if reason is not None))
     result["qualified_match_rules"] = sum(m is not None for m in matches)
     result["unsupported_rules"] = len(rules) - result["qualified_match_rules"]
+    combined = combined_prefix_coverage(ordered, matches, limit=limit)
+    result["combined_prefix_coverage"] = combined["rows"]
+    result["combined_prefix_coverage_truncated"] = combined["truncated"]
     comparisons = 0
     for i, current in enumerate(matches):
         if current is None:
@@ -113,3 +117,47 @@ def acl_prefix_review(body, limit=2000):
                 "earlier_position": earlier["position"], "later_position": later["position"],
                 "earlier": earlier, "later": later})
     return result
+
+
+def combined_prefix_coverage(rules, matches, *, limit=2000, comparison_limit=100000):
+    """Find later literal destinations covered only by a union of earlier prefixes.
+
+    This is mathematical coverage of observed destination components in the
+    same explicit source-role/VRF context, not a resultant ACL or proof that
+    a later rule is unreachable. Unsupported rules are never interpreted.
+    """
+    from collections import defaultdict
+    previous = defaultdict(list)
+    rows = []
+    comparisons = 0
+    for rule, match in zip(rules, matches):
+        if match is None:
+            continue
+        role, vrf, network = match
+        context = (role, vrf, network.version)
+        contributors = []
+        individually_covered = False
+        for earlier, prefix in previous[context]:
+            if comparisons >= comparison_limit:
+                return {"rows": rows, "truncated": True}
+            comparisons += 1
+            if network.subnet_of(prefix):
+                individually_covered = True
+                break
+            if prefix.subnet_of(network):
+                contributors.append((earlier, prefix))
+        if not individually_covered and len(contributors) > 1:
+            collapsed = list(ipaddress.collapse_addresses(prefix for _, prefix in contributors))
+            if collapsed == [network]:
+                if len(rows) >= limit:
+                    return {"rows": rows, "truncated": True}
+                rows.append({"later_position": rule["position"], "source_role": role, "vrf": vrf,
+                             "later_network": str(network), "later_action": rule["action"],
+                             "earlier_components": [{"position": earlier["position"],
+                                 "network": str(prefix), "action": earlier["action"]}
+                                 for earlier, prefix in contributors],
+                             "all_observed_actions_match": all(earlier["action"] == rule["action"]
+                                                               for earlier, _ in contributors),
+                             "resultant_behavior_verified": False, "safe_to_apply": False})
+        previous[context].append((rule, network))
+    return {"rows": rows, "truncated": False}
