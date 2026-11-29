@@ -154,3 +154,28 @@ class PolicySequenceTests(unittest.TestCase):
         self.assertEqual(result["references"][1]["status"],"rules_observed")
         self.assertFalse(result["findings"])
         self.assertFalse(result["safe_to_apply"])
+
+
+    def test_duplicate_policy_collections_do_not_qualify_sequence_targets(self):
+        raw=capture([{"name":"a","position":1},{"name":"b","position":2}])
+        def observation(action):
+            return {"scope":"1","effective_view":{"status":"list_parsed","profiles":{
+                "a":policy([rule(1,source=None,action=action)]),"b":policy([rule(1)])}}}
+        rows=[observation("ACTION_ALLOW"),observation("OTHER_ACTION")]
+        bundle={"results":{"CAMPUS_AP":{"scopes":[{"id":"1","kind":"device"}],
+            "modules":{"policies":{"scope_results":rows}}}},
+            "unadapted_profiles":{"policy-groups":{"source_views":[
+                {"persona":"CAMPUS_AP","scope":"1","effective":raw}]}}}
+        for _ in range(2):
+            report=policy_sequence_reviews(bundle)[0]
+            self.assertEqual(report["target_context"],"policy_view_ambiguous")
+            self.assertEqual([r["status"] for r in report["references"]],
+                             ["target_unverified","target_unverified"])
+            self.assertFalse(report["findings"])
+            rows.reverse()
+
+    def test_failed_pagination_never_establishes_sequence_target_absence(self):
+        parsed=sequence_entries(capture([{"name":"a","position":1}]))
+        view={"status":"list_parsed","profiles":{},"count_confirmed":True,
+              "pagination_status":"request_failed"}
+        self.assertEqual(compare_sequence(parsed,view)["references"][0]["status"],"target_unverified")
