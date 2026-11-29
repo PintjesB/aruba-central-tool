@@ -56,3 +56,22 @@ class ReviewScreenLayoutTests(unittest.TestCase):
                                 view.close()
                 finally:
                     browser.close()
+
+
+    def test_each_private_export_downloads_once_with_multiple_reports(self):
+        from aruba_central.history_view import private_export
+        html=private_export("private-first",{"marker":"first"})+private_export("private-second",{"marker":"second"})
+        with sync_playwright() as playwright:
+            browser=playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                view=browser.new_page()
+                view.set_content(html)
+                view.evaluate("""() => {
+                    window.downloads=[];
+                    HTMLAnchorElement.prototype.click=function(){window.downloads.push(this.download);};
+                }""")
+                view.locator('[data-private-report]').nth(0).click()
+                view.locator('[data-private-report]').nth(1).click()
+                self.assertEqual(view.evaluate("window.downloads"),["private-first.json","private-second.json"])
+            finally:
+                browser.close()
