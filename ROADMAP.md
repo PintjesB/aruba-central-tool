@@ -184,3 +184,11 @@ Every engineering finding must expose the evidence, a useful next action, the af
 - [ ] Extend professional exports and customer-snapshot usability acceptance.
 
 All review tools remain Central-only and offline unless separately qualified. No write or rollback authorization follows from these additions.
+
+### Workbench refinement acceptance
+
+- [x] Filter captured assignment matrices before pagination; expose exact audit results, port prerequisites and snapshot navigation.
+- [x] Add typed numeric thresholds to declarative audit checks; preserve unavailable evidence.
+- [x] Strengthen local project manifest bounds, chronology evidence, default VLAN protection and spreadsheet format validation.
+
+Implementation CI passed for #644–653. Customer-snapshot usability, authoritative Central contracts, prospective behavior and isolated write/rollback qualification remain open.
