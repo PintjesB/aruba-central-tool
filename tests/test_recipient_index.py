@@ -20,7 +20,9 @@ class RecipientIndexTests(unittest.TestCase):
             ([{"scope": "2", "kind": "site"}], {"known": [a], "unknown": [b]}),
             ([{"scope": "2", "kind": "site"}, {"scope": "5", "kind": "device"}], {"known": [a, b], "unknown": [b]}),
             ([{"scope": "999", "kind": "site"}], {"known": [], "unknown": [a, b]}),
-            ([{"scope": "2", "kind": "group"}], {"known": [], "unknown": [b]}),
+            # Scope 2 is a site, not a group. Its claimed source kind
+            # cannot establish any recipient membership or absence.
+            ([{"scope": "2", "kind": "group"}], {"known": [], "unknown": [a, b]}),
             ([], {"known": [], "unknown": []}),
         ]
         with patch("aruba_central.bulk_review.scope_memberships", wraps=scope_memberships) as rebuild:
