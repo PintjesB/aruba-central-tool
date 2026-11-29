@@ -112,3 +112,35 @@ class ManagementWorkbenchBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
+
+
+    def test_wireless_access_workbench_navigation(self):
+        from test_wireless_review import fixture
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(fixture()))
+            with served(Workspace(directory)) as address, sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"), args=["--no-sandbox"])
+                tab = browser.new_page(viewport={"width": 1440, "height": 900})
+                tab.set_default_timeout(5000)
+                errors = []
+                tab.on("pageerror", lambda exc: errors.append(str(exc)))
+                try:
+                    response = tab.goto(address + "scopes?" + urlencode({"snapshot": name}))
+                    self.assertEqual(response.status, 200)
+                    tab.get_by_role("link", name="Review wireless access", exact=True).click()
+                    tab.locator('select[name="device"]').select_option("1")
+                    tab.get_by_role("button", name="Review wireless access", exact=True).click()
+                    self.assertTrue(tab.get_by_role("heading", name="SSID configuration evidence").is_visible())
+                    tab.get_by_role("link", name="Inspect SSID", exact=True).click()
+                    self.assertTrue(tab.get_by_role("heading", name="Office · Access configuration").is_visible())
+                    for width in (1440, 390):
+                        tab.set_viewport_size({"width": width, "height": 900})
+                        for theme in ("light", "dark"):
+                            tab.evaluate("(theme) => document.documentElement.setAttribute('data-theme', theme)", theme)
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 2)
+                    tab.get_by_role("link", name="Trace downstream access dependencies", exact=True).click()
+                    self.assertTrue(tab.get_by_role("heading", name="Resolved reference chains").is_visible())
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()

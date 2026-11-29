@@ -87,7 +87,9 @@ def device_view(workspace, query):
             ("Review local overrides", "overrides", {"device": device}),
             ("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),
             ("Compare with another device", "compare", {"left": device}))) + '</div></section>'
-    from .central_tool import PERSONAS
+    from .central_tool import PERSONAS, AP_PERSONAS
+    if persona in AP_PERSONAS:
+        body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a></p>'
     if persona in PERSONAS:
         body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a></p>'
     body += '<section><h2>Observed scope membership</h2>' + table(("Scope type", "Scope", ""), [
