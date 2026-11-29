@@ -49,7 +49,10 @@ def assignment_plan_view(workspace, query):
             display += " (" + sid + ")"
         scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", display,
             f"{len(known)} known · {len(unknown)} unknown", sid in targets))
-    body += '<section><h2>Proposed destinations</h2>' + controls + '<div style="width:min(100%,660px)">' + choice_list(
+    submitted = bool(module and identity and targets)
+    editor = (f'<details class="placement-editor" data-placement-editor><summary>Edit selection <span>{e(module_label(module))} / {e(identity)} · {len(targets)} destinations</span></summary>'
+              if submitted else '<h2>Proposed destinations</h2>')
+    body += '<section class="placement-selection">' + editor + controls + '<div style="width:min(100%,660px)">' + choice_list(
         list(scope_groups.items()), label="Proposed destinations", attribute="data-assignment-target", placeholder="Find a scope") + '</div>'
     body += '<div class="toolbar"><button id="single-placement-review" type="submit">Preview selected scopes</button><span id="single-placement-count" class="muted" aria-live="polite"></span> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></div><p data-placement-feedback class="placement-feedback" role="status" hidden></p></form>'
     body += """<script>
@@ -87,7 +90,7 @@ boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read()||new Set();if
 field.addEventListener('input',sync);form.elements.namedItem('identity').addEventListener('input',sync);sync();
 })();
 </script>"""
-    body += '<p class="note">This is a local review, not an assignment request. Scope applicability, full recipient coverage, precedence, permissions and deployment behavior are not verified.</p></section>'
+    body += '<p class="note">Review only. Scope applicability, complete membership, precedence, permissions and deployment are unverified.</p>' + ('</details>' if submitted else '') + '</section>'
     if not (module and identity and targets):
         if query.get("export"):
             raise ValueError("Select a complete assignment review before exporting")
@@ -99,7 +102,7 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
         kind="library-assignment-review", title="Bulk assignment planning")
     if exported:
         return export_content
-    body += '<div data-placement-results><section class="placement-result-heading"><h2>Submitted review</h2><span class="muted">Exact submitted selection · review only</span></section>' + export_content
+    body += '<div data-placement-results><div class="placement-result-heading"><div><h2>Submitted review</h2><span class="muted">Exact submitted selection · review only</span></div>' + export_content + '</div>'
     counts = Counter(row["status"] for row in result["recipients"])
     body += metrics([("Distinct observed recipients", len(result["recipients"]), "Union of selected targets"),
                      ("Additional observed recipients", len(result["additional_observed_recipients"]), "Not covered by observed same-profile assignments"),
