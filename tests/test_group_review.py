@@ -131,3 +131,12 @@ class GroupReviewTests(unittest.TestCase):
         self.assertEqual(identity["device_context"]["effective"]["state"], "individual_conflict")
         self.assertEqual(identity["device_group_comparison"]["destination_group"], "unqualified")
         self.assertFalse(result["safe_to_apply"])
+
+
+    def test_ambiguous_group_cannot_be_selected_for_movement_or_rename(self):
+        bundle=group_fixture()
+        scopes=bundle["results"]["ACCESS_SWITCH"]["scopes"]
+        scopes.append({"id":"7","kind":"group","name":"Other","metadata":{"id":71}})
+        self.assertNotIn("7",group_inventory(bundle,"ACCESS_SWITCH")["groups"])
+        with self.assertRaises(ValueError):
+            group_move_review(bundle,"ACCESS_SWITCH","3","7")

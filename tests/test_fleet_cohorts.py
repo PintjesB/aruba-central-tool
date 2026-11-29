@@ -60,3 +60,20 @@ class FleetCohortTests(unittest.TestCase):
             self.assertIn("Membership cohort",html)
             self.assertIn("Unresolved membership excluded: 1",html)
             self.assertIn('value="site:10" selected',html)
+
+
+    def test_ambiguous_device_cannot_qualify_fleet_variant_or_count(self):
+        from aruba_central.access_fleet_view import fleet_rows
+        from aruba_central.wireless_review import wireless_review
+        bundle=cohort_fixture()
+        scopes=bundle["results"]["CAMPUS_AP"]["scopes"]
+        scopes.append({**scopes[0],"name":"Conflicting name"})
+        for _ in range(2):
+            report=ssid_fleet(bundle,"CAMPUS_AP","Office")
+            row=next(r for r in report["rows"] if r["device"]=="1")
+            self.assertEqual(row["effective"],"ambiguous_scope")
+            self.assertIsNone(row["group"])
+            self.assertEqual(row["name"],"1")
+            self.assertEqual(len(fleet_rows(bundle,"CAMPUS_AP","wireless")),3)
+            self.assertFalse(wireless_review(bundle,"CAMPUS_AP","1",[])["views"]["effective"]["count_confirmed"])
+            scopes.reverse()

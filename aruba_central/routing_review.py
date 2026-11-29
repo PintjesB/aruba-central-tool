@@ -15,6 +15,7 @@ def routing_review(bundle, persona, device):
     entry = bundle["results"][persona]
     if not any(s["kind"] == "device" and s["id"] == device for s in entry["scopes"]):
         raise ValueError("Select a captured device")
+    ambiguous=sum(s["id"]==device for s in entry["scopes"])!=1
     keyed = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {}).get(device, {})
     rows, coverage = [], []
     effective_svis = defaultdict(list)
@@ -31,9 +32,9 @@ def routing_review(bundle, persona, device):
                           if any(sides.get(side, {}).get("status") == "identity_observed"
                                  and isinstance(sides[side].get("profile"), dict) for side in ("local", "effective")))
         coverage.append({"module": module, "collection_records": len(records),
-                         "views": {side: {"state": "ambiguous_collection" if len(records) > 1 else
+                         "views": {side: {"state": "ambiguous_scope" if ambiguous else "ambiguous_collection" if len(records) > 1 else
                                           records[0].get(side + "_view", {}).get("status", "not_collected") if records else "not_collected",
-                                          "count_confirmed": len(records) == 1 and collection_count_qualified(records[0].get(side + "_view", {}))}
+                                          "count_confirmed": not ambiguous and len(records) == 1 and collection_count_qualified(records[0].get(side + "_view", {}))}
                                    for side in ("local", "effective")}})
         observations = device_profile_evidence(bundle, persona, module, device, records, identities)
         for identity, sides in observations.items():

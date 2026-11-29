@@ -8,8 +8,9 @@ from .standard_evidence import conflicting_profiles
 def group_inventory(bundle, persona):
     entry = bundle["results"][persona]
     membership = scope_memberships(entry["scopes"])
-    groups = {s["id"]: s for s in entry["scopes"] if s["kind"] == "group"}
-    devices = {s["id"]: s for s in entry["scopes"] if s["kind"] == "device"}
+    counts=Counter(s["id"] for s in entry["scopes"])
+    groups = {s["id"]: s for s in entry["scopes"] if s["kind"] == "group" and counts[s["id"]]==1}
+    devices = {s["id"]: s if counts[s["id"]]==1 else {"id":s["id"],"kind":"device","name":s["id"]} for s in entry["scopes"] if s["kind"] == "device"}
     unknown = sorted(d for d, m in membership.items() if m["group"] is None)
     return {"groups": groups, "devices": devices, "membership": membership,
             "unknown": unknown,
@@ -46,6 +47,7 @@ def qualified_capture(view):
 
 def device_profile_evidence(bundle, persona, module, device, records, identities):
     """Preserve saved and effective evidence independently of group comparison."""
+    ambiguous=sum(s["id"]==device for s in bundle["results"][persona]["scopes"])!=1
     views = {side: qualified_capture(records[0].get(side + "_view", {})) if len(records) == 1 else {}
              for side in ("local", "effective")}
     conflicts = {side: conflicting_profiles(bundle, persona, module, device, view, identities, side=side)
@@ -58,9 +60,9 @@ def device_profile_evidence(bundle, persona, module, device, records, identities
             raw = view.get("profiles", {}).get(identity) if view.get("status") == "list_parsed" else None
             read = direct.get(identity, {}).get(side, {})
             individual = read.get("profile") if read.get("status") == "identity_observed" else None
-            state = ("individual_conflict" if identity in conflicts[side] else "ambiguous_collection" if len(records) > 1
+            state = ("ambiguous_scope" if ambiguous else "individual_conflict" if identity in conflicts[side] else "ambiguous_collection" if len(records) > 1
                      else "observed" if isinstance(raw, dict) else "individual_only" if isinstance(individual, dict)
-                     else "count_confirmed_absent" if view.get("status") == "list_parsed" and view.get("count_confirmed") is True
+                     else "count_confirmed_absent" if identity not in view.get("profiles",{}) and view.get("status") == "list_parsed" and view.get("count_confirmed") is True
                      else "unqualified")
             evidence[side] = {"state": state, "collection_body": profile_body(raw) if isinstance(raw, dict) else None,
                               "annotations": raw.get("@") if isinstance(raw, dict) else None,

@@ -12,7 +12,7 @@ def cohort_selection(scopes, selector=""):
     devices = {}
     for scope in scopes:
         if scope["kind"] == "device":
-            devices.setdefault(scope["id"], scope)
+            devices.setdefault(scope["id"], scope if counts[scope["id"]]==1 else {"id":scope["id"],"kind":"device","name":scope["id"]})
     options = [("", "All captured devices")]
     targets = {}
     for kind, label in (("site", "Site"), ("group", "Device group"), ("collection", "Site collection")):
