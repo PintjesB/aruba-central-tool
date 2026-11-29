@@ -1,0 +1,53 @@
+"""Exercise the newly integrated offline planning controls with synthetic evidence."""
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from aruba_central.config_app import Workspace
+from test_consolidation import fixture
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright=None
+
+@unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
+class PlanningBrowserTests(unittest.TestCase):
+    def test_port_picker_and_literal_template_review(self):
+        data=fixture()
+        entry=data["results"]["ACCESS_SWITCH"]
+        entry["scopes"][2]["metadata"]={"siteId":2}
+        ports={"1/1/1":{"name":"1/1/1","mtu":1500},"1/1/2":{"name":"1/1/2","mtu":9000},"1/1/3":{"name":"1/1/3","routing":True}}
+        entry["modules"]["ethernet-interfaces"]["scope_results"][2]["effective_view"]={"status":"list_parsed","profiles":ports}
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(data))
+            w=Workspace(directory)
+            query={"snapshot":name,"workflow":"port-designer","persona":"ACCESS_SWITCH"}
+            html=w.advanced({**query,"device":"3","action":"search"})
+            review=w.advanced({**query,"ports":"3:1/1/1\n3:1/1/2","fields":"mtu","template":json.dumps({"mtu":1500})})
+            vlan=w.scopes({"snapshot":name,"mode":"vlan-lifecycle","persona":"ACCESS_SWITCH","cohort":"2","identity":"20","expected_name":"Local repeat"})
+            with sync_playwright() as playwright:
+                browser=playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    view=browser.new_page(viewport={"width":1440,"height":900})
+                    view.set_default_timeout(5000)
+                    errors=[]
+                    view.on("pageerror",lambda exc:errors.append(str(exc)))
+                    view.set_content(html)
+                    self.assertEqual(view.locator("[data-add-port]").count(),2)
+                    view.locator('[data-add-port="3:1/1/1"]').click()
+                    view.locator('[data-add-port="3:1/1/1"]').click()
+                    view.locator('[data-add-port="3:1/1/2"]').click()
+                    self.assertEqual(view.locator("#port-design-form textarea[name=ports]").input_value(),"3:1/1/1\n3:1/1/2")
+                    view.set_content(review)
+                    self.assertIn("Literal target template comparison",view.locator("main").inner_text())
+                    self.assertIn("Literal difference",view.locator("main").inner_text())
+                    self.assertIn("Literal match",view.locator("main").inner_text())
+                    view.set_content(vlan)
+                    self.assertIn("Proposed VLAN identity review",view.locator("main").inner_text())
+                    self.assertIn("Uncertain membership",view.locator("main").inner_text())
+                    self.assertEqual(errors,[])
+                finally:
+                    browser.close()
