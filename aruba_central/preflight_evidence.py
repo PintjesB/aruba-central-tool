@@ -22,7 +22,8 @@ def profile_evidence(bundle, persona, module, identity, library_destination):
             body = profiles.get(key)
             read = reads.get(key, {}).get(side, {})
             evidence = {"collection": {"body":profile_body(body), "annotations":body.get("@")} if isinstance(body,dict) else None,
-                        "individual_status":read.get("status","not_collected")}
+                        "individual_status":read.get("status","not_collected"),
+                        "individual_qualification":{key:read[key] for key in ("http_error","identity_format","missing_identity_fields") if key in read}}
             if read.get("status") == "identity_observed" and isinstance(read.get("profile"),dict):
                 evidence["individual_body"] = profile_body(read["profile"])
                 evidence["individual_annotations"] = read.get("annotations")
@@ -30,6 +31,7 @@ def profile_evidence(bundle, persona, module, identity, library_destination):
         return {"read_status":view.get("status","not_collected"),
                 "count_confirmed":collection_count_qualified(view),
                 "pagination_status":view.get("pagination_status"),
+                "collection_qualification":{key:view[key] for key in ("http_error","rejected_rows","count_mismatch") if key in view},
                 "profiles":selected}
     for function, entry in sorted(bundle["results"].items()):
         if function != persona and (not library_destination or module not in entry.get("modules",{})):
