@@ -17,3 +17,11 @@ class PortProfileDesignerTests(unittest.TestCase):
         self.assertFalse(result["safe_to_apply"])
         b["lag"]="1"
         self.assertFalse(design_port_profile(data,"ACCESS_SWITCH",[("1","1/1/1"),("2","1/1/1")],["switchport"])["candidate_fields"])
+
+    def test_port_picker_preserves_unqualified_and_protected_rows(self):
+        from aruba_central.port_profile_designer import port_choices
+        data={"results":{"ACCESS_SWITCH":{"scopes":[{"id":"1","kind":"device"}],"modules":{"ethernet-interfaces":{"scope_results":[{"scope":"1","effective_view":{"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1"},"1/1/2":{"routing":True}}}}]}}}}}
+        result=port_choices(data,"ACCESS_SWITCH","1",keyword="1/1/")
+        self.assertEqual([r["state"] for r in result["rows"]],["definition_observed","topology_review_required"])
+        self.assertTrue(port_choices(data,"ACCESS_SWITCH","1",limit=1)["truncated"])
+        with self.assertRaises(ValueError):port_choices(data,"ACCESS_SWITCH","unknown")

@@ -36,3 +36,21 @@ def design_port_profile(bundle,persona,ports,fields):
     dependencies=destination_prerequisite_review(bundle,finding,{"kind":"library"},recipient,index=evidence,limit=500)
     return {"ports":rows,"fields":reviews,"candidate_fields":candidate,"dependencies":dependencies,
             "complete":False,"safe_to_apply":False}
+
+
+def port_choices(bundle,persona,scope,*,keyword="",limit=100):
+    if persona not in bundle["results"] or len(keyword)>128 or type(limit) is not int or not 1<=limit<=200:raise ValueError("Invalid port search")
+    entry=bundle["results"][persona]
+    scopes=[s for s in entry["scopes"] if s["id"]==scope]
+    if len(scopes)!=1 or scopes[0]["kind"]!="device":raise ValueError("Choose a unique captured device")
+    index=DestinationEvidence(bundle)
+    view=index.view(persona,scope,"ethernet-interfaces")
+    matches=[]
+    if view.get("status")=="list_parsed":
+        for identity in sorted(view.get("profiles",{})):
+            if keyword.casefold() not in identity.casefold():continue
+            observation=index.target(persona,scope,"ethernet-interfaces",identity)
+            body=observation.get("body",{})
+            state="topology_review_required" if body.get("routing") is True or bool(set(body)&PORT_TOPOLOGY) else observation["state"]
+            matches.append({"identity":identity,"state":state})
+    return {"rows":matches[:limit],"total":len(matches),"collection_state":view.get("status","not_collected"),"truncated":len(matches)>limit,"safe_to_apply":False}
