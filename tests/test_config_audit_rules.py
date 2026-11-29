@@ -12,3 +12,17 @@ class ConfigAuditRuleTests(unittest.TestCase):
         self.assertTrue(all(r["status"]=="field_unavailable" for r in report["rows"]))
         self.assertFalse(report["safe_to_apply"])
         with self.assertRaises(ValueError):audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","execute")
+
+
+    def test_cohort_and_exact_identity_do_not_infer_missing_settings(self):
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",20,scope="2",identity="20")
+        self.assertEqual(result["selected_devices"],1)
+        self.assertEqual(result["uncertain_membership"],2)
+        self.assertEqual([(r["scope"],r["identity"],r["status"]) for r in result["rows"]],[("3","20","matches_rule")])
+        result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",99,scope="3",identity="99")
+        self.assertEqual(result["rows"][0]["status"],"unqualified")
+        data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][2]["effective_view"]["count_confirmed"]=True
+        result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",99,scope="3",identity="99")
+        self.assertEqual(result["rows"][0]["status"],"profile_count_confirmed_absent")
