@@ -1231,6 +1231,20 @@ def policy_rule_detail(finding):
         detail += '<h3>Captured transport clauses</h3><p>Literal port clauses and explicit protocol evidence only. Omitted ports remain not specified; other conditions and policy family can restrict packet matching.</p>'+table(("Position","Protocol","Source port","Destination port","Established","Evidence"),[
             tr(e(str(v.get("position"))),e(v.get("protocol","Unknown")),e(clause_text(v["source_port"])),e(clause_text(v["destination_port"])),
                e(str(v["established"]) if "established" in v else "Not specified"),e(pretty(v["status"]))) for v in finding["transport_evidence"]])
+        from .policy_transport_review import transport_clause_relationships
+        report = transport_clause_relationships(finding["transport_evidence"])
+        if report["pairs"] or report["truncated"]:
+            detail += '<details class="evidence-disclosure"><summary>Literal transport port relationships</summary><p>Compare explicit ports on the same source or destination axis and protocol. These are component relationships, not complete rule matches or proof of shadowing.</p>'
+            def port_bounds(bounds):
+                return str(bounds[0]) if bounds[0] == bounds[1] else str(bounds[0])+"-"+str(bounds[1])
+            detail += table(("Rule A","Rule B","Protocol","Port field","Shared ports","Relationship"),[
+                tr(e(str(item["left_position"]))+'<small>Index '+str(item["left_index"])+'</small>',
+                   e(str(item["right_position"]))+'<small>Index '+str(item["right_index"])+'</small>',
+                   e(item["protocol"]),e(pretty(item["axis"])),e(port_bounds(item["intersection"])),
+                   e(pretty(item["relationship"]))) for item in report["pairs"]],search=len(report["pairs"])>30)
+            if report["truncated"]:
+                detail += '<p class="note">Transport component comparison limit reached.</p>'
+            detail += '</details>'
         detail += raw(finding["transport_evidence"],"Full private transport evidence")
     if finding.get("service_definition_evidence"):
         from .policy_service_review import grouped_service_evidence
