@@ -440,5 +440,35 @@ class BrowserLayoutTests(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_empty_and_short_tables_use_compact_layout(self):
+        from playwright.sync_api import sync_playwright
+        content = ('<section><h2>Empty evidence</h2>' + table(("Object","State","Review"),[],search=True)
+            + '</section><section><h2>Small summary</h2>' + table(("State","Count"),[tr("Observed","4")])
+            + '</section><section><h2>Short worklist</h2>' + table(("Profile","State"),[tr("Office","Observed")],search=True)
+            + '</section><section><h2>Selection</h2>' + table(("Select","Profile","Details","Review"),[
+                tr('<input type="checkbox">',"Office","Test","Review")],search=True) + '</section>')
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                tab=browser.new_page(viewport={"width":1440,"height":900})
+                tab.set_content(page("Compact worklists",content))
+                empty=tab.locator("[data-empty-grid]")
+                self.assertFalse(empty.locator(".table-scroll").is_visible())
+                self.assertFalse(empty.locator("[data-table-search]").is_visible())
+                self.assertTrue(empty.get_by_text("No records in this view.").is_visible())
+                small=tab.locator("[data-narrow-grid]").nth(1)
+                self.assertLess(small.bounding_box()["width"], 500)
+                short=tab.locator("[data-narrow-grid]").nth(2)
+                self.assertFalse(short.locator("[data-page-size]").is_visible())
+                short.locator("[data-table-search]").fill("no matches")
+                self.assertTrue(short.get_by_text("No matching records.").is_visible())
+                self.assertTrue(short.locator("[data-table-search]").is_visible())
+                self.assertLessEqual(tab.locator("[data-selection-grid] th").first.bounding_box()["width"],50)
+                tab.set_viewport_size({"width":390,"height":844})
+                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+            finally:
+                browser.close()
+
 if __name__ == "__main__":
     unittest.main()
