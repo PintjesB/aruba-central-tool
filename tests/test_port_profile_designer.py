@@ -25,3 +25,13 @@ class PortProfileDesignerTests(unittest.TestCase):
         self.assertEqual([r["state"] for r in result["rows"]],["definition_observed","topology_review_required"])
         self.assertTrue(port_choices(data,"ACCESS_SWITCH","1",limit=1)["truncated"])
         with self.assertRaises(ValueError):port_choices(data,"ACCESS_SWITCH","unknown")
+
+    def test_literal_template_preserves_protected_and_unavailable_fields(self):
+        from aruba_central.port_profile_designer import review_port_template
+        def record(sid,body):
+            return {"scope":sid,"effective_view":{"status":"list_parsed","profiles":{"1/1/1":body}}}
+        data={"results":{"ACCESS_SWITCH":{"scopes":[{"id":"1","kind":"device"},{"id":"2","kind":"device"},{"id":"3","kind":"device"}],"modules":{"ethernet-interfaces":{"scope_results":[record("1",{"mtu":9000}),record("2",{"routing":True,"mtu":1500}),record("3",{"name":"1/1/1"})]}}}}}
+        report=review_port_template(data,"ACCESS_SWITCH",[("1","1/1/1"),("2","1/1/1"),("3","1/1/1")],{"mtu":1500})
+        self.assertEqual(report["counts"],{"literal_difference":1,"topology_review_required":1,"field_unavailable":1})
+        self.assertFalse(report["safe_to_apply"])
+        with self.assertRaises(ValueError):review_port_template(data,"ACCESS_SWITCH",[("1","1/1/1"),("2","1/1/1")],{"routing":False})
