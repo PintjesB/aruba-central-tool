@@ -21,3 +21,11 @@ class ScopeTopologyTests(unittest.TestCase):
             html=Workspace(d).scopes({"snapshot":name,"mode":"topology","persona":"ACCESS_SWITCH"})
             self.assertIn("Configuration topology",html)
             self.assertIn("Membership evidence",html)
+
+    def test_focused_ancestor_reports_uncertain_recipients(self):
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        result=scope_topology(data,"ACCESS_SWITCH",selected="2")
+        self.assertEqual([d["id"] for d in result["cohort"]["known"]],["3"])
+        self.assertEqual(len(result["cohort"]["uncertain"]),2)
+        self.assertFalse(result["safe_to_apply"])
