@@ -83,6 +83,33 @@ def continue_review(workspace, report, current, *, operation):
             +('<p class="note">Some capture choices exceed the encoded form limit. Use the offline CLI for those captures.</p>' if limited else '')+'</section>')
 
 
+def prerequisite_change_detail(diff):
+    """Compact evidence summary, with full before/after observations in export."""
+    def target(row):
+        ranges=row.get("before",[]) or row.get("after",[])
+        ranges=ranges[0].get("target_member_ranges") if ranges else None
+        value=row.get("target")
+        if ranges:
+            value=", ".join(str(a) if a==b else str(a)+"–"+str(b) for a,b in ranges)
+        return e(row["target_module"]+" / "+str(value if value is not None else "Unqualified"))+'<small>'+e(" / ".join(map(str,row["path"])))+'</small>'
+    def context(value):
+        if value is None:
+            return "Not in review"
+        return e(", ".join(pretty(role) for role in value["roles"]))+'<small>'+("Membership observed" if value["membership_known"] else "Membership unverified")+'</small>'
+    detail='<p>'+str(diff["total"])+' changed reference observations; '+str(diff.get("context_total",0))+' changed context observations.</p>'
+    if diff["rows"]:
+        detail+=table(("Context","Target / configured field","Before","After"),[
+            tr(e(r["persona"]+" / "+(r["scope"] or "Library")),target(r),e(pretty(r["before_status"])),e(pretty(r["after_status"])))
+            for r in diff["rows"]])
+    if diff.get("context_changes"):
+        detail+='<h4>Destination and recipient context changes</h4>'+table(("Context","Before","After"),[
+            tr(e(r["persona"]+" / "+(r["scope"] or "Library")),context(r["before"]),context(r["after"]))
+            for r in diff["context_changes"]])
+    if diff["truncated"] or diff.get("context_truncated"):
+        detail+='<p class="note">Review limit reached; see private evidence.</p>'
+    return detail
+
+
 def plan_result(workspace, report):
     root = "/" + workspace.token + "/"
     name = report["after_snapshot"]
@@ -114,12 +141,7 @@ def plan_result(workspace, report):
            str(len(item["prerequisite_review"]["before"]["references"])),
            str(len(item["prerequisite_review"]["after"]["references"])),
            str(item["prerequisite_review"]["changes"]["total"]),
-           '<details><summary>Inspect changes</summary>'+table(("Context","Target","Before","After"),[
-               tr(e(r["persona"]+" / "+(r["scope"] or "Library")),
-                  e(r["target_module"]+" / "+str(r["target"] or "Unqualified")),
-                  e(pretty(r["before_status"])),e(pretty(r["after_status"])))
-               for r in item["prerequisite_review"]["changes"]["rows"]])
-           +('<p class="note">Review limit reached; see private evidence.</p>' if item["prerequisite_review"]["changes"]["truncated"] else "")
+           '<details><summary>Inspect changes</summary>'+prerequisite_change_detail(item["prerequisite_review"]["changes"])
            +'</details>') for item in report["reports"]],search=True)
     body += '</section><section><h2>Combined collateral review</h2><p>Each affected module is compared outside all exact profile/device pairs already covered by the selected proposals. These counts are not the sum of the individual collateral reports.</p>'
     body += table(("Module","Proposals","Device/function pairs","Count-confirmed unchanged","Unverified views","Unverified device identities","Other observations"),[
@@ -185,14 +207,7 @@ def preflight_result(workspace, report):
             if compatibility:
                 from .destination_review import destination_changes
                 diff=destination_changes(compatibility["before"],compatibility["after"])
-                content += '<p><strong>Destination prerequisite changes</strong></p><p>'+str(diff["total"])+' changed reference observations.</p>'
-                content += table(("Context","Target","Before","After"),[
-                    tr(e(change["persona"]+" / "+(change["scope"] or "Library")),
-                       e(change["target_module"]+" / "+str(change["target"] or "Unqualified")),
-                       e(pretty(change["before_status"])),e(pretty(change["after_status"])))
-                    for change in diff["rows"]])
-                if diff["truncated"]:
-                    content += '<small>Additional changes remain in the private export.</small>'
+                content += '<p><strong>Destination prerequisite changes</strong></p>'+prerequisite_change_detail(diff)
             content += '<small>Full before/after evidence is retained in the private export.</small></details>'
         return content
     def investigation_links(row):
