@@ -23,7 +23,7 @@ def vlan_lifecycle(bundle,references,persona,identity):
         effective=[r for r in refs if r.get("source_view")=="effective"]
         operational=vlan_operational_review(bundle,persona,sid,identity)
         protected=bool(svi.get((sid,identity))) or target.get("body",{}).get("is-l3-vlan") is True
-        state=("protected_svi" if protected else "references_observed" if effective else
+        state=("protected_default_vlan" if identity=="1" else "protected_svi" if protected else "references_observed" if effective else
                "port_membership_observed" if operational["port_state"]=="reported_port_membership" else
                "empty_port_lists_review" if target["state"]=="definition_observed" and operational["port_state"]=="both_port_lists_reported_empty" and not operational["may_be_truncated"] else "unqualified_usage")
         rows.append({"scope":sid,"definition":target,"references":refs,"effective_reference_count":len(effective),
