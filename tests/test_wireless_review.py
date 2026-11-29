@@ -70,3 +70,20 @@ class WirelessReviewTests(unittest.TestCase):
         self.assertEqual(report["views"]["effective"]["state"],"ambiguous_collection")
         self.assertFalse(report["views"]["effective"]["count_confirmed"])
         self.assertTrue(all(r["evidence"]["effective"]["state"]=="ambiguous_collection" for r in report["rows"]))
+
+
+    def test_downstream_chain_stops_at_missing_target_and_never_uses_other_ap(self):
+        from aruba_central.wireless_review import wireless_access_chain
+        bundle=fixture()
+        modules=bundle["results"]["CAMPUS_AP"]["modules"]
+        modules["server-groups"]["scope_results"][0]["effective_view"]["profiles"]["radius"]={"name":"radius","servers":[{"server-name":"primary"}]}
+        modules["auth-servers"]={"scope_results":[{"scope":"2","effective_view":{"status":"list_parsed","profiles":{"primary":{"name":"primary"}}}}]}
+        refs=advanced_analysis(bundle)["references"]
+        report=wireless_access_chain(bundle,"CAMPUS_AP","1","Office",refs)
+        self.assertIn(("server-groups","radius"),{(p["module"],p["identity"]) for p in report["paths"]})
+        self.assertTrue(any(p["unqualified_edge"]["target"]=="primary" for p in report["boundaries"]))
+        self.assertNotIn(("auth-servers","primary"),{(p["module"],p["identity"]) for p in report["paths"]})
+        self.assertFalse(report["client_authorization_verified"])
+        self.assertTrue(wireless_access_chain(bundle,"CAMPUS_AP","1","Office",refs,limit=0)["truncated"])
+        modules["wlan-ssids"]["scope_results"].append(modules["wlan-ssids"]["scope_results"][0])
+        self.assertFalse(wireless_access_chain(bundle,"CAMPUS_AP","1","Office",refs)["paths"])
