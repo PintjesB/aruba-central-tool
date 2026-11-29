@@ -1,0 +1,72 @@
+import unittest
+from copy import deepcopy
+from aruba_central.policy_predicate_review import explicit_predicate, explicit_predicate_review
+from aruba_central.policy_rule_review import rule_review
+from aruba_central.workspace_views import policy_rule_detail
+
+
+def rule(position, source=(0,65535), destination=(0,65535), role=None,
+         target=None, protocol="TCP", action="ACTION_PERMIT"):
+    def address(value):
+        return {"type":"ADDRESS_ANY"} if value is None else {"type":"ADDRESS_ROLE","role":value}
+    def ports(interval):
+        return {"operator":"COMPARISON_RANGE","min":interval[0],"max":interval[1]}
+    transport={"source-port":ports(source),"destination-port":ports(destination)}
+    if protocol=="TCP":
+        transport["established"]=False
+    return {"position":position,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_"+protocol,
+            "source":address(role),"destination":address(target),"ip-header":{"protocol":"IP_"+protocol},
+            "transport-fields":transport},"action":{"type":action}}
+
+
+def policy(rules):
+    return {"type":"POLICY_TYPE_SECURITY","security-policy":{
+            "type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":rules}}
+
+
+class ExplicitPredicateTests(unittest.TestCase):
+    def test_two_axes_and_roles_are_compared_together(self):
+        a=rule(10,source=(100,200),destination=(400,500),role=None)
+        b=rule(20,source=(110,120),destination=(443,443),role="Guest",action="ACTION_DENY")
+        c=rule(30,source=(50,150),destination=(420,450),target="Staff")
+        d=rule(40,source=(100,200),destination=(600,700))
+        result=explicit_predicate_review([d,c,b,a])
+        pairs={(r["earlier_position"],r["later_position"]):r for r in result["pairs"]}
+        self.assertEqual(pairs[10,20]["relationship"],"earlier_contains_later")
+        self.assertFalse(pairs[10,20]["same_action_body"])
+        self.assertEqual(pairs[10,30]["relationship"],"partial_overlap")
+        self.assertEqual(pairs[10,30]["intersections"],{"source_ports":[100,150],"destination_ports":[420,450]})
+        self.assertFalse(any(40 in k for k in pairs))
+        self.assertFalse(result["complete_policy_verified"])
+        self.assertFalse(result["safe_to_apply"])
+
+    def test_strict_defaults_and_extra_fields(self):
+        a=rule(1)
+        self.assertIsNotNone(explicit_predicate(a))
+        for key in ("source-port","destination-port","established"):
+            other=deepcopy(a)
+            del other["condition"]["transport-fields"][key]
+            self.assertIsNone(explicit_predicate(other))
+        for key in ("services","extra"):
+            other=deepcopy(a)
+            other["condition"][key]={}
+            self.assertIsNone(explicit_predicate(other))
+        other=rule(2,protocol="UDP")
+        self.assertIsNotNone(explicit_predicate(other))
+        self.assertFalse(explicit_predicate_review([a,other])["pairs"])
+        other=rule(2)
+        other["condition"]["transport-fields"]["established"]=True
+        self.assertFalse(explicit_predicate_review([a,other])["pairs"])
+        self.assertFalse(explicit_predicate_review([a,deepcopy(a)])["order_verified"])
+        self.assertTrue(explicit_predicate_review([a,rule(2)],limit=0)["truncated"])
+
+    def test_policy_inspector_and_export_evidence(self):
+        body=policy([rule(1),rule(2,role="Guest",destination=(443,443))])
+        result=rule_review("policies",body)
+        self.assertEqual(result["explicit_predicate_review"]["qualified_rules"],2)
+        self.assertEqual(len(result["explicit_predicate_review"]["pairs"]),1)
+        html=policy_rule_detail({**result,"locations":[]})
+        self.assertIn("Explicit multidimensional transport predicates",html)
+        self.assertIn("not resultant device enforcement",html)
+        del body["type"]
+        self.assertNotIn("explicit_predicate_review",rule_review("policies",body))
