@@ -111,9 +111,32 @@ def table(headers, rows, *, search=False, label="Search", style=""):
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
              '<span data-page class="muted"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
     empty = '<p data-table-empty class="empty" hidden>No matching records.</p>' if search else ""
-    return ('<div class="data-grid"' + (' data-paginated' if search else '') + '>' + controls
+    narrow = not style and len(headers) <= 3
+    return ('<div class="data-grid"' + (' data-paginated' if search else '') + (' data-narrow-grid' if narrow else '') + '>' + controls
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
             + "".join(rows) + '</tbody></table></div>' + empty + pager + '</div>')
+
+
+def choice_list(groups, *, label, attribute, placeholder="Find a choice"):
+    """Compact checkbox picker. Each item is (value, accessible name, title,
+    secondary text, selected); group names and all captured text are escaped."""
+    count = sum(len(items) for _, items in groups)
+    content = (f'<div class="choice-list" data-choice-list role="group" aria-label="{e(label)}">'
+               + (f'<div class="choice-toolbar"><label class="choice-search"><span class="sr-only">{e(placeholder)}</span>'
+                  + icon("search") + f'<input type="search" data-choice-search placeholder="{e(placeholder)}"></label>'
+                  '<label class="choice-selected"><input type="checkbox" data-choice-selected> Selected only</label></div>' if count else "")
+               + '<div class="choice-scroll">')
+    for heading, items in groups:
+        if not items:
+            continue
+        content += '<div class="choice-group" data-choice-group><h3>' + e(heading) + '</h3>'
+        for value, accessible, title, detail, checked in items:
+            content += (f'<label class="choice-row" data-choice-row><input type="checkbox" {attribute}="{e(value)}" '
+                        f'aria-label="{e(accessible)}"{" checked" if checked else ""}>'
+                        f'<span class="choice-name">{e(title)}</span>'
+                        + (f'<small>{e(detail)}</small>' if detail else "") + '</label>')
+        content += '</div>'
+    return content + ('</div><p class="choice-empty muted" data-choice-empty hidden>No matching choices.</p>' if count else '<p class="muted">No choices available.</p></div>') + '</div>'
 
 
 def tr(*cells, attrs=""):
@@ -612,6 +635,26 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .data-grid { min-width: 0; }
 .table-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; font-size: 13px; }
+.data-grid[data-narrow-grid]:not([data-paginated]) {width:fit-content;max-width:100%;min-width:min(100%,280px)}
+.data-grid[data-narrow-grid][data-paginated] {max-width:760px}
+.data-grid[data-narrow-grid] > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td) {padding:7px 12px}
+.data-grid[data-narrow-grid] > .table-scroll > table {table-layout:auto}
+.choice-list{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.choice-toolbar{display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.choice-search{position:relative;flex:1;min-width:120px}
+.choice-search .ui-icon{position:absolute;top:9px;left:9px;color:var(--muted);width:15px;height:15px}
+.choice-search input{width:100%;padding-left:32px;font-size:12px;min-width:0}
+.choice-selected{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px}
+.choice-scroll{max-height:380px;overflow:auto;overscroll-behavior:contain}
+.choice-group h3{position:sticky;top:0;z-index:1;background:var(--bg);font-size:11px;font-weight:650;color:var(--muted);margin:0;padding:7px 12px;border-bottom:1px solid var(--line)}
+.choice-row{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:9px;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);color:var(--text);font-size:13px;font-weight:500;min-height:36px}
+.choice-group:last-child .choice-row:last-child{border-bottom:0}
+.choice-row:has(input:checked){background:var(--soft);color:var(--accent)}
+.choice-row:hover{background:var(--soft)}
+.choice-name{overflow-wrap:anywhere}.choice-row small{font-size:11px;color:var(--muted);text-align:right;max-width:150px;overflow-wrap:anywhere}
+.choice-empty,.choice-list>p{padding:10px 12px;margin:0}
+@media(max-width:450px){.choice-row{grid-template-columns:16px minmax(0,1fr);gap:4px 9px}.choice-row small{grid-column:2;text-align:left;max-width:none}.choice-scroll{max-height:330px}}
+
 th { font-size: 11px; font-weight: 650; color: var(--muted); background: var(--bg); white-space: normal; }
 td,th { padding: 12px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 td { overflow-wrap: anywhere; } tbody tr:hover { background: var(--soft); }
@@ -1134,6 +1177,7 @@ function initGrid(grid){
   for(const row of visible)if(!lastVisible.has(row))row.hidden=false;
   lastVisible=visible;
   count.textContent=filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records';pageLabel.textContent='Page '+(page+1)+' / '+pages;
+  sizeControl.closest('label').hidden=rows.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
  }
@@ -1173,6 +1217,30 @@ function initGrid(grid){
  next.addEventListener('click',()=>{page++;update();});update();
 }
 for(const grid of document.querySelectorAll('[data-paginated]'))initGrid(grid);
+for(const list of document.querySelectorAll('[data-choice-list]')){
+ const search=list.querySelector('[data-choice-search]'),selected=list.querySelector('[data-choice-selected]');
+ if(!search||!selected)continue;
+ const groups=[...list.querySelectorAll('[data-choice-group]')];
+ const entries=groups.map(group=>({group,rows:[...group.querySelectorAll('[data-choice-row]')].map(row=>({
+  row,check:row.querySelector('input'),text:(group.querySelector('h3').textContent+' '+row.textContent+' '+row.querySelector('input').getAttribute('aria-label')).toLowerCase()
+ }))}));
+ function update(){
+  const terms=search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0;
+  for(const {group,rows} of entries){
+   let shown=0;
+   for(const {row,check,text} of rows){row.hidden=!(terms.every(term=>text.includes(term))&&(!selected.checked||check.checked));if(!row.hidden)shown++;}
+   group.hidden=!shown;count+=shown;
+  }
+  list.querySelector('[data-choice-empty]').hidden=!!count;
+ }
+ search.addEventListener('input',update);selected.addEventListener('change',update);
+ list.addEventListener('change',update);
+ // Selection state can also be changed by the exact-ID fields or a device
+ // function reset outside this picker. A form-level listener runs afterwards.
+ list.closest('form')?.addEventListener('input',update);
+ list.closest('form')?.addEventListener('change',update);
+ update();
+}
 const main=document.getElementById('main-content');
 function initSectionIndex(){
  const previous=main.querySelector(':scope > .section-index');
