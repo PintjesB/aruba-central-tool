@@ -7,7 +7,7 @@ class DestinationTransitiveTests(unittest.TestCase):
             return {"scope_results":[{"scope":"1","effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":profiles}}]}
         bundle={"results":{"ACCESS_SWITCH":{"scopes":[{"id":"1","kind":"device"}],"modules":{
             "net-groups":module({"outer":{"name":"outer","exclude":"inner"},"inner":{"name":"inner","exclude":"missing"}})}}}}
-        body={"name":"p","security-policy":{"policy-rule":[{"condition":{"source":{"type":"ADDRESS_NET_GROUP","net-group":"outer"}}}]}}
+        body={"name":"p","security-policy":{"policy-rule":[{"condition":{"source":{"role-options":{"net-group":"outer"}}}}]}}
         finding={"module":"policies","identity":"p","persona":"ACCESS_SWITCH","local":body}
         # Use the schema-qualified net-group extractor from the existing policy contract.
         from aruba_central.advanced_review import explicit_references
