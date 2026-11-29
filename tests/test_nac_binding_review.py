@@ -87,3 +87,10 @@ class NACBindingTests(unittest.TestCase):
             module["scope_results"].append(module["scope_results"][0])
         self.assertEqual(vlan_coverage(bundle,{"20"})["20"][0]["status"],"ambiguous_collection")
         self.assertEqual(role_enforcement_review(bundle,attrs)["visibility"]["Employee"]["devices"][0]["status"],"ambiguous_collection")
+
+    def test_partial_library_role_collection_cannot_prove_absence(self):
+        from aruba_central.nac_role_review import role_enforcement_review
+        view={"status":"list_parsed","profiles":{},"count_confirmed":True,"pagination_status":"request_failed"}
+        bundle={"library":{"modules":{"roles":view}}}
+        attrs=[{"kind":"custom-attr","name":"Aruba-User-Role","value":"Missing"}]
+        self.assertEqual(role_enforcement_review(bundle,attrs)["visibility"]["Missing"]["library_status"],"unverified")
