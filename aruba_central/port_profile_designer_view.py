@@ -32,9 +32,11 @@ def port_designer_view(workspace,query):
         body+='<p>'+e(pretty(found["collection_state"]))+' · '+str(found["total"])+' matching captured ports</p>'+table(("Port","Evidence","Select"),[tr(e(row["identity"]),e(pretty(row["state"])),f'<button type="button" data-add-port="{e(device+":"+row["identity"])}">Add port</button>' if row["state"]=="definition_observed" else "Review required") for row in found["rows"]])
         if found["truncated"]:body+='<p class="note">Refine the search to view remaining captured ports.</p>'
     body+="""<script>
+    (()=>{
     const designForm=document.getElementById('port-design-form'), searchForm=document.getElementById('port-search-form');
     document.querySelectorAll('[data-add-port]').forEach(button=>button.addEventListener('click',()=>{const input=designForm.elements.ports;const rows=input.value.split(/\\r?\\n/).filter(Boolean);if(!rows.includes(button.dataset.addPort)){rows.push(button.dataset.addPort);input.value=rows.join('\\n');}button.textContent='Added';}));
     searchForm.addEventListener('submit',()=>{searchForm.elements.ports.value=designForm.elements.ports.value;searchForm.elements.fields.value=designForm.elements.fields.value;searchForm.elements.template.value=designForm.elements.template.value;});
+    })();
     </script>"""
     body+='</section>'
     if ports and query.get("action")!="search":
