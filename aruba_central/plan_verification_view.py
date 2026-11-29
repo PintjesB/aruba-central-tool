@@ -56,8 +56,20 @@ def continue_review(workspace, report, current, *, operation):
     payload=json.dumps(manifest,ensure_ascii=True,separators=(",",":"))
     # The existing POST handler independently validates size, manifest,
     # tenant continuity, snapshot binding and capture chronology.
-    if len(payload)>18000:
-        return '<section><h2>Continue review</h2><p>Manifest is too large for the browser form. Use the offline CLI.</p></section>'
+    # Match the browser's form encoding, including percent-encoding overhead.
+    from urllib.parse import urlencode
+    def fits(name):
+        fields={"csrf": workspace.csrf, "manifest": payload, "operation": operation,
+                "snapshot": name, "confirmed": "yes"}
+        encoded=urlencode(fields).replace("~", "%7E").replace("%2A", "*")
+        return len(encoded)<=24576
+    eligible=[(name,label) for name,label in candidates if fits(name)]
+    if not eligible:
+        return '<section><h2>Continue review</h2><p>Encoded selection exceeds the browser form limit. Use the offline CLI.</p></section>'
+    limited=len(eligible)!=len(candidates)
+    candidates=eligible
+    if current not in {name for name,_ in candidates}:
+        current=candidates[0][0]
     label="Verify observed outcome" if operation=="verify" else "Revalidate captured plan"
     return ('<section><h2>Continue the same review</h2><p>Original capture: '+e(original)+'</p>'
             +f'<form method="post" class="filter-bar" action="{e(root+"verify-plan")}" data-plan-continuation>'
@@ -67,7 +79,8 @@ def continue_review(workspace, report, current, *, operation):
             +select("snapshot",candidates,current,"Comparison capture")
             +'<label><span><input type="checkbox" name="confirmed" value="yes" required> Confirm same tenant</span></label>'
             +f'<button type="submit">{e(label)}</button></form>'
-            +'<small>Choose a strictly newer capture than the original. Evidence is reconstructed again; no file re-upload or change authorization.</small></section>')
+            +'<small>Choose a strictly newer capture than the original. Evidence is reconstructed again; no file re-upload or change authorization.</small>'
+            +('<p class="note">Some capture choices exceed the encoded form limit. Use the offline CLI for those captures.</p>' if limited else '')+'</section>')
 
 
 def plan_result(workspace, report):
