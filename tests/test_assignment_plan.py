@@ -138,3 +138,34 @@ class AssignmentPlanTests(unittest.TestCase):
                 "profile": {"name": "inner", "exclude": "contradiction"}}}}}}}}
         conflict = assignment_dependency_review(bundle, "ACCESS_SWITCH", "net-groups", "root", recipients)
         self.assertEqual([r["status"] for r in conflict["rows"]], ["evidence_conflict", "not_observed"])
+
+
+    def test_destination_local_review_separates_effective_match_from_committed_collision(self):
+        bundle = self.fixture()
+        rows = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        group = next(row for row in rows if row["scope"] == "6")
+        group["local_view"]["profiles"]["30"] = {"vlan": 30, "name": "Conflicting local"}
+        result = assignment_plan_preview(bundle, "ACCESS_SWITCH", "layer2-vlan", "30", ["6"])
+        self.assertEqual(result["recipients"][0]["status"], "matching_body")
+        local = result["targets"][0]["local_definition_review"]
+        self.assertEqual(local["observations"][0]["state"], "different_local_body")
+        self.assertFalse(local["coexistence_verified"])
+        self.assertEqual(result["recipients"][0]["local_definition_review"]["observations"][0]["state"], "matching_local_body")
+        group["local_view"]["profiles"].pop("30")
+        group["local_view"]["pagination_status"] = "request_failed"
+        self.assertEqual(assignment_plan_preview(bundle, "ACCESS_SWITCH", "layer2-vlan", "30", ["6"])["targets"][0]["local_definition_review"]["observations"][0]["state"], "unqualified")
+
+    def test_atomic_destination_review_retains_other_local_and_individual_identities(self):
+        bundle = self.fixture()
+        bundle["library"]["modules"]["dns"] = {"status": "list_parsed", "profiles": {"desired": {"name": "desired"}}}
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        entry["modules"]["dns"] = {"scope_results": [{"scope": "6", "local_view": {
+            "status": "list_parsed", "count_confirmed": True, "profiles": {"other": {"name": "other"}}}}]}
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {"6": {"dns": {"direct": {
+            "local": {"status": "identity_observed", "profile": {"name": "direct"}}}}}}}}
+        result = assignment_plan_preview(bundle, "ACCESS_SWITCH", "dns", "desired", ["6"])
+        local = result["targets"][0]["local_definition_review"]
+        self.assertEqual({r["identity"]: r["state"] for r in local["observations"]},
+                         {"desired": "count_confirmed_absent", "other": "other_atomic_identity_observed",
+                          "direct": "individual_evidence_conflict"})
+        self.assertFalse(result["safe_to_apply"])

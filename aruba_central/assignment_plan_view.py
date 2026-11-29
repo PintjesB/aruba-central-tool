@@ -108,6 +108,24 @@ field.addEventListener('input',sync);sync();
             (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>'
              if module in entry["modules"] else f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
          for row in result["recipients"]], search=True) + '</section>'
+    local_rows = []
+    for target in result["targets"]:
+        local_rows.append((target["scope"], target["name"], "Selected destination", target["local_definition_review"]))
+    for recipient in result["recipients"]:
+        if recipient["device"] not in {target["scope"] for target in result["targets"]}:
+            local_rows.append((recipient["device"], recipient["name"], "Recipient device", recipient["local_definition_review"]))
+    body += '<section><h2>Committed definition review</h2><p>Inspect existing local definitions separately from effective settings and Library placements. A matching local body does not establish that a shared assignment can coexist with it. Other observed identities in an atomic module require cardinality and replacement review.</p>'
+    local_counts = Counter(obs["state"] for _, _, _, review in local_rows for obs in review["observations"])
+    body += metrics([("Different local bodies", local_counts["different_local_body"], "Same identity, different captured settings"),
+                     ("Other atomic identities", local_counts["other_atomic_identity_observed"], "Potential replacement requires review"),
+                     ("Matching local bodies", local_counts["matching_local_body"], "Coexistence unverified"),
+                     ("Unqualified or disputed", sum(local_counts[k] for k in ("unqualified", "individual_only", "individual_evidence_conflict", "ambiguous_collection")), "Do not treat as absence")])
+    body += table(("Scope", "Context", "Identity", "Committed evidence", "Read qualification", "Review"), [
+        tr(e(label), e(kind), e(obs["identity"]), e(pretty(obs["state"])),
+           e(pretty(review["collection_status"])) + "<small>" + ("Count confirmed" if review["count_confirmed"] else "Count unverified") + "</small>",
+           (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=sid, identity=obs["identity"], view="all")}">Open scope evidence</a>'
+            if module in entry["modules"] else "Module capture unavailable"))
+        for sid, label, kind, review in local_rows for obs in review["observations"]], search=True) + '</section>'
     dependencies = result["dependencies"]
     dep_counts = Counter(row["status"] for row in dependencies["rows"])
     from .vlan_membership import target_label
