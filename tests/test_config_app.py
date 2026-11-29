@@ -38,6 +38,8 @@ class WorkspaceTests(unittest.TestCase):
     def test_device_comparison_distinguishes_individual_details_and_sampled_evidence(self):
         bundle = self.fixture()
         scopes = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for row in scopes:
+            row["effective_view"]["count_confirmed"] = True
         scopes[1]["effective_view"]["profiles"]["10"]["name"] = "A"
         def detail(enabled):
             return {"status": "identity_observed", "profile": {"vlan": 10, "name": "A", "enable": enabled}}
@@ -46,19 +48,52 @@ class WorkspaceTests(unittest.TestCase):
         profiles = {"a": scope(detail(True)), "b": scope(detail(False))}
         bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": profiles}}
         result = compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]
-        self.assertEqual(result["status"], "different")
+        self.assertEqual(result["status"], "unqualified")
         row = result["differences"][0]
-        self.assertEqual(row["status"], "individual_detail_difference")
-        self.assertEqual(row["fields"], [])
+        self.assertEqual(row["status"], "individual_evidence_conflict")
+        self.assertEqual(row["presence"]["left_state"], "individual_conflict")
         self.assertEqual(row["individual"]["fields"][0]["path"], ["enable"])
         profiles["b"] = scope({"status": "collection_only_sampled"})
         result = compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]
         self.assertEqual(result["status"], "unqualified")
-        row = result["differences"][0]
-        self.assertEqual(row["status"], "individual_comparison_unavailable")
-        self.assertIsNone(row["individual"]["right"])
-        self.assertIsNone(row["individual"]["fields"])
+        self.assertIsNone(result["differences"][0]["individual"]["right"])
         profiles["b"] = scope(detail(True))
+        self.assertEqual(compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]["status"], "unqualified")
+        # Matching individual bodies alone cannot override contradictions.
+        for row in scopes:
+            row["effective_view"]["profiles"]["10"]["enable"] = True
+        self.assertEqual(compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]["status"], "exact_match")
+
+    def test_device_comparison_qualifies_absence_and_keeps_individual_only_profiles(self):
+        bundle = self.fixture()
+        rows = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        rows[1]["effective_view"]["profiles"] = {}
+        result = compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]
+        self.assertEqual(result["status"], "unqualified")
+        self.assertEqual(result["differences"][0]["status"], "presence_unqualified")
+        rows[1]["effective_view"]["count_confirmed"] = True
+        result = compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]
+        self.assertEqual(result["differences"][0]["status"], "left_only")
+        rows[1]["effective_view"]["pagination_status"] = "request_failed"
+        self.assertEqual(compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]["status"], "unqualified")
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {"b": {"layer2-vlan": {"20": {
+            "effective": {"status": "identity_observed", "profile": {"vlan": 20}}}}}}}}
+        result = compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]
+        direct = next(row for row in result["differences"] if row["identity"] == "20")
+        self.assertEqual(direct["presence"]["right_state"], "individual_only")
+        rows.append(rows[0])
+        result = compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]
+        self.assertEqual(result["left_collection_records"], 2)
+        self.assertTrue(result["unqualified_evidence"])
+
+    def test_empty_uncounted_collections_are_not_exact_matches(self):
+        bundle = self.fixture()
+        rows = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for row in rows:
+            row["effective_view"]["profiles"] = {}
+        self.assertEqual(compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]["status"], "unqualified")
+        for row in rows:
+            row["effective_view"]["count_confirmed"] = True
         self.assertEqual(compare_devices(bundle, "ACCESS_SWITCH", "a", "b")[0]["status"], "exact_match")
 
     def test_supplemental_browser_lists_and_compares_observed_profiles(self):
