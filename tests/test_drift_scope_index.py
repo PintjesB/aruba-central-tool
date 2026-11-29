@@ -15,7 +15,7 @@ class CountingRows(list):
 
 
 class DriftScopeIndexTests(unittest.TestCase):
-    def test_index_preserves_first_scope_observation_and_avoids_repeated_scans(self):
+    def test_index_preserves_ambiguity_and_avoids_repeated_scans(self):
         scopes = [{"id": str(i), "kind": "site", "name": str(i)} for i in range(20)]
         def view(value):
             return {"status": "list_parsed", "count_confirmed": True,
@@ -31,8 +31,9 @@ class DriftScopeIndexTests(unittest.TestCase):
             result = configuration_drift(before, after, confirmed=True)
         self.assertEqual(a.iterations, 1)
         self.assertEqual(b.iterations, 1)
-        self.assertEqual(len(result["records"]), 1)
-        self.assertEqual(result["records"][0]["scope"], "1")
-        self.assertEqual(result["records"][0]["view"], "local")
-        self.assertEqual(result["records"][0]["status"], "changed")
+        self.assertEqual(len(result["records"]), 2)
+        self.assertEqual({row["scope"] for row in result["records"]}, {"1"})
+        self.assertEqual({row["view"] for row in result["records"]}, {"local", "effective"})
+        self.assertEqual({row["status"] for row in result["records"]}, {"unavailable"})
+        self.assertTrue(all(row["before_status"] == row["after_status"] == "ambiguous_collection" for row in result["records"]))
         self.assertFalse(result["safe_to_apply"])

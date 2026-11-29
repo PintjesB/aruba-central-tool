@@ -16,7 +16,9 @@ OUTCOMES = {
 }
 STATES = {"present": "Present", "absent": "Absent (count confirmed)",
           "absence_unverified": "Absence not verified", "unavailable": "Read unavailable",
-          "individual_evidence_conflict": "Individual read contradicts collection"}
+          "individual_evidence_conflict": "Individual read contradicts collection",
+          "ambiguous_collection": "Multiple collection observations",
+          "individual_only": "Individual observation only"}
 
 
 def observation_comparison(label, before, after):
@@ -38,6 +40,8 @@ def observation_comparison(label, before, after):
                 html += diff_table(field_differences(obs["body"], obs["individual_body"]), "Collection", "Individual")
             else:
                 html += property_table(obs["individual_body"])
+        elif obs.get("state") == "individual_only":
+            html += '<h4>' + title + ' individual observation only</h4>' + property_table(obs["individual_body"])
     return html
 
 

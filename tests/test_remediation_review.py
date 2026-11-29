@@ -148,3 +148,28 @@ class RemediationTests(unittest.TestCase):
             verify_promotion(before, after, prior["id"], "1", confirmed=True)
         after["library"]["modules"][module]["profiles"][identity]["name"] = "Changed"
         self.assertFalse(verify_promotion(before, after, prior["id"], "library", confirmed=True)["destination_and_assignments_observed"])
+
+
+    def test_partial_and_duplicate_cleanup_observations_never_qualify_removal(self):
+        from aruba_central.remediation_review import captured_observation
+        before, after = self.captures()
+        persona, module = "ACCESS_SWITCH", "layer2-vlan"
+        candidate = {"id":"candidate","persona":persona,"module":module,"identity":"20",
+                     "sources":[{"scope":"4","kind":"device","name":"Target"}]}
+        rows = after["results"][persona]["modules"][module]["scope_results"]
+        target = rows[-1]
+        target["local_view"] = {"status":"list_parsed","count_confirmed":True,"pagination_status":"request_failed","profiles":{}}
+        target["effective_view"]["profiles"]["20"]["@"] = {"aruba-annotation:inherited":True}
+        with patch("aruba_central.remediation_review.override_candidates",return_value=[candidate]):
+            self.assertEqual(verify_override(before,after,"candidate",confirmed=True)["rows"][0]["status"],"verification_required")
+            target["local_view"].pop("pagination_status")
+            rows.append(copy.deepcopy(target))
+            report = verify_override(before,after,"candidate",confirmed=True)
+            self.assertEqual(report["rows"][0]["status"],"verification_required")
+            self.assertEqual(report["rows"][0]["after_local"]["state"],"ambiguous_collection")
+            after["keyed_profile_details"]={"profiles":{persona:{"4":{module:{"20":{"local":{
+                "status":"identity_observed","profile":{"vlan":20,"name":"Office"}}}}}}}}
+            evidence = captured_observation(after,persona,module,"4","local","20")
+            self.assertEqual(evidence["state"],"individual_only")
+            self.assertEqual(evidence["collection_state"],"ambiguous_collection")
+            self.assertEqual(verify_override(before,after,"candidate",confirmed=True)["rows"][0]["status"],"verification_required")

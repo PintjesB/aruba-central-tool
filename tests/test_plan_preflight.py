@@ -111,3 +111,22 @@ class PlanPreflightTests(unittest.TestCase):
             self.assertEqual(row["prerequisite_evidence"]["changes"][0]["identity"],"20")
             self.assertEqual(row["profile_evidence_changes"],[])
             self.assertFalse(report["observed_review_matches"])
+
+
+    def test_profile_preflight_retains_pagination_and_all_duplicate_observations(self):
+        from copy import deepcopy
+        from aruba_central.preflight_evidence import compare_profile_evidence
+        a,b = fixture(),fixture()
+        rows = b["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        rows[-1]["effective_view"]["pagination_status"]="request_failed"
+        duplicate = deepcopy(rows[2])
+        duplicate["effective_view"]["profiles"]["20"]["name"]="Different duplicate"
+        rows.append(duplicate)
+        changes = compare_profile_evidence(a,b,"ACCESS_SWITCH","layer2-vlan","20",False)
+        by_scope_view = {(r["scope"],r["view"]):r for r in changes}
+        self.assertEqual(by_scope_view["5","effective"]["after"]["pagination_status"],"request_failed")
+        evidence=by_scope_view["3","effective"]["after"]
+        self.assertEqual(evidence["read_status"],"ambiguous_collection")
+        self.assertEqual(len(evidence["observations"]),2)
+        rows.reverse()
+        self.assertEqual(compare_profile_evidence(a,b,"ACCESS_SWITCH","layer2-vlan","20",False),changes)
