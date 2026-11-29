@@ -361,6 +361,10 @@ def advisor_view(workspace, query):
                             "conflict": "Compare variants", "default_review": "Verify settings",
                             "unassigned_library": "Retain profile"}
         placement = e(placement_labels[action])
+        if action == "remove_override" and f["preview_selectable"]:
+            source_names = sorted({x["source"]["name"] for x in f["fallbacks"] if x.get("source")})
+            if source_names:
+                placement = e(source_names[0]) + (f'<small>+{len(source_names)-1} sources</small>' if len(source_names)>1 else "")
         if f.get("individual_conflicts") or f.get("blocked_destinations"):
             placement = "Review conflicts"
         if f.get("protected_svi_review"):
@@ -369,7 +373,7 @@ def advisor_view(workspace, query):
             choices = [("", "Choose destination for review")]
             if not any(d["destination"] == "library" for d in f.get("blocked_destinations", [])):
                 choices.append(("library", "Library / exact source scopes"))
-            choices += [(p["scope"], f'{pretty(p["kind"])} / {p["name"]} · {len(p["additional_devices"])} extra ({len(p["additional_not_confirmed_matching"])} not confirmed matching), {len(p["unknown_membership"])} unknown')
+            choices += [(p["scope"], f'{pretty(p["kind"])} / {p["name"]} (+{len(p["additional_devices"])} extra, {len(p["additional_not_confirmed_matching"])} unverified, {len(p["unknown_membership"])} unknown)')
                         for p in f["placement_options"]]
             placement = '<select class="destination" aria-label="Proposed destination">' + "".join(
                 f'<option value="{e(key)}">{e(value)}</option>' for key, value in choices) + '</select>'
@@ -394,7 +398,7 @@ def advisor_view(workspace, query):
                     sections.append(f'<h3>{e(source["name"])}</h3>' + vlan_explanation(f["local"], f["reference"], f["local"], evidence))
                 comparison = "".join(sections) or vlan_explanation(f["local"], f["reference"], f["local"])
             if not comparison:
-                comparison = '<h3>Configuration comparison</h3>' + diff_table(f["differences"], "Local", reference_label)
+                comparison = diff_table(f["differences"], "Local", reference_label)
             fallback_html = ""
             if f["fallbacks"]:
                 fallback_html = '<h3>Expected inherited definition for each source</h3>' + table(("Source", "Nearest observed scope", "Result", "Blockers"), [tr(e(x["name"]), e((x.get("source") or {}).get("name", "Unavailable")), e(pretty(x["status"])), list_items(x["blockers"])) for x in f["fallbacks"]])
@@ -434,7 +438,7 @@ def advisor_view(workspace, query):
             cross_context = ('<details><summary>Other device functions: ' + str(len(other_rows)) +
                              ' potential dependency observations</summary><p>Especially relevant for Library destinations. These are same-name or unresolved references, not proven consumers of this definition. They do not determine dependency order.</p>'
                              + table(("Relationship", "Function", "Scope", "Source", "Target", "Evidence"), other_rows, search=True) + '</details>') if other_rows else ""
-            dependency_html = ('<h3>Observed dependencies</h3><p>' + str(dep["observed_consumer_devices"])
+            dependency_html = ('<p>' + str(dep["observed_consumer_devices"])
                                + ' effective consumer device/function pairs; ' + str(len(dep["unqualified_edges"]))
                                + ' unqualified edges; ' + str(len(dep["unresolved_target_observations"]))
                                + ' unresolved target observations. Same-name references may belong to another scope; no complete dependency claim.</p>'
@@ -444,7 +448,7 @@ def advisor_view(workspace, query):
             svi = f.get("protected_svi_review")
             svi_html = ""
             if svi:
-                svi_html = '<h3>Protected Layer 3 association</h3><p>Keep the VLAN and its routed interface configuration. The captured SVI bodies are not transferable policy; routing behavior and dependency safety are unverified.</p>'
+                svi_html = '<p>Keep the VLAN and its routed interface configuration. The captured SVI bodies are not transferable policy; routing behavior and dependency safety are unverified.</p>'
                 svi_html += '<p>' + str(svi["known_recipients"]) + ' known recipients; ' + str(len(svi["unknown_membership"])) + ' unknown membership observations; ' + str(svi["observed_effective_body_variants"]) + ' distinct observed SVI bodies.</p>'
                 positives = svi.get("positive_scope_observations", [])
                 if positives:
@@ -459,7 +463,7 @@ def advisor_view(workspace, query):
                 + '<div class="advisor-inspector-summary">' + badge("Review only", "neutral")
                 + '<span>' + str(len(sources)) + ' source scopes</span><span>' + str(len(f["blockers"])) + ' validation requirements</span></div>'
                 + ('<details class="evidence-disclosure" open><summary>Protected Layer 3 association</summary>' + svi_html + '</details>' if svi_html else "")
-                + ('<details class="evidence-disclosure"><summary>Inheritance and conflicts</summary>' + fallback_html + '</details>' if fallback_html else "")
+                + (f'<details class="evidence-disclosure"{" open" if f.get("individual_conflicts") or f.get("blocked_destinations") else ""}><summary>Inheritance and conflicts</summary>' + fallback_html + '</details>' if fallback_html else "")
                 + '<details class="evidence-disclosure" open><summary>Configuration comparison</summary>' + comparison + '</details>'
                 + '<details class="evidence-disclosure"><summary>Dependencies and impact</summary>' + dependency_html + '</details>'
                 + ('<details class="evidence-disclosure"><summary>Destination impact</summary>' + table(("Destination", "Type", "Intended", "Additional", "Additional not confirmed matching", "Unknown", "Current"), placement_rows) + '</details>' if placement_rows else "")
