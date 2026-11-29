@@ -79,7 +79,8 @@ def engineering_qualification(bundle, *, include_reference_patterns=False):
               "membership_review":anonymous_membership_review(reviewed),
               "switch_security_review":anonymous_switch_security_review(reviewed),
               "access_routing_review":aggregate_access_routing(reviewed, engineering["references"]),
-              "explicit_predicate_qualification":report.get("explicit_predicate_qualification",{})}
+              "explicit_predicate_qualification":report.get("explicit_predicate_qualification",{}),
+              "literal_exclusion_qualification":report.get("literal_exclusion_qualification",{})}
     if include_reference_patterns:
         result["policy_predicate_patterns"] = report["policy_predicate_patterns"]
         result["reference_identity_patterns"] = reference_identity_patterns(engineering["references"])
