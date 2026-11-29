@@ -38,3 +38,16 @@ def family_consistency(bundle,persona,module,*,cohort="",keyword="",offset=0,lim
         variants=[{"devices":members} for _,members in sorted(groups.items())]
         rows.append({"identity":identity,"variants":variants,"states":dict(states)})
     return {"rows":rows,"total":len(identities),"offset":offset,"limit":limit,"devices":len(devices),"uncertain_membership":len(uncertain),"coverage":dict(coverage),"complete":False,"safe_to_apply":False}
+
+
+def compare_variants(bundle,persona,module,report,identity,left,right):
+    from .central_tool import field_differences
+    row=next((row for row in report["rows"] if row["identity"]==identity),None)
+    if row is None or left==right or not any(left in group["devices"] for group in row["variants"]) or not any(right in group["devices"] for group in row["variants"]):
+        raise ValueError("Select two qualified devices from the current profile window")
+    index=DestinationEvidence(bundle)
+    a=index.target(persona,left,module,identity)
+    b=index.target(persona,right,module,identity)
+    if a["state"]!="definition_observed" or b["state"]!="definition_observed":
+        raise ValueError("Variant evidence unavailable")
+    return {"identity":identity,"left":left,"right":right,"fields":field_differences(a["body"],b["body"]),"complete":False,"safe_to_apply":False}
