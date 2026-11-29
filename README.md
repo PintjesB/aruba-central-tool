@@ -126,6 +126,11 @@ Recovered evidence may have mixed capture times. Such captures cannot qualify fr
 
 ### Engineering evidence workflows
 
+- **API catalog reconciliation:** Coverage includes the separate May-November 2026 release-note register and pinned-catalog presence, including removed certificate families, new DAP contracts and excluded owned-MPSK endpoints. Run `python -m aruba_central.catalog_reconciliation` for the offline register, or add `--candidate <sanitized-catalog.json>` to compare configuration GET path templates and query-key variants against the pinned catalog. This does not refresh the vendor collection or enable any new API call.
+- **Dependency cycle evidence:** Impact reports observed directed cycle witnesses separately from shortest paths and unresolved boundaries, within the same captured context. Cycles are not automatically defects or proof of migration cycles.
+- **Review continuation:** After whole-plan revalidation or verification, continue with the same reconstructed selection manifest and explicitly confirm a saved same-tenant comparison capture. The server independently validates the manifest and chronology each time. No approval is reused.
+- **Actionable blockers:** Assessment identifies specific protected SVI, contradictory read, destination and inherited fallback blockers while retaining exact finding identities and local dispositions.
+
 - **Configuration sources:** select a device, module and effective profile to compare saved and effective definitions through the scope chain and inspect Library assignment observations. A matching body alone does not prove the winning source.
 - **Library assignments:** filter captured assignment tuples; preview single-profile and multi-profile placement, known and uncertain recipients, effective visibility, committed destination conflicts and candidate dependency order. Atomic-module collisions and cycles are explicit. Overlap may be intentional; neither assignment compatibility nor combined deployment is simulated.
 - **Port consolidation:** compare saved and effective per-port settings, candidate shared fields and fields to retain locally before considering a reusable profile. No executable conversion is generated.

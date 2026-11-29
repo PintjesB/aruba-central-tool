@@ -52,3 +52,13 @@ The latest anonymous ledger documented in #461 reported 280 attempted of 407 cat
 ## Release interpretation
 
 The read-only toolbox is feature-rich and regression-tested. Production configuration management is not release-qualified. Do not present API attempt percentage, offline test coverage or recommendation count as an overall product completion percentage. Continue offline development where evidence permits. Separate live read-only qualification from isolated write/rollback testing. No direct-device access, production writes, credential exports or unnecessary collection to increase coverage counts.
+
+## P1 implementation follow-up (2026-11-29)
+
+- #532: policy/service/group collection ambiguity and pagination-safe service absence.
+- #533: bounded directed dependency cycle witnesses in exact captured contexts.
+- #534: continuation from whole-plan revalidation to verification without manifest re-upload; fresh confirmation and reconstruction mandatory.
+- #535: specific preview-blocker guidance and evidence links without changing local disposition identities.
+- #536: offline catalog path/query-variant reconciliation and documented May-November release-note register; not a refreshed vendor collection or new executable endpoints.
+
+P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
