@@ -315,8 +315,6 @@ class BrowserLayoutTests(unittest.TestCase):
                 browser.close()
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
     def test_table_view_controls_preserve_search_paging_and_inspector_actions(self):
@@ -356,3 +354,42 @@ if __name__ == "__main__":
                     tab.close()
             finally:
                 browser.close()
+
+
+
+    def test_mobile_drawer_and_section_navigation(self):
+        from playwright.sync_api import sync_playwright
+        from aruba_central.workspace_ui import navigation, intro
+        html=page("Overview",intro("Overview") + "".join(f'<section><h2>Section {i}</h2><p style="min-height:360px">Review</p></section>' for i in range(1,5)),navigation("/local/","config-audit-example.json"))
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                tab=browser.new_page(viewport={"width":390,"height":844})
+                tab.set_content(html)
+                tab.locator("#workspace-menu").click()
+                self.assertTrue(tab.locator("#workspace-nav-scrim").is_visible())
+                self.assertTrue(tab.locator(".app-body").evaluate("el=>el.inert"))
+                self.assertTrue(tab.locator("#workspace-nav-close").evaluate("el=>el===document.activeElement"))
+                tab.locator("#workspace-nav-scrim").click(position={"x":370,"y":300})
+                self.assertFalse(tab.locator("#workspace-nav-scrim").is_visible())
+                self.assertFalse(tab.locator(".app-body").evaluate("el=>el.inert"))
+                tab.locator("#workspace-menu").click()
+                tab.keyboard.press("Escape")
+                self.assertTrue(tab.locator("#workspace-menu").evaluate("el=>el===document.activeElement"))
+                index=tab.get_by_role("navigation",name="Page sections")
+                index.get_by_role("button",name="Section 3",exact=True).click()
+                self.assertEqual(tab.evaluate("document.activeElement.textContent"),"Section 3")
+                self.assertGreater(tab.evaluate("window.scrollY"),300)
+                self.assertGreaterEqual(tab.get_by_role("heading",name="Section 3").bounding_box()["y"],58)
+                index.get_by_role("button",name="Back to top").click()
+                self.assertEqual(tab.evaluate("window.scrollY"),0)
+                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+                tab.set_viewport_size({"width":1440,"height":900})
+                tab.locator("#workspace-menu").click()
+                self.assertTrue(tab.locator("html").evaluate("el=>el.classList.contains('compact-nav')"))
+                tab.close()
+            finally:
+                browser.close()
+
+if __name__ == "__main__":
+    unittest.main()
