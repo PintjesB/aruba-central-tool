@@ -34,7 +34,7 @@ def assignment_matrix_view(workspace,query):
     offset=int(query.get("offset","0"));device_offset=int(query.get("device_offset","0"))
     report=assignment_matrix(bundle,persona,module,offset=offset,device_offset=device_offset,profile_filter=profile_filter,device_filter=device_filter,cohort=cohort)
     def link(a,b,label):
-        return f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,module=module,offset=a,device_offset=b,profile_filter=profile_filter,device_filter=device_filter)}">{e(label)}</a>'
+        return f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,module=module,offset=a,device_offset=b,profile_filter=profile_filter,device_filter=device_filter,cohort=cohort)}">{e(label)}</a>'
     body+=metrics([("Library definitions",report["profile_total"],"Of "+str(report["all_profiles"])+" captured definitions"),("Devices",report["device_total"],"Of "+str(report["all_devices"])+" observed cohort identities"),("Uncertain membership",report["uncertain_membership"],"Excluded from cohort")])
     body+='<section><h2>Profile × device evidence</h2><p>Matching body does not establish inherited source, assignment effectiveness or deployment.</p><div class="filter-bar">'
     for a,b,label,condition in ((max(0,offset-20),device_offset,"Previous profiles",offset>0),(offset+20,device_offset,"Next profiles",offset+20<report["profile_total"]),
