@@ -102,6 +102,14 @@ def explicit_references(value, path=(), module=None):
                     yield list_target, None, here
             # HPE net-group schema: a root exclude points to another netdestination.
             # https://developer.arubanetworks.com/new-central-config/reference/createnetgroupsnetgroupbyid
+            # The four adapted interface schemas identify a VRF by its
+            # literal root vrf-forwarding field. Never infer default from omission.
+            # https://developer.arubanetworks.com/new-central-config/reference/replaceethernetinterfacesinterfacebyid
+            # https://developer.arubanetworks.com/new-central-config/reference/updateportchannelsinterfacebyid
+            # https://developer.arubanetworks.com/new-central-config/reference/replacevlaninterfacesinterfacebyid
+            # https://developer.arubanetworks.com/new-central-config/reference/replaceloopbackinterfacesinterfacebyid
+            elif module in ("ethernet-interfaces", "portchannels", "vlan-interfaces", "loopback-interfaces") and not path and key == "vrf-forwarding":
+                yield "vrfs", item if isinstance(item, str) and item.strip() else None, here
             elif module == "net-groups" and not path and key == "exclude":
                 yield "net-groups", item if isinstance(item, str) and item.strip() else None, here
             # HPE server-group schema: ordered members refer to auth-server
