@@ -1,0 +1,33 @@
+"""Greedy bounded scenario selection using the existing review-manifest gates."""
+from .placement_optimizer import placement_optimizer
+from .review_manifest import validate_selection,reconstruct_selection
+from .review_dispositions import snapshot_binding
+
+def combined_optimization(workspace,name,bundle,*,objective="minimize_propagation",limit=20):
+    if type(limit) is not int or not 1<=limit<=30:raise ValueError("Invalid scenario limit")
+    ranked=placement_optimizer(bundle,workspace.consolidation_snapshot(bundle),objective=objective,limit=limit)
+    manifest={"schema":1,"kind":"consolidation_selection","snapshot":name,
+              "snapshot_binding":snapshot_binding(workspace,name,bundle),"selections":[]}
+    skipped=[];accepted=[];attempts=0
+    for row in ranked["rows"]:
+        reason="no_qualified_alternative"
+        for option in row["options"][:3]:
+            if option["truncated"] or option["unknown"] or option["reference_gaps"]:
+                reason="unqualified_prerequisite_or_membership";continue
+            destination=("library" if option["kind"]=="library" else option["scope"]) if row["action"]=="promote_local" else None
+            selection={"id":row["id"],"destination":destination}
+            proposal={**manifest,"selections":[*manifest["selections"],selection]}
+            attempts+=1
+            result=validate_selection(workspace,proposal)
+            if not result["review_export_gates_passed"] or result["possible_recipient_overlap_pairs"]:
+                reason="combined_review_overlap_or_order";continue
+            manifest=proposal
+            accepted.append({"id":row["id"],"module":row["module"],"identity":row["identity"],"persona":row["persona"],
+                             "placement":option["label"],"conditional_reduction":option["conditional_reduction"]})
+            break
+        else:skipped.append({"id":row["id"],"module":row["module"],"identity":row["identity"],"reason":reason})
+    plan=reconstruct_selection(workspace,manifest) if accepted else None
+    return {"selected":accepted,"skipped":skipped,"attempts":attempts,"eligible":ranked["eligible"],
+            "truncated":ranked["truncated"],"manifest":manifest if accepted else None,
+            "validation":plan["validation"] if plan else None,"conditional_reduction":sum(r["conditional_reduction"] for r in accepted),
+            "global_optimum_verified":False,"complete":False,"safe_to_apply":False}
