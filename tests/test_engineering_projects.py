@@ -42,3 +42,17 @@ class ProjectTests(unittest.TestCase):
                 self.assertEqual(validate.call_count,2)
                 delete_project(d,parent["id"])
                 self.assertEqual(list_projects(d),[child])
+
+    def test_project_comparison_requires_exact_binding_and_reports_selection_changes(self):
+        from aruba_central.engineering_projects import compare_projects
+        def record(selection,binding="same"):
+            return {"manifest":{"snapshot":"a","snapshot_binding":binding,"selections":[{"id":i,"destination":d} for i,d in selection]}}
+        with patch("aruba_central.engineering_projects.validate_selection",return_value={"review_export_gates_passed":True}):
+            before=record([("a",None),("b","library")])
+            after=record([("b","2"),("c",None)])
+            result=compare_projects(Mock(),before,after)
+            self.assertEqual(result["counts"],{"removed":1,"destination_changed":1,"added":1})
+            self.assertFalse(result["safe_to_apply"])
+            self.assertEqual(compare_projects(Mock(),before,record([],"other"))["state"],"different_snapshot_bindings")
+        with patch("aruba_central.engineering_projects.validate_selection",side_effect=ValueError):
+            self.assertEqual(compare_projects(Mock(),before,after)["state"],"selection_unverified")
