@@ -280,7 +280,8 @@ def tool_launcher(root, snapshot, *, inventory=False):
     cards = []
     for entry in entries:
         _, label, glyph, description, aliases, _ = entry
-        cards.append(f'<a class="tool-card" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
+        action_label = "Review " + label[0].lower() + label[1:] if inventory else label
+        cards.append(f'<a class="tool-card" aria-label="{e(action_label)}" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
                      '<span class="tool-glyph">' + icon(glyph) + '</span><span class="tool-description"><strong>' + e(label)
                      + '</strong><small>' + e(description) + '</small></span>' + icon("chevron") + '</a>')
     heading = "Device and scope workbenches" if inventory else "Engineering toolbox"
