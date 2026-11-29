@@ -68,3 +68,15 @@ class ConfigAuditRuleTests(unittest.TestCase):
         profiles["20"]["test-members"]="30"
         self.assertEqual(evaluate("contains_any",["30"]),"array_value_unqualified")
         with self.assertRaises(ValueError):evaluate("contains_all",[])
+
+    def test_audit_builder_offers_captured_scope_and_module_selectors(self):
+        import json,tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-test.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            html=Workspace(directory).assessment({"snapshot":name,"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","scope":"2"})
+            self.assertIn('data-scope-filters=',html)
+            self.assertIn('name="scope" id="scope"',html)
+            self.assertIn('<option value="2" selected>',html)
