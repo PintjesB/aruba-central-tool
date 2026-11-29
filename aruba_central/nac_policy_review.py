@@ -83,6 +83,18 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
         body += '<h3>Rule conditions</h3>' + property_table(rule["conditions"])
         body += '<h3>Explicit rule attributes</h3>' + attrs(rule["attributes"])
         body += '<h3>Conditional default and rule attributes</h3>' + attrs(rule["combined_candidate_attributes"]) + list_items(rule["gaps"])
+    if rule is not None:
+        from .nac_condition_review import condition_relationships
+        comparisons=condition_relationships(authorization)
+        pairs=[row for row in comparisons["pairs"] if any(r["policy_id"]==identity and r["rule_index"]==rule["captured_index"] for r in (row["left"],row["right"]))]
+        if pairs or comparisons["truncated"]:
+            body+='<h3>Identical captured condition candidates</h3><p>Literal policy preconditions, store reference context and rule condition bodies match. This does not establish Boolean equivalence, selection order or actual authorization.</p>'+table(
+                ("Other policy / rule","Both explicitly enabled","Candidate attributes","Review"),[
+                tr(e(other["policy_id"]+" / "+str(other["rule_index"]+1)),
+                   e(str(row["both_explicitly_enabled"])),e("Unqualified" if row["same_candidate_attributes"] is None else "Identical" if row["same_candidate_attributes"] else "Different"),
+                   f'<a href="{url(root,"nac",snapshot=snapshot,policy=other["policy_id"],rule=other["rule_index"],binding=binding)}">Inspect occurrence</a>')
+                for row in pairs for other in (row["right"] if row["left"]["policy_id"]==identity and row["left"]["rule_index"]==rule["captured_index"] else row["left"],)],search=True)
+            if comparisons["truncated"]:body+='<p class="note">Condition comparison limit reached.</p>'
     body += '<h3>Tag condition value observations</h3><p>Exact value matches do not establish tag semantics or rule selection.</p>'
     body += table(("Attribute","Operator","Value","Tag candidates"),[
         tr(e(r["attribute"]),e(r["operator"]),e(r["value"]),", ".join(
