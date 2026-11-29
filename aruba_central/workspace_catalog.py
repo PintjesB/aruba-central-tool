@@ -54,6 +54,11 @@ WORKBENCHES = (
 
 # Secondary workflows searchable without expanding default dashboard cards.
 QUICK_WORKBENCHES = (
+    ("assessment", "Combined consolidation scenario", "advisor", "Build bounded review scenarios using existing proposal gates.", "optimizer combined architecture migration", {"mode":"combined-optimizer"}),
+    ("assessment", "Engineering projects", "advisor", "Reopen private snapshot-bound consolidation selections and notes.", "project change set plan", {"mode":"projects"}),
+    ("assessment", "Audit rule collections", "shield", "Save and evaluate reusable declarative configuration checks.", "security audit collection rules", {"mode":"audit-collections"}),
+    ("scopes", "Prospective inheritance review", "sources", "Review an existing ancestor definition and precedence boundaries.", "scope inheritance candidate source", {"mode":"prospective"}),
+    ("advanced", "Role ACL destination analyzer", "shield", "Investigate captured IPv4 and IPv6 prefix criteria.", "acl destination ip vrf flow", {"workflow":"acl-flow"}),
     ("scopes", "Configuration topology", "scopes", "Explore captured scope membership and assignment observations.", "topology inheritance site group", {"mode":"topology"}),
     ("library", "Library assignment matrix", "assignments", "Compare Library profile bodies across captured device contexts.", "heatmap device profile visibility matrix", {"mode":"assignment-matrix"}),
     ("assessment", "Configuration placement optimizer", "advisor", "Rank candidate placements against explicit review objectives.", "optimization consolidation architecture", {"mode":"optimizer"}),
