@@ -7,6 +7,7 @@ https://developer.arubanetworks.com/new-central-config/reference/replaceauthzpol
 """
 from collections import defaultdict
 from .central_tool import canonical, profile_body
+from .standard_evidence import collection_count_qualified
 
 
 NAC_TENANT_MODULES = {"authz-policies": "policy-id", "identity-stores": "id", "static-tag": "tag-id"}
@@ -101,8 +102,8 @@ def identity_store_refs(profile, store_view):
     if not isinstance(values, list):
         return {"status": "reference_list_unverified", "references": []}
     stores = store_view.get("profiles", {}) if store_view.get("status") == "list_parsed" else {}
-    references = [{"identity": value, "status": "observed" if isinstance(value, str) and value in stores else
-                   "not_observed" if isinstance(value, str) and store_view.get("count_confirmed") is True else "unverified"}
+    references = [{"identity": value, "status": "observed" if isinstance(value, str) and isinstance(stores.get(value), dict) else
+                   "not_observed" if isinstance(value, str) and bool(value.strip()) and value not in stores and collection_count_qualified(store_view) else "unverified"}
                   for value in values]
     return {"status": "observed", "references": references}
 
@@ -150,9 +151,9 @@ def policy_review(bundle):
                        "networks": raw.get("networks"), "identity_stores": identity_store_refs(raw, stores)}
                       for identity, raw in auth.get("profiles", {}).items()] if auth.get("status") == "list_parsed" else []
     return {"policy_capture_status": policies.get("status", "not_collected"),
-            "policy_count_confirmed": policies.get("count_confirmed") is True,
+            "policy_count_confirmed": collection_count_qualified(policies),
             "store_capture_status": stores.get("status", "not_collected"),
             "auth_capture_status": auth.get("status", "not_collected"),
             "policy_order_verified": order_verified and policies.get("status") == "list_parsed",
-            "complete_policy_order_observed": order_verified and policies.get("status") == "list_parsed" and policies.get("count_confirmed") is True,
+            "complete_policy_order_observed": order_verified and policies.get("status") == "list_parsed" and collection_count_qualified(policies),
             "policies": reports, "authentication": authentication, "safe_to_apply": False}

@@ -67,3 +67,15 @@ class NACAuthorizationTests(unittest.TestCase):
         self.assertEqual(p["rules"][1]["status"],"rule_schema_unqualified")
         self.assertEqual(p["rules"][1]["combined_candidate_attributes"],[])
         self.assertTrue(result["complete_policy_order_observed"])
+
+
+    def test_partial_identity_store_and_policy_collections_cannot_prove_absence_or_complete_order(self):
+        from aruba_central.nac_authorization import identity_store_refs
+        stores={**captured({"store-a":{"id":"store-a"}}),"pagination_status":"request_failed"}
+        refs=identity_store_refs({"identity-stores":["store-a","missing",""]},stores)["references"]
+        self.assertEqual([r["status"] for r in refs],["observed","unverified","unverified"])
+        policies={**captured({"p":{"position":1,"default-enf-profile":[]}}),"pagination_status":"request_failed"}
+        report=policy_review({"nac_configuration":{"authz-policies":policies}})
+        self.assertTrue(report["policy_order_verified"])
+        self.assertFalse(report["policy_count_confirmed"])
+        self.assertFalse(report["complete_policy_order_observed"])

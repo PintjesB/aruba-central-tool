@@ -7,7 +7,8 @@ other matching values remain candidates, not interpreted attribute semantics.
 """
 from collections import defaultdict
 from .central_tool import canonical, profile_body
-from .remediation_review import captured_observation
+from .group_review import device_profile_evidence
+from .standard_evidence import collection_count_qualified
 
 
 def role_enforcement_review(bundle, attribute_rows):
@@ -16,17 +17,24 @@ def role_enforcement_review(bundle, attribute_rows):
     devices=[]
     identities=set(lib_profiles)
     for persona,entry in sorted(bundle.get("results",{}).items()):
-        views={r["scope"]:r.get("effective_view",{}) for r in entry.get("modules",{}).get("roles",{}).get("scope_results",[])}
-        if not views:
+        views=defaultdict(list)
+        for row in entry.get("modules",{}).get("roles",{}).get("scope_results",[]):
+            views[row["scope"]].append(row)
+        keyed=(bundle.get("keyed_profile_details") or {}).get("profiles",{}).get(persona,{})
+        if not views and not any("roles" in modules for modules in keyed.values()):
             continue
         for scope in entry["scopes"]:
             if scope["kind"]!="device":
                 continue
             sid=scope["id"]
-            view=views.get(sid,{})
-            profiles=view.get("profiles",{}) if view.get("status")=="list_parsed" else {}
-            identities.update(profiles)
-            devices.append((persona,scope,view,profiles))
+            for record in views[sid]:
+                view=record.get("effective_view",{})
+                if view.get("status")=="list_parsed":
+                    identities.update(view.get("profiles",{}))
+            for identity,sides in keyed.get(sid,{}).get("roles",{}).items():
+                if sides.get("effective",{}).get("status")=="identity_observed" and isinstance(sides["effective"].get("profile"),dict):
+                    identities.add(identity)
+            devices.append((persona,scope,views[sid]))
     candidates=[]
     for row in attribute_rows:
         value=row["value"]
@@ -47,23 +55,18 @@ def role_enforcement_review(bundle, attribute_rows):
         individual=read.get("profile")
         conflict=(library.get("status")=="list_parsed" and read.get("status")=="identity_observed" and isinstance(individual,dict) and
                   ((lib_body is not None and canonical(lib_body)!=canonical(profile_body(individual))) or
-                   (lib_body is None and library.get("count_confirmed") is True)))
+                   (lib_body is None and collection_count_qualified(library))))
         library_state=("individual_evidence_conflict" if conflict else "observed" if lib_body is not None else
-                       "count_confirmed_absence" if library.get("status")=="list_parsed" and library.get("count_confirmed") is True else "unverified")
+                       "individual_only" if read.get("status")=="identity_observed" and isinstance(individual,dict) else
+                       "count_confirmed_absence" if collection_count_qualified(library) else "unverified")
         result=[]
-        for persona,scope,view,profiles in devices:
-            raw=profiles.get(identity)
-            direct=captured_observation(bundle,persona,"roles",scope["id"],"effective",identity)["state"]=="individual_evidence_conflict"
-            if direct:
-                state="individual_evidence_conflict"
-            elif isinstance(raw,dict):
-                state="observed"
-            elif view.get("status")=="list_parsed" and view.get("count_confirmed") is True:
-                state="count_confirmed_absence"
-            else:
-                state="unverified"
-            body=profile_body(raw) if isinstance(raw,dict) else None
-            comparison=("unverified" if conflict or direct or lib_body is None or body is None else
+        for persona,scope,records in devices:
+            observation=device_profile_evidence(bundle,persona,"roles",scope["id"],records,{identity})[identity]["effective"]
+            state={"individual_conflict":"individual_evidence_conflict",
+                   "count_confirmed_absent":"count_confirmed_absence",
+                   "unqualified":"unverified"}.get(observation["state"],observation["state"])
+            body=observation["collection_body"]
+            comparison=("unverified" if library_state!="observed" or state!="observed" or body is None else
                         "exact_library_body" if canonical(lib_body)==canonical(body) else "different_library_body")
             result.append({"persona":persona,"scope":scope["id"],"device":scope.get("name") or scope["id"],
                            "status":state,"library_comparison":comparison})

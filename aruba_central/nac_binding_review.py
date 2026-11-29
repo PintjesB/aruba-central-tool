@@ -41,25 +41,26 @@ def vlan_identity(value):
 
 def vlan_coverage(bundle, identities):
     """Only switch device configuration is eligible for L2 VLAN visibility checks."""
-    from .standard_evidence import conflicting_profiles
+    from .group_review import device_profile_evidence
     output = {identity: [] for identity in identities}
     for persona, entry in sorted(bundle["results"].items()):
         if persona not in PERSONAS:
             continue
-        views = {row["scope"]: row.get("effective_view", {}) for row in
-                 entry["modules"].get("layer2-vlan", {}).get("scope_results", [])}
+        views = defaultdict(list)
+        for row in entry["modules"].get("layer2-vlan", {}).get("scope_results", []):
+            views[row["scope"]].append(row)
         for scope in entry["scopes"]:
             if scope["kind"] != "device":
                 continue
-            view = views.get(scope["id"], {})
-            profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
-            conflicts=conflicting_profiles(bundle,persona,"layer2-vlan",scope["id"],view,identities)
-            for vid in identities:
-                raw = profiles.get(vid)
-                state = ("individual_evidence_conflict" if vid in conflicts else "observed" if isinstance(raw, dict) else
-                         "count_confirmed_absence" if view.get("status") == "list_parsed" and view.get("count_confirmed") is True else
-                         "unverified")
-                output[vid].append({"persona": persona, "scope": scope["id"], "device": scope.get("name") or scope["id"],
+            sid = scope["id"]
+            evidence = device_profile_evidence(bundle, persona, "layer2-vlan", sid, views[sid], identities)
+            for vid, sides in evidence.items():
+                observation = sides["effective"]
+                state = {"individual_conflict": "individual_evidence_conflict",
+                         "count_confirmed_absent": "count_confirmed_absence",
+                         "unqualified": "unverified"}.get(observation["state"], observation["state"])
+                raw = observation["collection_body"]
+                output[vid].append({"persona": persona, "scope": sid, "device": scope.get("name") or sid,
                                     "status": state, "name": raw.get("name") if isinstance(raw, dict) else None})
     return output
 
