@@ -132,7 +132,10 @@ No live write may be authorized by profile similarity, inferred identity, or a s
 - [x] Exact-context observed dependency cycle witnesses, explicit preview blocker guidance, and whole-plan revalidation/verification continuation with a freshly validated selection manifest.
 - [x] Review documented default security-policy rule subsets and captured policy-group order; retain unsupported predicates and unresolved policy targets as evidence gaps.
 - [x] Literal IPv4/IPv6 role ACL destination overlap with explicit source-role, VRF, order, action and counter evidence.
-- [x] Compare literal TCP/UDP service-port components and explicit IPv4/IPv6 HOST/NETWORK address-group components within captured policy contexts. Do not infer complete rule matches or expand exclusions, inversion or unsupported items.
+- [x] Compare literal TCP/UDP service-port components and explicit IPv4/IPv6 HOST/NETWORK address-group components within captured policy contexts. Do not infer complete rule matches, inversion or unsupported item semantics. A separate strict single-level literal exclusion review requires fully parsed same-family lists and explicit inversion/failover disabled.
+- [x] Compare strictly explicit multidimensional TCP/UDP predicates within and across ordered policy groups; identify combined earlier coverage without claiming resultant enforcement.
+- [x] Review same-view VRF and SVI policy associations, selected SSID downstream paths and unqualified boundaries, and proposed destination prerequisites before and after manual changes.
+- [x] Offline public vendor collection import and selector-change review; anonymous engineering and planner qualification for the new features.
 - [ ] Extend semantic ACL and policy analysis to services, address objects, rule side effects and resultant role-specific policies. Extend reference schemas and inheritance qualification; validate against live customer coverage.
 - [x] Separate private customer directories, transient credential entry, region/Global/common-serial continuity guard before scoped collection and publication.
 - [x] Local multi-customer workspace switching with separate private directories and credentials.
