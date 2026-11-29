@@ -38,3 +38,18 @@ class AccessFleetTests(unittest.TestCase):
                 self.assertIn("Review device evidence",html)
                 self.assertIn("Unqualified collections",html)
                 self.assertIn("device=1",html)
+
+    def test_profile_filters_do_not_hide_devices_or_collection_gaps(self):
+        bundle = wireless_fixture()
+        bundle["results"]["CAMPUS_AP"]["scopes"].append({"id":"3","kind":"device","name":"AP3"})
+        rows = {r["device"]:r for r in fleet_rows(bundle,"CAMPUS_AP","wireless",query={"body_comparison":"different_body"})}
+        self.assertEqual(len(rows),3)
+        self.assertEqual(rows["1"]["profiles"],0)
+        self.assertEqual(rows["1"]["total_profiles"],1)
+        self.assertEqual(rows["3"]["collection_gaps"],1)
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            html=Workspace(directory).scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","body_comparison":"different_body"})
+            self.assertIn("Matching / total profiles",html)
+            self.assertIn("body_comparison=different_body",html)
