@@ -49,3 +49,25 @@ class NACTagReviewTests(unittest.TestCase):
         self.assertEqual([v["rule_enabled"] for v in report["vlan_targets"]], [False, False])
         self.assertIn("position unknown", context_label(report["vlan_targets"][0]))
         self.assertIn("captured #3", context_label(report["vlan_targets"][1]))
+
+    def test_role_attributes_join_only_exact_rule_occurrences(self):
+        from aruba_central.nac_binding_review import nac_bindings
+        reg = {"tag_definitions":{"t1":{"name":"Office"}},"rows":[]}
+        condition = {"condition":[{"condition-group":[{"value":"Office"}]}]}
+        def rule(value, matches):
+            attrs = [{"kind":"custom-attr","name":"Aruba-User-Role","value":value,"source":"rule"}]
+            return {"position":7,"conditions":condition if matches else None,"enabled":False,
+                    "combined_candidate_attributes":attrs,"attributes":attrs,"gaps":[]}
+        policy = {"id":"p","name":"Policy","conditions":None,"enabled":True,"default_gaps":[],
+                  "default_attributes":[],"rules":[rule("Employee",True),rule("Other",False)]}
+        bundle = {"results":{"ACCESS_SWITCH":{"scopes":[{"id":"3","kind":"device","name":"Switch"}],
+            "modules":{"roles":{"scope_results":[{"scope":"3","effective_view":{"status":"list_parsed",
+                "count_confirmed":True,"profiles":{"Employee":{"name":"Employee"}}}}]}}}}}
+        bindings = nac_bindings(bundle,reg,{"policies":[policy]})
+        report = tag_evidence(reg,bindings,"t1")
+        self.assertEqual([r["role_identity"] for r in report["role_targets"]],["Employee"])
+        html = tag_review_view("/test/","capture.json","","",reg,bindings,"t1")
+        self.assertIn("Role attributes in matching policy contexts",html)
+        self.assertIn("module=roles",html)
+        self.assertIn("tag-to-role assignment",html)
+        self.assertIn("Employee",html)

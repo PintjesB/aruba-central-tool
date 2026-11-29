@@ -94,3 +94,18 @@ class NACBindingTests(unittest.TestCase):
         bundle={"library":{"modules":{"roles":view}}}
         attrs=[{"kind":"custom-attr","name":"Aruba-User-Role","value":"Missing"}]
         self.assertEqual(role_enforcement_review(bundle,attrs)["visibility"]["Missing"]["library_status"],"unverified")
+
+    def test_library_keyed_only_role_is_a_candidate_not_a_qualified_body(self):
+        from aruba_central.nac_role_review import role_enforcement_review
+        bundle = {"keyed_profile_details":{"profiles":{"Library":{"":{"roles":{"Employee":{
+            "library":{"status":"identity_observed","profile":{"name":"Employee"}}}}}}}}}
+        attrs = [{"kind":"defined-attr","name":"UNKNOWN_ENUM","value":"Employee"}]
+        result = role_enforcement_review(bundle,attrs)
+        self.assertEqual(result["targets"][0]["status"],"exact_role_name_candidate_not_attribute_semantics")
+        self.assertEqual(result["visibility"]["Employee"]["library_status"],"individual_only")
+
+    def test_visibility_summary_accounts_for_every_state(self):
+        from aruba_central.nac_binding_review import visibility_summary
+        rows = [{"status":s} for s in ("observed","count_confirmed_absence","unverified",
+                "individual_evidence_conflict","individual_only","ambiguous_collection")]
+        self.assertEqual(visibility_summary(rows),{"observed":1,"absent":1,"other":4})

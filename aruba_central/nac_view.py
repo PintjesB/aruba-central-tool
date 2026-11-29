@@ -1,5 +1,4 @@
 """Private NAC registration and tag inspection."""
-from collections import Counter
 from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty, inspect, property_table
 from .workspace_views import load, list_items, url
 from .history_view import private_export
@@ -30,7 +29,7 @@ def nac_view(workspace, query):
         body += '<section><h2>' + e(row["display_name"] or row["id"] or "Captured registration") + '</h2>' + registration_detail(row) + '</section>'
         return page("NAC identities", body, workspace.nav(name))
     from .nac_authorization import policy_review
-    from .nac_binding_review import nac_bindings, context_label
+    from .nac_binding_review import nac_bindings, context_label, visibility_summary
     policies = policy_review(bundle)
     bindings = nac_bindings(bundle, report, policies)
     if query.get("export") == "1":
@@ -122,27 +121,27 @@ def nac_view(workspace, query):
     vlan_rows = []
     for target in bindings["vlan_targets"]:
         visibility = bindings["vlan_visibility"].get(target["vlan_id"], [])
-        counts = Counter(row["status"] for row in visibility)
+        counts = visibility_summary(visibility)
         details = table(("Function", "Switch", "VLAN name", "Visibility"), [
             tr(e(v["persona"]), e(v["device"]), e(v["name"] or ""), badge(pretty(v["status"]))) for v in visibility], search=True)
         vlan_rows.append(tr(e(target["policy"]), e(context_label(target, "Default")),
                             e(target["value"]), badge(pretty(target["status"])), str(counts["observed"]),
-                            str(counts["count_confirmed_absence"]), str(counts["unverified"]+counts["individual_evidence_conflict"]),
+                            str(counts["absent"]), str(counts["other"]),
                             inspect("Switch VLAN evidence", details, "Review")))
-    body += table(("Policy", "Rule position", "VLAN attribute", "Evidence", "Observed", "Confirmed absent", "Unknown or conflicting", ""), vlan_rows, search=True) + '</section>'
+    body += table(("Policy", "Rule position", "VLAN attribute", "Evidence", "Observed", "Confirmed absent", "Other evidence", ""), vlan_rows, search=True) + '</section>'
     role_review=bindings["role_enforcement"]
     body+='<section><h2>Role enforcement evidence</h2><p>Explicit Aruba-User-Role custom attributes and exact role-name value candidates are shown separately. Similar names are not aliases. Captured visibility is not a client authorization result or proof of role applicability.</p>'
     role_rows=[]
     for target in role_review["targets"]:
         evidence=role_review["visibility"][target["role_identity"]]
-        counts=Counter(r["status"] for r in evidence["devices"])
+        counts=visibility_summary(evidence["devices"])
         detail=('<p>Library: '+e(pretty(evidence["library_status"]))+'</p><p>Other exact names differing in case: '+e(", ".join(evidence["similar_exact_names"]) or "None observed")+'</p>'
                 +table(("Function","Device","Role visibility","Library body comparison"),[
                     tr(e(r["persona"]),e(r["device"]),badge(pretty(r["status"])),e(pretty(r["library_comparison"]))) for r in evidence["devices"]],search=True))
         role_rows.append(tr(e(target["policy"]),e(context_label(target,"Default")),e(target["name"]),e(target["role_identity"]),
-                             badge(pretty(target["status"])),str(counts["observed"]),str(counts["count_confirmed_absence"]),
-                             str(counts["unverified"]+counts["individual_evidence_conflict"]),inspect("Role evidence",detail,"Review")))
-    body+=table(("Policy","Rule","Attribute","Exact value","Evidence","Observed","Confirmed absent","Unknown or conflicting",""),role_rows,search=True)+'</section>'
+                             badge(pretty(target["status"])),str(counts["observed"]),str(counts["absent"]),
+                             str(counts["other"]),inspect("Role evidence",detail,"Review")))
+    body+=table(("Policy","Rule","Attribute","Exact value","Evidence","Observed","Confirmed absent","Other evidence",""),role_rows,search=True)+'</section>'
     body += '<section><h2>Authorization limits</h2><p>Registration and static tag association do not prove the effective role, VLAN, authentication result or authorization rule. Named MPSK secret collection is intentionally excluded.</p>'
     body += f'<a class="button" href="{url(root, "nac", snapshot=name, export="1", binding=binding)}">Prepare private report JSON</a></section>'
     return page("NAC identities", body, workspace.nav(name))
