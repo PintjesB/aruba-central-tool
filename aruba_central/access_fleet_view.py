@@ -11,9 +11,8 @@ def fleet_rows(bundle, persona, mode, module="", query=None):
     if mode not in ("routing", "wireless"):
         raise ValueError("Unknown access fleet review")
     rows = []
-    for scope in bundle["results"][persona]["scopes"]:
-        if scope["kind"] != "device":
-            continue
+    from .fleet_cohorts import cohort_selection
+    for scope in cohort_selection(bundle["results"][persona]["scopes"])["devices"]:
         device = scope["id"]
         if mode == "routing":
             report = routing_review(bundle, persona, device)
