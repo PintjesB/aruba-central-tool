@@ -79,7 +79,7 @@ class NACBindingTests(unittest.TestCase):
         bundle={"results":{persona:{"scopes":[{"id":"1","kind":"device"}],"modules":modules}},
                 "keyed_profile_details":{"profiles":{persona:{"1":{
                     "layer2-vlan":{"20":{"effective":{"status":"identity_observed","profile":{"vlan":20}}}},
-                    "roles":{"Employee":{"effective":{"status":"identity_observed","profile":{"name":"Employee"}}}}}}}}}}
+                    "roles":{"Employee":{"effective":{"status":"identity_observed","profile":{"name":"Employee"}}}}}}}}}
         attrs=[{"kind":"custom-attr","name":"Aruba-User-Role","value":"Employee"}]
         self.assertEqual(vlan_coverage(bundle,{"20"})["20"][0]["status"],"individual_only")
         self.assertEqual(role_enforcement_review(bundle,attrs)["visibility"]["Employee"]["devices"][0]["status"],"individual_only")
