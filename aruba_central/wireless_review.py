@@ -20,7 +20,8 @@ def wireless_review(bundle, persona, device, references):
     views = {side: records[0].get(side + "_view", {}) if len(records) == 1 else {}
              for side in ("local", "effective")}
     direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {}).get(device, {}).get(module, {})
-    identities = {identity for view in views.values() if view.get("status") == "list_parsed"
+    identities = {identity for record in records for side in ("local", "effective")
+                  for view in (record.get(side + "_view", {}),) if view.get("status") == "list_parsed"
                   for identity in view.get("profiles", {})}
     identities.update(identity for identity, sides in direct.items()
                       if any(sides.get(side, {}).get("status") == "identity_observed"
@@ -53,6 +54,7 @@ def wireless_review(bundle, persona, device, references):
                          "count_confirmed": collection_count_qualified(captured),
                          "observed_identities": len(captured.get("profiles", {})) if captured.get("status") == "list_parsed" else None})
     return {"rows": rows, "collection_records": len(records), "views": {
-                side: {"state": view.get("status", "not_collected"), "count_confirmed": collection_count_qualified(view)}
+                side: {"state": "ambiguous_collection" if len(records) > 1 else view.get("status", "not_collected"),
+                       "count_confirmed": len(records) == 1 and collection_count_qualified(view)}
                 for side, view in views.items()}, "access_coverage": coverage,
             "complete": False, "client_authorization_verified": False, "safe_to_apply": False}
