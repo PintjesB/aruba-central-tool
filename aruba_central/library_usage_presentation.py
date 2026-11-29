@@ -49,6 +49,10 @@ def device_visibility(usage, *, root=None, snapshot=None, module=None):
             if device.get("effective_conflict") and root and snapshot and module:
                 action += f' · <a href="{url(root,"assessment",snapshot=snapshot,mode="keyed",persona=device["persona"],scope=device["scope"],module=module,q=usage["identity"])}">Individual evidence</a>'
             evidence = badge(display, "warn" if key in ("different_devices", "unknown_devices") else "neutral")
+            if device.get("visibility_reason"):
+                evidence += "<small>" + e(device["visibility_reason"].replace("_", " ").capitalize()) + "</small>"
+            if "collection_records" in device:
+                evidence += "<small>Collection records: " + str(device["collection_records"]) + "; count: " + ("confirmed" if device["count_confirmed"] else "unverified") + "; individual: " + e(device["individual_status"].replace("_", " ")) + "</small>"
             if device.get("operational_vlan"):
                 operational = device["operational_vlan"]
                 evidence += '<small>Monitoring: ' + e(operational["status"].replace("_", " ")) + '; ' + e(operational["port_state"].replace("_", " ")) + '</small>'
