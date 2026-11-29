@@ -58,7 +58,7 @@ def role_enforcement_review(bundle, attribute_rows):
                    (lib_body is None and collection_count_qualified(library))))
         library_state=("individual_evidence_conflict" if conflict else "observed" if lib_body is not None else
                        "individual_only" if read.get("status")=="identity_observed" and isinstance(individual,dict) else
-                       "count_confirmed_absence" if library.get("status")=="list_parsed" and library.get("count_confirmed") is True else "unverified")
+                       "count_confirmed_absence" if collection_count_qualified(library) else "unverified")
         result=[]
         for persona,scope,records in devices:
             observation=device_profile_evidence(bundle,persona,"roles",scope["id"],records,{identity})[identity]["effective"]
