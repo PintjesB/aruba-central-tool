@@ -256,3 +256,87 @@ def literal_group_unions(references, *, limit=1000, comparison_limit=50000):
                           "relationship":relationship,"intersection":[[str(address(low)),str(address(high))] for low,high in common],
                           "intersection_address_count":str(size),"match_set_verified":False})
     return result()
+
+
+def subtract_intervals(left,right):
+    """Subtract sorted disjoint inclusive integer intervals without enumeration."""
+    result=[]
+    j=0
+    for low,high in left:
+        while j<len(right) and right[j][1]<low:
+            j+=1
+        cursor=low
+        k=j
+        while k<len(right) and right[k][0]<=high:
+            a,b=right[k]
+            if cursor<a:
+                result.append([cursor,min(high,a-1)])
+            cursor=max(cursor,b+1)
+            if cursor>high:
+                break
+            k+=1
+        if cursor<=high:
+            result.append([cursor,high])
+        j=k
+    return result
+
+
+def explicit_exclusion_review(references,*,limit=1000):
+    """Compute literal subtraction only for a complete single-level exclusion.
+
+    HPE documents exclude as subtraction of another netdestination:
+    https://developer.arubanetworks.com/new-central-config/reference/createnetgroupsnetgroupbyid
+    Both definitions must explicitly disable inversion/failover, have the
+    same single address family, and contain only fully parsed HOST/NETWORK
+    entries. Nested exclusions and missing settings are not interpreted.
+    This is configuration arithmetic, not device match-set verification.
+    """
+    from ipaddress import IPv4Address,IPv6Address
+    definitions,ambiguous,edges=observed_group_definitions(references)
+    report={"rows":[],"qualified":0,"unqualified":0,"truncated":False,
+            "match_set_verified":False,"safe_to_apply":False}
+    def intervals(body):
+        if (set(body)-{"name","description","netdestination-type","items","invert","preemptive-failover","exclude"}
+                or body.get("invert") is not False or body.get("preemptive-failover") is not False):
+            return None
+        parsed=literal_ip_components(body)
+        if parsed["unqualified"] or parsed["truncated"] or parsed.get("item_list_unqualified") or not parsed["items"]:
+            return None
+        merged=[]
+        for low,high in sorted((item["low"],item["high"]) for item in parsed["items"]):
+            if merged and low<=merged[-1][1]+1:
+                merged[-1][1]=max(high,merged[-1][1])
+            else:
+                merged.append([low,high])
+        return parsed["items"][0]["version"],merged
+    for name,(_,body) in sorted(definitions.items()):
+        if "exclude" not in body:
+            continue
+        target=body["exclude"]
+        if (name in ambiguous or not isinstance(target,str) or target in ambiguous or
+                (name,target) not in edges or target not in definitions):
+            report["unqualified"]+=1
+            continue
+        other=definitions[target][1]
+        if "exclude" in other:
+            report["unqualified"]+=1
+            continue
+        a,b=intervals(body),intervals(other)
+        if a is None or b is None or a[0]!=b[0]:
+            report["unqualified"]+=1
+            continue
+        if len(report["rows"])>=limit:
+            report["truncated"]=True
+            break
+        family,left=a
+        right=b[1]
+        remainder=subtract_intervals(left,right)
+        total=lambda ranges:sum(high-low+1 for low,high in ranges)
+        address=IPv4Address if family==4 else IPv6Address
+        report["rows"].append({"group":name,"excluded_group":target,"version":family,
+            "original_address_count":str(total(left)),"removed_address_count":str(total(left)-total(remainder)),
+            "remaining_address_count":str(total(remainder)),
+            "remaining_ranges":[[str(address(low)),str(address(high))] for low,high in remainder],
+            "match_set_verified":False})
+        report["qualified"]+=1
+    return report

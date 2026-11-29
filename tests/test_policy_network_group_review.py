@@ -145,3 +145,31 @@ class LiteralGroupComponentTests(unittest.TestCase):
         row=literal_group_unions([ref("a"),ref("b")])["pairs"][0]
         self.assertEqual(row["intersection_address_count"],str(2**128))
         self.assertEqual(row["intersection"],[["::","ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"]])
+
+
+    def test_explicit_exclusion_arithmetic_and_unqualified_flags(self):
+        from aruba_central.policy_network_group_review import explicit_exclusion_review, subtract_intervals
+        self.assertEqual(subtract_intervals([[1,10],[20,30]],[[0,2],[5,6],[9,24]]),[[3,4],[7,8],[25,30]])
+        flags={"netdestination-type":"IPV4_ONLY","invert":False,"preemptive-failover":False}
+        outer={"identity":"outer","definition":{**flags,"exclude":"inner","items":[
+            {"index":1,"type":"NETWORK","prefix":"192.0.2.0/24"}]}}
+        inner={"identity":"inner","definition":{**flags,"items":[
+            {"index":1,"type":"NETWORK","prefix":"192.0.2.64/26"},
+            {"index":2,"type":"HOST","address":"192.0.2.200"}]}}
+        refs=[{"chain":[outer,inner],"status":"chain_observed"}]
+        report=explicit_exclusion_review(refs)
+        row=report["rows"][0]
+        self.assertEqual(row["removed_address_count"],"65")
+        self.assertEqual(row["remaining_address_count"],"191")
+        self.assertEqual(row["remaining_ranges"],[["192.0.2.0","192.0.2.63"],["192.0.2.128","192.0.2.199"],["192.0.2.201","192.0.2.255"]])
+        self.assertFalse(report["safe_to_apply"])
+        self.assertFalse(report["match_set_verified"])
+        self.assertTrue(explicit_exclusion_review(refs,limit=0)["truncated"])
+        inner["definition"]["invert"]=True
+        self.assertFalse(explicit_exclusion_review(refs)["rows"])
+        inner["definition"]["invert"]=False
+        del outer["definition"]["preemptive-failover"]
+        self.assertFalse(explicit_exclusion_review(refs)["rows"])
+        outer["definition"]["preemptive-failover"]=False
+        inner["definition"]["exclude"]="outer"
+        self.assertFalse(explicit_exclusion_review(refs)["rows"])
