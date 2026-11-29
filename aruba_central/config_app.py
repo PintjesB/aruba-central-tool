@@ -86,7 +86,7 @@ def verify_workspace_identity(directory, incoming):
         raise WorkspaceIdentityError("Workspace identity not established; use a separate customer directory") from exc
 
 
-from .workspace_ui import page, navigation, intro, snapshot_picker, metrics
+from .workspace_ui import page, navigation, intro, snapshot_picker, metrics, tool_launcher
 
 
 def options(items, selected=None):
@@ -1051,7 +1051,7 @@ if(panel.dataset.state==='running')poll();
                       f'<summary>Collect a new snapshot</summary>{progress_html}{refresh}'
                       '<p class="note">Use a separate workspace directory for each customer. Tenant identity is not independently verified.</p></details></section>')
         return page("Snapshots", intro("Overview", "Review captured configuration and plan improvements.", picker)
-                    + capture_note + summary + connection + script, self.nav(name))
+                    + capture_note + summary + (tool_launcher(root,name) if bundle else "") + connection + script, self.nav(name))
 
     def overrides(self, query):
         from .override_view import overrides_view
