@@ -192,3 +192,13 @@ All review tools remain Central-only and offline unless separately qualified. No
 - [x] Strengthen local project manifest bounds, chronology evidence, default VLAN protection and spreadsheet format validation.
 
 Implementation CI passed for #644–653. Customer-snapshot usability, authoritative Central contracts, prospective behavior and isolated write/rollback qualification remain open.
+
+### Revision and cohort acceptance
+
+- [x] Immutable revision lineage and independent manifest validation; exact same-capture project selection comparisons.
+- [x] Typed allowed/excluded value checks and private audit Excel export.
+- [x] Focused topology recipient review and filtered assignment matrix cohorts.
+- [x] Compare independently gated, bounded optimization objectives.
+- [x] Extend captured ACL prefix investigation to CIDRs and focus NAC comparison on selected rule occurrences.
+
+Reusable cross-capture change-set templates, global optimality, behavioral semantics, actual client authorization and live deployment remain unqualified. No production writes are authorized.
