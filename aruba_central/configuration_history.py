@@ -86,8 +86,13 @@ def configuration_drift(before, after, *, confirmed=False):
                             "module": module, "view": kind, **row})
     for persona in sorted(before["results"].keys() | after["results"].keys()):
         a, b = before["results"].get(persona, {}), after["results"].get(persona, {})
-        sa = {s["id"]: s for s in a.get("scopes", [])}
-        sb = {s["id"]: s for s in b.get("scopes", [])}
+        def inventory(entry):
+            scopes=entry.get("scopes",[])
+            counts=Counter(s["id"] for s in scopes)
+            serials=Counter(health_serial(s.get("metadata")) for s in scopes if s["kind"]=="device")
+            return {s["id"]:s if counts[s["id"]]==1 and (s["kind"]!="device" or serials[health_serial(s.get("metadata"))]==1)
+                    else {"id":s["id"],"kind":"ambiguous_scope"} for s in scopes}
+        sa,sb=inventory(a),inventory(b)
         modules = sorted(a.get("modules", {}).keys() | b.get("modules", {}).keys())
         def scope_index(entry):
             index = {}
@@ -110,7 +115,7 @@ def configuration_drift(before, after, *, confirmed=False):
                 records.append({"persona": persona, "scope": sid, "scope_name": name, "module": "Scope inventory",
                                 "view": "inventory", "identity": "", "status": "scope_presence_changed"})
                 continue
-            if x["kind"] != y["kind"] or (x["kind"] == "device" and
+            if "ambiguous_scope" in (x["kind"],y["kind"]) or x["kind"] != y["kind"] or (x["kind"] == "device" and
                     (not health_serial(x.get("metadata")) or health_serial(x.get("metadata")) != health_serial(y.get("metadata")))):
                 records.append({"persona": persona, "scope": sid, "scope_name": name, "module": "Scope inventory",
                                 "view": "inventory", "identity": "", "status": "scope_identity_unverified"})
