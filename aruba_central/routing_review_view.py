@@ -27,6 +27,8 @@ def routing_review_view(workspace, query):
         ("module","Profile family",module,[("","All routing families")]+[(m,module_label(m)) for m in ROUTING_MODULES])))
     body += '<section>'+controls+'<p class="note">Captured configuration is not a routing table, adjacency observation or forwarding verification. Routed interfaces and unique addressing require engineering review before consolidation.</p></section>'
     if not device:
+        from .access_fleet_view import fleet_view
+        body += fleet_view(root,name,bundle,persona,"routing",module)
         return page("Scopes",body,workspace.nav(name))
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
