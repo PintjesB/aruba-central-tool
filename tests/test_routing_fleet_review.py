@@ -53,3 +53,28 @@ class RoutingFleetReviewTests(unittest.TestCase):
             self.assertIn("Variant 1",html)
         with self.assertRaises(ValueError):
             routing_fleet(fixture(),"ACCESS_SWITCH","ethernet-interfaces")
+
+    def test_routing_cohort_and_exact_return_navigation(self):
+        bundle = fixture()
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        entry["scopes"][0]["metadata"] = {"siteId":100}
+        entry["scopes"].extend([{"id":"2","kind":"device","name":"Unknown"},
+            {"id":"10","kind":"site","name":"Site","metadata":{"id":100}}])
+        report = routing_fleet(bundle,"ACCESS_SWITCH","vrfs","default","site:10")
+        self.assertEqual([r["device"] for r in report["rows"]],["1"])
+        self.assertEqual(report["cohort"]["excluded_unknown"],1)
+        self.assertEqual(routing_fleet(bundle,"ACCESS_SWITCH","vrfs","default","site:unknown")["rows"][0]["effective"],"unqualified")
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            w = Workspace(directory)
+            html = w.scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH",
+                "fleet_module":"vrfs","fleet_identity":"default","fleet_cohort":"site:10"})
+            self.assertIn("Unresolved membership excluded: 1",html)
+            self.assertIn('value="site:10" selected',html)
+            self.assertIn("fleet_cohort=site%3A10",html)
+            detail = w.scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH","device":"1",
+                "module":"vrfs","identity":"default","fleet_cohort":"site:10"})
+            self.assertIn("Compare this profile across devices",detail)
+            self.assertIn("fleet_identity=default",detail)
+            self.assertIn("fleet_cohort=site%3A10",detail)

@@ -6,15 +6,17 @@ from .workspace_views import select, url
 from .fleet_variant_diff import variant_difference_view
 
 
-def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", left="", right=""):
+def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", left="", right="", cohort=""):
     if not module:
         module = "vlan-interfaces"
-    report = routing_fleet(bundle, persona, module, identity)
-    body = '<section><h2>Routing profile comparison across devices</h2><p>Compare one captured identity in the selected device function. Addressing and topology-specific differences may be intentional. Identical bodies do not establish equivalent routing behavior.</p>'
+    report = routing_fleet(bundle, persona, module, identity, cohort)
+    selection = report["cohort"]
+    body = '<section id="routing-fleet-comparison"><h2>Routing profile comparison across devices</h2><p>Compare one captured identity in the selected device function. Addressing and topology-specific differences may be intentional. Identical bodies do not establish equivalent routing behavior.</p>'
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
              f'<input type="hidden" name="mode" value="routing">'
              f'<input type="hidden" name="persona" value="{e(persona)}">'
+             f'<input type="hidden" name="fleet_cohort" value="{e(cohort)}">'
              + select("fleet_module", [(m, module_label(m)) for m in FLEET_ROUTING_MODULES], module, "Profile family")
              + '<button type="submit">Select family</button></form>')
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
@@ -22,18 +24,20 @@ def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", 
              f'<input type="hidden" name="mode" value="routing">'
              f'<input type="hidden" name="persona" value="{e(persona)}">'
              f'<input type="hidden" name="fleet_module" value="{e(module)}">'
+             + select("fleet_cohort", selection["options"], cohort, "Membership cohort")
              + select("fleet_identity", [("", "Select observed identity")] + [(i, i) for i in report["identities"]], identity, "Profile identity")
              + '<button type="submit">Compare across devices</button></form>')
+    body += f'<p class="note">Selected captured devices: {len(selection["devices"])} / {selection["total"]}. Unresolved membership excluded: {selection["excluded_unknown"]}. Membership completeness is not established.</p>'
     if not identity:
         return body + '</section>'
     rows, variants = report["rows"], report["variants"]
     counts = Counter(r["effective"] for r in rows)
-    body += metrics([("Devices compared", len(rows), "Selected captured function"),
+    body += metrics([("Devices compared", len(rows), "Selected membership cohort"),
                      ("Literal effective variants", len(variants), "Non-conflicting collection bodies"),
                      ("Count-confirmed absent", counts["count_confirmed_absent"], "Captured absence only"),
                      ("Other evidence states", len(rows) - counts["observed"] - counts["count_confirmed_absent"], "Unknown or disputed")])
     def link(row):
-        params = {"snapshot":snapshot, "mode":"routing", "persona":persona, "device":row["device"], "module":module}
+        params = {"snapshot":snapshot, "mode":"routing", "persona":persona, "device":row["device"], "module":module, "fleet_cohort":cohort}
         if row["detail_observed"]:
             params["identity"] = identity
         target = url(root, "scopes", **params)
@@ -43,7 +47,7 @@ def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", 
                       str(r["variant"]) if r["variant"] is not None else "Not established", link(r))
                    for r in rows], search=True)
     body += variant_difference_view(root, {"snapshot":snapshot,"mode":"routing","persona":persona,
-                                          "fleet_module":module,"fleet_identity":identity}, variants, left, right)
+                                          "fleet_module":module,"fleet_identity":identity,"fleet_cohort":cohort}, variants, left, right)
     for variant in variants:
         body += f'<details><summary>Variant {variant["number"]} · {variant["devices"]} devices</summary>' + property_table(variant["body"]) + '</details>'
     return body + '</section>'

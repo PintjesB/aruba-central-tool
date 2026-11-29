@@ -32,7 +32,7 @@ def routing_review_view(workspace, query):
         body += fleet_view(root,name,bundle,persona,"routing",module,query=query)
         from .routing_fleet_review_view import routing_fleet_view
         body += routing_fleet_view(root,name,bundle,persona,query.get("fleet_module",""),query.get("fleet_identity",""),
-                                   query.get("variant_a",""),query.get("variant_b",""))
+                                   query.get("variant_a",""),query.get("variant_b",""),query.get("fleet_cohort",""))
         return page("Scopes",body,workspace.nav(name))
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
@@ -50,7 +50,7 @@ def routing_review_view(workspace, query):
                ("Confirmed" if row["views"]["local"]["count_confirmed"] else "Unverified")+" / "+("Confirmed" if row["views"]["effective"]["count_confirmed"] else "Unverified"))
             for row in result["coverage"]])+'</section>'
     def link(row):
-        return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""))+"#routing-detail"
+        return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""),fleet_cohort=query.get("fleet_cohort",""))+"#routing-detail"
     body += result_count(all_rows, rows)
     body += '<section><h2>Routing profile evidence</h2><p>Ethernet and LAG profiles are included only with a positive routed setting. No omitted defaults are inferred.</p>'+table(
         ("Module","Identity","Saved","Effective","Comparison","VLAN associations","Review"),[
@@ -74,5 +74,9 @@ def routing_review_view(workspace, query):
                 ("VLAN","View","Source","Layer 2 evidence","Multiple effective SVI identities"),[
                     tr(e(a["vlan"]),e(pretty(a["view"])),e(pretty(a["source"])),e(pretty(a["vlan_state"])), "Observed" if a["duplicate_effective_svi"] else "Not established")
                     for a in selected["vlan_associations"]])
+        from .routing_fleet_review import FLEET_ROUTING_MODULES
+        if module in FLEET_ROUTING_MODULES:
+            fleet_target = url(root,"scopes",snapshot=name,mode="routing",persona=persona,fleet_module=module,fleet_identity=identity,fleet_cohort=query.get("fleet_cohort",""))
+            body += f'<p><a href="{fleet_target}#routing-fleet-comparison">Compare this profile across devices</a></p>'
         body += f'<p><a href="{url(root,"impact",snapshot=name,module=module,identity=identity,persona=persona,scope=device)}">Trace observed dependencies</a></p></section>'
     return page("Scopes",body,workspace.nav(name))
