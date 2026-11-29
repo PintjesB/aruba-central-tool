@@ -101,8 +101,9 @@ def table(headers, rows, *, search=False, label="Search", style=""):
         table_class += ' data-sticky-action="true"'
     controls = ""
     if search:
-        controls = (f'<div class="table-toolbar"><label class="searchbox table-search"><span class="sr-only">{e(label)}</span>'
+        controls = (f'<div class="table-toolbar"><div class="searchbox table-search"><label><span class="sr-only">{e(label)}</span>'
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
+                    '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>'
                     '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
                     '<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
@@ -714,7 +715,23 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .searchbox { flex: 1; max-width: 340px; } .searchbox input { width: 100%; }
 .table-search { position: relative; display: block; }
 .table-search .ui-icon { position: absolute; left: 10px; top: 9px; color: var(--muted); width: 16px; height: 16px; }
-.table-search input { padding-left: 34px !important; font-size: 12px; }
+.table-search input { padding-left: 34px !important; padding-right:34px!important; font-size: 12px; }
+.table-search input::-webkit-search-cancel-button{display:none}
+.table-search-clear{position:absolute;top:4px;right:4px;width:27px;height:27px;min-height:0;padding:0;display:grid;place-items:center;background:transparent;border:0;color:var(--muted)}
+.table-search-clear .ui-icon{position:static;width:14px;height:14px}
+.table-search-clear[hidden]{display:none}
+.table-search-clear:hover{background:var(--soft);color:var(--text)}
+.data-grid[data-long-grid] > .table-scroll{max-height:min(62vh,640px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.data-grid[data-long-grid] > .table-scroll > table > thead > tr > th{position:sticky;top:0;z-index:2;background:var(--bg)}
+.data-grid[data-long-grid] > .table-scroll > table[data-sticky-action] > thead > tr > th:last-child{z-index:3}
+.data-grid > .table-scroll[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.inspector .data-grid[data-long-grid] > .table-scroll{max-height:none;overflow-x:auto;overflow-y:hidden;scrollbar-gutter:auto;overscroll-behavior:auto}
+.inspector .data-grid[data-long-grid] > .table-scroll > table > thead > tr > th{top:auto}
+.inspector .data-grid[data-long-grid] > .table-scroll > table:not([data-sticky-action]) > thead > tr > th{position:static}
+.inspector .data-grid[data-long-grid] > .table-scroll > table[data-sticky-action] > thead > tr > th:not(:last-child){position:static}
+.data-grid[data-filter-empty] > .table-scroll{display:none}
+@media(max-width:600px){.data-grid[data-long-grid] > .table-scroll{max-height:56vh}}
+
 .tag { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 4px 7px; font-size: 11px; font-weight: 600; white-space: normal; }
 .tag.neutral { background: var(--bg); color: var(--muted); }
 .tag.good,.inline-good { background: var(--green-bg); color: var(--green); }
@@ -1132,12 +1149,18 @@ for(const form of document.querySelectorAll('[data-scope-filters]')){
 function initGrid(grid){
  const rows=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > tbody > tr'));
  const tbody=grid.querySelector(':scope > .table-scroll > table > tbody');
+ const scroll=grid.querySelector(':scope > .table-scroll');
  const paging=grid.querySelector(':scope > .paging');
- const search=grid.querySelector('[data-table-search]');
- const count=grid.querySelector('[data-table-count]');
- const prev=grid.querySelector('[data-prev]'),next=grid.querySelector('[data-next]');
- const pageLabel=grid.querySelector('[data-page]'),empty=grid.querySelector('[data-table-empty]');
- const sizeControl=grid.querySelector('[data-page-size]');
+ const search=grid.querySelector(':scope > .table-toolbar [data-table-search]');
+ const clear=grid.querySelector(':scope > .table-toolbar [data-clear-table-search]');
+ const count=grid.querySelector(':scope > .table-toolbar [data-table-count]');
+ const prev=paging.querySelector('[data-prev]'),next=paging.querySelector('[data-next]');
+ const pageLabel=paging.querySelector('[data-page]'),empty=grid.querySelector(':scope > [data-table-empty]');
+ const sizeControl=grid.querySelector(':scope > .table-toolbar [data-page-size]');
+ const exportButton=grid.querySelector(':scope > .table-toolbar [data-export-csv]');
+ scroll.setAttribute('tabindex','0');
+ scroll.setAttribute('role','region');
+ scroll.setAttribute('aria-label','Scrollable worklist');
  const headers=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > thead [data-sort-column]'));
  const indexed=rows.map((row,index)=>({row,index,search:row.textContent.toLowerCase(),values:Array.from(row.cells,c=>c.textContent.trim())}));
  const viewControl=grid.querySelector(':scope > .table-toolbar [data-table-view]');
@@ -1182,16 +1205,20 @@ function initGrid(grid){
    filtered=terms.length?ordered.filter(record=>terms.every(term=>record.search.includes(term))):ordered;
    lastTerms=termKey;
   }
-  grid.querySelector('[data-export-csv]').disabled=filtered.length===0;
+  exportButton.disabled=filtered.length===0;
+  clear.hidden=!search.value;
+  grid.toggleAttribute('data-filter-empty',filtered.length===0&&rows.length>0);
   const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
   const visible=new Set(filtered.slice(page*size,(page+1)*size).map(record=>record.row));
+  grid.toggleAttribute('data-long-grid',visible.size>15);
+  scroll.scrollTop=0;
   // Change only rows entering or leaving the displayed page. Preserve DOM
   // nodes (including checkbox selections and inspector templates).
   for(const row of lastVisible)if(!visible.has(row))row.hidden=true;
   for(const row of visible)if(!lastVisible.has(row))row.hidden=false;
   lastVisible=visible;
   count.textContent=filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records';pageLabel.textContent='Page '+(page+1)+' / '+pages;
-  sizeControl.closest('label').hidden=rows.length<=30;
+  sizeControl.closest('label').hidden=filtered.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
  }
@@ -1209,7 +1236,6 @@ function initGrid(grid){
   for(const record of ordered)fragment.append(record.row);
   tbody.append(fragment);update(true,true);
  });
- const exportButton=grid.querySelector('[data-export-csv]');
  exportButton.addEventListener('click',()=>{
   const columns=headers.map(button=>({index:Number(button.dataset.sortColumn),label:button.textContent.trim()}));
   function csvCell(value){
@@ -1227,7 +1253,10 @@ function initGrid(grid){
   setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
  });
  sizeControl.addEventListener('change',()=>{size=Number(sizeControl.value);update(true);});
- search.addEventListener('input',()=>update(true));prev.addEventListener('click',()=>{page--;update();});
+ function clearSearch(){search.value='';update(true);search.focus();}
+ search.addEventListener('input',()=>update(true));clear.addEventListener('click',clearSearch);
+ search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();clearSearch();}});
+ prev.addEventListener('click',()=>{page--;update();});
  next.addEventListener('click',()=>{page++;update();});update();
 }
 for(const grid of document.querySelectorAll('[data-paginated]'))initGrid(grid);
