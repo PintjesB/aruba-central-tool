@@ -396,6 +396,8 @@ class BrowserLayoutTests(unittest.TestCase):
                 tab.locator("#workspace-menu").click()
                 tab.keyboard.press("Escape")
                 self.assertTrue(tab.locator("#workspace-menu").evaluate("el=>el===document.activeElement"))
+                self.assertFalse(tab.locator(".section-index").evaluate("el=>el.open"))
+                tab.locator(".section-index > summary").click()
                 index=tab.get_by_role("navigation",name="Page sections")
                 index.get_by_role("button",name="Section 3",exact=True).click()
                 self.assertEqual(tab.evaluate("document.activeElement.textContent"),"Section 3")
