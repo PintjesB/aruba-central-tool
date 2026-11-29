@@ -32,7 +32,7 @@ def assessment_view(workspace, query):
     expected = coverage.get("expected", 0)
     parsed = coverage.get("parsed", 0)
     confirmed = coverage.get("count_confirmed", 0)
-    body = intro("Configuration assessment", "Prioritize the observed optimization opportunities and evidence gaps in this capture.", picker)
+    body = intro("Configuration assessment", "Prioritize evidence gaps and optimization opportunities.", picker)
     body += '<nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("health", "Scope health"), ("keyed", "Individual API evidence"),
@@ -180,7 +180,8 @@ def assessment_view(workspace, query):
              '<p class="note">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p>')
     body += '</section><script>' + BULK_REVIEW_JS + '</script>'
     body += '<section><h2>Evidence to resolve</h2>' + table(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
-    body += '<section><h2>Evidence gap breakdown</h2><p>Independent observations; counts can overlap and are not unique defects. Target evidence filters apply to the complete captured reference worklist.</p>' + table(("Evidence gap", "Observed count", "Next step", ""), evidence_breakdown) + "</section>"
+    body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
+    body += '<section><h2>Evidence gap breakdown</h2><details class="context-help"><summary>Overlapping evidence counts, not unique defects</summary><p>Target evidence filters apply to the complete captured reference worklist.</p></details>' + table(("Evidence gap", "Observed count", "Next step", ""), evidence_breakdown) + "</section>"
     body += '<section><h2>Server-group individual API discrepancies</h2><p>Counts refer to individual GET observations, not dependency references. One observation may affect many references. All discrepancies remain blocking evidence.</p>'+table(("Evidence","Individual observations","Next step",""),individual_count_rows)+'</section>'
     service_rows=[
         ("Explicit TCP/UDP service definitions",rules.get("service_literal_service_observed",0),"Explicit port comparison or list"),
@@ -203,7 +204,6 @@ def assessment_view(workspace, query):
         body += '<section><h2>Vendor contract review</h2><p>Conditional single-port previews assume an omitted EQ operator, which is not verified. ALG configurations require separate interpretation. No packet predicate or migration is qualified.</p>'+table(("Evidence","Observations","Next step",""),[
             linked(label,clause_counts[selector],"Inspect captured fields and unverified interpretation","advanced",workflow="rules",policy_filter=selector)
             for selector,label in CLAUSE_FILTERS.items()])+'</section>'
-    body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
     body += '<section><h2>Assessment scope</h2><p>Counts describe independent worklists and may overlap. They must not be summed as unique defects, affected devices or safe removals. No health score is inferred from missing or partial evidence.</p>'
     body += '<p>' + e(str(consolidation["reviewable"])) + ' consolidation groups are selectable for preview; ' + e(str(engineering["ports_in_groups"])) + ' ports occur in repeated-setting groups.</p>'
     checkpoint = report["checkpoint"]

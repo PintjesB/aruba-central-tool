@@ -58,7 +58,7 @@ def assignments_view(workspace, query):
         href = url(root, "assignments", **common, evidence=kind, index=index)
         return (f'<button type="button" class="quiet inspect-trigger" data-inspect data-inspect-url="{endpoint}">Review</button>'
                 f'<noscript><a href="{href}">Review</a></noscript>')
-    body = intro("Library assignments", "Inspect observed assignment scopes, known recipients, retained profile visibility and overlapping assignments.", picker)
+    body = intro("Library assignments", "Review assignments, recipients and overlapping scopes.", picker)
     body += f'<p><a class="button" href="{url(root, "assignments", snapshot=name, mode="plan")}">Plan bulk assignments</a> <a class="button" href="{url(root, "assignments", snapshot=name, mode="batch")}">Plan multiple Library profiles</a></p>'
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted(modules)], module, "Module")
@@ -73,9 +73,10 @@ def assignments_view(workspace, query):
                      ("Overlapping assignments", len(result["overlaps"]), "Known recipient/module combinations"),
                      ("Invalid assignment records", len(result["invalid_rows"]), "Whole capture; identity incomplete"),
                      ("Individual evidence conflicts", conflict_count, "Assignments requiring review")])
+    diagnostic_html = ""
     scope_counts=Counter(r["scope_resolution"] for r in rows if not r["scope_resolved"])
     if scope_counts:
-        body += '<section><h2>Why assignment scopes are unresolved</h2><p>Exact scope IDs in another function are diagnostic evidence only. They do not establish recipients in the requested function.</p>'+table(("Reason","Assignments"),[
+        diagnostic_html += '<section><h2>Why assignment scopes are unresolved</h2><p>Exact scope IDs in another function are diagnostic evidence only. They do not establish recipients in the requested function.</p>'+table(("Reason","Assignments"),[
             tr(f'<a href="{url(root, "assignments", snapshot=name, module=module, persona=persona, identity=identity, scope=scope, state=reason)}">{e(pretty(reason))}</a>',str(count)) for reason,count in sorted(scope_counts.items())])+'</section>'
     if scope_counts:
         groups = defaultdict(list)
@@ -91,7 +92,7 @@ def assignments_view(workspace, query):
             group_rows.append(tr(e(persona_label(function)), e(sid), e(pretty(members[0]["scope_resolution"])) + '<small>' + e(pretty(members[0].get("function_context","unknown"))) + '</small>',
                 str(len(members)), str(len({r["module"] for r in members})), str(exact),
                 e(", ".join(persona_label(p) for p in contexts) or "None observed"), f'<a href="{link}">Inspect assignments</a>'))
-        body += '<section><h2>Unresolved scope groups</h2><p>'+str(len(groups))+' distinct function/scope pairs. An exact individual identity confirms an assignment observation, not the device recipients.</p>'+table(("Function","Scope ID","Reason","Assignments","Modules","Exact individual identities","Other observed functions",""), group_rows, search=True)+'</section>'
+        diagnostic_html += '<section><h2>Unresolved scope groups</h2><p>'+str(len(groups))+' distinct function/scope pairs. An exact individual identity confirms an assignment observation, not the device recipients.</p>'+table(("Function","Scope ID","Reason","Assignments","Modules","Exact individual identities","Other observed functions",""), group_rows, search=True)+'</section>'
     # Search the complete filtered assignment set before bounding rendered rows.
     # Inspector indices remain relative to the original filtered result so
     # paging and searching cannot rebind an evidence link to another profile.
@@ -140,7 +141,8 @@ def assignments_view(workspace, query):
                           str(counts["not_visible"]) if row["scope_resolved"] else "Unknown",
                           str(counts["unverified"] + counts["matching_source_unverified"] + counts["individual_evidence_conflict"] + counts["individual_only"] + counts["ambiguous_collection"]) if row["scope_resolved"] else "Unknown", control("assignment", index)))
     body += '<section><h2>Assignment worklist</h2>' + controls + table(("Module", "Profile", "Function", "Scope", "Type", "Known recipients", "Unknown membership", "Shared matches", "Different", "Not visible", "Unverified", ""), listing, search=True) + '</section>'
-    body += '<section><h2>Overlapping assignment observations</h2><p>Complete overlap groups involving the selected assignments are shown, including other profile names outside the current filter. Assignments to overlapping scopes can be intentional. Atomic modules are grouped by module rather than name; overlap does not establish a conflict or prove precedence.</p>'
+    body += diagnostic_html
+    body += '<section><h2>Overlapping assignment observations</h2><details class="context-help"><summary>Overlaps may be intentional, not proven conflicts</summary><p>Complete groups include other profile names outside the filter. Atomic modules are grouped by module; overlap does not establish precedence.</p></details>'
     body += table(("Function", "Device", "Module", "Identity", "Assignments", ""), [
         tr(e(persona_label(row["persona"])), e(row["device"]), e(module_label(row["module"])), e(row["identity"]),
            str(len(row["assignments"])), control("overlap", index))

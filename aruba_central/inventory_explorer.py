@@ -89,7 +89,7 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
              + select("inventory_evidence",[("","All evidence states")]+list(EVIDENCE.items()),state,"Read evidence")
              + '<button type="submit">Filter inventory</button>'
              + f'<a href="{url(root,"scopes",snapshot=name)}">Clear filters</a></form>'
-             '<p class="note">Count-qualified pairs require both committed and effective counted collections. Reviewable observations can still have incomplete counts. Totals describe observed module/scope pairs, not expected API coverage.</p>')
+             '<details class="context-help"><summary>Reviewable pairs may have incomplete counts</summary><p>Count-qualified pairs require counted committed and effective collections. Totals describe observed pairs, not expected API coverage.</p></details>')
     def member(row, key):
         if row["kind"]!="device":
             return '<span class="muted">Not applicable</span>'

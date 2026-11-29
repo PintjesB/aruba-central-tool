@@ -665,6 +665,13 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .inline-good { padding: 10px 12px; border-radius: 7px; }
 .empty { color: var(--muted); padding: 20px 0; }
 .note { font-size: 12px; color: var(--muted); padding: 10px 12px; border-left: 3px solid var(--line); margin: 8px 0 12px; }
+.context-help{font-size:12px;margin:8px 0 12px;color:var(--muted)}
+.context-help>summary{color:var(--muted);font-weight:550;margin:0;padding:4px 0}
+.context-help>summary:hover,.context-help[open]>summary{color:var(--accent)}
+.context-help>p{margin:6px 0 0;padding-left:12px;border-left:2px solid var(--line);max-width:90ch;line-height:1.55}
+.context-help[open]{margin-bottom:14px}
+.section-diagnostic{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+
 .raw { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
 .raw summary { font-size: 12px; color: var(--muted); }
 summary { cursor: pointer; color: var(--accent); font-weight: 600; margin: 8px 0; }

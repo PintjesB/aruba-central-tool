@@ -95,7 +95,7 @@ def drift_view(workspace, query):
     others = [(p.name, p.name) for p in audit_files(workspace.directory) if p.name != name]
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
-    body = intro("Configuration drift", "Compare saved and effective settings, Library profiles, scope membership and observed assignments across snapshots.", picker)
+    body = intro("Configuration drift", "Compare configuration and assignments across snapshots.", picker)
     if not others:
         return page("Configuration drift", body + "<section>Collect a second snapshot to compare historical changes.</section>", workspace.nav(name))
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "drift")}">'
@@ -170,7 +170,7 @@ def drift_view(workspace, query):
             tr(e(persona_label(row["persona"])),e(row["scope_name"]),e(module_label(row["module"])),e(pretty(row["view"])),
                e(row["identity"] or "Collection"),badge(pretty(row["status"])) + (('<small>'+e(pretty(row["before_status"]))+' → '+e(pretty(row["after_status"]))+'</small>') if "before_status" in row and "after_status" in row else ""),drift_control(root,common,"record",index,"Compare"))
             for index,row in batch])
-        body += '<p class="note">Missing fields are not explicit defaults. A changed observation is not proof of who changed it or that the configuration was deployed. Captures are not atomic; coverage remains incomplete.</p></section>'
+        body += '<details class="context-help"><summary>Observed changes, not deployment or attribution</summary><p>Missing fields are not explicit defaults. Captures are not atomic and coverage remains incomplete.</p></details></section>'
         from .additional_drift_view import additional_drift_panel
         body += additional_drift_panel(result["additional_evidence"], root, name, previous, query, binding=binding)
     return page("Configuration drift", body, workspace.nav(name))

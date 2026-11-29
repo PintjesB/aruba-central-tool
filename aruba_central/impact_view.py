@@ -19,7 +19,7 @@ def impact_view(workspace, query):
     refs = data["references"]
     modules = sorted(set(modules) | {r["target_module"] for r in refs} | {r["source_module"] for r in refs})
     functions = sorted(set(bundle["results"]) | {r["persona"] for r in refs if r["persona"]!="Library"})
-    body = intro("Dependency impact", "Find what uses a profile and what it depends on, before changing or removing it.", picker)
+    body = intro("Dependency impact", "Trace observed consumers and prerequisites.", picker)
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "impact")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("module", [("", "Select a module")] + [(m, module_label(m)) for m in modules], module, "Profile module")
@@ -27,7 +27,7 @@ def impact_view(workspace, query):
              + select("persona", [("", "All functions"), ("Library", "Library")] + [(p, persona_label(p)) for p in functions], persona, "Device function")
              + f'<label>Scope ID (optional)<input name="scope" value="{e(scope)}" maxlength="128"></label>'
              + '<button type="submit">Trace dependencies</button></form>'
-             + '<p class="note">All matching names are reviewed separately per scope and function. A matching name is not proof of a shared Library source.</p></section>')
+             + '<details class="context-help"><summary>Same name does not prove a shared source</summary><p>Matches remain separate by scope and device function.</p></details></section>')
     if module and identity:
         if module not in modules or persona not in ("", "Library", *functions):
             raise ValueError("Invalid dependency selection")
