@@ -69,6 +69,23 @@ def wireless_review_view(workspace, query):
             tr(e(pretty(ref.get("source_view","effective"))),e(" / ".join(map(str,ref.get("path",[])))),
                e(module_label(ref["target_module"])),e(target_label(ref)),e(pretty(ref["status"])))
             for ref in selected["references"]],search=True)
+        from .wireless_review import wireless_access_chain
+        chain=wireless_access_chain(bundle,persona,device,identity,workspace.advanced_snapshot(bundle)["references"])
+        body += '<h3>Downstream access chain</h3><p>Only qualified edges in this AP’s effective context are traversed. Neither a resolved chain nor a missing dependency establishes client access behavior.</p>'
+        if chain["root_state"]!="observed":
+            body += '<p>Effective SSID root is not qualified for traversal.</p>'
+        body += table(("Reachable profile","Depth","Observed path"),[
+            tr(e(module_label(p["module"])+" / "+p["identity"]),str(p["depth"]),
+               e(" → ".join([identity]+[target_label(ref) for ref in p["edges"]])))
+            for p in chain["paths"]],search=True)
+        body += '<h4>Unqualified boundaries</h4>'+table(("Last qualified profile","Next target","Evidence"),[
+            tr(e(module_label(p["module"])+" / "+p["identity"]),
+               e(module_label(p["unqualified_edge"]["target_module"])+" / "+target_label(p["unqualified_edge"])),
+               e(pretty(p["unqualified_edge"]["status"]))) for p in chain["boundaries"]],search=True)
+        if chain["cycles"]:
+            body += '<p>'+str(len(chain["cycles"]))+' captured dependency cycle witnesses require review.</p>'
+        if chain["truncated"]:
+            body += '<p class="note">Access chain review limit reached. Additional evidence may exist.</p>'
         fleet_target = url(root,"scopes",snapshot=name,mode="wireless",persona=persona,fleet_identity=identity,fleet_cohort=query.get("fleet_cohort",""))
         body += f'<p><a href="{fleet_target}#wireless-fleet-comparison">Compare this SSID across access points</a></p>'
         body += f'<p><a class="button" href="{url(root,"impact",snapshot=name,module="wlan-ssids",identity=identity,persona=persona,scope=device,direction="dependencies")}">Trace downstream access dependencies</a></p></section>'
