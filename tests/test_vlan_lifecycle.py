@@ -13,3 +13,9 @@ class VLANLifecycleTests(unittest.TestCase):
         self.assertEqual(rows["4"]["status"],"references_observed")
         self.assertFalse(report["retirement_verified"])
         self.assertFalse(report["safe_to_apply"])
+
+    def test_default_vlan_remains_protected(self):
+        report=vlan_lifecycle(fixture(),[],"ACCESS_SWITCH","1")
+        self.assertTrue(report["rows"])
+        self.assertTrue(all(row["status"]=="protected_default_vlan" for row in report["rows"]))
+        self.assertFalse(report["retirement_verified"])
