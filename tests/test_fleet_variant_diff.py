@@ -42,7 +42,8 @@ class FleetVariantDifferenceTests(unittest.TestCase):
         bundle = routing_fixture()
         entry = bundle["results"]["ACCESS_SWITCH"]
         entry["scopes"].append({"id":"2","kind":"device","name":"Switch2"})
-        entry["modules"]["vrfs"]["scope_results"].append({"scope":"2","effective_view":
+        entry["modules"]["vrfs"]["scope_results"].append({"scope":"2","scope_kind":"device",
+            "local_view":{"status":"list_parsed","count_confirmed":True,"profiles":{}},"effective_view":
             {"status":"list_parsed","count_confirmed":True,"profiles":{"default":{"name":"default","description":"Other"}}}})
         with tempfile.TemporaryDirectory() as directory:
             name = "config-audit-example.json"
