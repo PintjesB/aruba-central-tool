@@ -1802,6 +1802,9 @@ def library_view(workspace, query):
 
 
 def inventory_view(workspace, query):
+    if query.get("mode") == "wireless":
+        from .wireless_review_view import wireless_review_view
+        return wireless_review_view(workspace, query)
     if query.get("mode") == "membership":
         from .membership_review_view import membership_review_view
         return membership_review_view(workspace, query)
@@ -1835,6 +1838,7 @@ def inventory_view(workspace, query):
                 + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="groups")}">Review device groups</a></p>'
                 + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="membership")}">Review scope membership</a></p>'
                 + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="security")}">Review switch security</a></p>'
+                + f'<p><a class="button" href="{url(root, "scopes", snapshot=name, mode="wireless")}">Review wireless access</a></p>'
                 + '<section>' + table(("Scope / device", "Type", "Function", "Qualified modules", ""), rows, search=True) + '</section>', workspace.nav(name))
 
 
