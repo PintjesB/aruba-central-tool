@@ -242,6 +242,8 @@ class BrowserLayoutTests(unittest.TestCase):
                                 self.assertNotIn("3", form.locator("[name=device] option").evaluate_all("(items) => items.map(o => o.value)"))
                         if screen == "advisor":
                             self.assertEqual(view.locator("#action-tabs").count(), 0)
+                            self.assertEqual(view.locator("#advisor-table thead th").nth(2).inner_text(),"Recommendation")
+                            self.assertEqual(view.locator(".advisor-head h2").inner_text(),"Recommendations")
                             view.locator("#finding-type").select_option("remove_override")
                             visible = view.locator("#advisor-table tbody > tr:visible")
                             self.assertGreater(visible.count(), 0)
