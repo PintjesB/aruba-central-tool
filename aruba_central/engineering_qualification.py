@@ -8,6 +8,7 @@ from .policy_transport_review import TRANSPORT_STATES
 from .policy_network_group_review import NETWORK_GROUP_STATES
 from .membership_review import anonymous_membership_review
 from .switch_security_review import anonymous_switch_security_review
+from .access_routing_qualification import aggregate_access_routing
 from .standard_evidence import CONFLICT_KINDS
 from .policy_clause_evidence import policy_clause_gaps
 
@@ -60,13 +61,11 @@ FIELDS={
 
 def engineering_qualification(bundle, *, include_reference_patterns=False):
     reviewed = refresh_configuration_review(bundle)
-    engineering = None
-    if include_reference_patterns:
-        from .advanced_review import advanced_analysis
-        engineering = advanced_analysis(reviewed)
-        from .policy_rule_review import policy_rule_groups
-        rules = policy_rule_groups(reviewed)
-    report = assessment(reviewed) if engineering is None else assessment(reviewed, engineering=engineering, rules=rules)
+    from .advanced_review import advanced_analysis
+    from .policy_rule_review import policy_rule_groups
+    engineering = advanced_analysis(reviewed) if reviewed.get("results") is not None else {"references": []}
+    rules = policy_rule_groups(reviewed) if reviewed.get("results") is not None else []
+    report = assessment(reviewed, engineering=engineering, rules=rules)
     counts={}
     for category,fields in FIELDS.items():
         counts[category]={}
@@ -78,8 +77,9 @@ def engineering_qualification(bundle, *, include_reference_patterns=False):
     result = {"schema":1,"kind":"anonymous_engineering_qualification","counts":counts,
               "central_api_requests":0,"complete":False,"safe_to_apply":False,
               "membership_review":anonymous_membership_review(reviewed),
-              "switch_security_review":anonymous_switch_security_review(reviewed)}
-    if engineering is not None:
+              "switch_security_review":anonymous_switch_security_review(reviewed),
+              "access_routing_review":aggregate_access_routing(reviewed, engineering["references"])}
+    if include_reference_patterns:
         result["policy_predicate_patterns"] = report["policy_predicate_patterns"]
         result["reference_identity_patterns"] = reference_identity_patterns(engineering["references"])
         result["named_reference_gaps"] = named_reference_gaps(engineering["references"])
