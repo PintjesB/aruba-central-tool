@@ -25,7 +25,7 @@ def trends_view(workspace, query):
              + select("limit", [(n, n + " recent snapshots") for n in ("5", "10", "20")], limit, "Capture limit")
              + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""} required> Selected captures belong to the same tenant</span></label>'
              + '<button type="submit">Assess historical captures</button></form>'
-             + '<p class="note">This retrospective comparison uses one frozen baseline and approvals effective at each capture time. Recent files are selected by file modification time, then displayed by capture timestamp.</p></section>')
+             + '<details class="context-help"><summary>Frozen baseline and approvals at capture time</summary><p>Recent files are selected by modification time and displayed by capture timestamp.</p></details></section>')
     if not standard_id or not confirmed:
         return page("Compliance trends", body, workspace.nav(name))
     standard = read_record(workspace.directory, "standard", standard_id)

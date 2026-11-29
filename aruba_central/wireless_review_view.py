@@ -13,7 +13,7 @@ def wireless_review_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Wireless access review", "Inspect saved and effective SSID configuration and its observed access dependencies for one AP.", picker)
+    body = intro("Wireless access review", "Compare SSIDs and access dependencies.", picker)
     body += f'<p><a href="{url(root,"scopes",snapshot=name)}">Return to inventory</a></p>'
     functions = {p: entry for p, entry in bundle["results"].items() if p in AP_PERSONAS}
     if not functions:
@@ -25,7 +25,7 @@ def wireless_review_view(workspace, query):
     controls = scope_filter_form(root,"scopes",name,{"results":functions},persona,
         (("device","Access point",device,lambda entry:device_options(entry,"Select AP")),),
         submit="Review wireless access",extra_fields=(("mode","Workspace","wireless",[("wireless","Wireless access")]),) + review_filter_fields(query))
-    body += '<section>'+controls+'<p class="note">Captured SSID and reference evidence does not establish client authentication, authorization, broadcast availability or actual traffic forwarding.</p></section>'
+    body += '<section>'+controls+'<details class="context-help"><summary>Configuration only; client access unverified</summary><p>SSID and reference evidence does not establish authentication, authorization, broadcast availability or forwarding.</p></details></section>'
     if not device:
         from .access_fleet_view import fleet_view
         body += fleet_view(root,name,bundle,persona,"wireless",query=query)

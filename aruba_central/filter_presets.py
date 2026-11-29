@@ -116,7 +116,7 @@ def filters_view(workspace, query):
                  f'<input type="hidden" name="route" value="{e(source)}"><input type="hidden" name="params" value="{e(json.dumps(params, ensure_ascii=False))}">'
                  f'<input type="hidden" name="binding" value="{e(binding)}">'
                  '<label>Preset name<input name="name" required maxlength="100"></label><button type="submit">Save filter</button></form></section>')
-    body += '<p class="note">Presets retain submitted page filters, not temporary table searches or unsaved client-side selections. Scope and profile-specific presets are bound to their exact snapshot; generic filters can be reused on another capture. Select the original snapshot to reopen a bound preset. No Central changes are performed.</p>'
+    body += '<details class="context-help"><summary>What saved filters retain</summary><p>Presets retain submitted page filters, not temporary table searches or unsaved client-side selections. Scope and profile-specific presets are bound to their exact snapshot; generic filters can be reused on another capture. Select the original snapshot to reopen a bound preset. No Central changes are performed.</p></details>'
     rows = []
     for record in read_presets(workspace.directory):
         applicable = record.get("binding") is None or (record.get("snapshot") == name and record["binding"] == binding)

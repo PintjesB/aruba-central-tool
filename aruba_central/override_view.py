@@ -385,10 +385,10 @@ def overrides_view(workspace, query):
         paging += f'<a class="button" href="{url(root, "overrides", **params, offset=offset+100)}">Next batch</a>'
     if offset >= total and offset:
         paging += f'<a class="button" href="{url(root, "overrides", **params)}">Return to first batch</a>'
-    body = (intro("Device overrides", "Find device-local copies that match Global or the observed nearest higher-scope definition. Review genuine exceptions separately.", picker)
+    body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
             + '<section class="worklist"><div class="worklist-controls">' + filters + '</div>'
-            + '<div class="worklist-summary"><h2>Device-local configuration</h2>' + result_summary + '</div>'
-            + '<p class="filter-hint">Global matches are not proof of redundancy. Nearest-scope matches use the observed precedence chain. Removal readiness is assessed separately.</p>'
+            + '<div class="worklist-summary"><h2>Device-local configuration</h2></div><details class="context-help"><summary>Comparison breakdown</summary>' + result_summary + '</details>'
+            + '<details class="context-help"><summary>Matching Global is not removal readiness</summary><p>Nearest-scope matches use observed precedence. Review actual inheritance before removing local settings.</p></details>'
             + '<div class="result-summary" aria-label="Removal readiness">' + "".join(
                 f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items()) + '</div>'
             + paging

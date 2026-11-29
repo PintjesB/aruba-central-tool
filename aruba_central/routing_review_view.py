@@ -26,7 +26,7 @@ def routing_review_view(workspace, query):
         (("device","Device",device,lambda entry:device_options(entry,"Select device")),),
         submit="Review routing",extra_fields=(("mode","Workspace","routing",[("routing","Routing configuration")]),
         ("module","Profile family",module,[("","All routing families")]+[(m,module_label(m)) for m in ROUTING_MODULES])) + review_filter_fields(query))
-    body += '<section>'+controls+'<p class="note">Captured configuration is not a routing table, adjacency observation or forwarding verification. Routed interfaces and unique addressing require engineering review before consolidation.</p></section>'
+    body += '<section>'+controls+'<details class="context-help"><summary>Configuration only; routing behavior unverified</summary><p>These are not routing table or adjacency observations. Review topology and unique addressing before consolidation.</p></details></section>'
     if not device:
         from .access_fleet_view import fleet_view
         body += fleet_view(root,name,bundle,persona,"routing",module,query=query)
@@ -44,7 +44,7 @@ def routing_review_view(workspace, query):
                      ("Effective bodies",counts["observed"],"Non-conflicting collection bodies"),
                      ("Different saved/effective bodies",sum(r["comparison"]=="different_body" for r in rows),"Literal comparisons"),
                      ("Unqualified effective evidence",sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent")),"Missing or disputed observations")])
-    body += '<section><h2>Routing collection coverage</h2><p>Candidate profile families are not a platform support claim.</p>'+table(
+    coverage_html = '<section><h2>Routing collection coverage</h2><p>Candidate profile families are not a platform support claim.</p>'+table(
         ("Module","Saved collection","Effective collection","Count evidence"),[
             tr(e(module_label(row["module"])),e(pretty(row["views"]["local"]["state"])),e(pretty(row["views"]["effective"]["state"])),
                ("Confirmed" if row["views"]["local"]["count_confirmed"] else "Unverified")+" / "+("Confirmed" if row["views"]["effective"]["count_confirmed"] else "Unverified"))
@@ -52,7 +52,7 @@ def routing_review_view(workspace, query):
     def link(row):
         return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""),fleet_cohort=query.get("fleet_cohort",""))+"#routing-detail"
     body += result_count(all_rows, rows)
-    body += '<section><h2>Routing profile evidence</h2><p>Ethernet and LAG profiles are included only with a positive routed setting. No omitted defaults are inferred.</p>'+table(
+    body += '<section><h2>Routing profile evidence</h2><details class="context-help"><summary>Only explicit routed Ethernet/LAG settings</summary><p>Omitted defaults are not inferred.</p></details>'+table(
         ("Module","Identity","Saved","Effective","Comparison","VLAN associations","Review"),[
             tr(e(module_label(r["module"])),e(r["identity"]),e(pretty(r["evidence"]["local"]["state"])),e(pretty(r["evidence"]["effective"]["state"])),
                e(pretty(r["comparison"])),e(", ".join(sorted({a["vlan"] for a in r["vlan_associations"]})) or "None established"),
@@ -79,4 +79,5 @@ def routing_review_view(workspace, query):
             fleet_target = url(root,"scopes",snapshot=name,mode="routing",persona=persona,fleet_module=module,fleet_identity=identity,fleet_cohort=query.get("fleet_cohort",""))
             body += f'<p><a href="{fleet_target}#routing-fleet-comparison">Compare this profile across devices</a></p>'
         body += f'<p><a href="{url(root,"impact",snapshot=name,module=module,identity=identity,persona=persona,scope=device)}">Trace observed dependencies</a></p></section>'
+    body += coverage_html
     return page("Scopes",body,workspace.nav(name), context_title="Routing configuration")
