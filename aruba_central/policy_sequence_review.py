@@ -51,6 +51,7 @@ def compare_sequence(parsed, policy_view, limit=1000, *, conflicts=None):
               "complete": False, "safe_to_apply": False}
     if parsed["status"] != "order_observed":
         return result
+    from .standard_evidence import collection_count_qualified
     profiles = policy_view.get("profiles", {}) if policy_view.get("status") == "list_parsed" else {}
     earlier = []
     comparisons = 0
@@ -63,7 +64,7 @@ def compare_sequence(parsed, policy_view, limit=1000, *, conflicts=None):
         body = profiles.get(name)
         rules = qualified_rules(profile_body(body)) if isinstance(body, dict) else None
         status = ("rules_observed" if rules is not None else "rule_schema_unqualified" if isinstance(body, dict)
-                  else "not_observed" if policy_view.get("status") == "list_parsed" and policy_view.get("count_confirmed") is True
+                  else "not_observed" if collection_count_qualified(policy_view)
                   else "target_unverified")
         reference = {"name": name, "position": entry["position"], "status": status}
         if isinstance(body, dict):
@@ -127,6 +128,7 @@ def policy_sequence_reviews(bundle):
     scopes, views = {}, {}
     from collections import defaultdict
     from .central_tool import module_view
+    from .advanced_review import unique_scope_views
     views_by_scope = defaultdict(dict)
     unfiltered_reads = defaultdict(list)
     for capture in (bundle.get("unadapted_profiles") or {}).get("policies", {}).get("source_views", []):
@@ -144,10 +146,11 @@ def policy_sequence_reviews(bundle):
     for persona, entry in bundle["results"].items():
         for source in entry.get("scopes", []):
             scopes.setdefault((persona, str(source["id"])), source)
-        for row in entry.get("modules", {}).get("policies", {}).get("scope_results", []):
-            key = (persona, str(row["scope"]))
-            views.setdefault(key, row.get("effective_view", {}))
-            views_by_scope[key[1]].setdefault(persona, views[key])
+        records = entry.get("modules", {}).get("policies", {}).get("scope_results", [])
+        for sid, view in unique_scope_views(records, "effective_view").items():
+            key = (persona, str(sid))
+            views[key] = view
+            views_by_scope[key[1]][persona] = view
     for capture in evidence.get("source_views", []):
         persona, scope = capture["persona"], str(capture["scope"])
         key = (persona, scope)
@@ -157,6 +160,7 @@ def policy_sequence_reviews(bundle):
                    "function_not_collected" if persona not in bundle["results"] else
                    "scope_not_observed" if key not in scopes else
                    "policy_view_not_collected" if key not in views else
+                   "policy_view_ambiguous" if view.get("status") == "ambiguous_collection" else
                    "policy_view_unqualified" if view.get("status") != "list_parsed" else
                    "policy_view_parsed")
         # Unfiltered observations preserve order evidence but cannot establish
