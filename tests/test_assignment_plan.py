@@ -100,3 +100,41 @@ class AssignmentPlanTests(unittest.TestCase):
             self.assertIn("Destination dependency evidence", html)
             self.assertIn("wired-access-vlan-id", html)
             self.assertIn("Open target", html)
+
+
+    def test_dependency_chain_follows_only_captured_recipient_profiles(self):
+        from aruba_central.assignment_dependencies import assignment_dependency_review
+        bundle = self.fixture()
+        library = bundle["library"]["modules"]
+        library["net-groups"] = {"status": "list_parsed", "profiles": {
+            "root": {"name": "root", "exclude": "inner"},
+            "inner": {"name": "inner", "exclude": "library-only"}}}
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        entry["modules"]["net-groups"] = {"scope_results": [
+            {"scope": "3", "effective_view": {"status": "list_parsed", "count_confirmed": True,
+                "profiles": {"inner": {"name": "inner", "exclude": "leaf"},
+                             "leaf": {"name": "leaf", "exclude": "inner"}}}},
+            {"scope": "4", "effective_view": {"status": "list_parsed", "count_confirmed": True,
+                "profiles": {}}}]}
+        recipients = [{"device": "3", "name": "First"}, {"device": "4", "name": "Second"}]
+        result = assignment_dependency_review(bundle, "ACCESS_SWITCH", "net-groups", "root", recipients)
+        first = [r for r in result["rows"] if r["device"] == "3"]
+        self.assertEqual([r["target"] for r in first], ["inner", "leaf", "inner"])
+        self.assertEqual([r["depth"] for r in first], [1, 2, 3])
+        self.assertEqual(first[0]["library_comparison"], "different")
+        self.assertEqual(first[1]["source_context"], "captured_effective")
+        self.assertEqual(first[2]["traversal"], "returns_to_chain")
+        second = [r for r in result["rows"] if r["device"] == "4"]
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0]["status"], "not_observed")
+        self.assertFalse(result["complete"])
+        limited = assignment_dependency_review(bundle, "ACCESS_SWITCH", "net-groups", "root", recipients, max_depth=1)
+        self.assertEqual(limited["truncated_devices"], ["3"])
+        self.assertEqual(limited["rows"][0]["traversal"], "depth_limit")
+        capped = assignment_dependency_review(bundle, "ACCESS_SWITCH", "net-groups", "root", recipients, max_rows_per_device=1)
+        self.assertEqual(capped["truncated_devices"], ["3"])
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {
+            "3": {"net-groups": {"inner": {"effective": {"status": "identity_observed",
+                "profile": {"name": "inner", "exclude": "contradiction"}}}}}}}}
+        conflict = assignment_dependency_review(bundle, "ACCESS_SWITCH", "net-groups", "root", recipients)
+        self.assertEqual([r["status"] for r in conflict["rows"]], ["evidence_conflict", "not_observed"])
