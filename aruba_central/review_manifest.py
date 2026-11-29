@@ -59,6 +59,8 @@ def _selection_review(workspace, manifest, *, reconstruct):
     touched, promotions, recipient_touches = defaultdict(set), defaultdict(set), defaultdict(set)
     reuses, fallbacks = [], []
     reconstructed = {}
+    from .destination_review import DestinationEvidence, destination_prerequisite_review
+    destination_index = DestinationEvidence(bundle) if reconstruct else None
     missing = 0
     from .inheritance_review import ATOMIC
     for f, selection in zip(chosen, selections):
@@ -108,8 +110,11 @@ def _selection_review(workspace, manifest, *, reconstruct):
             selected_destination = {"kind": "library", "assignment_scopes": [r["scope"] for r in f["sources"]],
                                     "reuse_existing": True}
         if reconstruct:
+            compatibility = destination_prerequisite_review(bundle, f, selected_destination, recipients,
+                                                               index=destination_index)
             reconstructed[fid] = {**f, "selected_destination": selected_destination,
-                                  "recipient_evidence": recipients, "safe_to_apply": False}
+                                  "recipient_evidence": recipients, "destination_prerequisites": compatibility,
+                                  "safe_to_apply": False}
         for fallback in f.get("fallbacks", []):
             if fallback.get("source"):
                 fallbacks.append((key(fallback["source"]["scope"]), fid))
