@@ -32,3 +32,15 @@ class CollateralTests(unittest.TestCase):
         report = collateral_review(a,b,"layer2-vlan",{("ACCESS_SWITCH","4"):{"20"}})
         self.assertTrue(any(r["persona"]=="CAMPUS_AP" and r["identity"]=="20" and r["status"]=="changed" for r in report["records"]))
         self.assertTrue(any(r["persona"]=="ACCESS_SWITCH" and r["scope"]=="5" and r["status"]=="device_identity_unverified" for r in report["records"]))
+
+
+    def test_partial_and_duplicate_collateral_views_are_not_count_confirmed_unchanged(self):
+        from copy import deepcopy
+        a,b = snapshot(),snapshot()
+        rows = b["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        rows[1]["effective_view"]["pagination_status"] = "request_failed"
+        rows.append(deepcopy(rows[2]))
+        result = collateral_review(a,b,"layer2-vlan",{})
+        self.assertEqual(result["counts"]["unverified_view_pairs"],3)
+        self.assertEqual(result["counts"].get("unchanged_count_confirmed_pairs",0),0)
+        self.assertTrue(any(r["scope"]=="4" and r["status"]=="unavailable" for r in result["records"]))

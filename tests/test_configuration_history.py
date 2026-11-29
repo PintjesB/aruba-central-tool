@@ -167,3 +167,16 @@ class HistoryTests(unittest.TestCase):
         result=reference_compliance(data,"ACCESS_SWITCH","layer2-vlan","3","4",field_rules=rules)["findings"][0]
         self.assertIsNotNone(result["differences"][0]["reference_conflict"])
         self.assertIsNone(result["differences"][0]["target_conflict"])
+
+
+    def test_incomplete_pagination_and_duplicate_drift_observations(self):
+        from copy import deepcopy
+        partial = {"status":"list_parsed","count_confirmed":True,"pagination_status":"request_failed","profiles":{}}
+        self.assertEqual(view_changes(view(),partial)[0]["status"],"presence_unverified")
+        partial["profiles"] = deepcopy(view()["profiles"])
+        self.assertEqual(view_changes(view(),partial)[0]["status"],"coverage_unverified")
+        a,b = snapshot(),snapshot()
+        rows = b["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        rows.append(deepcopy(rows[-1]))
+        report = configuration_drift(a,b,confirmed=True)
+        self.assertFalse(any(r.get("scope")=="4" and r.get("status") in ("added","removed","changed") for r in report["records"]))

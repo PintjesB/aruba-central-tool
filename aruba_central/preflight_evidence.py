@@ -1,6 +1,7 @@
 """Exact profile evidence for captured-plan revalidation."""
 from .central_tool import canonical, profile_body, health_serial
 from .inheritance_review import ATOMIC
+from .standard_evidence import collection_count_qualified
 
 
 def profile_evidence(bundle, persona, module, identity, library_destination):
@@ -27,20 +28,25 @@ def profile_evidence(bundle, persona, module, identity, library_destination):
                 evidence["individual_annotations"] = read.get("annotations")
             selected[key] = evidence
         return {"read_status":view.get("status","not_collected"),
-                "count_confirmed":view.get("count_confirmed") is True,
+                "count_confirmed":collection_count_qualified(view),
+                "pagination_status":view.get("pagination_status"),
                 "profiles":selected}
     for function, entry in sorted(bundle["results"].items()):
         if function != persona and (not library_destination or module not in entry.get("modules",{})):
             continue
         views = {}
         for row in entry.get("modules",{}).get(module,{}).get("scope_results",[]):
-            views.setdefault(str(row["scope"]),row)
+            views.setdefault(str(row["scope"]),[]).append(row)
         for scope in entry.get("scopes",[]):
             sid = str(scope["id"])
-            row = views.get(sid,{})
+            rows = views.get(sid,[])
             result[function,sid,"scope"] = {"kind":scope["kind"], "serial":health_serial(scope.get("metadata")) if scope["kind"]=="device" else None}
             for side in ("local","effective"):
-                result[function,sid,side] = observe(function,sid,side,row.get(side+"_view",{}))
+                if len(rows) > 1:
+                    result[function,sid,side] = {"read_status":"ambiguous_collection","count_confirmed":False,
+                        "observations":sorted((observe(function,sid,side,row.get(side+"_view",{})) for row in rows),key=canonical)}
+                else:
+                    result[function,sid,side] = observe(function,sid,side,rows[0].get(side+"_view",{}) if rows else {})
     if library_destination:
         result["Library","","library"] = observe("Library","","library",(bundle.get("library") or {}).get("modules",{}).get(module,{}))
     return result

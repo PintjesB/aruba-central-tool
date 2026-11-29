@@ -4,6 +4,7 @@ from .central_tool import canonical, health_serial, profile_body, field_differen
 from .configuration_history import snapshot_identity_checks
 from .consolidation import profile_recommendations
 from .advanced_review import advanced_analysis, duplicate_migration_preview
+from .standard_evidence import collection_count_qualified
 
 
 def comparable(before, after, confirmed):
@@ -23,8 +24,8 @@ def comparable(before, after, confirmed):
 
 
 def scope_meta(bundle, persona, sid):
-    return next((s for s in bundle["results"].get(persona, {}).get("scopes", [])
-                 if s["id"] == sid), {})
+    matches = [s for s in bundle["results"].get(persona, {}).get("scopes", []) if s["id"] == sid]
+    return matches[0] if len(matches) == 1 else {}
 
 
 def same_device(before, after, persona, sid):
@@ -36,15 +37,21 @@ def same_device(before, after, persona, sid):
 
 def scoped_view(bundle, persona, module, sid, kind):
     rows = bundle["results"].get(persona, {}).get("modules", {}).get(module, {}).get("scope_results", [])
-    return next((s.get(kind + "_view", {}) for s in rows if s["scope"] == sid), {})
+    matches = [s for s in rows if s["scope"] == sid]
+    if len(matches) > 1:
+        return {"status": "ambiguous_collection"}
+    return matches[0].get(kind + "_view", {}) if matches else {}
 
 
 def observation(view, identity):
+    if view.get("status") == "ambiguous_collection":
+        return {"state": "ambiguous_collection"}
     if view.get("status") != "list_parsed":
         return {"state": "unavailable"}
-    raw = view.get("profiles", {}).get(identity)
-    if raw is None:
-        return {"state": "absent" if view.get("count_confirmed") is True else "absence_unverified"}
+    profiles = view.get("profiles", {})
+    raw = profiles.get(identity)
+    if not isinstance(raw, dict):
+        return {"state": "absent" if identity not in profiles and collection_count_qualified(view) else "absence_unverified"}
     return {"state": "present", "body": profile_body(raw), "annotations": raw.get("@")}
 
 
@@ -64,6 +71,8 @@ def captured_observation(bundle, persona, module, sid, kind, identity):
             (observed["state"] == "present" and canonical(observed["body"]) != canonical(body))):
         return {**observed, "collection_state": observed["state"],
                 "state": "individual_evidence_conflict", "individual_body": body}
+    if observed["state"] != "present":
+        return {**observed, "collection_state": observed["state"], "state": "individual_only", "individual_body": body}
     return observed
 
 

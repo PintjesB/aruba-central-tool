@@ -2,6 +2,7 @@
 from collections import Counter
 from .central_tool import canonical, field_differences, profile_body, health_serial
 from .consolidation import scope_memberships
+from .standard_evidence import collection_count_qualified
 
 # Exact module-body comparisons for these explicit reference choices are useful.
 # Physical topology, system identity and other device-specific modules are not
@@ -53,7 +54,7 @@ def view_changes(before, after, *, include_source=True):
         old, new = a.get(identity), b.get(identity)
         if old is None or new is None:
             absent_view = before if old is None else after
-            state = ("added" if old is None else "removed") if absent_view.get("count_confirmed") is True else "presence_unverified"
+            state = ("added" if old is None else "removed") if collection_count_qualified(absent_view) else "presence_unverified"
             changes.append({"identity": identity, "status": state,
                             "before": profile_body(old) if old is not None else None,
                             "after": profile_body(new) if new is not None else None})
@@ -69,7 +70,7 @@ def view_changes(before, after, *, include_source=True):
         if fields or annotations:
             changes.append({"identity": identity, "status": "changed" if fields else "source_changed",
                             "before": x, "after": y, "fields": fields, "source_fields": annotations})
-    if not changes and not (before.get("count_confirmed") and after.get("count_confirmed")):
+    if not changes and not (collection_count_qualified(before) and collection_count_qualified(after)):
         return [{"identity": "", "status": "coverage_unverified"}]
     return changes
 
@@ -93,8 +94,12 @@ def configuration_drift(before, after, *, confirmed=False):
             for module, data in entry.get("modules", {}).items():
                 by_scope = {}
                 for row in data.get("scope_results", []):
-                    # Preserve the first observation selected by the former scan.
-                    by_scope.setdefault(row["scope"], row)
+                    sid = row["scope"]
+                    if sid in by_scope:
+                        ambiguous = {"status":"ambiguous_collection"}
+                        by_scope[sid] = {"local_view":ambiguous,"effective_view":ambiguous}
+                    else:
+                        by_scope[sid] = row
                 index[module] = by_scope
             return index
         indexed_a, indexed_b = scope_index(a), scope_index(b)

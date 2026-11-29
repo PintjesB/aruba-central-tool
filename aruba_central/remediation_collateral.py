@@ -2,6 +2,7 @@
 from collections import Counter
 from .central_tool import health_serial
 from .configuration_history import view_changes
+from .standard_evidence import collection_count_qualified
 
 
 def collateral_review(before, after, module, covered):
@@ -18,7 +19,11 @@ def collateral_review(before, after, module, covered):
             devices = {s["id"]: s for s in entry.get("scopes", []) if s["kind"] == "device"}
             views = {}
             for row in entry.get("modules", {}).get(module, {}).get("scope_results", []):
-                views.setdefault(row["scope"], row.get("effective_view", {}))
+                sid = row["scope"]
+                if sid in views:
+                    views[sid] = {"status":"ambiguous_collection"}
+                else:
+                    views[sid] = row.get("effective_view", {})
             return devices, views, module in entry.get("modules", {})
         a, av, a_has = index(before)
         b, bv, b_has = index(after)
@@ -40,7 +45,8 @@ def collateral_review(before, after, module, covered):
                 if view.get("status") != "list_parsed":
                     return view
                 return {**view, "profiles": {k: body for k, body in view["profiles"].items() if k not in excluded}}
-            if not all(z.get("status") == "list_parsed" and z.get("count_confirmed") is True for z in (x, y)):
+            qualified = all(collection_count_qualified(z) for z in (x, y))
+            if not qualified:
                 counts["unverified_view_pairs"] += 1
             # Inspect direct positive observations even when collections
             # match exactly or claim count-confirmed absence. Exclude only
@@ -52,12 +58,12 @@ def collateral_review(before, after, module, covered):
                     persona, {}).get(str(sid), {}).get(module, {})
                 for identity in sorted(set(profiles) - excluded):
                     observed = captured_observation(bundle, persona, module, sid, "effective", identity)
-                    if observed["state"] == "individual_evidence_conflict":
+                    if observed["state"] in ("individual_evidence_conflict", "individual_only"):
                         conflicts.add(identity)
-                        records.append({**common, "identity": identity, "status": "individual_evidence_conflict",
+                        records.append({**common, "identity": identity, "status": observed["state"],
                                         "capture": label, "observation": observed})
             changes = view_changes(filtered(x), filtered(y))
-            if not changes and not conflicts:
+            if qualified and not changes and not conflicts:
                 counts["unchanged_count_confirmed_pairs"] += 1
             for change in changes:
                 records.append({**common, **change})
