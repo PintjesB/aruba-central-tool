@@ -404,8 +404,9 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .ui-icon { width: 18px; height: 18px; flex: none; vertical-align: middle; }
 .app-shell .sidebar { position: sticky; top: 0; height: 100vh; height: 100dvh;
   background: var(--nav); color: var(--nav-text); padding: 20px 14px 16px;
-  display: flex; flex-direction: column; overflow: auto; }
-.brand { display: flex; gap: 11px; align-items: center; padding: 0 8px 20px; color: #f0f8f4; }
+  display: flex; flex-direction: column; overflow: hidden; }
+.sidebar > nav{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#456158 transparent;padding-right:2px}
+.brand { flex:none; display: flex; gap: 11px; align-items: center; padding: 0 8px 16px; color: #f0f8f4; }
 .brand strong { font-size: 22px; line-height: 1.1; display: block; letter-spacing: -.8px; font-weight: 750; }
 .brand-accent { color: #7de0bb; }
 .brand small { font-size: 10px; color: var(--nav-muted); display: block; margin-top: 4px; white-space: nowrap; }
@@ -432,7 +433,7 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .sidebar nav a[aria-current=page] { background: var(--nav-active); color: #dcfaed; font-weight: 650; }
 .sidebar nav a[aria-current=page]::before { content: ""; position: absolute; left: 0; width: 3px;
   height: 21px; border-radius: 2px; background: #81e1bf; }
-.nav-footer { margin-top: auto; padding: 14px 8px 0; display: flex; align-items: center; gap: 10px;
+.nav-footer { flex:none; margin-top: 6px; padding: 12px 8px 0; display: flex; align-items: center; gap: 10px;
   border-top: 1px solid var(--nav-line); font-size: 11px; color: var(--nav-text); }
 .nav-footer .ui-icon { color: #8bdbb6; width: 20px; height: 20px; }
 .nav-footer small { display: block; color: var(--nav-muted); font-size: 10px; }
@@ -798,7 +799,8 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 @media(max-width: 480px) { .command-group { display:none; } }
 .nav-scrim { display:none; }
 #main-content :is(section,h2)[data-section-anchor] { scroll-margin-top:90px; }
-.section-index { margin:0 0 18px; border:1px solid var(--line); background:var(--surface); border-radius:10px; padding:10px 13px; }
+.section-index { margin:0 0 14px; border:1px solid var(--line); background:var(--surface); border-radius:8px; padding:8px 12px; width:fit-content;max-width:100%; }
+.section-index[open]{width:100%;padding:12px 14px}
 .section-index summary { margin:0; color:var(--text); font-size:12px; }
 .section-index-links { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
 .section-index-links button { font-size:12px; min-height:30px; padding:5px 9px; background:var(--bg); color:var(--text); border:1px solid var(--line); }
@@ -923,8 +925,8 @@ for(const group of navGroups){
  });
 }
 function scrollActiveNav(){
- const active=sidebar.querySelector('[aria-current=page]');
- if(active){const a=active.getBoundingClientRect(),s=sidebar.getBoundingClientRect();if(a.bottom>s.bottom||a.top<s.top)sidebar.scrollTop+=a.top-s.top-80;}
+ const nav=sidebar.querySelector('nav'),active=nav.querySelector('[aria-current=page]');
+ if(active){const a=active.getBoundingClientRect(),s=nav.getBoundingClientRect();if(a.bottom>s.bottom||a.top<s.top)nav.scrollTop+=a.top-s.top-12;}
 }
 function syncMenu(){
  const opened=mobile.matches&&shell.classList.contains('mobile-nav');
@@ -1174,13 +1176,13 @@ for(const grid of document.querySelectorAll('[data-paginated]'))initGrid(grid);
 const main=document.getElementById('main-content');
 function initSectionIndex(){
  const previous=main.querySelector(':scope > .section-index');
- const wasOpen=previous?previous.open:true;
+ const wasOpen=previous?previous.open:false;
  if(previous)previous.remove();
  const sections=[...main.querySelectorAll(':scope > section, :scope > div > section')].filter(section=>!section.closest('[hidden]')&&section.getClientRects().length);
  const entries=sections.map(section=>({section,heading:[...section.querySelectorAll('h2')].find(h=>h.closest('section')===section)})).filter(item=>item.heading&&item.heading.textContent.trim());
  if(entries.length<3)return;
  const index=document.createElement('details');index.className='section-index';index.open=wasOpen;
- const summary=document.createElement('summary');summary.textContent='On this page ('+entries.length+' sections)';
+ const summary=document.createElement('summary');summary.textContent='Jump to section ('+entries.length+')';
  const links=document.createElement('nav');links.className='section-index-links';links.setAttribute('aria-label','Page sections');
  const jump=(item,button)=>{
   for(const other of links.querySelectorAll('[aria-current]'))other.removeAttribute('aria-current');

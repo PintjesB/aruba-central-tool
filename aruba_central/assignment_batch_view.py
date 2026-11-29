@@ -41,23 +41,34 @@ def assignment_batch_view(workspace, query):
         raise ValueError("Unknown, duplicate or excessive destinations")
     selection = {"mode":"batch","persona":persona,"profiles":json.dumps(sorted(selected),ensure_ascii=False,separators=(",",":")),
                  "scope_ids":",".join(sorted(targets))}
-    body += (f'<section><form method="get" action="{e(root+"assignments")}">'
+    body += (f'<section><form class="batch-placement-form" method="get" action="{e(root+"assignments")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="batch">'
+             + '<div class="batch-placement-top">'
              + select("persona",[(p,persona_label(p)) for p in personas],persona,"Device function")
-             + '<p>Changing the function clears selected destinations. Submit to load its captured scopes.</p>'
-             + f'<label>Selected profiles (JSON pairs)<input id="batch-profiles" name="profiles" value="{e(selection["profiles"])}" maxlength="16000"></label>'
-             + f'<p id="batch-selection-count">Select up to {MAX_PROFILES} profiles.</p>'
-             + '<h2>Library profiles</h2>' + table(("Select","Collection","Identity"),[
+             + '<p class="muted" id="batch-function-hint">Changing function resets destinations.</p></div>'
+             + '<div class="batch-placement-step"><div class="batch-step-head"><h2>1. Library profiles</h2>'
+             + f'<span id="batch-selection-count" aria-live="polite">Up to {MAX_PROFILES} profiles</span></div>' + table(("Select","Collection","Identity"),[
                  tr(f'<input type="checkbox" data-batch-profile="{e(json.dumps([m,i],ensure_ascii=False,separators=(",",":")))}" aria-label="{e(m+" / "+i)}"{" checked" if (m,i) in selected else ""}>',
                     e(module_label(m)),e(i)) for m,i in sorted(profiles)],search=True)
-             + f'<label>Selected scope IDs<input id="batch-targets" name="scope_ids" value="{e(selection["scope_ids"])}" maxlength="4096"></label>'
-             + '<h2>Common destinations</h2>' + table(("Select","Scope","Kind","Known devices","Unknown membership"),[
+             + '</div><div class="batch-placement-step"><div class="batch-step-head"><h2>2. Common destinations</h2>'
+             + '<span id="batch-target-count" aria-live="polite"></span></div>' + table(("Select","Scope","Kind","Known devices","Unknown membership"),[
                  tr(f'<input type="checkbox" data-batch-target="{e(sid)}" aria-label="{e("Select "+names[sid])}"{" checked" if sid in targets else ""}>',
                     e(names[sid]),e(pretty(scopes[sid]["kind"])),str(len(recipient_sets[sid][0])),str(len(recipient_sets[sid][1])))
                  for sid in sorted(allowed,key=lambda sid:(scopes[sid]["kind"]=="device",scopes[sid]["kind"],names[sid].casefold(),sid))],search=True)
-             + '<p><button type="submit">Review selected profiles and scopes</button> '
-             + f'<a class="button" href="{url(root,"assignments",snapshot=name,mode="batch",persona=persona)}">Clear selection</a></p></form></section>')
-    body += """<script>
+             + '</div><details class="context-help"><summary>Exact selection identifiers</summary>'
+             + f'<label>Selected profiles (JSON pairs)<input id="batch-profiles" name="profiles" value="{e(selection["profiles"])}" maxlength="16000"></label>'
+             + f'<label>Selected scope IDs<input id="batch-targets" name="scope_ids" value="{e(selection["scope_ids"])}" maxlength="4096"></label></details>'
+             + '<div class="batch-placement-actions"><span class="muted">Review only</span><div><button id="batch-review" type="submit">Review selected profiles and scopes</button> '
+             + f'<a class="button" href="{url(root,"assignments",snapshot=name,mode="batch",persona=persona)}">Clear selection</a></div></div></form></section>')
+    body += """<style>
+.batch-placement-form{display:grid!important;grid-template-columns:minmax(0,1fr);gap:18px;align-items:stretch}
+.batch-placement-top,.batch-step-head,.batch-placement-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.batch-placement-top label{min-width:200px}.batch-placement-top p,.batch-step-head h2{margin:0}
+.batch-placement-step{min-width:0;border-top:1px solid var(--line);padding-top:16px}
+.batch-step-head{margin-bottom:12px}.batch-step-head span{font-size:12px;color:var(--muted)}
+.batch-placement-actions{border-top:1px solid var(--line);padding-top:14px}.batch-placement-actions>div{display:flex;gap:8px;flex-wrap:wrap}
+.batch-placement-form .context-help label{display:block;margin:8px 0}.batch-placement-form .context-help input{width:100%;min-width:0}
+</style><script>
 (function(){
  const profiles=document.getElementById('batch-profiles'),targets=document.getElementById('batch-targets');
  const boxes=Array.from(document.querySelectorAll('[data-batch-profile]')),scopes=Array.from(document.querySelectorAll('[data-batch-target]'));
@@ -65,7 +76,11 @@ def assignment_batch_view(workspace, query):
  function readProfiles(){try{const rows=JSON.parse(profiles.value);return new Set(rows.map(row=>JSON.stringify(row)));}catch(e){return new Set();}}
  function readTargets(){return new Set(targets.value.split(',').map(x=>x.trim()).filter(Boolean));}
  function sync(){const p=readProfiles(),s=readTargets();boxes.forEach(b=>b.checked=p.has(b.dataset.batchProfile));scopes.forEach(b=>b.checked=s.has(b.dataset.batchTarget));
- document.getElementById('batch-selection-count').textContent=p.size+' profile(s) selected';}
+ document.getElementById('batch-selection-count').textContent=p.size+' / 12 selected';
+ document.getElementById('batch-target-count').textContent=s.size+' selected';
+ const changed=form.elements.namedItem('persona').value!==original;
+ document.getElementById('batch-review').textContent=changed?'Load destinations':'Review selected profiles and scopes';
+ document.getElementById('batch-function-hint').textContent=changed?'Load destinations for the selected function.':'Changing function resets destinations.';}
  boxes.forEach(b=>b.addEventListener('change',()=>{const p=readProfiles();if(b.checked){if(p.size>=12){b.checked=false;return;}p.add(b.dataset.batchProfile);}else p.delete(b.dataset.batchProfile);profiles.value=JSON.stringify(Array.from(p,JSON.parse));sync();}));
  scopes.forEach(b=>b.addEventListener('change',()=>{const s=readTargets();if(b.checked){if(s.size>=100){b.checked=false;return;}s.add(b.dataset.batchTarget);}else s.delete(b.dataset.batchTarget);targets.value=Array.from(s).join(',');sync();}));
  profiles.addEventListener('input',sync);targets.addEventListener('input',sync);
