@@ -31,3 +31,31 @@ class EngineeringWorkflowIntegrationTests(unittest.TestCase):
             self.assertIn("Combined consolidation scenario",w.assessment({"snapshot":name,"mode":"combined-optimizer"}))
             path.write_text(path.read_text(encoding="utf-8")+" ",encoding="utf-8")
             self.assertEqual(project_review(w,record)["state"],"snapshot_or_selection_unverified")
+
+    def test_project_revision_and_scope_cohort_workbenches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            data=fixture()
+            data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+            (Path(directory)/name).write_text(json.dumps(data),encoding="utf-8")
+            w=Workspace(directory)
+            bundle=w.reviewed_snapshot(name)
+            manifest=combined_optimization(w,name,bundle)["manifest"]
+            if manifest is None:
+                # Membership uncertainty may suppress all optimizer candidates;
+                # use the independent, unchanged synthetic fixture for revisions.
+                original="config-audit-project.json"
+                (Path(directory)/original).write_text(json.dumps(fixture()),encoding="utf-8")
+                manifest=combined_optimization(w,original,w.reviewed_snapshot(original))["manifest"]
+            self.assertIsNotNone(manifest)
+            parent=create_project(w,"Parent","",manifest)
+            child=create_project(w,"Child","",manifest,parent=parent["id"])
+            html=w.assessment({"snapshot":name,"mode":"projects","project":child["id"],"compare":parent["id"]})
+            self.assertIn("Revision relationships",html)
+            self.assertIn("Literal selection comparison",html)
+            topology=w.scopes({"snapshot":name,"mode":"topology","persona":"ACCESS_SWITCH","selected":"2"})
+            self.assertIn("Focused scope recipients",topology)
+            self.assertIn("cohort=2",topology)
+            matrix=w.library({"snapshot":name,"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan","cohort":"2"})
+            self.assertIn("Uncertain membership",matrix)
+            self.assertIn("Switch A",matrix)
