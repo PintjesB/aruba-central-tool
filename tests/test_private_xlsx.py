@@ -25,3 +25,14 @@ class PrivateXlsxTests(unittest.TestCase):
                 workbook([(name,["Value"],[])])
         with self.assertRaises(ValueError):
             workbook([("Valid",["Value"],[["😀"*16384]])])
+
+    def test_audit_collection_export_separates_evidence(self):
+        from aruba_central.audit_rule_collection_view import EXAMPLE
+        from aruba_central.audit_rule_collections import evaluate_collection
+        from aruba_central.private_xlsx import audit_collection_xlsx
+        report=evaluate_collection(fixture(),EXAMPLE)
+        with zipfile.ZipFile(io.BytesIO(audit_collection_xlsx("capture.json",EXAMPLE,report))) as z:
+            for name in z.namelist():ET.fromstring(z.read(name))
+            self.assertIn("Observations",z.read("xl/workbook.xml").decode())
+            self.assertIn("matches_rule",z.read("xl/worksheets/sheet4.xml").decode())
+            self.assertIn("empty_object",z.read("xl/worksheets/sheet3.xml").decode())
