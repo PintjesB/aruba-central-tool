@@ -854,3 +854,24 @@ class ConsolidationTests(unittest.TestCase):
         blocked = next(s for s in repeated["blocked_destinations"] if s["destination"] == "2")
         self.assertTrue(blocked["ambiguous_collection"])
         self.assertFalse(repeated["safe_to_apply"])
+
+
+    def test_keyed_only_committed_destination_body_blocks_overwrite_preview(self):
+        data = fixture()
+        entry = data["results"]["ACCESS_SWITCH"]
+        for scope in entry["scopes"]:
+            if scope["id"] in ("3","4"):
+                scope["metadata"] = {"siteId":"2"}
+        rows = entry["modules"]["layer2-vlan"]["scope_results"]
+        rows[1]["local_view"] = {"status":"request_rejected","profiles":{}}
+        data["keyed_profile_details"] = {"profiles":{"ACCESS_SWITCH":{"2":{"layer2-vlan":{"20":{"local":{
+            "status":"identity_observed","profile":{"vlan":20,"name":"Existing different"}}}}}},
+            "Library":{"":{"layer2-vlan":{"20":{"library":{
+                "status":"identity_observed","profile":{"vlan":20,"name":"Existing shared"}}}}}}}}
+        repeated = next(f for f in profile_recommendations(data) if f["identity"]=="20")
+        blocked = {d["destination"]:d for d in repeated["blocked_destinations"]}
+        self.assertEqual({d for d in blocked if d in ("2","library")},{"2","library"})
+        self.assertNotIn("2",{p["scope"] for p in repeated["placement_options"]})
+        for destination in ("2","library"):
+            self.assertEqual(blocked[destination]["existing_definition_conflicts"][0]["source_evidence"],"individual")
+        self.assertFalse(repeated["safe_to_apply"])

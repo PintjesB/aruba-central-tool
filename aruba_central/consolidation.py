@@ -363,20 +363,35 @@ def profile_recommendations(bundle):
                         # Only a positive existing committed/Library definition
                         # qualifies as an overwrite collision. Effective inherited
                         # settings alone do not establish a committed definition.
-                        if view.get("status") != "list_parsed":
-                            return []
                         from .inheritance_review import ATOMIC
                         collisions = []
-                        for name, stored in view.get("profiles", {}).items():
-                            if name != identity and (module not in ATOMIC or kind == "library"):
-                                continue
-                            if not isinstance(stored, dict):
-                                continue
-                            existing = profile_body(stored)
+                        profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
+                        reads = all_details.get(function, {}).get(str(sid), {}).get(module, {})
+                        def relevant(name):
+                            return name == identity or (module in ATOMIC and kind != "library")
+                        def add_collision(name, body, source):
+                            existing = profile_body(body)
                             if name != identity or canonical(existing) != signature:
                                 collisions.append({"persona": function, "scope": sid, "view": kind,
                                                    "existing_identity": name, "proposed_identity": identity,
+                                                   "source_evidence": source,
                                                    "differences": field_differences(existing, local)})
+                        for name, stored in profiles.items():
+                            if relevant(name) and isinstance(stored, dict):
+                                add_collision(name, stored, "collection")
+                        for name, sides in sorted(reads.items()):
+                            if not relevant(name):
+                                continue
+                            read = sides.get(kind, {})
+                            body = read.get("profile")
+                            if read.get("status") != "identity_observed" or not isinstance(body, dict):
+                                continue
+                            stored = profiles.get(name)
+                            # Do not count one identical observation twice. Keep
+                            # differing direct committed bodies independently.
+                            if isinstance(stored, dict) and canonical(profile_body(stored)) == canonical(profile_body(body)):
+                                continue
+                            add_collision(name, body, "individual")
                         return collisions
                     eligible = []
                     for option in placements:
