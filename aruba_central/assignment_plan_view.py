@@ -75,8 +75,17 @@ field.addEventListener('input',sync);sync();
 </script>"""
     body += '<p class="note">This is a local review, not an assignment request. Scope applicability, full recipient coverage, precedence, permissions and deployment behavior are not verified.</p></section>'
     if not (module and identity and targets):
+        if query.get("export"):
+            raise ValueError("Select a complete assignment review before exporting")
         return page("Bulk assignment planning", body, workspace.nav(name))
     result = assignment_plan_preview(bundle, persona, module, identity, targets)
+    from .management_review_export import management_export
+    selection = {"mode": "plan", "persona": persona, "module": module, "identity": identity, "scope_ids": ",".join(sorted(targets))}
+    exported, export_content = management_export(workspace, root, name, bundle, picker, "assignments", selection, result, query,
+        kind="library-assignment-review", title="Bulk assignment planning")
+    if exported:
+        return export_content
+    body += export_content
     counts = Counter(row["status"] for row in result["recipients"])
     body += metrics([("Distinct observed recipients", len(result["recipients"]), "Union of selected targets"),
                      ("Additional observed recipients", len(result["additional_observed_recipients"]), "Not covered by observed same-profile assignments"),
