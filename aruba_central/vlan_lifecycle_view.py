@@ -12,12 +12,14 @@ def vlan_lifecycle_view(workspace,query):
     if not personas:return page("Scopes",body,workspace.nav(name))
     persona=query.get("persona") or personas[0]
     identity=query.get("identity","")
+    cohort=query.get("cohort","")
     if persona not in personas:raise ValueError("Unknown function")
+    choices=[("","All captured devices")]+[(s["id"],s.get("name") or s["id"]) for s in bundle["results"][persona]["scopes"] if s["kind"] in ("global","collection","site","group","device")]
     body+=f'<section><form method="get" class="filter-bar" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="vlan-lifecycle">'
-    body+=select("persona",[(p,p) for p in personas],persona,"Function")+f'<label>VLAN ID<input name="identity" type="number" min="1" max="4094" value="{e(identity)}" required></label><button>Investigate VLAN</button></form></section>'
+    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("cohort",choices,cohort,"Scope cohort")+f'<label>VLAN ID<input name="identity" type="number" min="1" max="4094" value="{e(identity)}" required></label><button>Investigate VLAN</button></form></section>'
     if identity:
-        result=vlan_lifecycle(bundle,workspace.advanced_snapshot(bundle)["references"],persona,identity)
-        body+=metrics([("Devices",len(result["rows"]),"Captured device contexts"),("Body variants",result["effective_variants"],"Qualified effective bodies"),("Library",pretty(result["library"]["state"]),"Separate definition evidence")])
+        result=vlan_lifecycle(bundle,workspace.advanced_snapshot(bundle)["references"],persona,identity,cohort=cohort)
+        body+=metrics([("Devices",len(result["rows"]),"Captured device contexts"),("Uncertain membership",result["uncertain_membership"],"Excluded from cohort"),("Body variants",result["effective_variants"],"Qualified effective bodies"),("Library",pretty(result["library"]["state"]),"Separate definition evidence")])
         body+='<section><h2>Device lifecycle evidence</h2>'+table(("Scope","Effective definition","Consumers","Monitoring","Review state","Review"),[
             tr(e(r["scope"]),e(pretty(r["definition"]["state"])),str(r["effective_reference_count"]),
                e(pretty(r["operational"]["port_state"])),e(pretty(r["status"])),
