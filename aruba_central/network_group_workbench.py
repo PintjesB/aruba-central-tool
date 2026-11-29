@@ -66,7 +66,9 @@ def network_group_workbench(bundle,persona="Library",scope="",*,limit=1000):
         if status=="individual_evidence_conflict":
             ref["conflicting_identity"]=current
         refs.append(ref)
+    from .mixed_family_review import mixed_family_relationships
     return {"definitions":rows,"unions":literal_group_unions(refs,limit=limit),
+            "mixed_family_relationships":mixed_family_relationships(definitions,limit=limit),
             "exclusions":explicit_exclusion_review(refs,limit=limit),
             "collection_status":view.get("status","not_collected"),
             "count_confirmed":collection_count_qualified(view),"complete":False,"safe_to_apply":False}
