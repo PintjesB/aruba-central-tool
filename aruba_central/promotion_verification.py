@@ -66,8 +66,8 @@ def _verify_promotion_candidate(before, after, candidate, destination, identity_
         prior_assignment_view, prior_assignments = assigned(before)
         assignment_view, assignments = assigned(after)
         expected_scopes = {(persona, str(r["scope"])) for r in sources}
-        assignment_rows = [{"scope": r["scope"], "observed": assignment_view.get("status") == "response_received"
-                            and (persona, str(r["scope"])) in assignments} for r in sources]
+        assignment_rows = [assignment_observation(after,assignment_view,assignments,persona,str(r["scope"]),module,identity)
+                           for r in sources]
         assignment_comparison = {
             "before_capture_status": prior_assignment_view.get("status", "not_collected"),
             "after_capture_status": assignment_view.get("status", "not_collected"),
@@ -173,3 +173,18 @@ def _verify_promotion_candidate(before, after, candidate, destination, identity_
             "assignment_observations": assignment_rows, "assignment_comparison": assignment_comparison,
             "source_rows": source_rows, "rows": rows,
             "complete": False, "safe_to_apply": False}
+
+
+def assignment_observation(bundle,view,assignments,persona,scope,module,identity):
+    """Keep observed inventory distinct from contradictory independent reads."""
+    from .scope_evidence import assignment_identity
+    selector=(scope,persona,module,identity)
+    records=[r for r in (bundle.get("keyed_assignment_details") or {}).get("records",[])
+             if isinstance(r,dict) and assignment_identity(r.get("selector"))==selector]
+    scoped=view.get("scope_reads",{}).get(persona,{}).get(scope,{})
+    inventory_observed=view.get("status")=="response_received" and (persona,scope) in assignments
+    conflict=(len(records)>1 or any(r.get("status")=="identity_observed" and r.get("body_matches_inventory") is False for r in records)
+              or scoped.get("status")=="tenant_scope_disagreement")
+    return {"scope":scope,"observed":inventory_observed and not conflict,"inventory_observed":inventory_observed,
+            "individual_observations":records,"scoped_read_status":scoped.get("status","not_collected"),
+            "qualification":"contradictory_read" if conflict else "inventory_observed" if inventory_observed else "unverified"}
