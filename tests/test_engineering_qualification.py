@@ -248,3 +248,22 @@ class EngineeringQualificationTests(unittest.TestCase):
         self.assertEqual(result["captured_sequence"]["qualified_rule_occurrences"],2)
         self.assertEqual(result["library_sequence_preview"]["truncated_captures"],1)
         self.assertNotIn("private",json.dumps(result))
+
+
+    def test_combined_coverage_and_literal_exclusion_qualification_are_anonymous(self):
+        from aruba_central.assessment_review import explicit_predicate_counts, literal_exclusion_counts
+        rule={"explicit_predicate_review":{"qualified_rules":3,"unqualified_rules":0,"truncated":False,"pairs":[],
+            "combined_port_coverage":{"findings":[{"private":"private-marker"}],"truncated":True}}}
+        self.assertEqual(explicit_predicate_counts([rule],[])["captured_policy"]["combined_coverage_candidates"],1)
+        self.assertEqual(explicit_predicate_counts([rule],[])["captured_policy"]["combined_coverage_truncated_groups"],1)
+        flags={"netdestination-type":"IPV4_ONLY","invert":False,"preemptive-failover":False}
+        outer={"identity":"private-outer","definition":{**flags,"exclude":"private-inner","items":[{"index":1,"type":"NETWORK","prefix":"192.0.2.0/24"}]}}
+        inner={"identity":"private-inner","definition":{**flags,"items":[{"index":1,"type":"HOST","address":"192.0.2.1"}]}}
+        refs=[{"chain":[outer,inner],"status":"chain_observed"}]
+        evidence=[{"location":{"scope":"private-scope"},"references":refs},{"location":{"scope":"private-other"},"references":refs}]
+        result=literal_exclusion_counts([{"network_group_evidence":evidence}])
+        self.assertEqual(result["distinct_evidence_groups"],1)
+        self.assertEqual(result["context_observations"],2)
+        self.assertEqual(result["qualified"],1)
+        self.assertNotIn("private",json.dumps(result))
+        self.assertNotIn("192.0.2",json.dumps(result))
