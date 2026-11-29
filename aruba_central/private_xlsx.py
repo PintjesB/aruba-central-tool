@@ -1,0 +1,79 @@
+"""Small bounded native XLSX writer for literal private report tables."""
+import io,zipfile,re
+from xml.etree.ElementTree import Element,SubElement,tostring
+NS="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+REL="http://schemas.openxmlformats.org/package/2006/relationships"
+DOCREL="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+CT="http://schemas.openxmlformats.org/package/2006/content-types"
+def xml(root):return tostring(root,encoding="utf-8",xml_declaration=True)
+def text_value(value):
+    value=str(value if value is not None else "")
+    value=re.sub(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]","\ufffd",value)
+    if len(value)>32767:raise ValueError("Spreadsheet cell too long")
+    return value
+def column(n):
+    result=""
+    while n:
+        n,r=divmod(n-1,26);result=chr(65+r)+result
+    return result
+
+def workbook(sheets):
+    if not 1<=len(sheets)<=12:raise ValueError("Invalid sheet count")
+    out=io.BytesIO()
+    types=Element("Types",xmlns=CT)
+    SubElement(types,"Default",Extension="rels",ContentType="application/vnd.openxmlformats-package.relationships+xml")
+    SubElement(types,"Default",Extension="xml",ContentType="application/xml")
+    SubElement(types,"Override",PartName="/xl/workbook.xml",ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
+    wb=Element("workbook",xmlns=NS,attrib={"xmlns:r":DOCREL})
+    items=SubElement(wb,"sheets")
+    links=Element("Relationships",xmlns=REL)
+    rootlinks=Element("Relationships",xmlns=REL)
+    SubElement(rootlinks,"Relationship",Id="rId1",Type=DOCREL+"/officeDocument",Target="xl/workbook.xml")
+    seen=set();total=0
+    with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
+        for i,(name,headers,rows) in enumerate(sheets,1):
+            if not isinstance(name,str) or not 1<=len(name)<=31 or re.search(r"[\\/:?*\[\]]",name) or name.casefold() in seen or not 1<=len(headers)<=40:raise ValueError("Invalid sheet")
+            seen.add(name.casefold())
+            path=f"worksheets/sheet{i}.xml"
+            SubElement(items,"sheet",name=name,sheetId=str(i),attrib={"r:id":f"rId{i}"})
+            SubElement(links,"Relationship",Id=f"rId{i}",Type=DOCREL+"/worksheet",Target=path)
+            SubElement(types,"Override",PartName="/xl/"+path,ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")
+            ws=Element("worksheet",xmlns=NS)
+            view=SubElement(SubElement(ws,"sheetViews"),"sheetView",workbookViewId="0")
+            SubElement(view,"pane",ySplit="1",topLeftCell="A2",activePane="bottomLeft",state="frozen")
+            data=SubElement(ws,"sheetData")
+            from itertools import chain
+            for number,row in enumerate(chain([headers],rows),1):
+                if len(row)!=len(headers):raise ValueError("Invalid row width")
+                total+=len(row)
+                if total>250000:raise ValueError("Spreadsheet exceeds bounded cell limit")
+                r=SubElement(data,"row",r=str(number))
+                for j,value in enumerate(row,1):
+                    addr=column(j)+str(number)
+                    if type(value) is int and abs(value)<10**15:
+                        SubElement(SubElement(r,"c",r=addr,t="n"),"v").text=str(value)
+                    else:
+                        c=SubElement(r,"c",r=addr,t="inlineStr")
+                        SubElement(SubElement(c,"is"),"t",attrib={"xml:space":"preserve"}).text=text_value(value)
+            SubElement(ws,"autoFilter",ref="A1:"+column(len(headers))+str(number))
+            z.writestr("xl/"+path,xml(ws))
+        z.writestr("[Content_Types].xml",xml(types))
+        z.writestr("_rels/.rels",xml(rootlinks))
+        z.writestr("xl/workbook.xml",xml(wb))
+        z.writestr("xl/_rels/workbook.xml.rels",xml(links))
+    return out.getvalue()
+
+def architecture_xlsx(report):
+    devices=[];profiles=[];coverage=[];assignments=[]
+    for f in report["functions"]:
+        for d in f["devices"]:
+            devices.append([f["persona"],d["scope"],d["name"],d["identity_state"],*[ (d["membership"].get(k) or {}).get("name") for k in ("global","collection","site","group")]])
+        for family in f["families"]:
+            for p in family["profiles"]:profiles.append([f["persona"],family["module"],p["identity"],p["device_count"]])
+            for state,count in sorted(family["coverage"].items()):coverage.append([f["persona"],family["module"],state,count])
+    for a in report["assignments"]:assignments.append([a["persona"],a["module"],a["observations"]])
+    return workbook([("Overview",["Field","Value"],[["Capture",report.get("captured_at")],["Assignment evidence",report["assignment_status"]],["Mixed capture times",str(report["mixed_capture_times"])],["Scope","Private captured inventory only; not verified deployment"]]),
+                     ("Devices",["Function","Scope ID","Device","Identity evidence","Global","Collection","Site","Group"],devices),
+                     ("Profiles",["Function","Family","Profile identity","Observed devices"],profiles),
+                     ("Coverage",["Function","Family","State","Observations"],coverage),
+                     ("Assignments",["Function","Family","Records"],assignments)])

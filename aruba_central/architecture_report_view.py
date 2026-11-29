@@ -11,6 +11,7 @@ def architecture_report_view(workspace,query):
     root,name,bundle,picker=loaded
     result=architecture_report(bundle)
     body='<div class="report-actions"><button type="button" id="print-architecture">Print / save PDF</button></div>'
+    body+=f'<p><a class="button" href="{url(root,"architecture-xlsx",snapshot=name)}">Export Excel workbook</a></p>'
     body+=intro("Captured network architecture","Private inventory and configuration documentation from one saved capture. Not physical topology, verified deployment or complete design documentation.",picker)
     body+='<p>Capture: '+e(result["captured_at"] or "Unavailable")+'</p>'
     if result["mixed_capture_times"]:body+='<p class="note">Resumed collection: capture contains mixed observation times.</p>'

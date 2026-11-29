@@ -1358,6 +1358,19 @@ def handler_for(workspace):
                 return
             try:
                 query = {k: v[-1] for k, v in parse_qs(parsed.query, max_num_fields=16).items()}
+                if parsed.path == root+"architecture-xlsx":
+                    from .architecture_report import architecture_report
+                    from .private_xlsx import architecture_xlsx
+                    data=architecture_xlsx(architecture_report(workspace.reviewed_snapshot(query["snapshot"])))
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    self.send_header("Content-Disposition",'attachment; filename="private-network-architecture.xlsx"')
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Content-Length",str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if parsed.path == root + "status":
                     self.reply(json.dumps(workspace.status()), content_type="application/json; charset=utf-8")
                     return
