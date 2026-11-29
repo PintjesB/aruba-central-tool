@@ -172,10 +172,15 @@ Every engineering finding must expose the evidence, a useful next action, the af
 - [x] Customer-defined typed literal configuration audit and hypothetical role/transport predicate review.
 - [x] Integrated VLAN lifecycle investigation and selected-port common field design.
 - [x] Bounded profile history and printable private architecture inventory.
-- [ ] Expand topology to multi-level dependency exploration, visual source tracing and user-selected cohorts.
-- [ ] Qualify module-specific prospective inheritance simulation; compare combined optimization scenarios without double-counting or unintended recipients.
-- [ ] Save reusable audit rule collections, named engineering projects and snapshot-bound change sets.
-- [ ] Extend supported policy and NAC criteria, explicit operational evidence and user-defined audit scope.
+- [x] Multi-level bounded dependency graph; exact cohort/profile selection for individual audits.
+- [ ] Expand visual source tracing and topology cohort exploration.
+- [x] Review existing ancestor candidates with explicit precedence boundaries and construct bounded combined optimization scenarios through validated manifest gates.
+- [ ] Qualify full module-specific prospective inheritance simulation and compare global optimization alternatives.
+- [x] Persist reusable audit rule collections and named snapshot-bound engineering projects, with revalidation and manual change verification links.
+- [ ] Extend engineering projects to reusable templates and revisioned change-set management.
+- [x] IPv4/IPv6 role ACL destination investigation, literal NAC condition comparisons and exact audit cohort selection.
+- [ ] Extend supported policy and NAC criteria and explicit operational evidence.
+- [x] Native private architecture Excel export.
 - [ ] Extend professional exports and customer-snapshot usability acceptance.
 
 All review tools remain Central-only and offline unless separately qualified. No write or rollback authorization follows from these additions.
