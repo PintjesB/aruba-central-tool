@@ -1,11 +1,12 @@
 """Recipient evidence for non-executable consolidation worklists."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from .consolidation import scope_memberships
 
 
 def source_recipient_index(entry):
     members = scope_memberships(entry["scopes"])
-    scopes = {s["id"]: s for s in entry["scopes"]}
+    counts = Counter(s["id"] for s in entry["scopes"])
+    scopes = {s["id"]: s if counts[s["id"]] == 1 else {"id":s["id"], "kind":"ambiguous_scope"} for s in entry["scopes"]}
     known, unknown = defaultdict(set), defaultdict(set)
     for device, membership in members.items():
         for kind, sid in membership.items():
@@ -22,7 +23,9 @@ def source_recipient_evidence(entry, sources, *, index=None):
     for source in sources:
         sid = source["scope"]
         kind = source["kind"]
-        if kind == "device" and sid in members:
+        if scopes.get(sid, {}).get("kind") != kind:
+            unknown.update(members)
+        elif kind == "device" and sid in members:
             known.add(sid)
         elif kind in ("global", "group", "site", "collection") and sid in scopes:
             known.update(by_scope.get((kind, sid), ()))
