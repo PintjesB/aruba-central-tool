@@ -111,6 +111,14 @@ class PlanPreflightTests(unittest.TestCase):
             self.assertEqual(row["prerequisite_evidence"]["changes"][0]["identity"],"20")
             self.assertEqual(row["profile_evidence_changes"],[])
             self.assertFalse(report["observed_review_matches"])
+            from aruba_central.plan_verification_view import preflight_result
+            html=preflight_result(w,report)
+            self.assertIn("Original proposal",html)
+            self.assertIn("Current dependency evidence",html)
+            self.assertIn("Changed evidence",html)
+            self.assertIn("layer2-vlan / 20",html)
+            self.assertIn("Full before/after evidence is retained in the private export.",html)
+
 
 
     def test_profile_preflight_retains_pagination_and_all_duplicate_observations(self):
