@@ -14,7 +14,8 @@ def coverage_navigation(bundle, transport, additional):
                                    ("coverage-visibility", "Library visibility"),
                                    ("coverage-assignments", "Assignments"),
                                    ("coverage-nac", "NAC configuration")]),
-        ("API diagnostics", [("coverage-operations", "Documented GET operations")]),
+        ("API diagnostics", [("coverage-operations", "Documented GET operations"),
+                             ("coverage-release-review", "API release review")]),
     ]
     if additional:
         groups[1][1].append(("coverage-supplemental", "Supplemental scopes"))

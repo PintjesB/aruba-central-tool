@@ -2229,6 +2229,20 @@ def coverage_view(workspace, query):
         if pending:
             body += '<p>Profile collections not captured: ' + e(", ".join(sorted(pending))) + '</p>'
         body += f'<p><a href="{e(catalog["source"])}" target="_blank" rel="noopener noreferrer">HPE published API catalog</a> · Revision {e(catalog["source_updated_at"])}</p></section>'
+    from .catalog_reconciliation import release_review
+    release = release_review()
+    body += '<section id="coverage-release-review"><h2>API release review</h2>'
+    body += '<p class="muted">Reviewed vendor release notes through '+e(release["reviewed_through"])+'. This is independent of the saved capture. Catalog state is not availability or authorization to collect.</p>'
+    body += metrics([("Documented paths reviewed",len(release["paths"]),"Release-note register"),
+                     ("Not in pinned catalog",sum(row["catalog_state"]=="not_listed" for row in release["paths"]),"Candidate or excluded paths"),
+                     ("Removed-family paths",sum(row["disposition"]=="vendor_removed_family" for row in release["paths"]),"Vendor lifecycle evidence")])
+    body += table(("GET path","Release","Pinned catalog","Review disposition","Source"),[
+        tr(e(row["path"]),e(row["month"]),e(pretty(row["catalog_state"])),e(pretty(row["disposition"])),
+           f'<a href="{e(row["source"])}" target="_blank" rel="noopener noreferrer">HPE notes</a>')
+        for row in release["paths"]],search=True)
+    body += '<details class="context-help"><summary>Other documented contract changes</summary>'+table(("Topic","Release","Review note","Source"),[
+        tr(e(row["topic"]),e(row["month"]),e(row["note"]),f'<a href="{e(row["source"])}" target="_blank" rel="noopener noreferrer">HPE notes</a>')
+        for row in release["contract_notes"]])+'</details></section>'
     keyed = bundle.get("keyed_profile_details")
     if keyed:
         outcomes = keyed.get("outcomes", {})
