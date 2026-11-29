@@ -72,6 +72,7 @@ class LiteralGroupComponentTests(unittest.TestCase):
         self.assertFalse(result["match_set_verified"])
         self.assertEqual(literal_ip_components({**body,"netdestination-type":"IPV4_IPV6_MIXED"})["items"],[])
         self.assertTrue(literal_ip_components(body,limit=1)["truncated"])
+        self.assertEqual(literal_ip_components({**body,"netdestination-type":[]})["items"],[])
 
     def test_ipv6_and_distinct_groups_do_not_expand_exclusion(self):
         from aruba_central.policy_network_group_review import literal_group_relationships
