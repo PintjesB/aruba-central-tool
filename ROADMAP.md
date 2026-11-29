@@ -103,6 +103,7 @@ Laboratory-only initial VLAN write adapter implemented in `vlan_change.py`: exac
 - [ ] Choose reuse existing Library profile, create Library profile plus assign, create supported local profile at a higher scope, or remove redundant override.
 - [x] Group browser consolidation previews into preparation, verification and cleanup phases; count known and uncertain recipients and block export on overlapping selections or missing destinations. Library migration worklists show recipient-specific retained-profile visibility.
 - [ ] Construct qualified executable operations, before/expected-after verification and rollback journal for modules beyond the lab-only VLAN adapter. Block execution when any prerequisite is unknown.
+- [x] Compare saved-capture destination context, direct and downstream proposed-body prerequisites, read qualification and exact assignment evidence; report unresolved recipient overlap separately from confirmed export conflicts.
 - [ ] Capture fresh evidence just before execution, detect drift and reject stale plans.
 - [ ] Implement explicit approval, per-module write adapters, least-privilege authentication, idempotent operations, phased verification and failure handling.
 - [ ] Create/reuse and verify target configuration before removing local definitions. Verify every affected device after changes, including operational checks where meaningful.
