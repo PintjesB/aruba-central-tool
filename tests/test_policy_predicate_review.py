@@ -70,3 +70,20 @@ class ExplicitPredicateTests(unittest.TestCase):
         self.assertIn("not resultant device enforcement",html)
         del body["type"]
         self.assertNotIn("explicit_predicate_review",rule_review("policies",body))
+
+    def test_cross_policy_explicit_predicates_keep_order_and_visibility(self):
+        from aruba_central.policy_sequence_review import compare_sequence
+        from aruba_central.workspace_views import policy_sequence_detail
+        parsed={"status":"order_observed","entries":[{"name":"a","position":1},{"name":"b","position":2}]}
+        view={"status":"list_parsed","profiles":{
+            "a":policy([rule(10,destination=(400,500))]),
+            "b":policy([rule(20,destination=(443,443),role="Guest",action="ACTION_DENY")])}}
+        result=compare_sequence(parsed,view)
+        self.assertEqual(len(result["explicit_predicate_pairs"]),1)
+        pair=result["explicit_predicate_pairs"][0]
+        self.assertEqual(pair["relationship"],"earlier_contains_later")
+        self.assertEqual((pair["earlier_policy"],pair["later_policy"]),("a","b"))
+        self.assertFalse(pair["same_action_body"])
+        self.assertIn("Cross-policy explicit transport predicates",policy_sequence_detail(result))
+        self.assertFalse(compare_sequence(parsed,view,conflicts={"a":{}})["explicit_predicate_pairs"])
+        self.assertTrue(compare_sequence(parsed,view,limit=0)["explicit_predicate_truncated"])
