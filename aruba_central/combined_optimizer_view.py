@@ -1,0 +1,25 @@
+"""Combined review-only optimization scenario and valid selection download."""
+import json
+from .combined_optimizer import combined_optimization
+from .placement_optimizer import OBJECTIVES
+from .workspace_views import load,url,select
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+from .history_view import private_export
+
+def combined_optimizer_view(workspace,query):
+    loaded,empty=load(workspace,query,"Configuration assessment","assessment")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    objective=query.get("objective","minimize_propagation")
+    body=intro("Combined consolidation scenario","Build a bounded greedy scenario using existing proposal validation. This is not globally optimal and does not authorize changes.",picker)
+    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="combined-optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+'<button>Build scenario</button></form></section>'
+    result=combined_optimization(workspace,name,bundle,objective=objective)
+    body+=metrics([("Selected proposals",len(result["selected"]),"Non-overlapping review gates"),("Conditional reduction",result["conditional_reduction"],"Definitions, excludes assignment objects"),("Alternatives checked",result["attempts"],"Bounded greedy search")])
+    body+='<section><h2>Selected review scenario</h2>'+table(("Profile","Function","Placement","Conditional reduction"),[
+        tr(e(r["module"]+" / "+r["identity"]),e(r["persona"]),e(r["placement"]),str(r["conditional_reduction"])) for r in result["selected"]],search=True)
+    if result["manifest"]:
+        body+=f'<button type="button" id="scenario-manifest" data-manifest="{e(json.dumps(result["manifest"],ensure_ascii=False))}">Download selection manifest</button><script>document.getElementById("scenario-manifest").addEventListener("click",event=>{{const u=URL.createObjectURL(new Blob([event.currentTarget.dataset.manifest],{{type:"application/json"}}));const a=document.createElement("a");a.href=u;a.download="consolidation-selection.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}});</script>'
+        body+=private_export("private-combined-optimization",{"snapshot":name,"scenario":result})
+    body+='</section><section><h2>Excluded proposals</h2>'+table(("Profile","Reason"),[tr(e(r["module"]+" / "+r["identity"]),e(pretty(r["reason"]))) for r in result["skipped"]],search=True)+'</section>'
+    if result["truncated"]:body+='<p class="note">Only the first 20 eligible proposals were considered.</p>'
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Combined consolidation scenario")
