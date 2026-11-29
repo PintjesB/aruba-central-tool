@@ -1,0 +1,151 @@
+{
+  "reviewed_through": "2026-11",
+  "paths": [
+    {
+      "path": "/network-config/v1/dap",
+      "month": "2026-05",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-may-2026.html"
+    },
+    {
+      "path": "/network-config/v1/dap/{name}",
+      "month": "2026-05",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-may-2026.html"
+    },
+    {
+      "path": "/network-config/v1/dap-sla",
+      "month": "2026-05",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-may-2026.html"
+    },
+    {
+      "path": "/network-config/v1/dap-sla/{name}",
+      "month": "2026-05",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-may-2026.html"
+    },
+    {
+      "path": "/network-config/v1/dap-application",
+      "month": "2026-05",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-may-2026.html"
+    },
+    {
+      "path": "/network-config/v1/dap-application/{name}",
+      "month": "2026-05",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-may-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/first-hop-security",
+      "month": "2026-06",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-june-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/first-hop-security/{name}",
+      "month": "2026-06",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-june-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/dos",
+      "month": "2026-06",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-june-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/dos/{name}",
+      "month": "2026-06",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-june-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/hardware-module",
+      "month": "2026-06",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-june-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/hardware-module/{name}",
+      "month": "2026-06",
+      "disposition": "contract_review_required",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-june-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/switch-certificate-usage",
+      "month": "2026-08",
+      "disposition": "certificate_schema_privacy_review",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-august-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/switch-certificate-usage/{name}",
+      "month": "2026-08",
+      "disposition": "certificate_schema_privacy_review",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-august-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/certificate-rcp",
+      "month": "2026-08",
+      "disposition": "vendor_removed_family",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-august-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/certificate-rcp/{name}",
+      "month": "2026-08",
+      "disposition": "vendor_removed_family",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-august-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/device-certificates",
+      "month": "2026-08",
+      "disposition": "vendor_removed_family",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-august-2026.html"
+    },
+    {
+      "path": "/network-config/v1alpha1/device-certificates/{name}",
+      "month": "2026-08",
+      "disposition": "vendor_removed_family",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-august-2026.html"
+    },
+    {
+      "path": "/network-config/v1/cnac-owned-mpsk-reg",
+      "month": "2026-09",
+      "disposition": "privacy_excluded_pending_schema_review",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-september-2026.html"
+    },
+    {
+      "path": "/network-config/v1/cnac-owned-mpsk-reg/{id}",
+      "month": "2026-09",
+      "disposition": "privacy_excluded_pending_schema_review",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-september-2026.html"
+    }
+  ],
+  "contract_notes": [
+    {
+      "month": "2026-08",
+      "topic": "Certificate APIs",
+      "note": "Device Certificate and Certificate Rcp families are removed; Switch Certificate Usage is the documented replacement family. Qualify exact response and privacy before collection.",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-august-2026.html"
+    },
+    {
+      "month": "2026-09",
+      "topic": "VLAN interfaces",
+      "note": "IPv6 prefix delegation fields expanded. Do not normalize omitted fields or infer safe deletion.",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-september-2026.html"
+    },
+    {
+      "month": "2026-10",
+      "topic": "Operational routing and MSP",
+      "note": "New v1 routing and topology reads plus MSP tenant inventory are separate operational candidates; no collection or tenant identity guarantee.",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-october-2026.html"
+    },
+    {
+      "month": "2026-11",
+      "topic": "Monitoring API lifecycle",
+      "note": "Alpha MRT APIs removed; do not generalize removal to alpha configuration APIs. New alert configuration and client fields are not configuration catalog additions.",
+      "source": "https://arubanetworking.hpe.com/techdocs/hpe-central/content/automation/api-change-log-in-november-2026.html"
+    }
+  ]
+}
