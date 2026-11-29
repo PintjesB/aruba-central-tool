@@ -32,7 +32,7 @@ def assignment_plan_view(workspace, query):
     if any(sid not in allowed for sid in targets) or len(targets) > 100 or len(set(targets)) != len(targets):
         raise ValueError("Unknown, duplicate or excessive assignment destinations")
     common = {"snapshot": name, "mode": "plan", "persona": persona, "module": module, "identity": identity}
-    controls = (f'<form class="single-placement-form" style="display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
+    controls = (f'<form class="single-placement-form" data-placement-form style="display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
                 '<div class="filter-bar">' + select("persona", [(p, persona_label(p)) for p in personas], persona, "Device function")
                 + select("module", [("", "Select Library collection")] + [(m, module_label(m)) for m in sorted(modules)], module, "Library collection")
                 + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
@@ -41,35 +41,50 @@ def assignment_plan_view(workspace, query):
                 + '<p class="filter-hint">Apply a changed function or collection before selecting destinations.</p>'
                 + f'<details class="context-help"><summary>Exact destination IDs</summary><label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label></details>')
     scope_groups = defaultdict(list)
+    scope_name_counts = Counter((scopes[sid]["kind"], names[sid]) for sid in allowed)
     for sid in sorted(allowed, key=lambda sid: (scopes[sid]["kind"] == "device", scopes[sid]["kind"], names[sid].casefold(), sid)):
         known, unknown = recipient_sets[sid]
-        scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", names[sid],
+        display = names[sid]
+        if scope_name_counts[(scopes[sid]["kind"], display)] > 1:
+            display += " (" + sid + ")"
+        scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", display,
             f"{len(known)} known · {len(unknown)} unknown", sid in targets))
     body += '<section><h2>Proposed destinations</h2>' + controls + '<div style="width:min(100%,660px)">' + choice_list(
         list(scope_groups.items()), label="Proposed destinations", attribute="data-assignment-target", placeholder="Find a scope") + '</div>'
-    body += '<p><button type="submit">Preview selected scopes</button> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></p></form>'
+    body += '<div class="toolbar"><button id="single-placement-review" type="submit">Preview selected scopes</button><span id="single-placement-count" class="muted" aria-live="polite"></span> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></div><p data-placement-feedback class="placement-feedback" role="status" hidden></p></form>'
     body += """<script>
 (function(){
 const field=document.getElementById('assignment-plan-targets');
 const boxes=Array.from(document.querySelectorAll('[data-assignment-target]'));
-function read(){return new Set(field.value.split(',').map(x=>x.trim()).filter(Boolean));}
-function sync(){const ids=read();boxes.forEach(b=>b.checked=ids.has(b.dataset.assignmentTarget));}
 const form=field.form;
 const originalPersona=form.elements.namedItem('persona').value;
 const originalModule=form.elements.namedItem('module').value;
+const valid=new Set(boxes.map(b=>b.dataset.assignmentTarget));
+function read(){const keys=field.value.split(',').map(x=>x.trim()).filter(Boolean),set=new Set(keys);
+ return keys.length===set.size&&keys.length<=100&&keys.every(key=>valid.has(key))?set:null;}
+function sync(){const ids=read(),stale=form.elements.namedItem('persona').value!==originalPersona;
+ boxes.forEach(b=>{b.checked=!!ids?.has(b.dataset.assignmentTarget);b.disabled=stale||(!!ids&&ids.size>=100&&!b.checked);});
+ document.getElementById('single-placement-count').textContent=ids?ids.size+' selected':'Invalid selection';
+ const review=document.getElementById('single-placement-review');
+ review.disabled=stale||!ids||!ids.size||!form.elements.namedItem('module').value||!form.elements.namedItem('identity').value.trim()||form.elements.namedItem('module').value!==originalModule;
+ const status=form.querySelector('[data-placement-feedback]');
+ status.textContent=!ids?'Invalid destination identifiers. Correct the exact selection or clear it.':ids.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
+ status.hidden=!status.textContent;
+}
 form.elements.namedItem('persona').addEventListener('change',()=>{
- field.value='';sync();
+ field.value='';
  const stale=form.elements.namedItem('persona').value!==originalPersona;
- boxes.forEach(b=>b.disabled=stale);field.readOnly=stale;
+ field.readOnly=stale;sync();
 });
 form.elements.namedItem('module').addEventListener('change',()=>{
  form.elements.namedItem('identity').value='';
  if(form.elements.namedItem('module').value!==originalModule){
   document.getElementById('assignment-plan-identities').replaceChildren();
  }
+ sync();
 });
-boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read();if(b.checked){if(ids.size>=100){b.checked=false;return;}ids.add(b.dataset.assignmentTarget);}else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');}));
-field.addEventListener('input',sync);sync();
+boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read()||new Set();if(b.checked){if(ids.size>=100){b.checked=false;return;}ids.add(b.dataset.assignmentTarget);}else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');sync();}));
+field.addEventListener('input',sync);form.elements.namedItem('identity').addEventListener('input',sync);sync();
 })();
 </script>"""
     body += '<p class="note">This is a local review, not an assignment request. Scope applicability, full recipient coverage, precedence, permissions and deployment behavior are not verified.</p></section>'
@@ -84,7 +99,7 @@ field.addEventListener('input',sync);sync();
         kind="library-assignment-review", title="Bulk assignment planning")
     if exported:
         return export_content
-    body += export_content
+    body += '<div data-placement-results><section class="placement-result-heading"><h2>Submitted review</h2><span class="muted">Exact submitted selection · review only</span></section>' + export_content
     counts = Counter(row["status"] for row in result["recipients"])
     body += metrics([("Distinct observed recipients", len(result["recipients"]), "Union of selected targets"),
                      ("Additional observed recipients", len(result["additional_observed_recipients"]), "Not covered by observed same-profile assignments"),
@@ -148,4 +163,4 @@ field.addEventListener('input',sync);sync();
             tr(e(names[sid]), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
             for sid in result["unknown_members"]], search=True) + '</section>'
     body += '<section><h2>Capture limitations</h2><p>Unresolved relevant existing assignment scopes: ' + str(len(result["unresolved_existing_placements"])) + '. Invalid assignment records in capture: ' + str(result["invalid_assignment_records"]) + '. Existing same-profile assignments with unknown device membership: ' + str(len(result["existing_same_profile_unknown"])) + ' distinct devices. These observations do not establish assignment completeness.</p><p>No operations generated. Review supported scope and module semantics, exact membership, current assignments and deployment before any change.</p></section>'
-    return page("Bulk assignment planning", body, workspace.nav(name), context_title="Bulk assignment planning")
+    return page("Bulk assignment planning", body+"</div>", workspace.nav(name), context_title="Bulk assignment planning")
