@@ -31,8 +31,11 @@ def scope_meta(bundle, persona, sid):
 def same_device(before, after, persona, sid):
     a, b = scope_meta(before, persona, sid), scope_meta(after, persona, sid)
     serial = health_serial(a.get("metadata"))
+    def unique(bundle):
+        return sum(s["kind"]=="device" and health_serial(s.get("metadata"))==serial
+                   for s in bundle["results"].get(persona,{}).get("scopes",[]))==1
     return bool(a.get("kind") == b.get("kind") == "device" and serial
-                and serial == health_serial(b.get("metadata")))
+                and serial == health_serial(b.get("metadata")) and unique(before) and unique(after))
 
 
 def scoped_view(bundle, persona, module, sid, kind):
