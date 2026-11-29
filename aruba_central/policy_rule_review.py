@@ -190,6 +190,8 @@ def rule_review(module, body, limit=2000):
             result["conditional_security_preview"] = {
                 **review_security_rules(candidate,preview,limit), "context":"outer_policy_type_missing"}
         return result
+    from .policy_predicate_review import explicit_predicate_review
+    result["explicit_predicate_review"] = explicit_predicate_review(security["policy-rule"], limit=limit)
     return review_security_rules(security["policy-rule"],result,limit)
 
 
