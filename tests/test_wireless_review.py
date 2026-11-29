@@ -15,10 +15,10 @@ def fixture():
     return {"schema":1,"kind":"configuration_audit","results":{"CAMPUS_AP":{
         "scopes":[{"id":"1","kind":"device","name":"AP1"},{"id":"2","kind":"device","name":"AP2"}],
         "modules":{"wlan-ssids":{"scope_results":[
-            {"scope":"1","local_view":empty,"effective_view":captured({"Office":wlan})},
-            {"scope":"2","local_view":empty,"effective_view":captured({"Office":{**wlan,"default-role":"other"}})}]},
-            "roles":{"scope_results":[{"scope":"1","local_view":empty,"effective_view":captured({"employee":{"name":"employee"}})}]},
-            "server-groups":{"scope_results":[{"scope":"1","local_view":empty,"effective_view":captured({})}]}}}}}
+            {"scope":"1","scope_kind":"device","local_view":empty,"effective_view":captured({"Office":wlan})},
+            {"scope":"2","scope_kind":"device","local_view":empty,"effective_view":captured({"Office":{**wlan,"default-role":"other"}})}]},
+            "roles":{"scope_results":[{"scope":"1","scope_kind":"device","local_view":empty,"effective_view":captured({"employee":{"name":"employee"}})}]},
+            "server-groups":{"scope_results":[{"scope":"1","scope_kind":"device","local_view":empty,"effective_view":captured({})}]}}}}}
 
 
 class WirelessReviewTests(unittest.TestCase):
