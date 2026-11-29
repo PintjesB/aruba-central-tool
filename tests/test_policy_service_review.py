@@ -83,3 +83,22 @@ class ServiceReviewTests(unittest.TestCase):
         for invalid in ({**body,"alg-service":"SIPS"},{**body,"port-range":{"min":443,"operator":None}},
                         {**body,"port-range":{"min":443,"max":443}},{**body,"port-range":{"min":True}}):
             self.assertIsNone(conditional_service_port(invalid))
+
+
+class ServiceComponentRelationshipTests(unittest.TestCase):
+    def test_compare_ports_without_inferring_rule_shadowing(self):
+        from aruba_central.policy_service_review import service_component_relationships
+        def ref(i,service,protocol,ports,status="literal_service_observed"):
+            return {"rule_index":i,"position":10,"service":service,"status":status,
+                    "literal_service":{"protocol":protocol,"port_ranges":ports}}
+        references=[ref(0,"range","tcp",[[80,90]]),ref(1,"specific","tcp",[[85,85]]),
+                    ref(2,"udp","udp",[[85,85]]),ref(3,"partial","tcp",[[89,99]]),
+                    ref(4,"conflict","tcp",[[85,85]],"service_individual_conflict")]
+        report=service_component_relationships(references)
+        self.assertEqual(report["qualified_references"],4)
+        self.assertEqual([(r["left_index"],r["right_index"],r["relationship"]) for r in report["pairs"]],
+                         [(0,1,"left_contains_right"),(0,3,"partial_overlap")])
+        self.assertEqual(report["pairs"][1]["intersection"],[[89,90]])
+        self.assertTrue(all(not row["complete_rule_match_verified"] for row in report["pairs"]))
+        self.assertTrue(service_component_relationships(references,limit=1)["truncated"])
+        self.assertFalse(report["safe_to_apply"])
