@@ -30,3 +30,17 @@ class NetworkGroupWorkbenchTests(unittest.TestCase):
         report=network_group_workbench(bundle)
         self.assertFalse(report["unions"]["pairs"])
         self.assertFalse(report["exclusions"]["rows"])
+
+
+    def test_nested_chains_and_boundaries_remain_unqualified(self):
+        bundle=fixture()
+        profiles={"a":{"exclude":"b"},"b":{"exclude":"c"},"c":{"exclude":"a"},"missing":{"exclude":"absent"}}
+        bundle["library"]["modules"]["net-groups"]={"status":"list_parsed","count_confirmed":True,"profiles":profiles}
+        result=network_group_workbench(bundle)
+        rows={r["identity"]:r["exclusion_chain"] for r in result["definitions"]}
+        self.assertEqual(rows["a"],{"status":"exclusion_cycle","identities":["a","b","c"],"boundary":"a"})
+        self.assertEqual(rows["missing"]["status"],"target_not_observed")
+        self.assertFalse(result["exclusions"]["rows"])
+        bundle["library"]["modules"]["net-groups"]["count_confirmed"]=False
+        rows={r["identity"]:r["exclusion_chain"] for r in network_group_workbench(bundle)["definitions"]}
+        self.assertEqual(rows["missing"]["status"],"target_unqualified")
