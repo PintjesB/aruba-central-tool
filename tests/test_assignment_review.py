@@ -279,3 +279,36 @@ class AssignmentReviewTests(unittest.TestCase):
         self.assertFalse(recipient["operational_vlan"]["usage_verified"])
         bundle["operational_vlans"]["ACCESS_SWITCH"]["5"]["payload"]["vlans"] = [{"id": 20}]
         self.assertEqual(filter_assignment_review(assignment_review(bundle), state="operational_not_observed")["rows"], [])
+
+
+    def test_partial_and_duplicate_effective_collections_never_prove_assignment_absence(self):
+        from aruba_central.assignment_review import filter_assignment_review
+        from test_configuration_history import snapshot
+        data = snapshot()
+        data["library"]["assignments"] = {"status": "response_received", "rows": [
+            {"profile-type": "layer2-vlan", "profile-instance": "20", "device-function": "ACCESS_SWITCH", "scope-id": "4"}]}
+        records = data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        view = records[-1]["effective_view"]
+        view["profiles"].clear()
+        view["count_confirmed"] = True
+        view["pagination_status"] = "request_failed"
+        report = assignment_review(data)
+        self.assertEqual(report["rows"][0]["recipients"][0]["status"], "unverified")
+        data["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {"4": {"layer2-vlan": {"20": {
+            "effective": {"status": "identity_observed", "profile": {"vlan": 20, "name": "Direct only"}}}}}}}}
+        report = assignment_review(data)
+        recipient = report["rows"][0]["recipients"][0]
+        self.assertEqual(recipient["status"], "individual_only")
+        self.assertFalse(recipient["count_confirmed"])
+        self.assertEqual(recipient["individual_body"]["name"], "Direct only")
+        self.assertEqual(len(filter_assignment_review(report, state="individual_only")["rows"]), 1)
+        self.assertEqual(len(filter_assignment_review(report, state="not_visible")["rows"]), 0)
+        view["pagination_status"] = "complete"
+        self.assertEqual(assignment_review(data)["rows"][0]["recipients"][0]["status"], "individual_evidence_conflict")
+        records.append(records[-1])
+        report = assignment_review(data)
+        recipient = report["rows"][0]["recipients"][0]
+        self.assertEqual(recipient["status"], "ambiguous_collection")
+        self.assertEqual(recipient["collection_records"], 2)
+        self.assertEqual(len(filter_assignment_review(report, state="ambiguous_collection")["rows"]), 1)
+        self.assertFalse(report["safe_to_apply"])
