@@ -19,6 +19,9 @@ def role_acl_flow_view(workspace,query):
         if persona!="Library" and not scope:raise ValueError("Choose exact scope")
         report=role_acl_flow(bundle,persona,scope,query["identity"],source_role=query["source_role"],vrf=query["vrf"],destination=query["destination"])
         body+=metrics([("Definition",pretty(report["definition_state"]),"Captured evidence"),("Order","Observed" if report["order_verified"] else "Unqualified","Literal rule positions"),("Resultant permission","Unverified","No enforcement simulation")])
+        coverage=report["literal_coverage"]
+        if coverage:
+            body+='<section><h2>Literal destination coverage</h2><p>Counts describe addresses covered by observed predicates for this role and VRF. Actions may overlap. No resultant permission is inferred.</p>'+metrics([("Permit predicates",coverage["PERMIT"]["addresses"],"Addresses"),("Deny predicates",coverage["DENY"]["addresses"],"Addresses"),("Both actions",coverage["overlap_addresses"],"Overlapping addresses"),("Query size",coverage["query_addresses"],"Addresses")])+'</section>'
         body+='<section><h2>Captured rule occurrences</h2><p>Network input must be an exact CIDR. Partial overlap is not a match for every address, and no resulting action is inferred.</p>'+table(("Position / index","Predicate","Destination prefix","Captured action","Unqualified reason"),[
             tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),e(r["network"] or "Unavailable"),e(r["action"]),e(pretty(r["reason"]))) for r in report["rows"]],search=True)+'</section>'
     return page("Engineering review",body,workspace.nav(name),context_title="Role ACL destination analyzer")
