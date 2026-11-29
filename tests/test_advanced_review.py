@@ -677,3 +677,27 @@ class InterfaceVRFDependencyTests(unittest.TestCase):
         refs=advanced_analysis(bundle)["references"]
         self.assertTrue(all(r["status"]=="conflicting_observation" for r in refs if r["target_module"]=="vrfs"))
         self.assertFalse(dependency_impact(refs,"vrfs","Corporate")["paths"])
+
+
+class AmbiguousMigrationRecipientTests(unittest.TestCase):
+    def test_ambiguous_scope_cannot_be_known_migration_recipient(self):
+        from aruba_central.bulk_review import source_recipient_evidence
+        from aruba_central.migration_review import migration_recipient_review
+        persona = "ACCESS_SWITCH"
+        scopes = [{"id":"1","kind":"global"},{"id":"2","kind":"device","name":"A"},
+                  {"id":"2","kind":"device","name":"B"},{"id":"3","kind":"device"}]
+        entry = {"scopes":scopes}
+        sources = [{"scope":"2","kind":"device"}]
+        for _ in range(2):
+            result = source_recipient_evidence(entry,sources)
+            self.assertFalse(result["known"])
+            self.assertEqual({r["scope"] for r in result["unknown"]},{"2","3"})
+            bundle = {"results":{persona:entry}}
+            usage = {"keep":{"shared_devices":[{"persona":persona,"scope":"2"}]},
+                     "old":{}}
+            assignments = [{"persona":persona,"scope":"2","from":"old"}]
+            result = migration_recipient_review(bundle,usage,"keep",assignments,[],[])
+            self.assertTrue(result["unresolved_recipient_observations"])
+            self.assertTrue(all(r["uncertain_membership"] for r in result["recipient_review"]))
+            self.assertEqual({r["target_visibility"] for r in result["recipient_review"]},{"unverified"})
+            scopes.reverse()
