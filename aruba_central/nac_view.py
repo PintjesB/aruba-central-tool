@@ -13,7 +13,7 @@ def nac_view(workspace, query):
     report = nac_review(bundle)
     from .review_dispositions import snapshot_binding
     binding = snapshot_binding(workspace, name, bundle)
-    if "registration" in query or query.get("export") == "1":
+    if "registration" in query or "policy" in query or query.get("export") == "1":
         if query.get("binding") != binding:
             raise ValueError("NAC evidence or snapshot changed; reopen the worklist")
     if "registration" in query:
@@ -37,10 +37,14 @@ def nac_view(workspace, query):
         body += f'<p><a href="{url(root, "nac", snapshot=name)}">Back to NAC overview</a></p>'
         body += '<section>' + private_export("nac-registration-review", {"snapshot": name, "report": report, "authorization": policies, "bindings": bindings}) + '</section>'
         return page("NAC identities", body, workspace.nav(name))
+    from .nac_policy_review import policy_context_link, policy_review_view
+    if "policy" in query:
+        return policy_review_view(root, name, binding, picker, workspace.nav(name), policies, bindings,
+                                  query["policy"], query.get("rule"))
     selected = query.get("tag")
     if selected is not None:
         from .nac_tag_review import tag_review_view
-        return tag_review_view(root, name, picker, workspace.nav(name), report, bindings, selected)
+        return tag_review_view(root, name, picker, workspace.nav(name), report, bindings, selected, binding)
     rows = report["rows"]
     body = intro("NAC identities", "Review registered MAC addresses, enable state, static tag relationships and identity evidence.", picker)
     body += metrics([("Observed registrations", len(rows), pretty(report["capture_status"])),
@@ -97,7 +101,7 @@ def nac_view(workspace, query):
         tr(e(p["name"]), e(p["type"]), property_table(p["networks"]),
            inspect("Authentication evidence", refs(p["identity_stores"]), "Review stores"))
         for p in policies["authentication"]], search=True) + '</section>'
-    body += '<section><h2>Authorization policies</h2><p>Capture: ' + e(pretty(policies["policy_capture_status"])) + ' · Observed policy order: ' + e(str(policies["policy_order_verified"])) + ' · Count-confirmed policy order: ' + e(str(policies.get("complete_policy_order_observed",False))) + '. Policy and rule applicability are not evaluated against live clients.</p>'
+    body += '<section id="nac-policies"><h2>Authorization policies</h2><p>Capture: ' + e(pretty(policies["policy_capture_status"])) + ' · Observed policy order: ' + e(str(policies["policy_order_verified"])) + ' · Count-confirmed policy order: ' + e(str(policies.get("complete_policy_order_observed",False))) + '. Policy and rule applicability are not evaluated against live clients.</p>'
     policy_rows = []
     for p in policies["policies"]:
         detail = '<h3>Policy preconditions</h3>' + property_table(p["conditions"]) + '<h3>Identity stores</h3>' + refs(p["identity_stores"])
@@ -107,14 +111,14 @@ def nac_view(workspace, query):
             detail += '<h4>Rule position ' + e(rule["position"]) + ' (captured #' + str(rule["captured_index"]+1) + ')</h4><p>Enabled: ' + e(str(rule["enabled"])) + ' · ' + e(pretty(rule["status"])) + '</p>'
             detail += property_table(rule["conditions"]) + '<h4>Explicit rule attributes</h4>' + attrs(rule["attributes"])
             detail += '<h4>Conditional default + rule attributes</h4>' + attrs(rule["combined_candidate_attributes"]) + list_items(rule["gaps"])
-        policy_rows.append(tr(e(p["position"]), e(p["name"]), e(p["type"]), e(str(p["enabled"])),
+        policy_rows.append(tr(e(p["position"]), f'<a href="{url(root, "nac", snapshot=name, policy=p["id"], binding=binding)}">{e(p["name"] or p["id"])}</a>', e(p["type"]), e(str(p["enabled"])),
                               str(len(p["rules"])), inspect("Authorization policy evidence", detail, "Review rules")))
     body += table(("Position", "Policy", "Type", "Enabled", "Observed rules", ""), policy_rows, search=True) + '</section>'
     body += '<section><h2>Tag and policy cross-reference</h2><p>Exact condition values are review candidates only. Attribute semantics and authorization applicability are not established by a matching value.</p>'
     body += table(("Tag", "Registered identity count", "Condition observations", ""), [
         tr(f'<a href="{url(root, "nac", snapshot=name, tag=tag["id"])}">{e(tag["name"] or tag["id"])}</a>', str(tag["registered_id_count"]), str(len(tag["condition_observations"])),
            inspect("Tag condition evidence", table(("Policy", "Rule", "Attribute", "Operator", "Value"), [
-               tr(e(v["policy"]), e(context_label(v)),
+               tr(e(v["policy"]), policy_context_link(root, name, binding, v),
                   e(v["attribute"]), e(v["operator"]), e(v["value"])) for v in tag["condition_observations"]]), "Review"))
         for tag in bindings["tag_summary"]], search=True) + '</section>'
     body += '<section><h2>Configured VLAN enforcement</h2><p>Compare explicit NAC VLAN attributes with captured switch VLAN definitions. A switch without the VLAN is not necessarily an affected switch; actual client location and authorization remain unverified.</p>'
@@ -124,7 +128,7 @@ def nac_view(workspace, query):
         counts = visibility_summary(visibility)
         details = table(("Function", "Switch", "VLAN name", "Visibility"), [
             tr(e(v["persona"]), e(v["device"]), e(v["name"] or ""), badge(pretty(v["status"]))) for v in visibility], search=True)
-        vlan_rows.append(tr(e(target["policy"]), e(context_label(target, "Default")),
+        vlan_rows.append(tr(e(target["policy"]), policy_context_link(root, name, binding, target, "Default"),
                             e(target["value"]), badge(pretty(target["status"])), str(counts["observed"]),
                             str(counts["absent"]), str(counts["other"]),
                             inspect("Switch VLAN evidence", details, "Review")))
@@ -138,7 +142,7 @@ def nac_view(workspace, query):
         detail=('<p>Library: '+e(pretty(evidence["library_status"]))+'</p><p>Other exact names differing in case: '+e(", ".join(evidence["similar_exact_names"]) or "None observed")+'</p>'
                 +table(("Function","Device","Role visibility","Library body comparison"),[
                     tr(e(r["persona"]),e(r["device"]),badge(pretty(r["status"])),e(pretty(r["library_comparison"]))) for r in evidence["devices"]],search=True))
-        role_rows.append(tr(e(target["policy"]),e(context_label(target,"Default")),e(target["name"]),e(target["role_identity"]),
+        role_rows.append(tr(e(target["policy"]),policy_context_link(root,name,binding,target,"Default"),e(target["name"]),e(target["role_identity"]),
                              badge(pretty(target["status"])),str(counts["observed"]),str(counts["absent"]),
                              str(counts["other"]),inspect("Role evidence",detail,"Review")))
     body+=table(("Policy","Rule","Attribute","Exact value","Evidence","Observed","Confirmed absent","Other evidence",""),role_rows,search=True)+'</section>'

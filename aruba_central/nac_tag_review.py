@@ -3,6 +3,7 @@ from collections import Counter
 from .workspace_ui import e, page, intro, metrics, table, tr, badge, inspect, property_table, persona_label, pretty
 from .workspace_views import url
 from .nac_binding_review import context_label, visibility_summary
+from .nac_policy_review import policy_context_link
 
 
 def tag_evidence(registrations, bindings, identity):
@@ -28,7 +29,7 @@ def tag_evidence(registrations, bindings, identity):
             "conditions": conditions, "vlan_targets": vlans, "role_targets": roles, "safe_to_apply": False, "complete": False}
 
 
-def tag_review_view(root, snapshot, picker, nav, registrations, bindings, identity):
+def tag_review_view(root, snapshot, picker, nav, registrations, bindings, identity, binding=""):
     report = tag_evidence(registrations, bindings, identity)
     label = report["tag"].get("name") or identity
     body = intro("NAC tag review", "Trace one captured tag through registration values, exact policy conditions and configured VLAN and role attributes.", picker)
@@ -51,7 +52,7 @@ def tag_review_view(root, snapshot, picker, nav, registrations, bindings, identi
     body += '<section><h2>Registered identities</h2><p>Exact ID, name-only and ambiguous registration observations remain separate.</p>' + table(("Registration", "MAC address", "Registration state", "Tag evidence", "Action"), rows, search=True) + '</section>'
     body += '<section><h2>Policy condition observations</h2><p>Matching captured values do not establish attribute semantics, policy selection, or actual client authorization.</p>' + table(
         ("Policy", "Rule", "Attribute", "Operator", "Value", "Tag identity candidates"),
-        [tr(e(r["policy"]), e(context_label(r)), e(r["attribute"]),
+        [tr(e(r["policy"]), policy_context_link(root, snapshot, binding, r), e(r["attribute"]),
             e(r["operator"]), e(r["value"]), str(len(r["tag_candidates"]))) for r in report["conditions"]], search=True) + '</section>'
     vlan_rows = []
     for target in report["vlan_targets"]:
@@ -61,7 +62,7 @@ def tag_review_view(root, snapshot, picker, nav, registrations, bindings, identi
             tr(e(r["device"]), e(persona_label(r["persona"])), badge(pretty(r["status"])),
                f'<a href="{url(root, "report", snapshot=snapshot, persona=r["persona"], scope=r["scope"], module="layer2-vlan", view="all")}">VLAN configuration</a>')
             for r in visibility], search=True)
-        vlan_rows.append(tr(e(target["policy"]), e(context_label(target, "Policy default")),
+        vlan_rows.append(tr(e(target["policy"]), policy_context_link(root, snapshot, binding, target, "Policy default"),
                             e(target["value"]), e(pretty(target["status"])),
                             str(counts["observed"]), str(counts["absent"]), str(counts["other"]),
                             inspect("VLAN evidence", details, "Review switches")))
