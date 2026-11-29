@@ -233,3 +233,18 @@ class EngineeringQualificationTests(unittest.TestCase):
         self.assertEqual(result["policy_rules"]["observations"],0)
         self.assertEqual(result["policy_predicate_patterns"],patterns)
         self.assertEqual(result["policy_sequences"]["library_preview_distinct_candidate_bodies"],1)
+
+
+    def test_explicit_predicate_counts_separate_capture_and_library_preview(self):
+        from aruba_central.assessment_review import explicit_predicate_counts
+        pairs=[{"relationship":"earlier_contains_later","same_action_body":True,"private":"private-marker"},
+               {"relationship":"private-marker","same_action_body":False}]
+        rules=[{"explicit_predicate_review":{"qualified_rules":2,"unqualified_rules":1,"truncated":True,"pairs":pairs}}]
+        seq={"references":[{"explicit_predicate_count":2}],"explicit_predicate_pairs":pairs}
+        sequences=[{**seq,"library_preview":{**seq,"explicit_predicate_truncated":True}}]
+        result=explicit_predicate_counts(rules,sequences)
+        self.assertEqual(result["captured_policy"]["qualified_rules"],2)
+        self.assertEqual(result["captured_policy"]["relationships"]["other"],1)
+        self.assertEqual(result["captured_sequence"]["qualified_rule_occurrences"],2)
+        self.assertEqual(result["library_sequence_preview"]["truncated_captures"],1)
+        self.assertNotIn("private",json.dumps(result))
