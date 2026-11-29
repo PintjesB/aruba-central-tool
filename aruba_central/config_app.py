@@ -1489,9 +1489,23 @@ def handler_for(workspace):
                         delete_collection(workspace.directory,form["collection_id"])
                         query={"snapshot":form["snapshot"],"mode":"audit-collections"}
                     else:
-                        if operation not in ("evaluate","save") or set(form)!={"snapshot","collection"} or len(form["collection"].encode("utf-8"))>16000:
+                        if operation not in ("evaluate","save","xlsx") or set(form)!={"snapshot","collection"} or len(form["collection"].encode("utf-8"))>16000:
                             raise ValueError("Invalid audit collection form")
                         document=json.loads(form["collection"])
+                        if operation=="xlsx":
+                            from .audit_rule_collections import evaluate_collection
+                            from .private_xlsx import audit_collection_xlsx
+                            bundle=workspace.reviewed_snapshot(form["snapshot"])
+                            data=audit_collection_xlsx(form["snapshot"],document,evaluate_collection(bundle,document))
+                            self.send_response(200)
+                            self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                            self.send_header("Content-Disposition",'attachment; filename="private-configuration-audit.xlsx"')
+                            self.send_header("Cache-Control","no-store")
+                            self.send_header("X-Content-Type-Options","nosniff")
+                            self.send_header("Content-Length",str(len(data)))
+                            self.end_headers()
+                            self.wfile.write(data)
+                            return
                         if operation=="evaluate":
                             self.reply(collection_view(workspace,{"snapshot":form["snapshot"]},document))
                             return
