@@ -161,3 +161,37 @@ def destination_options_review(bundle,finding,*,option_limit=12,reference_limit=
                         "counts":review["counts"],"examples":problems[:10],
                         "truncated":review["truncated"],"additional_examples":max(0,len(problems)-10)})
     return {"options":options,"truncated":len(candidates)>option_limit}
+
+
+def destination_changes(before,after,*,limit=20):
+    """Compare exact context/field/target keys; changed bodies remain visible
+    even when both sides have the same positive qualification state."""
+    def index(report):
+        grouped=defaultdict(list)
+        for row in report["references"]:
+            key=canonical([row["persona"],row["scope"],row["target_module"],
+                           row["path"],row.get("target"),row.get("target_member_ranges")])
+            grouped[key].append(row)
+        return grouped
+    old,new=index(before),index(after)
+    rows=[]
+    total=0
+    for key in sorted(old.keys()|new.keys()):
+        a,b=old.get(key,[]),new.get(key,[])
+        if sorted(map(canonical,a))==sorted(map(canonical,b)):
+            continue
+        total+=1
+        if len(rows)>=limit:
+            continue
+        exemplar=(a or b)[0]
+        def state(values):
+            if not values:
+                return "not_in_review"
+            if len(values)!=1:
+                return "ambiguous_observations"
+            return values[0]["status"]
+        left,right=state(a),state(b)
+        rows.append({**{k:exemplar[k] for k in ("persona","scope","target_module","target","path")},
+                     "before_status":left,"after_status":right if left!=right else right+" (evidence changed)",
+                     "before":a,"after":b})
+    return {"total":total,"rows":rows,"truncated":total>len(rows) or before["truncated"] or after["truncated"]}
