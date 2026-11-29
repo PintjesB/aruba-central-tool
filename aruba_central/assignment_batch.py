@@ -46,7 +46,34 @@ def assignment_batch_review(bundle, persona, profiles, targets):
         by_module[module].append(identity)
     atomic = [{"module": module, "identities": identities}
               for module, identities in sorted(by_module.items()) if module in ATOMIC and len(identities) > 1]
+    from .advanced_review import profile_reference_observations
+    from .central_tool import profile_body
+    from .dependency_evidence import reference_semantics
+    from .standard_evidence import conflicting_profiles
     edges = {}
+    def edge_for(target, consumer):
+        return edges.setdefault((target, consumer), {"prerequisite": list(target), "consumer": list(consumer),
+                          "devices": set(), "states": Counter(), "paths": set(), "library_paths": set(),
+                          "library_source_conflict": False})
+    # Direct literal definitions remain reviewable even when the destination
+    # has no known recipients. Do not use a Library VLAN display-name mapping
+    # as a recipient's named mapping, and do not expand VLAN set membership
+    # into prerequisite relationships.
+    known_ids = {identity for module, identity in selected if module == "layer2-vlan"}
+    for module, identity in sorted(selected):
+        consumer = (module, identity)
+        collection = library[module]
+        source_conflict = bool(conflicting_profiles(bundle, "Library", module, "", collection, {identity}, side="library"))
+        for target_module, name, path in profile_reference_observations(
+                module, identity, profile_body(collection["profiles"][identity]), {}, known_ids=known_ids):
+            target = (target_module, name)
+            if target not in selected or reference_semantics({"source_module": module, "target_module": target_module,
+                                                             "path": path}) != "direct_or_unclassified":
+                continue
+            edge = edge_for(target, consumer)
+            edge["library_paths"].add(tuple(path))
+            edge["paths"].add(tuple(path))
+            edge["library_source_conflict"] = source_conflict
     for plan in plans:
         consumer = (plan["module"], plan["identity"])
         for row in plan["dependencies"]["rows"]:
@@ -56,8 +83,7 @@ def assignment_batch_review(bundle, persona, profiles, targets):
                 continue
             # A proposed reference to a selected profile is still only an
             # observed reference candidate, even if its current target is missing.
-            edge = edges.setdefault((target, consumer), {"prerequisite": list(target), "consumer": list(consumer),
-                                                        "devices": set(), "states": Counter(), "paths": set()})
+            edge = edge_for(target, consumer)
             edge["devices"].add(row["device"])
             edge["states"][row["status"]] += 1
             edge["paths"].add(tuple(row["path"]))
@@ -74,7 +100,9 @@ def assignment_batch_review(bundle, persona, profiles, targets):
         remaining.difference_update(ready)
     observed_edges = [{"prerequisite": edge["prerequisite"], "consumer": edge["consumer"],
                        "devices": sorted(edge["devices"]), "states": dict(sorted(edge["states"].items())),
-                       "paths": [list(path) for path in sorted(edge["paths"], key=str)]}
+                       "paths": [list(path) for path in sorted(edge["paths"], key=str)],
+                       "library_paths": [list(path) for path in sorted(edge["library_paths"], key=str)],
+                       "library_source_conflict": edge["library_source_conflict"]}
                       for _, edge in sorted(edges.items())]
     return {"persona": persona, "targets": sorted(targets), "profiles": [list(row) for row in sorted(selected)],
             "plans": plans, "known_recipient_count": len(known),
