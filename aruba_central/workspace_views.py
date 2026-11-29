@@ -1995,7 +1995,7 @@ def library_view(workspace, query):
                        str(len(view["profiles"])) if view["status"] == "list_parsed" else "Unavailable",
                        status(view["status"])))
     body = intro("Library", "Shared profiles and their observed assignments.", picker)
-    actions = []
+    actions = [f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",**({"module":module} if module else {}))}">Assignment matrix</a>']
     if "net-services" in modules and module in ("", "net-services"):
         actions.append(f'<a class="button" href="{url(root, "library", snapshot=name, mode="services")}">Review service port relationships</a>')
     if "net-groups" in modules and module in ("","net-groups"):
