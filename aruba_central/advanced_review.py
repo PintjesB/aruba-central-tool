@@ -110,6 +110,19 @@ def explicit_references(value, path=(), module=None):
             # https://developer.arubanetworks.com/new-central-config/reference/replaceloopbackinterfacesinterfacebyid
             elif module in ("ethernet-interfaces", "portchannels", "vlan-interfaces", "loopback-interfaces") and not path and key == "vrf-forwarding":
                 yield "vrfs", item if isinstance(item, str) and item.strip() else None, here
+            # Explicit service VRF dependencies from the Central configuration schemas.
+            # https://developer.arubanetworks.com/new-central/docs/profile-operations
+            # https://developer.arubanetworks.com/new-central-config/reference/createntpprofilebyid
+            # https://developer.arubanetworks.com/new-central-config/reference/replacesnmpprofilebyid
+            elif key == "vrf" and ((module == "ntp" and not path) or
+                                  (module == "dns" and len(path) == 2 and path[0] == "resolver" and type(path[1]) is int)):
+                yield "vrfs", item if isinstance(item, str) and item.strip() else None, here
+            elif module == "snmp" and not path and key == "vrf":
+                if isinstance(item, list):
+                    for i, member in enumerate(item):
+                        yield "vrfs", member if isinstance(member, str) and member.strip() else None, here + (i,)
+                else:
+                    yield "vrfs", None, here
             elif module == "net-groups" and not path and key == "exclude":
                 yield "net-groups", item if isinstance(item, str) and item.strip() else None, here
             # HPE server-group schema: ordered members refer to auth-server
