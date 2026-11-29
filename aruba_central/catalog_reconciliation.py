@@ -72,6 +72,35 @@ def compare_catalogs(previous,current):
             "complete":False,"safe_to_collect":False}
 
 
+def version_candidates(catalog):
+    """Compare documented alternative versions without inferring compatibility.
+
+    Match exact normalized resource/selector suffixes only; a similarly
+    named resource or changed selector is not an equivalent endpoint.
+    """
+    grouped = {}
+    for path, query in sorted(get_signatures(catalog)):
+        _, _, version, resource = path.split("/", 3)
+        grouped.setdefault(resource, {}).setdefault(version, set()).add(query)
+    rows = []
+    for resource, versions in sorted(grouped.items()):
+        if len(versions) < 2:
+            continue
+        common = set.intersection(*versions.values())
+        identical = all(variants == next(iter(versions.values())) for variants in versions.values())
+        rows.append({"resource": "/" + resource,
+                     "versions": [{"version": version,
+                                   "path": "/network-config/" + version + "/" + resource,
+                                   "query_variants": [list(keys) for keys in sorted(variants)]}
+                                  for version, variants in sorted(versions.items())],
+                     "query_relationship": "identical_documented_keys" if identical else
+                                           "shared_and_different_variants" if common else "no_identical_variant",
+                     "shared_query_variants": [list(keys) for keys in sorted(common)],
+                     "response_equivalence_verified": False,
+                     "safe_to_collect": False})
+    return rows
+
+
 def release_review(catalog=None):
     catalog=json.loads(PINNED.read_text(encoding="utf-8")) if catalog is None else catalog
     notes=json.loads(NOTES.read_text(encoding="utf-8"))
@@ -82,6 +111,7 @@ def release_review(catalog=None):
         path=normalized_path(row["path"])
         result.append({**row,"catalog_state":"pinned" if path in pinned else "supplemental" if path in supplements else "not_listed"})
     return {"reviewed_through":notes["reviewed_through"],"paths":result,"contract_notes":notes["contract_notes"],
+            "version_candidates":version_candidates(catalog),
             "complete":False,"safe_to_collect":False}
 
 
