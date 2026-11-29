@@ -32,7 +32,7 @@ class ProjectImportTests(unittest.TestCase):
                         view.wait_for_function("document.querySelector('#project-import-status').textContent.startsWith('Selection loaded')")
                         self.assertEqual(json.loads(view.locator("#create-project-form textarea[name=manifest]").input_value()),manifest)
                     view.set_content(plan_form(w,"/"+w.token+"/",name))
-                    view.evaluate("HTMLFormElement.prototype.submit=function(){window.submitted=this.elements.manifest.value;}")
+                    view.evaluate("() => { HTMLFormElement.prototype.submit=function(){window.submitted=this.elements.manifest.value;}; }")
                     view.locator("#verification-file").set_input_files({"name":"selection.json","mimeType":"application/json","buffer":json.dumps(manifest).encode()})
                     view.locator('input[name=confirmed]').check()
                     view.locator('#verify-exported-plan button[type=submit]').click()
