@@ -15,7 +15,7 @@ def routing_review_view(workspace, query):
     body += f'<p><a href="{url(root,"scopes",snapshot=name)}">Return to inventory</a></p>'
     functions = {p: entry for p, entry in bundle["results"].items() if p in ROUTING_FUNCTIONS}
     if not functions:
-        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name))
+        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration")
     persona = query.get("persona") or sorted(functions)[0]
     if persona not in functions:
         raise ValueError("Unknown routing function")
@@ -33,7 +33,7 @@ def routing_review_view(workspace, query):
         from .routing_fleet_review_view import routing_fleet_view
         body += routing_fleet_view(root,name,bundle,persona,query.get("fleet_module",""),query.get("fleet_identity",""),
                                    query.get("variant_a",""),query.get("variant_b",""),query.get("fleet_cohort",""))
-        return page("Scopes",body,workspace.nav(name))
+        return page("Scopes",body,workspace.nav(name), context_title="Routing configuration")
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
     all_rows = rows
@@ -79,4 +79,4 @@ def routing_review_view(workspace, query):
             fleet_target = url(root,"scopes",snapshot=name,mode="routing",persona=persona,fleet_module=module,fleet_identity=identity,fleet_cohort=query.get("fleet_cohort",""))
             body += f'<p><a href="{fleet_target}#routing-fleet-comparison">Compare this profile across devices</a></p>'
         body += f'<p><a href="{url(root,"impact",snapshot=name,module=module,identity=identity,persona=persona,scope=device)}">Trace observed dependencies</a></p></section>'
-    return page("Scopes",body,workspace.nav(name))
+    return page("Scopes",body,workspace.nav(name), context_title="Routing configuration")

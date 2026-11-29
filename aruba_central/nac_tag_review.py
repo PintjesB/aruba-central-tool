@@ -86,4 +86,4 @@ def tag_review_view(root, snapshot, picker, nav, registrations, bindings, identi
     body += '<section><h2>Role attributes in matching policy contexts</h2><p>Explicit role attributes and exact value candidates are separate evidence. Matching policy context does not establish a tag-to-role assignment or client authorization.</p>' + table(
         ("Policy", "Context", "Attribute", "Exact value", "Attribute evidence", "Observed", "Count-confirmed absent", "Other evidence", "Action"), role_rows, search=True) + '</section>'
     body += '<section><h2>Captured tag definition</h2>' + property_table(report["tag"]) + '</section>'
-    return page("NAC identities", body, nav)
+    return page("NAC identities", body, nav, context_title="NAC tag review")

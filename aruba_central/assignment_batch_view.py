@@ -16,7 +16,7 @@ def assignment_batch_view(workspace, query):
     body += f'<p><a href="{url(root,"assignments",snapshot=name,mode="plan")}">Single-profile planning</a> · <a href="{url(root,"assignments",snapshot=name)}">Observed assignments</a></p>'
     personas = sorted(bundle["results"])
     if not personas:
-        return page("Library assignments",body,workspace.nav(name))
+        return page("Library assignments",body,workspace.nav(name), context_title="Multi-profile placement")
     persona = query.get("persona") or personas[0]
     if persona not in personas:
         raise ValueError("Unknown device function")
@@ -76,7 +76,7 @@ def assignment_batch_view(workspace, query):
     if not selected or not targets:
         if query.get("export"):
             raise ValueError("Select profiles and destinations before exporting")
-        return page("Library assignments",body,workspace.nav(name))
+        return page("Library assignments",body,workspace.nav(name), context_title="Multi-profile placement")
     result = assignment_batch_review(bundle,persona,sorted(selected),targets)
     from .management_review_export import management_export
     exported, content = management_export(workspace,root,name,bundle,picker,"assignments",selection,result,query,
@@ -113,4 +113,4 @@ def assignment_batch_view(workspace, query):
     body += '<section><h2>Individual profile reviews</h2><p>Every profile retains its original destination, recipient, committed and dependency evidence. No combined deployment is simulated.</p>'+table(
         ("Profile","Known devices","Unknown membership","Different effective bodies","Unqualified effective evidence","Reference gaps","Truncated devices","Review"),
         [summary(plan) for plan in result["plans"]],search=True)+'</section>'
-    return page("Library assignments",body,workspace.nav(name))
+    return page("Library assignments",body,workspace.nav(name), context_title="Multi-profile placement")

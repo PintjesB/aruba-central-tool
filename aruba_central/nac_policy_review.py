@@ -93,4 +93,4 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
         rows.append(tr("Role",e(target["role_identity"]),badge(pretty(target["status"])),
                        str(counts["observed"]),str(counts["absent"]),str(counts["other"])))
     body += table(("Target","Configured value","Evidence","Observed","Count-confirmed absent","Other evidence"),rows,search=True)
-    return page("NAC identities", body + '</section>', nav)
+    return page("NAC identities", body + '</section>', nav, context_title="NAC policy evidence")
