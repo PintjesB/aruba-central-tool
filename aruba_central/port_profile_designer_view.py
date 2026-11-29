@@ -1,5 +1,5 @@
 """Private port profile field design, without mutation payload generation."""
-from .port_profile_designer import design_port_profile
+from .port_profile_designer import design_port_profile,port_choices
 from .advanced_review import PORT_FIELDS
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
@@ -15,11 +15,26 @@ def port_designer_view(workspace,query):
     persona=query.get("persona") or functions[0]
     if persona not in functions:raise ValueError("Unknown port function")
     ports=query.get("ports","");fields=query.get("fields","switchport,poe,lldp")
-    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
+    body+=f'<section><form method="get" id="port-design-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
     body+=select("persona",[(p,p) for p in functions],persona,"Function")
     body+=f'<label>Scope ID:port, one per line<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><button>Design candidate</button></form>'
     body+='<p><small>Available field candidates: '+e(", ".join(sorted(PORT_FIELDS-{"routing"})))+'. This is an exact captured field comparison, not a validated API payload.</small></p></section>'
-    if ports:
+    device=query.get("device","")
+    keyword=query.get("port_q","")
+    choices=[("", "Choose captured device")]+[(s["id"],s.get("name") or s["id"]) for s in bundle["results"][persona]["scopes"] if s["kind"]=="device"]
+    body+=f'<section><h2>Find captured ports</h2><form method="get" id="port-search-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer"><input type="hidden" name="persona" value="{e(persona)}"><input type="hidden" name="ports" value="{e(ports)}"><input type="hidden" name="fields" value="{e(fields)}"><input type="hidden" name="action" value="search">'
+    body+=select("device",choices,device,"Device")+f'<label>Port identity contains<input name="port_q" maxlength="128" value="{e(keyword)}"></label><button>Find ports</button></form>'
+    if device:
+        found=port_choices(bundle,persona,device,keyword=keyword)
+        body+='<p>'+e(pretty(found["collection_state"]))+' · '+str(found["total"])+' matching captured ports</p>'+table(("Port","Evidence","Select"),[tr(e(row["identity"]),e(pretty(row["state"])),f'<button type="button" data-add-port="{e(device+":"+row["identity"])}">Add port</button>' if row["state"]=="definition_observed" else "Review required") for row in found["rows"]])
+        if found["truncated"]:body+='<p class="note">Refine the search to view remaining captured ports.</p>'
+    body+="""<script>
+    const designForm=document.getElementById('port-design-form'), searchForm=document.getElementById('port-search-form');
+    document.querySelectorAll('[data-add-port]').forEach(button=>button.addEventListener('click',()=>{const input=designForm.elements.ports;const rows=input.value.split(/\\r?\\n/).filter(Boolean);if(!rows.includes(button.dataset.addPort)){rows.push(button.dataset.addPort);input.value=rows.join('\\n');}button.textContent='Added';}));
+    searchForm.addEventListener('submit',()=>{searchForm.elements.ports.value=designForm.elements.ports.value;searchForm.elements.fields.value=designForm.elements.fields.value;});
+    </script>"""
+    body+='</section>'
+    if ports and query.get("action")!="search":
         if len(ports)>4096 or len(fields)>512:raise ValueError("Selection too large")
         pairs=[tuple(line.strip().split(":",1)) for line in ports.splitlines() if line.strip()]
         if any(len(pair)!=2 or not all(pair) for pair in pairs):raise ValueError("Use scope ID:port per line")
