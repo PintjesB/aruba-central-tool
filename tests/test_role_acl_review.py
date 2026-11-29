@@ -72,3 +72,31 @@ class RoleACLTests(unittest.TestCase):
         self.assertEqual(result["unsupported_reasons"],{"acl_predicate_unqualified":5})
         invalid=acl_prefix_review({"acl-type":"OTHER","rules":[rule(1,host)]})
         self.assertEqual(invalid["acl_unsupported_reasons"],{"family_unqualified":1})
+
+
+    def test_combined_prefix_coverage_requires_same_context_and_complete_union(self):
+        def network(address,prefix):
+            return {"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":address,"ipv4-prefix":prefix}
+        rules=[rule(10,network("192.0.2.0",25)),rule(20,network("192.0.2.128",25),action="DENY"),
+               rule(30,network("192.0.2.0",24))]
+        body={"acl-type":"ACL_IPV4","rules":rules}
+        result=rule_review("role-acls",body)
+        rows=result["combined_prefix_coverage"]
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["later_position"],30)
+        self.assertEqual([r["position"] for r in rows[0]["earlier_components"]],[10,20])
+        self.assertFalse(rows[0]["all_observed_actions_match"])
+        self.assertFalse(rows[0]["resultant_behavior_verified"])
+        self.assertFalse(rows[0]["safe_to_apply"])
+        rules[1]["vrf"]="other"
+        self.assertFalse(acl_prefix_review(body)["combined_prefix_coverage"])
+        rules[1]["vrf"]="default"
+        rules[1]["destination"]=network("192.0.2.128",26)
+        self.assertFalse(acl_prefix_review(body)["combined_prefix_coverage"])
+        rules[1]["destination"]=network("192.0.2.128",25)
+        self.assertTrue(acl_prefix_review(body,limit=0)["combined_prefix_coverage_truncated"])
+
+    def test_malformed_acl_family_is_unqualified(self):
+        result=acl_prefix_review({"acl-type":[],"rules":[rule(1,{"address-type":"ADDRESS_HOST","ipv4-address":"192.0.2.1"})]})
+        self.assertFalse(result["order_verified"])
+        self.assertEqual(result["acl_unsupported_reasons"],{"family_unqualified":1})
