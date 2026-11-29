@@ -38,6 +38,14 @@ def network_group_workbench_view(workspace,query):
         tr(link(r["group"]),link(r["excluded_group"]),e(r["removed_address_count"]),e(r["remaining_address_count"])) for r in result["exclusions"]["rows"]],search=True)+'</section>'
     if result["unions"]["truncated"] or result["exclusions"]["truncated"]:
         body+='<p class="note">Comparison limit reached.</p>'
+    chains=[r for r in result["definitions"] if "exclusion_chain" in r and
+            (len(r["exclusion_chain"]["identities"])>1 or r["exclusion_chain"]["status"]!="chain_observed")]
+    if chains:
+        body+='<section><h2>Captured exclusion chains</h2><p>Only exact same-context definitions are followed. A chain does not establish effective matching.</p>'+table(
+            ("Root group","Observed chain","Evidence","Unqualified boundary"),[
+            tr(link(r["identity"]),e(" → ".join(r["exclusion_chain"]["identities"])),
+               e(pretty(r["exclusion_chain"]["status"])),e(r["exclusion_chain"]["boundary"] or "None"))
+            for r in chains],search=True)+'</section>'
     body+='<section><h2>Captured definitions</h2>'+table(("Group","Evidence","Qualified items","Unqualified items","Components","Dependencies"),[
         tr(link(r["identity"]),e(pretty(r["state"])),str(r.get("qualified_items","Unavailable")),
            str(r.get("unqualified_items","Unavailable")),property_table(r.get("components",{})),
