@@ -179,3 +179,21 @@ Every engineering finding must expose the evidence, a useful next action, the af
 - [ ] Extend professional exports and customer-snapshot usability acceptance.
 
 All review tools remain Central-only and offline unless separately qualified. No write or rollback authorization follows from these additions.
+
+
+## Integrated engineering workflow acceptance
+
+- [x] Multi-hop exact-context dependency exploration.
+- [x] Bounded greedy combined consolidation scenarios, existing manifest validation and additional-recipient review controls.
+- [x] Persistent private snapshot-bound engineering projects with preflight and manual outcome verification workflows.
+- [x] Reusable local typed audit rule collections and exact cohort/profile filtering.
+- [x] Conditional existing-ancestor inheritance review for supported additive families.
+- [x] Literal role ACL destination and exact structural NAC condition investigation.
+- [x] Native private architecture XLSX export.
+- [ ] Qualify actual prospective assignment/membership changes by module and scope semantics.
+- [ ] Extend audit rule management, exceptions, historical results and multi-customer standards without sharing private selectors.
+- [ ] Expand combined scenarios and independently validate optimizer quality on representative customer captures.
+- [ ] Expand professional exports and real customer-snapshot usability acceptance.
+- [ ] Qualify Central operational data, live verification, isolated change execution and rollback.
+
+No executable configuration adapter, new live request or production change is authorized by these review features.
