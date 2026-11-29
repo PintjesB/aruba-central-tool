@@ -816,3 +816,41 @@ class ConsolidationTests(unittest.TestCase):
         data["keyed_profile_details"] = {}
         other = next(f for f in profile_recommendations(data) if f["identity"] == "20")
         self.assertNotIn("protected_svi_review", other)
+
+
+    def test_duplicate_source_collection_is_not_a_reusable_local_candidate(self):
+        data = fixture()
+        entry = data["results"]["ACCESS_SWITCH"]
+        rows = entry["modules"]["layer2-vlan"]["scope_results"]
+        rows.append(copy.deepcopy(next(r for r in rows if r["scope"] == "3")))
+        findings = profile_recommendations(data)
+        repeated = next(f for f in findings if f["identity"] == "20")
+        self.assertNotEqual(repeated["action"], "promote_local")
+        self.assertEqual([s["scope"] for s in repeated["sources"]], ["4"])
+        self.assertIn("3", {d["scope"] for d in repeated["observed_devices"]["unknown"]})
+
+    def test_partial_pagination_does_not_establish_absent_recipient(self):
+        data = fixture()
+        rows = data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for sid in ("2", "5"):
+            row = next(r for r in rows if r["scope"] == sid)
+            row["effective_view"] = {"status":"list_parsed","profiles":{}, "count_confirmed":True,
+                                     "pagination_status":"request_failed"}
+        repeated = next(f for f in profile_recommendations(data) if f["identity"] == "20")
+        self.assertEqual({d["scope"] for d in repeated["observed_devices"]["unknown"]}, {"5"})
+        self.assertEqual(next(s["effective"] for s in repeated["scope_references"] if s["scope"] == "2"), "unknown")
+
+    def test_duplicate_destination_is_excluded_from_promotion_options(self):
+        data = fixture()
+        entry = data["results"]["ACCESS_SWITCH"]
+        for scope in entry["scopes"]:
+            if scope["id"] in ("3", "4"):
+                scope["metadata"] = {"siteId":"2"}
+        rows = entry["modules"]["layer2-vlan"]["scope_results"]
+        rows.append(copy.deepcopy(next(r for r in rows if r["scope"] == "2")))
+        repeated = next(f for f in profile_recommendations(data) if f["identity"] == "20")
+        self.assertEqual(repeated["action"], "promote_local")
+        self.assertNotIn("2", {s["scope"] for s in repeated["placement_options"]})
+        blocked = next(s for s in repeated["blocked_destinations"] if s["destination"] == "2")
+        self.assertTrue(blocked["ambiguous_collection"])
+        self.assertFalse(repeated["safe_to_apply"])

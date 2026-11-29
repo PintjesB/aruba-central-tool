@@ -3,6 +3,7 @@ from collections import defaultdict
 import hashlib
 
 from .central_tool import canonical, field_differences, profile_body, assess_vlan_reference, PERSONAS
+from .standard_evidence import collection_count_qualified
 
 # Full device/system identity, physical interfaces and routed topology are
 # deliberately excluded from generic reusable-profile promotion.
@@ -187,9 +188,15 @@ def profile_recommendations(bundle):
             if module not in REUSABLE or data.get("device_scope_only"):
                 continue
             scopes = data["scope_results"]
-            by_scope = {s["scope"]: s for s in scopes}
+            records = defaultdict(list)
+            for scope in scopes:
+                records[scope["scope"]].append(scope)
+            # Never choose a collection observation by arrival order. A duplicate
+            # source is not a migration candidate and a duplicate destination
+            # has unknown effective state.
+            by_scope = {sid: rows[0] for sid, rows in records.items() if len(rows) == 1}
             effective_signatures = {}
-            qualified = [s for s in scopes if s.get("review", {}).get("qualified")]
+            qualified = [s for s in by_scope.values() if s.get("review", {}).get("qualified")]
             groups = defaultdict(list)
             variants = defaultdict(set)
             for scope in qualified:
@@ -226,7 +233,7 @@ def profile_recommendations(bundle):
                     if evidence.get("status") != "list_parsed":
                         state = "unknown"
                     elif identity not in evidence["profiles"]:
-                        state = "absent" if evidence.get("count_confirmed") is True else "unknown"
+                        state = "absent" if collection_count_qualified(evidence) else "unknown"
                     elif effective_signature(sid, identity, evidence) == signature:
                         state = "matching"
                     else:
@@ -240,7 +247,7 @@ def profile_recommendations(bundle):
                     if evidence.get("status") != "list_parsed":
                         state = "unknown"
                     elif identity not in evidence["profiles"]:
-                        state = "absent" if evidence.get("count_confirmed") is True else "unknown"
+                        state = "absent" if collection_count_qualified(evidence) else "unknown"
                     elif effective_signature(scope["id"], identity, evidence) == signature:
                         state = "matching"
                     else:
@@ -340,7 +347,7 @@ def profile_recommendations(bundle):
                             stored = view.get("profiles", {}).get(identity)
                             if isinstance(stored, dict):
                                 differences = field_differences(profile_body(stored), profile_body(body))
-                            elif view.get("count_confirmed") is True:
+                            elif collection_count_qualified(view):
                                 differences = field_differences({}, profile_body(body))
                                 if not differences:
                                     differences = [{"path": [], "kind": "missing_local", "local_type": "missing",
@@ -377,9 +384,11 @@ def profile_recommendations(bundle):
                         row = by_scope.get(sid, {})
                         discrepancies = destination_conflicts(persona, sid, [(k, row.get(k + "_view", {})) for k in ("local", "effective")])
                         collisions = existing_definition_conflicts(persona, sid, "local", row.get("local_view", {}))
-                        if discrepancies or collisions:
+                        ambiguous = len(records[sid]) > 1
+                        if discrepancies or collisions or ambiguous:
                             blocked_destinations.append({"destination": sid, "name": option["name"], "kind": option["kind"],
-                                                         "individual_conflicts": discrepancies, "existing_definition_conflicts": collisions})
+                                                         "individual_conflicts": discrepancies, "existing_definition_conflicts": collisions,
+                                                         "ambiguous_collection": ambiguous})
                         else:
                             eligible.append(option)
                     placements = eligible
@@ -390,6 +399,8 @@ def profile_recommendations(bundle):
                                                      "individual_conflicts": discrepancies, "existing_definition_conflicts": collisions})
                     if any(d["individual_conflicts"] for d in blocked_destinations):
                         conflicts.append("Some promotion destinations have contradictory individual configuration evidence and are excluded from review selection.")
+                    if any(d.get("ambiguous_collection") for d in blocked_destinations):
+                        conflicts.append("Duplicate destination collection observations are ambiguous; these destinations are excluded from review selection.")
                     if any(d.get("existing_definition_conflicts") for d in blocked_destinations):
                         conflicts.append("Some destinations contain an existing different committed definition; consolidation must not overwrite it.")
                     exact = next((p for p in placements if p["membership_status"] == "exact_observed_recipient_set"
