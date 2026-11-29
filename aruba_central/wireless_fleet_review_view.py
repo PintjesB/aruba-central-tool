@@ -1,8 +1,8 @@
 """Private cross-AP review, independent of runtime WLAN behavior."""
 from collections import Counter
 from .wireless_fleet_review import ssid_fleet
-from .workspace_ui import e, metrics, pretty, property_table, select, table, tr
-from .workspace_views import url
+from .workspace_ui import e, metrics, pretty, property_table, table, tr
+from .workspace_views import url, select
 
 
 def ssid_fleet_view(root, snapshot, bundle, persona, identity=""):
