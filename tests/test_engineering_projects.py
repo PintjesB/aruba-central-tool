@@ -27,3 +27,18 @@ class ProjectTests(unittest.TestCase):
                     with self.assertRaises(ValueError):create_project(workspace,"Plan","",manifest)
                 validate.assert_not_called()
             self.assertEqual(list(Path(d).iterdir()),[])
+
+    def test_revisions_preserve_parent_and_validate_independently(self):
+        with tempfile.TemporaryDirectory() as d:
+            workspace=Mock(directory=Path(d))
+            with patch("aruba_central.engineering_projects.validate_selection",return_value={"review_export_gates_passed":True}) as validate:
+                parent=create_project(workspace,"Original","Old",{"snapshot":"a"})
+                child=create_project(workspace,"Revision","New",{"snapshot":"b"},parent=parent["id"])
+                self.assertEqual(child["parent"],parent["id"])
+                self.assertEqual(validate.call_count,2)
+                self.assertIn(parent,list_projects(d))
+                self.assertIn(child,list_projects(d))
+                with self.assertRaises(ValueError):create_project(workspace,"Invalid","",{},parent="0"*32)
+                self.assertEqual(validate.call_count,2)
+                delete_project(d,parent["id"])
+                self.assertEqual(list_projects(d),[child])

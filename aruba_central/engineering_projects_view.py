@@ -12,16 +12,23 @@ def projects_view(workspace,query):
     hidden=f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
     body+=f'<section><h2>Create project</h2><form method="post" action="{e(root+"save-project")}">{hidden}<label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000" rows="3"></textarea></label><label>Selection manifest JSON<textarea name="manifest" maxlength="14000" rows="6" required></textarea></label><button>Save engineering project</button></form><p>Use a downloaded consolidation selection manifest, including one from the combined optimizer.</p></section>'
     rows=[]
-    for r in list_projects(workspace.directory):
+    records=list_projects(workspace.directory)
+    for r in records:
         link=f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project=r["id"])}">Open project</a>'
-        rows.append(tr(e(r["name"]),e(r["manifest"].get("snapshot","Unknown")),link))
+        rows.append(tr(e(r["name"])+(" <small>Revision</small>" if r.get("parent") else ""),e(r["manifest"].get("snapshot","Unknown")),link))
     body+='<section><h2>Saved projects</h2>'+table(("Project","Bound snapshot","Review"),rows,search=True)+'</section>'
     identity=query.get("project","")
     if identity:
-        selected=next((r for r in list_projects(workspace.directory) if r["id"]==identity),None)
+        selected=next((r for r in records if r["id"]==identity),None)
         if selected is None:raise ValueError("Unknown project")
         report=project_review(workspace,selected)
         body+='<section><h2>'+e(selected["name"])+'</h2><p>'+e(pretty(report["state"]))+'</p><p style="white-space:pre-wrap">'+e(selected["note"])+'</p>'+property_table(report["validation"])
+        related=[r for r in records if r["id"]==selected.get("parent") or r.get("parent")==identity]
+        if selected.get("parent") and not any(r["id"]==selected["parent"] for r in related):body+='<p class="muted">Parent project no longer available.</p>'
+        if related:
+            body+='<h3>Revision relationships</h3>'+table(("Relationship","Project","Capture"),[
+                tr("Parent" if r["id"]==selected.get("parent") else "Revision",f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project=r["id"])}">{e(r["name"])}</a>',e(r["manifest"].get("snapshot","Unknown"))) for r in related])
+        body+=f'<details><summary>Create independent revision</summary><p>Save a new independently validated selection. The original project is not modified; lineage is not proof of equivalent configuration.</p><form method="post" action="{e(root+"save-project")}">{hidden}<input type="hidden" name="parent" value="{e(identity)}"><label>Revision name<input name="name" maxlength="100" value="{e(selected["name"])}" required></label><label>Review notes<textarea name="note" rows="3" maxlength="2000"></textarea></label><label>Selection manifest JSON<textarea name="manifest" rows="6" maxlength="14000" required>{e(json.dumps(selected["manifest"],ensure_ascii=False))}</textarea></label><button>Save revision</button></form></details>'
         body+='<label>Original selection manifest<textarea readonly rows="8">'+e(json.dumps(selected["manifest"],indent=2,ensure_ascii=False))+'</textarea></label>'
         if report["state"]=="review_gates_passed":
             body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=selected["manifest"]["snapshot"],mode="projects",project=identity)}">Open original capture</a></p>'

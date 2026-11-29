@@ -19,13 +19,18 @@ def validate_manifest_size(manifest):
     if len(payload)>14000:raise ValueError("Oversized selection")
 
 
-def create_project(workspace,name,note,manifest):
+def create_project(workspace,name,note,manifest,*,parent=""):
     validate_metadata(name,note)
     validate_manifest_size(manifest)
+    if parent:
+        project_path(workspace.directory,parent)
+        original=next((r for r in list_projects(workspace.directory) if r["id"]==parent),None)
+        if original is None:raise ValueError("Unknown parent project")
     validation=validate_selection(workspace,manifest)
     if not validation["review_export_gates_passed"]:raise ValueError("Resolve review export blockers before saving")
     identity=uuid.uuid4().hex
     record={"schema":1,"id":identity,"name":name.strip(),"note":note,"manifest":manifest,"safe_to_apply":False}
+    if parent:record["parent"]=parent
     path=project_path(workspace.directory,identity)
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     try:
@@ -46,6 +51,7 @@ def list_projects(directory):
             if data.get("schema")!=1 or data.get("id")!=identity or data.get("safe_to_apply") is not False:continue
             validate_metadata(data["name"],data["note"])
             validate_manifest_size(data["manifest"])
+            if "parent" in data and (data["parent"]==identity or not isinstance(data["parent"],str) or not ID.fullmatch(data["parent"])):continue
             rows.append(data)
         except (ValueError,OSError,KeyError,TypeError,AttributeError):continue
     return sorted(rows,key=lambda r:(r["name"].casefold(),r["id"]))

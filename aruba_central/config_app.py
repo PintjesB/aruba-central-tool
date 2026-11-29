@@ -1466,13 +1466,13 @@ def handler_for(workspace):
                     form={key:value[0] for key,value in values.items()}
                     workspace.reviewed_snapshot(form["snapshot"])
                     if self.path==root+"save-project":
-                        if set(form)!={"snapshot","name","note","manifest"}:raise ValueError("Invalid project form")
-                        create_project(workspace,form["name"],form["note"],json.loads(form["manifest"]))
+                        if set(form) not in ({"snapshot","name","note","manifest"},{"snapshot","name","note","manifest","parent"}):raise ValueError("Invalid project form")
+                        created=create_project(workspace,form["name"],form["note"],json.loads(form["manifest"]),parent=form.get("parent",""))
                     else:
                         if set(form)!={"snapshot","id","confirmed"} or form["confirmed"]!="yes":raise ValueError("Invalid project deletion")
                         delete_project(workspace.directory,form["id"])
                     self.send_response(303)
-                    self.send_header("Location",root+"assessment?"+urlencode({"snapshot":form["snapshot"],"mode":"projects"}))
+                    self.send_header("Location",root+"assessment?"+urlencode({"snapshot":form["snapshot"],"mode":"projects",**({"project":created["id"]} if self.path==root+"save-project" else {})}))
                     self.send_header("Cache-Control","no-store")
                     self.send_header("Content-Length","0")
                     self.end_headers()
