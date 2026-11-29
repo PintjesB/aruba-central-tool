@@ -49,9 +49,8 @@ def vlan_coverage(bundle, identities):
         views = defaultdict(list)
         for row in entry["modules"].get("layer2-vlan", {}).get("scope_results", []):
             views[row["scope"]].append(row)
-        for scope in entry["scopes"]:
-            if scope["kind"] != "device":
-                continue
+        from .fleet_cohorts import cohort_selection
+        for scope in cohort_selection(entry["scopes"])["devices"]:
             sid = scope["id"]
             evidence = device_profile_evidence(bundle, persona, "layer2-vlan", sid, views[sid], identities)
             for vid, sides in evidence.items():
@@ -104,7 +103,9 @@ def nac_bindings(bundle, registrations, authorization):
                     "condition_observations": [row for row in conditions if identity in row["tag_candidates"]]}
                    for identity, tag in tags.items()]
     from .nac_role_review import role_enforcement_review
-    return {"role_enforcement":role_enforcement_review(bundle,role_attributes),"tag_summary": tag_summary, "tag_condition_observations": conditions, "vlan_targets": vlan_targets,
+    role_enforcement=role_enforcement_review(bundle,role_attributes)
+    return {"joint_target_visibility":joint_target_visibility(vlan_targets,coverage,role_enforcement),
+            "role_enforcement":role_enforcement,"tag_summary": tag_summary, "tag_condition_observations": conditions, "vlan_targets": vlan_targets,
             "vlan_visibility": coverage, "complete": False, "safe_to_apply": False}
 
 
@@ -122,3 +123,51 @@ def visibility_summary(rows):
     observed = sum(r["status"] == "observed" for r in rows)
     absent = sum(r["status"] == "count_confirmed_absence" for r in rows)
     return {"observed": observed, "absent": absent, "other": len(rows) - observed - absent}
+
+
+def joint_target_visibility(vlan_targets,vlan_visibility,role_review):
+    """Correlate explicit VLAN and role candidates within the same occurrence.
+
+    Exact device/function observations only. Missing role/VLAN evidence is
+    unverified, not absence. A positive pair never predicts authorization.
+    """
+    from collections import Counter
+    def context(row):
+        return (row["policy_id"],row.get("captured_rule_index",row["rule_index"]))
+    vlans,roles=defaultdict(list),defaultdict(list)
+    for row in vlan_targets:
+        if row["status"]=="conditional_vlan_candidate" and row["vlan_id"] is not None:
+            vlans[context(row)].append(row)
+    for row in role_review["targets"]:
+        if row["status"]=="explicit_role_attribute" and row.get("enforcement_qualified") is True:
+            roles[context(row)].append(row)
+    result=[]
+    def index(rows):
+        grouped=defaultdict(list)
+        for row in rows:
+            grouped[row["persona"],row["scope"]].append(row["status"])
+        return grouped
+    for key in sorted(vlans.keys()&roles.keys(),key=lambda k:(k[0],-1 if k[1] is None else k[1])):
+        # Multiple distinct values are not a single joint target.
+        vids={r["vlan_id"] for r in vlans[key]}
+        names={r["role_identity"] for r in roles[key]}
+        if len(vids)!=1 or len(names)!=1:
+            result.append({"policy_id":key[0],"captured_rule_index":key[1],"status":"multiple_target_candidates","devices":[],"counts":{}})
+            continue
+        vid,role=next(iter(vids)),next(iter(names))
+        a=index(vlan_visibility.get(vid,[]))
+        b=index(role_review["visibility"].get(role,{}).get("devices",[]))
+        devices=[]
+        for persona,sid in sorted(a.keys()|b.keys()):
+            def state(values):
+                return values[0] if len(values)==1 else "ambiguous_observations" if values else "unverified"
+            v,r=state(a[persona,sid]),state(b[persona,sid])
+            outcome=("both_observed" if v==r=="observed" else
+                     "both_count_confirmed_absent" if v==r=="count_confirmed_absence" else
+                     "vlan_not_observed" if v=="count_confirmed_absence" and r=="observed" else
+                     "role_not_observed" if r=="count_confirmed_absence" and v=="observed" else "unqualified")
+            devices.append({"persona":persona,"scope":sid,"vlan_state":v,"role_state":r,"status":outcome})
+        result.append({"policy_id":key[0],"captured_rule_index":key[1],"status":"conditional_joint_candidate",
+                       "vlan":vid,"role":role,"devices":devices,"counts":dict(Counter(r["status"] for r in devices)),
+                       "safe_to_apply":False,"authorization_verified":False})
+    return result
