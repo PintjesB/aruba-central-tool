@@ -298,3 +298,14 @@ exact other saved snapshot filename. Without `--previous`, the next older file i
 the existing modification-time ordering is selected. Use this option only for
 captures of the same tenant. Both selected files must remain unchanged throughout
 the suite. No Central requests are made.
+
+
+### Multiple customer workspaces
+
+Launch the application with explicit, existing, separate customer directories:
+
+```powershell
+python -m aruba_central app --directory "$env:USERPROFILE\.aruba-central-tool" --customer-directory "$env:USERPROFILE\Central-Customer-B"
+```
+
+Repeat `--customer-directory` for additional customers (up to 12 workspaces total). The local customer selector opens independent session URLs and never moves captures or review records between directories. The existing single-directory command remains unchanged. Multi-customer mode requires separate transient credential entry and allows only one collection at a time; environment-credential refresh is disabled. Directory names are local labels, not authoritative Central tenant IDs. Use separate directories and verify customer identity before entering credentials.
