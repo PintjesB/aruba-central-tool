@@ -189,3 +189,19 @@ All listed PRs merged after CI. The workbenches use captured evidence, not live 
 - #640: exact optional cohort and profile selectors in reusable audit collections.
 
 All listed changes merged after CI. They do not establish global optimization, physical topology, client authorization, live operational acceptance or deployment safety.
+
+### Engineering workbench refinement sprint
+
+- #641: real saved-snapshot regression for combined scenarios and project persistence, including stale selection rejection.
+- #644: Excel workbook view and sheet/cell limits.
+- #645: bounded rule evidence inspector with captured profile links.
+- #646: strict project manifest JSON and UTF-8 byte bounds.
+- #647: explicit VLAN 1 protection in lifecycle review.
+- #648: equal capture timestamps cannot establish chronological change order.
+- #649: direct validated original capture navigation from projects.
+- #650: typed numeric thresholds for custom and reusable audits.
+- #651: assignment matrix profile/device filters before pagination.
+- #652: exact port prerequisites and captured port links.
+- #653: timeline capture names and navigation with fresh confirmation.
+
+All listed PRs passed CI and merged. These changes do not qualify live tenant behavior or production deployment.
