@@ -27,3 +27,14 @@ class VLANLifecycleTests(unittest.TestCase):
         self.assertEqual([r["scope"] for r in report["rows"]],["3"])
         self.assertEqual(report["uncertain_membership"],2)
         self.assertFalse(report["retirement_verified"])
+
+
+    def test_target_name_review_does_not_infer_provisioning_safety(self):
+        from aruba_central.vlan_lifecycle import vlan_target_review
+        lifecycle={"rows":[{"scope":"a","definition":{"state":"definition_observed","body":{"name":"Guest"}},"status":"protected_svi"},{"scope":"b","definition":{"state":"definition_observed","body":{"name":"Guest"}},"status":"references_observed"},{"scope":"c","definition":{"state":"count_confirmed_absence"},"status":"unqualified_usage"},{"scope":"d","definition":{"state":"unqualified"},"status":"unqualified_usage"}],"library":{"state":"definition_observed","body":{"name":"Other"}},"uncertain_membership":2}
+        report=vlan_target_review(lifecycle,"20","Guest")
+        self.assertEqual(report["counts"],{"protected_vlan_review":1,"literal_name_match":1,"definition_not_observed":1,"definition_unqualified":1})
+        self.assertEqual(report["library_state"],"literal_name_difference")
+        self.assertEqual(report["uncertain_membership"],2)
+        self.assertFalse(report["safe_to_apply"])
+        self.assertEqual(vlan_target_review(lifecycle,"1","Guest")["counts"],{"protected_vlan_review":4})
