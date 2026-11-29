@@ -7,6 +7,9 @@ from .history_view import private_export
 
 
 def assignments_view(workspace, query):
+    if query.get("mode") == "batch":
+        from .assignment_batch_view import assignment_batch_view
+        return assignment_batch_view(workspace, query)
     if query.get("mode") == "plan":
         from .assignment_plan_view import assignment_plan_view
         return assignment_plan_view(workspace, query)
@@ -56,7 +59,7 @@ def assignments_view(workspace, query):
         return (f'<button type="button" class="quiet inspect-trigger" data-inspect data-inspect-url="{endpoint}">Review</button>'
                 f'<noscript><a href="{href}">Review</a></noscript>')
     body = intro("Library assignments", "Inspect observed assignment scopes, known recipients, retained profile visibility and overlapping assignments.", picker)
-    body += f'<p><a class="button" href="{url(root, "assignments", snapshot=name, mode="plan")}">Plan bulk assignments</a></p>'
+    body += f'<p><a class="button" href="{url(root, "assignments", snapshot=name, mode="plan")}">Plan bulk assignments</a> <a class="button" href="{url(root, "assignments", snapshot=name, mode="batch")}">Plan multiple Library profiles</a></p>'
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted(modules)], module, "Module")
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(functions)], persona, "Device function")
