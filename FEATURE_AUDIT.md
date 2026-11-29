@@ -91,4 +91,10 @@ The read-only toolbox is feature-rich and regression-tested. Production configur
 - #556: plan revalidation compares assignment collection qualification, scoped read outcomes and relevant keyed identity evidence in addition to observed rows.
 - #557: apply documented removal and privacy exclusions to the endpoint backlog while preserving historical request outcomes.
 
+### Recipient and aggregate address qualification
+
+- #558: duplicate scope identities cannot qualify exact membership or placement recipient sets.
+- #560: bulk and duplicate-profile migration worklists preserve ambiguous scope and recipient uncertainty.
+- #561: compare unions of fully parsed literal address components within one captured reference context; exact IPv4/IPv6 overlap cardinality is not an effective group-set or enforcement claim.
+
 P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
