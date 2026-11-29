@@ -12,10 +12,13 @@ def validate_collection(document):
         raise ValueError("Choose a name and one to fifty rules")
     names=set()
     for rule in document["rules"]:
-        if not isinstance(rule,dict) or set(rule)!={"name","persona","module","field","operator","expected"}:
+        required={"name","persona","module","field","operator","expected"}
+        if not isinstance(rule,dict) or not required<=set(rule)<=required|{"scope","identity"}:
             raise ValueError("Invalid rule fields")
         if not all(text(rule[k],100) for k in ("name","persona","module")) or rule["name"] in names or rule["operator"] not in OPERATORS:
             raise ValueError("Invalid or repeated rule name or selector")
+        for selector in ("scope","identity"):
+            if selector in rule and not text(rule[selector],256):raise ValueError("Invalid exact rule selector")
         names.add(rule["name"])
         parse_path(rule["field"])
         try:encoded=json.dumps(rule["expected"],allow_nan=False)
@@ -33,12 +36,14 @@ def evaluate_collection(bundle,document,*,row_limit=10000):
     for rule in document["rules"]:
         name=rule["name"]
         entry=bundle["results"].get(rule["persona"])
-        if not entry or rule["module"] not in entry["modules"]:
+        scope=rule.get("scope","")
+        identity=rule.get("identity","")
+        if not entry or rule["module"] not in entry["modules"] or scope and not any(s["id"]==scope for s in entry["scopes"]):
             results.append({"name":name,"state":"context_unavailable","counts":{},"rows":[]})
         elif remaining<=0:
             results.append({"name":name,"state":"result_budget_exhausted","counts":{},"rows":[]})
         else:
-            report=audit_rule(bundle,rule["persona"],rule["module"],rule["field"],rule["operator"],rule["expected"],limit=min(remaining,5000))
+            report=audit_rule(bundle,rule["persona"],rule["module"],rule["field"],rule["operator"],rule["expected"],limit=min(remaining,5000),scope=scope,identity=identity)
             remaining-=len(report["rows"])
             results.append({"name":name,"state":"truncated" if report["truncated"] else "reviewed",**report})
     return {"name":document["name"],"rules":results,"rule_states":dict(Counter(r["state"] for r in results)),
