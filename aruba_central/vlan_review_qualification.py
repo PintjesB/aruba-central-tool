@@ -6,6 +6,7 @@ VLAN lab planner without generating an executable plan or writing to Central.
 import argparse
 from collections import Counter
 import getpass
+import json
 import os
 from pathlib import Path
 
@@ -124,16 +125,35 @@ def qualify_candidate(client, request, identity, *, reader=capture):
     return report
 
 
-def inspect_workspace(directory, snapshot=None):
+def inspect_workspace(directory, snapshot=None, *, selection_manifest=None):
     workspace = Workspace(directory)
     files = audit_files(Path(directory))
     if not files:
         raise ValueError("No saved capture")
+    explicit = selection_manifest is not None
+    if explicit:
+        if not isinstance(selection_manifest, dict):
+            raise ValueError("Invalid original selection manifest")
+        selected_snapshot = selection_manifest.get("snapshot")
+        if not isinstance(selected_snapshot, str) or (snapshot is not None and snapshot != selected_snapshot):
+            raise ValueError("Selected snapshot does not match original selection manifest")
+        snapshot = selected_snapshot
     name = snapshot or files[0].name
     bundle = workspace.reviewed_snapshot(name)
     binding = snapshot_binding(workspace, name, bundle)
     findings = workspace.consolidation_snapshot(bundle)
     candidates, counts = candidate_requests(findings)
+    selected_review = None
+    if explicit:
+        # Ignore all supplied proposal bodies, destinations outside the original
+        # selection and browser summaries. Never replace an unsupported explicit
+        # choice with a different automatically selected candidate.
+        selected_review = reconstruct_selection(workspace, selection_manifest)
+        selections = selected_review["selection_manifest"]["selections"]
+        if len(selections) != 1:
+            raise ValueError("Select exactly one proposal for bounded live qualification")
+        selected = selections[0]
+        candidates = [r for r in candidates if r["id"] == selected["id"] and r["target"] == selected["destination"]]
     action_counts = Counter()
     body_blocks = Counter()
     svi_counts = Counter()
@@ -159,13 +179,15 @@ def inspect_workspace(directory, snapshot=None):
         except LabEvidenceError as exc:
             body_blocks[str(exc)] += 1
     report = {"schema": 1, "kind": "anonymous_vlan_review_qualification", "counts": counts,
-              "supported_options": len(candidates), "central_mutations": 0,
+              "supported_options": len(candidates), "selection_mode": "explicit_manifest" if explicit else "automatic", "central_mutations": 0,
               "actions": dict(action_counts), "lab_body_block_reasons": dict(body_blocks),
               "protected_svi_observations": dict(svi_counts),
               "write_authorized": False, "safe_to_apply": False, "production_qualified": False,
               "status": "no_supported_saved_candidate", "live_qualification": "not_requested"}
     fallback = (workspace, name, bundle, binding, None, None)
     if not candidates:
+        if explicit:
+            report["status"] = "selected_proposal_not_supported"
         return report, fallback
     # Choose one bounded read-only candidate. The selection is independently
     # reconstructed; the actual plan is never published or executed.
@@ -174,7 +196,7 @@ def inspect_workspace(directory, snapshot=None):
                     "snapshot_binding": binding,
                     "selections": [{"id": request["id"], "destination": request["target"]}]}
         try:
-            review = reconstruct_selection(workspace, manifest)
+            review = selected_review if explicit else reconstruct_selection(workspace, manifest)
             if len(review["recommendations"]) != 1 or review["validation"]["uncertain_recipient_pairs"]:
                 raise ValueError("Uncertain recipient coverage")
             proposal = review["recommendations"][0]
@@ -195,6 +217,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--snapshot")
+    parser.add_argument("--preview", type=Path, help="Qualify exactly one selection from a private exported preview or reconstructed plan")
     parser.add_argument("--live", action="store_true", help="Read fresh VLAN discovery evidence and optionally qualify one supported proposal; no writes")
     parser.add_argument("--max-scopes", type=int, choices=range(1, 41), default=20, help="Bound independent live VLAN discovery scope reads")
     parser.add_argument("--output", required=True, type=Path)
@@ -202,8 +225,16 @@ def main():
     if args.output.exists() or args.output.is_symlink():
         parser.error("Output already exists")
     try:
-        report, context = inspect_workspace(args.directory, args.snapshot)
-        if args.live and context is not None:
+        manifest = None
+        if args.preview is not None:
+            payload = json.loads(args.preview.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict) or not isinstance(payload.get("selection_manifest"), dict):
+                raise ValueError("Original selection manifest required")
+            manifest = payload["selection_manifest"]
+        report, context = inspect_workspace(args.directory, args.snapshot, selection_manifest=manifest)
+        if args.live and args.preview is not None and (context is None or context[4] is None):
+            report["live_qualification"] = "selected_proposal_blocked_no_live_requests"
+        elif args.live and context is not None:
             workspace, name, bundle, binding, request, identity = context
             region = bundle["region"]
             if region not in EU_REGIONS:
