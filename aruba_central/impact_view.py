@@ -116,7 +116,10 @@ def impact_view(workspace, query):
             body += '<section><h2>Observed dependency cycles</h2><p>Resolved back-edge witnesses within one captured context. These are not necessarily invalid configurations or proof of a migration dependency cycle.</p>'+controls+table(
                 ("Direction","Scope","Function","View","Cycle witness",""),[
                     tr(e(pretty(item["direction"])),e(item["scope"]),e(persona_label(item["persona"])),e(pretty(item["view"])),
-                       e(" → ".join(module_label(node[0])+" / "+node[1] for node in item["nodes"])),control("cycle",index))
+                       e(" → ".join(module_label(node[0])+" / "+node[1] for node in item["nodes"]))+
+                       '<small>'+e("Selected object is in cycle" if not item["entry_depth"] else
+                           "Entry: "+" → ".join(module_label(node[0])+" / "+node[1] for node in item["entry_nodes"]))+'</small>',
+                       control("cycle",index))
                     for index,item in selected],search=True)
             if result["cycle_truncated"]:
                 body += '<p class="note">Cycle traversal limit reached; additional witnesses may exist.</p>'
