@@ -1,5 +1,15 @@
 # Aruba Central Tool
 
+Private, Central-only engineering toolbox for investigating saved configuration, comparing device functions and scopes, preparing consolidation reviews and checking changes. The browser workspace is read-only with respect to Central; it runs locally and can be used without credentials once a snapshot exists. A separate, restricted laboratory-only VLAN adapter is not production-qualified.
+
+**Start the workspace** (Python 3.11+, from the repository directory):
+
+```powershell
+python -m aruba_central app --directory "$env:USERPROFILE\.aruba-central-tool"
+```
+
+On Linux/macOS, use a private directory such as `~/.aruba-central-tool`. Select an existing snapshot, or enter transient API credentials to collect one. See [workspace workflows](#engineering-evidence-workflows), [safety boundary](#safety-boundary), and [the roadmap](ROADMAP.md).
+
 ## Repository layout
 
 - `aruba_central/`: application package, collection and transport, configuration analysis, web UI, CLI implementations and pinned API catalog. Internal modules use package-relative imports.
@@ -8,7 +18,7 @@
 - Root Python files are compatibility launchers only. Prefer `python -m aruba_central` and the package diagnostic modules. Existing `python central_tool.py`, `coverage_diagnostics.py`, `live_collection_probe.py`, `probe_vlan.py` and `vlan_change.py` commands still work from a checkout. No installation or third-party runtime dependencies are required.
 
 
-First milestone: read-only VLAN configuration consolidation discovery for New Central, including tenants with the Classic toggle where the APIs are available.
+The first deployment milestone remains safe Layer 2 VLAN consolidation in New Central. Broader engineering workflows are available for captured switch, gateway and wireless evidence. Tenant-specific authority, coverage and write/rollback qualification remain open.
 
 ## Quick start
 
@@ -58,7 +68,7 @@ Run `python -m aruba_central review-audit audit.json --previous earlier-audit.js
 
 Offline reference previews include observed Library assignments matching the VLAN endpoint, numeric instance and persona. They do not infer intermediate scope precedence or guarantee that deleting a local profile restores a Library assignment. Historical local removals include effective field differences and comparisons of available monitoring fields; exact or default-only differences are not proof of operational equivalence.
 
-## Broader configuration audit (experimental)
+## Broader configuration audit
 
 Run `python -m aruba_central config-audit --region-file region.txt --output config-audit.json` to discover the device functions and probe documented profile modules using committed local and annotated effective views. An optional `--persona ACCESS_SWITCH` limits the run. The catalog covers switch, AP, gateway and bridge candidate modules; unsupported requests, unknown shapes, duplicate profile identities and contradictory annotations are recorded as unqualified. Ethernet interface configuration is device-scoped. Profile keys and applicable personas are explicit documented adapters, not a universal API catalog. Global matches/differences are comparison evidence, not proof of a specific ancestor or of redundant configuration. Raw responses and per-field values remain private; the terminal shows counts. This audit is read-only and does not replace the VLAN dependency audit.
 
@@ -94,7 +104,7 @@ See [ROADMAP.md](ROADMAP.md) for the configuration consolidation workflows, Libr
 
 ### Audit progress and performance
 
-The local workspace shows authentication/discovery, scoped configuration, Library, additional profile types and snapshot publication progress. It polls only the loopback server once per second while an audit is running, refreshes the snapshot list on completion, and displays sanitized failures. Progress counts describe the current phase, not an estimated overall completion time.
+The local workspace shows authentication/discovery, scoped configuration, Library, additional profile types and snapshot publication progress. It polls only the loopback server once per second while an audit is running, refreshes the snapshot list on completion, and displays sanitized failures. Current-phase counts and elapsed time are separate from estimated overall progress. When comparable completed captures exist, the application displays an approximate overall percentage and remaining duration; otherwise the overall estimate remains unavailable.
 
 Scoped reads across modules within a persona, Library collections and additional profile types start with twelve concurrent read workers. At phase boundaries the collector may increase this budget to at most twenty-four based on successful GET latency, while retaining the shared nine-request-per-second limit. Direct Central HTTPS GET connections are reused per worker when supported; proxies and non-GET requests retain standard transport. Throttling causes shared cooldown and gradual rate recovery. OAuth token renewal is serialized; HTTP 429 retries share a cooldown across workers. Scope review occurs after capture so the Global baseline is available independently of request completion order. No modules or applicable scopes are skipped for speed. Actual latency and throughput depend on Central and its rate limits; validate against a live capture.
 
@@ -115,15 +125,21 @@ Recovered evidence may have mixed capture times. Such captures cannot qualify fr
 ### Engineering evidence workflows
 
 - **Configuration sources:** select a device, module and effective profile to compare saved and effective definitions through the scope chain and inspect Library assignment observations. A matching body alone does not prove the winning source.
-- **Library assignments:** filter captured assignment tuples and inspect known recipients, uncertain membership, effective visibility and observed overlaps. Overlap may be intentional; it does not establish a policy conflict.
+- **Library assignments:** filter captured assignment tuples; preview single-profile and multi-profile placement, known and uncertain recipients, effective visibility, committed destination conflicts and candidate dependency order. Atomic-module collisions and cycles are explicit. Overlap may be intentional; neither assignment compatibility nor combined deployment is simulated.
 - **Port consolidation:** compare saved and effective per-port settings, candidate shared fields and fields to retain locally before considering a reusable profile. No executable conversion is generated.
 - **Policy variants:** group same-identity effective configuration bodies within one device function and compare device populations and differing fields. The largest group is not automatically the correct standard.
 - **Policy rule review:** compare the documented default security-policy rule subset (explicit ordered RULE_ANY with ADDRESS_ANY or ADDRESS_ROLE). Show equal or broader earlier match candidates and different action bodies; preserve unknown rules. Role ACLs also compare ordered literal IPv4/IPv6 destinations within the same explicit source role and VRF, retaining action and counter-setting differences. Unsupported predicates remain unknown. Inspect captured policy-group order and same-context target visibility; cross-policy overlap does not establish resultant behavior.
 - **Configuration assessment:** open the consolidated coverage, optimization, policy and recovery worklists; export a private assessment report. Counts can overlap and are not a health score.
-- **Remediation verification:** compare a prior qualified override candidate or duplicate Library group with a strictly newer same-tenant capture. Export prior bodies and observed assignments for rollback review, not executable restoration.
+- **Remediation verification:** review an individual override, promotion, Library reuse or duplicate-profile migration, or independently reconstruct an exported plan against a strictly newer same-tenant capture. Revalidate exact profile, prerequisite, membership and assignment evidence before manual changes; compare observed outcomes and collateral changes afterward. Export prior bodies and assignments for rollback review, not executable restoration.
 - **Compliance trends:** assess up to 20 saved captures against one frozen standard using approvals effective at the capture time. Baseline-driven templates select modules, and optional field rules select exact captured paths.
 
-- **NAC identities:** inspect MAC registration pagination and identity duplicates, static tags, tenant-level authentication profiles, identity stores and authorization policies. Review explicit conditional RADIUS attributes, matching tag condition values and switch VLAN visibility. These are configuration observations, not simulated authentication outcomes. Named MPSK secrets are excluded.
+- **NAC identities:** inspect MAC registration pagination and duplicates, static tags, tenant-level authentication profiles, identity stores, and exact authorization policies and captured rule occurrences. Trace matching condition values to configured VLAN and role attributes and device visibility. Keep policy defaults, rule conditions, role-name candidates and explicit role attributes separate. These are configuration observations, not simulated authentication outcomes. Named MPSK secrets are excluded.
+- **Switch security:** inspect captured access security profiles, VLAN/port context and reference candidates.
+- **Wireless access:** review SSIDs and downstream access dependencies; select a captured site, group or collection and compare effective SSID variants. Direct AP drilldowns retain exact identity; unresolved membership and incomplete collections remain separate.
+- **Routing configuration:** review SVIs, VRFs, loopbacks, management interfaces and routing protocol profiles. Compare exact identities across captured device cohorts, including typed field differences between observed variants. Interface addressing and routing topology may intentionally differ. No forwarding simulation is performed.
+- **Device groups and scope membership:** inspect captured membership and hierarchy evidence, and review proposed group renames or membership changes without sending changes to Central.
+- **Service overlap and multi-scope comparison:** inspect explicit service-port sets and compare selected scopes; unknown service operators and missing values remain unqualified.
+- **Object and field search:** find devices, profiles, captured settings and exact field paths; inspect individual-read evidence without treating missing results as absence.
 
 All these browser workflows are read-only with respect to Central. Complete reference coverage, semantic ACL overlap, operational behavior and production write qualification remain separate tasks.
 
@@ -133,7 +149,7 @@ Open Consolidation advisor for any saved configuration audit. It groups qualifie
 
 ### Laboratory VLAN change engine
 
-To connect an actual saved advisor proposal to the restricted lab preflight without copying scope IDs or producing an executable plan, run `python -m aruba_central.vlan_review_qualification --directory <private-workspace> --output <new-json-file>`. Add `--live` to qualify one independently reconstructed supported proposal against fresh read-only Central evidence. Add `--preview <private-preview.json>` to qualify exactly one original exported consolidation selection rather than automatically selecting a candidate. The original snapshot and manifest must still validate, and unsupported explicit selections are never replaced by another candidate. With `--live`, an unsupported explicit choice performs no Central requests. It selects exact device-local override removal or explicit higher-scope promotion only; it does not reinterpret a Library reuse proposal as a different assignment. It checks exact saved source bodies, region, Global scope and same-function device identities, then reconstructs the restricted laboratory plan in memory. No plan is published, no mutation is attempted, and neither production suitability nor write permissions are inferred. The anonymous report also distinguishes unavailable candidates and unqualified live evidence. Even when no lab-compatible proposal exists, `--live` independently rediscovers matching switch scope identities and compares saved committed/effective VLAN bodies, source annotations, Library definitions, observed assignments and monitoring VLAN IDs with fresh GETs. The default scope budget is 20 (adjust with `--max-scopes`); unattempted and unqualified scopes remain explicit. The baseline is not a UI comparison or authorization. Action counts and fixed laboratory body rejection reasons are anonymous.
+To connect an actual saved advisor proposal to the restricted lab preflight without copying scope IDs or producing an executable plan, run `python -m aruba_central.vlan_review_qualification --directory <private-workspace> --output <new-json-file>`. Add `--live` to qualify one independently reconstructed supported proposal against fresh read-only Central evidence. Add `--preview <private-preview.json>` to qualify exactly one original exported consolidation selection rather than automatically selecting a candidate. The original snapshot and manifest must still validate, and unsupported explicit selections are never replaced by another candidate. With `--live`, an unsupported explicit choice performs no Central requests. It selects exact device-local override removal or explicit higher-scope promotion only; it does not reinterpret a Library reuse proposal as a different assignment. It checks exact saved source bodies, region, Global scope and same-function device identities, then reconstructs the restricted laboratory plan in memory. No plan is published, no mutation is attempted, and neither production suitability nor write permissions are inferred. The anonymous report also distinguishes unavailable candidates and unqualified live evidence. In automatic selection mode, even when no lab-compatible proposal exists, `--live` independently rediscovers matching switch scope identities and compares saved committed/effective VLAN bodies, source annotations, Library definitions, observed assignments and monitoring VLAN IDs with fresh GETs. The default scope budget is 20 (adjust with `--max-scopes`); unattempted and unqualified scopes remain explicit. The baseline is not a UI comparison or authorization. Action counts and fixed laboratory body rejection reasons are anonymous.
 
 The standalone `vlan_change.py` implements the first **laboratory-only** write adapter. It is not exposed as a production Apply button. Do not use it on customer or production tenants until the adapter is qualified against a disposable lab tenant and operational rollback is proven.
 
@@ -149,7 +165,7 @@ Contracts: [create VLAN](https://developer.arubanetworks.com/new-central-config/
 
 ### Workspace navigation
 
-The browser workspace opens on an overview of the selected audit. Use the sidebar to switch between Consolidation, Engineering review, Configuration, Inventory, Library, Compare and Coverage. The selected snapshot is preserved in navigation links. Consolidation is task-first, with grouped recommendations, filters, pagination, a side inspector, a selection bar and non-executable preview export. Engineering findings have separate views for repeated port settings, shadowed configuration, duplicate Library profiles, unresolved reference evidence and observed references. Configuration, Library and Compare show compact tables with structured details and optional raw evidence. Coverage is a separate diagnostic view. The original full evidence report and CSV export remain available from Configuration. Theme changes affect the current page only. All assets are local, and the browser remains read-only.
+The browser workspace opens on an overview of the selected audit. Use the sidebar to switch between Consolidation, Engineering review, Configuration, Inventory, Library, Compare and Coverage. The selected snapshot is preserved in navigation links. Consolidation is task-first, with grouped recommendations, filters, pagination, a side inspector, a selection bar and non-executable preview export. Engineering findings have separate views for repeated port settings, shadowed configuration, duplicate Library profiles, unresolved reference evidence and observed references. Configuration, Library and Compare show compact tables with structured details and optional raw evidence. Coverage is a separate diagnostic view. The original full evidence report and CSV export remain available from Configuration. Light/dark preference is retained in the browser session. All assets are local, and the browser remains read-only.
 
 ### Operational VLAN evidence
 
@@ -157,9 +173,9 @@ New configuration audits also collect best-effort switch VLAN monitoring using d
 
 ## Safety boundary
 
-No configuration mutation API calls exist yet. Only OAuth token issuance uses POST. Candidate findings are not executable plans. The API is v1alpha1 and real tenant response shapes, group access, annotation semantics, and Classic/New configuration authority must be validated before enabling writes. Scope IDs are strings, not floating-point numbers.
+The normal collector, browser workspace, qualification utilities and review exports never issue Central configuration mutations. OAuth token issuance can use POST. Local browser POSTs can update private review records, initiate read-only collection or validate manifests; they are not Central writes. The standalone laboratory VLAN adapter has explicit mutation operations and guarded compensation, requires separate approval and is never exposed as a browser Apply action. Do not use it against production. Candidate findings and review exports are not executable plans. Central APIs include alpha and versioned contracts; real tenant response shapes, group access, annotation semantics and Classic/New authority remain subject to qualification. Scope IDs are strings, not floating-point numbers.
 
-Next: validate live fixtures privately, resolve actual profile source/override semantics, map dependencies and effective device coverage, then add a dry-run promotion planner and separately gated apply/recovery.
+Remaining release gates: live read-only tenant/UI acceptance, authoritative tenant identity and unresolved API contracts, and isolated laboratory deployment and rollback verification. Exact configuration equality is not proof of operational equivalence. No full Deep refresh is needed to use the offline toolbox.
 
 ## References
 
