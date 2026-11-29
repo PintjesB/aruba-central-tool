@@ -1,0 +1,32 @@
+"""Hypothetical role and transport flow investigation."""
+from .policy_flow_review import flow_review
+from .workspace_views import load,url,scope_filter_form,select
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
+
+def policy_flow_view(workspace,query):
+    loaded,empty=load(workspace,query,"Engineering review","advanced")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Policy flow analyzer","Inspect literal criteria for a hypothetical role-to-role TCP/UDP flow. This is not an enforcement or reachability simulation.",picker)
+    persona=query.get("persona","Library")
+    scope=query.get("scope","")
+    identity=query.get("identity","")
+    if persona not in ("Library",*bundle["results"]) or persona=="Library" and scope:raise ValueError("Unknown policy context")
+    protocol=query.get("protocol","IP_TCP")
+    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="flow">'
+    body+=select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
+    for key,label,default in (("scope","Exact scope ID",""),("identity","Policy name",""),("source_role","Source role",""),("destination_role","Destination role",""),("source_port","Source port","49152"),("destination_port","Destination port","443")):
+        body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,default))}" maxlength="256" {"required" if key!="scope" else ""}></label>'
+    body+=select("protocol",[("IP_TCP","TCP"),("IP_UDP","UDP")],protocol,"Protocol")+select("established",[("false","False"),("true","True")],query.get("established","false"),"TCP established")+'<button>Review flow</button></form></section>'
+    if identity and query.get("source_role") and query.get("destination_role"):
+        from .destination_review import DestinationEvidence
+        if persona!="Library" and not scope:raise ValueError("Choose exact captured scope")
+        established=query.get("established","false")
+        if established not in ("true","false"):raise ValueError("Invalid TCP setting")
+        report=flow_review(bundle,persona,scope,identity,source_role=query["source_role"],destination_role=query["destination_role"],
+                           protocol=protocol,source_port=int(query.get("source_port","49152")),destination_port=int(query.get("destination_port","443")),
+                           established=established=="true" if protocol=="IP_TCP" else None)
+        body+=metrics([("Definition",pretty(report["definition_state"]),pretty(report["schema"])),("Rule order","Observed" if report["order_verified"] else "Unqualified","Literal positions"),("Resultant action","Unverified","No first-match or role membership inference")])
+        body+='<section><h2>Rule-by-rule flow evidence</h2>'+table(("Position / index","Literal predicate","Captured action"),[
+            tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),property_table(r["action"])) for r in report["rows"]],search=True)+'</section>'
+    return page("Engineering review",body,workspace.nav(name),context_title="Policy flow analyzer")
