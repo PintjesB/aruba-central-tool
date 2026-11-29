@@ -1,0 +1,60 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from aruba_central.routing_review import routing_review
+from aruba_central.config_app import Workspace
+
+
+def fixture():
+    def captured(profiles):
+        return {"status":"list_parsed","count_confirmed":True,"profiles":profiles}
+    def module(local, effective):
+        return {"scope_results":[{"scope":"1","scope_kind":"device",
+                                  "local_view":captured(local),"effective_view":captured(effective)}]}
+    return {"schema":1,"kind":"configuration_audit","results":{"ACCESS_SWITCH":{
+        "scopes":[{"id":"1","kind":"device","name":"Switch"}],
+        "modules":{"vlan-interfaces":module({},{"vlan10":{"id":"vlan10"},"vlan20":{"id":"vlan20"}}),
+                   "layer2-vlan":module({},{"10":{"vlan":10,"name":"Office"}}),
+                   "vrfs":module({},{"default":{"name":"default"}}),
+                   "ethernet-interfaces":module({},{"1/1/1":{"name":"1/1/1","routing":True},
+                                                       "1/1/2":{"name":"1/1/2","switchport":{}}}),
+                   "bgp":module({"router":{"name":"router"}},{"router":{"name":"router","enable":True}})}}}}
+
+
+class RoutingReviewTests(unittest.TestCase):
+    def test_routing_configuration_and_vlan_presence_are_independent(self):
+        report=routing_review(fixture(),"ACCESS_SWITCH","1")
+        rows={(r["module"],r["identity"]):r for r in report["rows"]}
+        self.assertIn(("ethernet-interfaces","1/1/1"),rows)
+        self.assertNotIn(("ethernet-interfaces","1/1/2"),rows)
+        self.assertEqual(rows["vlan-interfaces","vlan10"]["vlan_associations"][0]["vlan_state"],"observed")
+        self.assertEqual(rows["vlan-interfaces","vlan20"]["vlan_associations"][0]["vlan_state"],"count_confirmed_absent")
+        self.assertEqual(rows["bgp","router"]["comparison"],"different_body")
+        self.assertFalse(report["forwarding_verified"])
+        self.assertFalse(report["safe_to_apply"])
+        self.assertEqual(next(r for r in report["coverage"] if r["module"]=="ospfv2")["views"]["effective"]["state"],"not_collected")
+
+    def test_direct_observation_and_unqualified_vlan_collection(self):
+        bundle=fixture()
+        bundle["keyed_profile_details"]={"profiles":{"ACCESS_SWITCH":{"1":{"vlan-interfaces":{
+            "vlan30":{"effective":{"status":"identity_observed","profile":{"id":"vlan30"}}}}}}}}
+        modules=bundle["results"]["ACCESS_SWITCH"]["modules"]
+        modules["vlan-interfaces"]["scope_results"][0]["effective_view"]["count_confirmed"]=False
+        modules["layer2-vlan"]["scope_results"][0]["effective_view"]["pagination_status"]="request_failed"
+        rows=routing_review(bundle,"ACCESS_SWITCH","1")["rows"]
+        direct=next(r for r in rows if r["identity"]=="vlan30")
+        self.assertEqual(direct["evidence"]["effective"]["state"],"individual_only")
+        self.assertEqual(direct["vlan_associations"][0]["vlan_state"],"unqualified")
+
+    def test_workspace_routing_profile_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            w=Workspace(directory)
+            html=w.scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH","device":"1",
+                           "module":"vlan-interfaces","identity":"vlan10"})
+            self.assertIn("Routing configuration review",html)
+            self.assertIn("Explicit VLAN interface associations",html)
+            self.assertIn("Routing collection coverage",html)
+            self.assertIn("Trace observed dependencies",html)

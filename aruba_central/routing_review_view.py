@@ -1,0 +1,69 @@
+"""Private routed configuration workbench."""
+from collections import Counter
+from .routing_review import ROUTING_FUNCTIONS, ROUTING_MODULES, routing_review
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, property_table
+from .workspace_views import load, scope_filter_form, device_options, url
+
+
+def routing_review_view(workspace, query):
+    loaded, empty = load(workspace, query, "Scopes", "scopes")
+    if empty:
+        return empty
+    root, name, bundle, picker = loaded
+    body = intro("Routing configuration review", "Inspect captured routed interfaces, VRFs and routing protocol profiles.", picker)
+    body += f'<p><a href="{url(root,"scopes",snapshot=name)}">Return to inventory</a></p>'
+    functions = {p: entry for p, entry in bundle["results"].items() if p in ROUTING_FUNCTIONS}
+    if not functions:
+        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name))
+    persona = query.get("persona") or sorted(functions)[0]
+    if persona not in functions:
+        raise ValueError("Unknown routing function")
+    device, module, identity = (query.get(k,"") for k in ("device","module","identity"))
+    if module and module not in ROUTING_MODULES or identity and not module:
+        raise ValueError("Unknown routing profile selector")
+    controls = scope_filter_form(root,"scopes",name,{"results":functions},persona,
+        (("device","Device",device,lambda entry:device_options(entry,"Select device")),),
+        submit="Review routing",extra_fields=(("mode","Workspace","routing",[("routing","Routing configuration")]),
+        ("module","Profile family",module,[("","All routing families")]+[(m,module_label(m)) for m in ROUTING_MODULES])))
+    body += '<section>'+controls+'<p class="note">Captured configuration is not a routing table, adjacency observation or forwarding verification. Routed interfaces and unique addressing require engineering review before consolidation.</p></section>'
+    if not device:
+        return page("Scopes",body,workspace.nav(name))
+    result = routing_review(bundle,persona,device)
+    rows = [r for r in result["rows"] if not module or r["module"] == module]
+    counts = Counter(r["evidence"]["effective"]["state"] for r in rows)
+    body += f'<p><a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=device)}">Review selected device</a></p>'
+    body += metrics([("Routing profile observations",len(rows),"Explicit captured identities"),
+                     ("Effective bodies",counts["observed"],"Non-conflicting collection bodies"),
+                     ("Different saved/effective bodies",sum(r["comparison"]=="different_body" for r in rows),"Literal comparisons"),
+                     ("Unqualified effective evidence",sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent")),"Missing or disputed observations")])
+    body += '<section><h2>Routing collection coverage</h2><p>Candidate profile families are not a platform support claim.</p>'+table(
+        ("Module","Saved collection","Effective collection","Count evidence"),[
+            tr(e(module_label(row["module"])),e(pretty(row["views"]["local"]["state"])),e(pretty(row["views"]["effective"]["state"])),
+               ("Confirmed" if row["views"]["local"]["count_confirmed"] else "Unverified")+" / "+("Confirmed" if row["views"]["effective"]["count_confirmed"] else "Unverified"))
+            for row in result["coverage"]])+'</section>'
+    def link(row):
+        return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"])+"#routing-detail"
+    body += '<section><h2>Routing profile evidence</h2><p>Ethernet and LAG profiles are included only with a positive routed setting. No omitted defaults are inferred.</p>'+table(
+        ("Module","Identity","Saved","Effective","Comparison","VLAN associations","Review"),[
+            tr(e(module_label(r["module"])),e(r["identity"]),e(pretty(r["evidence"]["local"]["state"])),e(pretty(r["evidence"]["effective"]["state"])),
+               e(pretty(r["comparison"])),e(", ".join(sorted({a["vlan"] for a in r["vlan_associations"]})) or "None established"),
+               f'<a href="{link(r)}">Inspect routing profile</a>') for r in rows],search=True)+'</section>'
+    if identity:
+        selected = next((r for r in rows if r["identity"]==identity and r["module"]==module),None)
+        if selected is None:
+            raise ValueError("Unknown observed routing profile")
+        body += '<section id="routing-detail"><h2>'+e(identity)+' · Routing profile</h2>'
+        for side,title in (("local","Saved"),("effective","Effective")):
+            evidence=selected["evidence"][side]
+            body += '<h3>'+title+' evidence</h3><p>'+e(pretty(evidence["state"]))+'</p>'
+            if evidence["collection_body"] is not None:
+                body += property_table(evidence["collection_body"])
+            if evidence["individual_body"] is not None:
+                body += '<details><summary>Independent individual body</summary>'+property_table(evidence["individual_body"])+'</details>'
+        if selected["vlan_associations"]:
+            body += '<h3>Explicit VLAN interface associations</h3><p>Positive SVI identity evidence remains topology-specific. Count-confirmed absence is a captured discrepancy, not proof of a broken VLAN.</p>'+table(
+                ("VLAN","View","Source","Layer 2 evidence","Multiple effective SVI identities"),[
+                    tr(e(a["vlan"]),e(pretty(a["view"])),e(pretty(a["source"])),e(pretty(a["vlan_state"])), "Observed" if a["duplicate_effective_svi"] else "Not established")
+                    for a in selected["vlan_associations"]])
+        body += f'<p><a href="{url(root,"impact",snapshot=name,module=module,identity=identity,persona=persona,scope=device)}">Trace observed dependencies</a></p></section>'
+    return page("Scopes",body,workspace.nav(name))
