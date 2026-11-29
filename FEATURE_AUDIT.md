@@ -218,4 +218,6 @@ All listed PRs passed CI and merged. These changes do not qualify live tenant be
 - #662: exact snapshot-bound project selection comparison.
 - #663: optional comparison of three bounded optimization objectives.
 
-All nine listed changes passed PR CI and merged. The customer-specific acceptance, complete behavioral semantics and deployment qualification gates remain open.
+- #664: private Excel export of the filtered assignment matrix window.
+
+All ten listed changes passed PR CI and merged. The customer-specific acceptance, complete behavioral semantics and deployment qualification gates remain open.
