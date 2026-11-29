@@ -24,7 +24,7 @@ def assessment_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    from .optimization_worklist import reduction_scenario
+    from .optimization_worklist import reduction_scenario, preview_blocker_reasons, BLOCKER_GUIDANCE
     report = workspace.assessment_snapshot(bundle)
     coverage = report["coverage"]
     engineering, consolidation, assignments, variants = (report[k] for k in ("engineering", "consolidation", "assignments", "variants"))
@@ -110,6 +110,7 @@ def assessment_view(workspace, query):
                   "reuse_library": "Reuse Library profile", "duplicates": "Duplicate Library names",
                   "ports": "Repeated port settings"}
     worklist = workspace.optimization_worklist(bundle)
+    findings_by_id = {f['id']:f for f in workspace.consolidation_snapshot(bundle)}
     category = query.get("category", "")
     if category and category not in categories:
         raise ValueError("Unknown optimization category")
@@ -146,8 +147,16 @@ def assessment_view(workspace, query):
         finding = f'<strong>{e(row["profile"])}</strong><small>{e(categories[row["category"]])} · {e(module_label(row["module"]))}</small><small>{e(persona_label(row["persona"]))}</small>'
         workload = f'<strong>{row["instances"]}</strong> {e(row["unit"])}<small>Conditional reduction: {reduction_cell}</small>'
         impact = f'<strong>{row["known"]}</strong> observed<small>' + (f'{row["unknown"]} unknown' if row["unknown"] is not None else "Unknown impact not assessed") + '</small>'
-        next_step = (badge("Preview blocked", "warn") + '<small>Resolve evidence before preview</small>'
-                     if row["next_step"] == "Evidence blocks preview" else e(row["next_step"]))
+        next_step = e(row["next_step"])
+        if row["next_step"] == "Evidence blocks preview":
+            finding = findings_by_id.get(row["params"].get("group"),{})
+            reasons = preview_blocker_reasons(finding) or ["other_evidence"]
+            next_step = badge("Preview blocked", "warn") + "".join(
+                '<small>'+e(BLOCKER_GUIDANCE[reason])+'</small>' for reason in reasons)
+            if "protected_routing" in reasons:
+                next_step += f'<small><a href="{url(root,"scopes",snapshot=name,persona=row["persona"],mode="routing")}">Open routing workbench</a></small>'
+            if "contradictory_reads" in reasons:
+                next_step += f'<small><a href="{url(root,"assessment",snapshot=name,mode="keyed",persona=row["persona"],module=row["module"])}">Review individual evidence</a></small>'
         review = badge(STATES[disposition["state"]], "warn" if disposition["state"] == "investigate" else "info" if disposition["state"] == "deferred" else "neutral")
         if disposition["note"]:
             review += f'<small class="review-note-preview">{e(disposition["note"])}</small>'

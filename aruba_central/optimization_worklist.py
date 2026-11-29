@@ -70,3 +70,37 @@ def reduction_scenario(row):
     if action == "ports":
         return {"count": None, "unit": "definitions", "reason": "Port identities remain; shared field reduction depends on saved settings and the chosen profile."}
     raise ValueError("Unknown optimization category")
+
+
+BLOCKER_GUIDANCE = {
+    "protected_routing": "Review the protected SVI and routing context",
+    "contradictory_reads": "Resolve conflicting collection and individual reads",
+    "destination_conflict": "Inspect conflicting destination definitions",
+    "different_fallback": "Retain local settings or review intentional differences",
+    "unqualified_fallback": "Establish the actual nearest inherited definition",
+    "other_evidence": "Inspect the proposal's exact evidence requirements",
+}
+
+
+def preview_blocker_reasons(finding):
+    """Explain why a preview is blocked, not every future execution gate.
+
+    Multiple reasons may apply; never turn an incomplete proposal into an
+    eligible one. Keep this presentation separate from persisted finding keys.
+    """
+    if finding.get("preview_selectable") is not False:
+        return []
+    reasons = []
+    if finding.get("protected_svi_review"):
+        reasons.append("protected_routing")
+    if finding.get("individual_conflicts"):
+        reasons.append("contradictory_reads")
+    if finding.get("blocked_destinations"):
+        reasons.append("destination_conflict")
+    if finding.get("action") == "remove_override":
+        statuses = [f.get("status") for f in finding.get("fallbacks",[])]
+        if "different_fallback" in statuses:
+            reasons.append("different_fallback")
+        if not statuses or any(s not in ("matching_fallback","different_fallback") for s in statuses):
+            reasons.append("unqualified_fallback")
+    return reasons or ["other_evidence"]
