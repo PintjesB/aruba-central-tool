@@ -74,3 +74,24 @@ class DestinationReviewTests(unittest.TestCase):
         self.assertIn("evidence changed",diff["rows"][0]["after_status"])
         self.assertTrue(destination_changes(before,after,limit=0)["truncated"])
         self.assertEqual(destination_changes(before,before)["total"],0)
+
+
+    def test_individual_only_target_drift_retains_body_and_read_qualification(self):
+        from aruba_central.destination_review import destination_changes
+        bundle=fixture()
+        f=finding()
+        view=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][1]["effective_view"]
+        view["profiles"]={}
+        view["count_confirmed"]=False
+        bundle["keyed_profile_details"]={"profiles":{"ACCESS_SWITCH":{"2":{"layer2-vlan":{"20":{"effective":{
+            "status":"identity_observed","profile":{"vlan":20,"name":"Original"}}}}}}}}
+        before=destination_prerequisite_review(bundle,f,f["placement_options"][0],f["recipient_evidence"])
+        read=bundle["keyed_profile_details"]["profiles"]["ACCESS_SWITCH"]["2"]["layer2-vlan"]["20"]["effective"]
+        read["profile"]["name"]="Changed"
+        after=destination_prerequisite_review(bundle,f,f["placement_options"][0],f["recipient_evidence"])
+        diff=destination_changes(before,after)
+        self.assertEqual(diff["total"],1)
+        self.assertEqual(diff["rows"][0]["scope"],"2")
+        self.assertEqual(diff["rows"][0]["before"][0]["target_evidence"]["individual_body"]["name"],"Original")
+        self.assertEqual(diff["rows"][0]["after"][0]["target_evidence"]["individual_body"]["name"],"Changed")
+        self.assertEqual(diff["rows"][0]["after"][0]["target_evidence"]["state"],"individual_only")
