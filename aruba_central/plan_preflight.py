@@ -158,10 +158,12 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
     if (snapshot_binding(workspace,previous,before) != before_binding or
             snapshot_binding(current_workspace,current_name,after) != current_binding):
         raise ValueError("Snapshot changed during revalidation")
+    matches=bool(current_plan is not None and not combined_reasons and all(not r["reasons"] for r in rows))
     return {"schema":1,"kind":"private_plan_preflight","selection_manifest":plan["selection_manifest"],
             "current_snapshot":current_name,"current_binding":current_binding,"identity_checks":identity_checks,
             "rows":rows,"combined_reasons":combined_reasons,
-            "observed_review_matches": bool(current_plan is not None and not combined_reasons and all(not r["reasons"] for r in rows)),
+            "observed_review_matches": matches,
+            "revalidated_selection":current_manifest if matches else None,
             "complete":False,"safe_to_apply":False}
 
 
