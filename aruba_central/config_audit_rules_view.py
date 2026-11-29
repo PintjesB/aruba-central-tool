@@ -1,0 +1,37 @@
+"""Customer-defined literal configuration checks; no arbitrary executable rules."""
+import json
+from .config_audit_rules import audit_rule,OPERATORS
+from .workspace_views import load,url,scope_filter_form
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
+
+def audit_rules_view(workspace,query):
+    loaded,empty=load(workspace,query,"Configuration assessment","assessment")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Custom configuration audit","Define a literal expected setting for captured effective profiles. Omitted fields are not defaults or proof of insecure behavior.",picker)
+    if not bundle["results"]:return page("Configuration assessment",body,workspace.nav(name))
+    persona=query.get("persona") or sorted(bundle["results"])[0]
+    if persona not in bundle["results"]:raise ValueError("Unknown function")
+    modules=sorted(bundle["results"][persona]["modules"])
+    module=query.get("module") or (modules[0] if modules else "")
+    if module and module not in modules:raise ValueError("Unknown module")
+    path=query.get("field","")
+    operator=query.get("operator","equals")
+    value=query.get("expected","true")
+    from .workspace_views import select
+    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">'
+    body+=select("persona",[(p,p) for p in sorted(bundle["results"])],persona,"Function")+select("module",[(m,m) for m in modules],module,"Profile family")
+    body+=f'<label>Exact field path<input name="field" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
+    body+=select("operator",[(o,pretty(o)) for o in OPERATORS],operator,"Check")
+    body+=f'<label>Expected JSON value<input name="expected" value="{e(value)}" maxlength="4096"></label><button>Evaluate rule</button></form><p><small>Examples: true, 20, "Guest". Use / to select nested fields or a numeric array index. No scripts or regex are evaluated.</small></p></section>'
+    if path and module:
+        if len(value)>4096:raise ValueError("Expected value too large")
+        expected=json.loads(value) if operator in ("equals","not_equals") else None
+        result=audit_rule(bundle,persona,module,path,operator,expected)
+        body+=metrics([(pretty(k),v,"Captured observations") for k,v in sorted(result["counts"].items())])
+        body+='<section><h2>Audit rule results</h2>'+table(("Device scope","Profile","Result","Literal value","Review"),[
+            tr(e(r["scope"]),e(r["identity"]),e(pretty(r["status"])),e(json.dumps(r["value"],ensure_ascii=False)) if "value" in r else "Unavailable",
+               f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module=module,identity=r["identity"],view="all")}">Inspect profile</a>') for r in result["rows"]],search=True)+'</section>'
+        body+='<section><h2>Collection evidence</h2>'+table(("State","Device scopes"),[tr(e(pretty(k)),str(v)) for k,v in sorted(result["coverage"].items())])+'</section>'
+        if result["truncated"]:body+='<p class="note">Audit result limit reached.</p>'
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Custom configuration audit")
