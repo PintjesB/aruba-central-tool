@@ -1,6 +1,6 @@
 """Bounded, navigable Library assignment/visibility matrix."""
 from .assignment_matrix import assignment_matrix
-from .workspace_views import load,url,scope_filter_form
+from .workspace_views import load,url,scope_filter_form,select
 from .workspace_ui import e,page,intro,metrics,table,tr,pretty
 
 CSS="""
@@ -22,14 +22,17 @@ def assignment_matrix_view(workspace,query):
     persona=query.get("persona") or personas[0]
     module=query.get("module") or ("layer2-vlan" if "layer2-vlan" in modules else modules[0])
     if persona not in personas or module not in modules:raise ValueError("Unknown matrix selection")
-    body+='<section>'+scope_filter_form(root,"library",name,bundle,persona,(),
-        extra_fields=(("mode","Workspace","assignment-matrix",[("assignment-matrix","Assignment matrix")]),
-                      ("module","Profile family",module,[(m,m) for m in modules])),submit="Compare")+'</section>'
+    profile_filter=query.get("profile_filter","")
+    device_filter=query.get("device_filter","")
+    if len(profile_filter)>256 or len(device_filter)>256:raise ValueError("Matrix filter too long")
+    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"library")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="assignment-matrix">'
+    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in modules],module,"Profile family")
+    body+=f'<label>Profile contains<input name="profile_filter" value="{e(profile_filter)}" maxlength="256"></label><label>Device name or ID contains<input name="device_filter" value="{e(device_filter)}" maxlength="256"></label><button>Compare</button></form></section>'
     offset=int(query.get("offset","0"));device_offset=int(query.get("device_offset","0"))
-    report=assignment_matrix(bundle,persona,module,offset=offset,device_offset=device_offset)
+    report=assignment_matrix(bundle,persona,module,offset=offset,device_offset=device_offset,profile_filter=profile_filter,device_filter=device_filter)
     def link(a,b,label):
-        return f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,module=module,offset=a,device_offset=b)}">{e(label)}</a>'
-    body+=metrics([("Library definitions",report["profile_total"],"Captured collection"),("Devices",report["device_total"],"Observed scope identities")])
+        return f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,module=module,offset=a,device_offset=b,profile_filter=profile_filter,device_filter=device_filter)}">{e(label)}</a>'
+    body+=metrics([("Library definitions",report["profile_total"],"Of "+str(report["all_profiles"])+" captured definitions"),("Devices",report["device_total"],"Of "+str(report["all_devices"])+" observed identities")])
     body+='<section><h2>Profile × device evidence</h2><p>Matching body does not establish inherited source, assignment effectiveness or deployment.</p><div class="filter-bar">'
     for a,b,label,condition in ((max(0,offset-20),device_offset,"Previous profiles",offset>0),(offset+20,device_offset,"Next profiles",offset+20<report["profile_total"]),
          (offset,max(0,device_offset-20),"Previous devices",device_offset>0),(offset,device_offset+20,"Next devices",device_offset+20<report["device_total"])):

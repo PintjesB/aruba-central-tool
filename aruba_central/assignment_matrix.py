@@ -4,7 +4,7 @@ from .assignment_review import assignment_review
 from .destination_review import DestinationEvidence
 from .central_tool import canonical,profile_body
 
-def assignment_matrix(bundle,persona,module,*,offset=0,limit=20,device_offset=0,device_limit=20):
+def assignment_matrix(bundle,persona,module,*,offset=0,limit=20,device_offset=0,device_limit=20,profile_filter="",device_filter=""):
     if persona not in bundle["results"]:raise ValueError("Unknown function")
     if offset<0 or device_offset<0 or not 1<=limit<=50 or not 1<=device_limit<=50:raise ValueError("Invalid matrix window")
     entry=bundle["results"][persona]
@@ -12,8 +12,10 @@ def assignment_matrix(bundle,persona,module,*,offset=0,limit=20,device_offset=0,
     profiles=library.get("profiles",{}) if library.get("status")=="list_parsed" else {}
     counts=Counter(s["id"] for s in entry["scopes"])
     devices={s["id"]:s.get("name") or s["id"] if counts[s["id"]]==1 else s["id"] for s in entry["scopes"] if s["kind"]=="device"}
-    ids=sorted(profiles)[offset:offset+limit]
-    device_ids=sorted(devices)[device_offset:device_offset+device_limit]
+    profile_ids=sorted(key for key in profiles if profile_filter.casefold() in key.casefold())
+    matching_devices=sorted(sid for sid,label in devices.items() if device_filter.casefold() in sid.casefold() or device_filter.casefold() in label.casefold())
+    ids=profile_ids[offset:offset+limit]
+    device_ids=matching_devices[device_offset:device_offset+device_limit]
     assignments=assignment_review(bundle,module,persona)["rows"]
     by_pair=defaultdict(list)
     for a in assignments:
@@ -35,5 +37,5 @@ def assignment_matrix(bundle,persona,module,*,offset=0,limit=20,device_offset=0,
             cells.append({"scope":sid,"state":state,"assignments":refs})
         rows.append({"identity":identity,"cells":cells})
     return {"rows":rows,"devices":[{"id":sid,"name":devices[sid]} for sid in device_ids],
-            "profile_total":len(profiles),"device_total":len(devices),"offset":offset,"device_offset":device_offset,
+            "profile_total":len(profile_ids),"device_total":len(matching_devices),"all_profiles":len(profiles),"all_devices":len(devices),"offset":offset,"device_offset":device_offset,
             "complete":False,"safe_to_apply":False}

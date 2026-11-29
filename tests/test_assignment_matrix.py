@@ -15,3 +15,10 @@ class AssignmentMatrixTests(unittest.TestCase):
             name="config-audit-test.json"
             (Path(d)/name).write_text(json.dumps(data))
             self.assertIn("Profile × device evidence",Workspace(d).library({"snapshot":name,"mode":"assignment-matrix"}))
+
+    def test_filter_before_pagination(self):
+        report=assignment_matrix(fixture(),"ACCESS_SWITCH","layer2-vlan",profile_filter="30",device_filter="3")
+        self.assertEqual(report["profile_total"],1)
+        self.assertEqual([r["identity"] for r in report["rows"]],["30"])
+        self.assertEqual([d["id"] for d in report["devices"]],["3"])
+        self.assertGreater(report["all_devices"],report["device_total"])
