@@ -70,7 +70,7 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
     all_rows = inventory_rows(bundle)
     persona, kind, state = (query.get(key,"") for key in ("persona","kind","inventory_evidence"))
     personas = sorted(bundle["results"])
-    kinds = sorted({row["kind"] for row in all_rows})
+    kinds = sorted({"device", "global", "site", "group", "collection"} | {row["kind"] for row in all_rows})
     if persona not in ("",*personas) or kind not in ("",*kinds) or state not in ("",*EVIDENCE):
         raise ValueError("Unknown inventory filter")
     rows = [row for row in all_rows if (not persona or row["persona"]==persona)
