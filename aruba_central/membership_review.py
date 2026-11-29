@@ -8,6 +8,48 @@ from .central_tool import health_serial, scope_id
 from .consolidation import scope_memberships
 
 
+HIERARCHY_STATES = ("not_collected", "multiple_observations", "selector_unqualified",
+                    "response_received", "empty_response", "request_rejected", "read_failed", "unqualified")
+
+
+def hierarchy_read_context(bundle):
+    """Index direct hierarchy request evidence by exact scope kind and ID.
+
+    Never use response bodies to establish parentage. Preserve indices for
+    snapshot-bound private evidence inspection, including duplicate reads.
+    """
+    from .scope_evidence import SCOPE_TYPES
+    records = (bundle.get("scope_hierarchy_evidence") or {}).get("records", [])
+    index = defaultdict(list)
+    for position, record in enumerate(records):
+        if not isinstance(record, dict):
+            continue
+        kind, sid = record.get("kind"), record.get("scope")
+        if not isinstance(kind, str) or kind not in SCOPE_TYPES or type(sid) not in (str, int) or not str(sid).strip():
+            continue
+        index[kind, str(sid)].append((position, record))
+    def lookup(kind, sid):
+        observations = index.get((kind, str(sid)), [])
+        result = {"state": "not_collected", "indices": [position for position, _ in observations],
+                  "endpoint_version": None, "http_error": None}
+        if len(observations) > 1:
+            result["state"] = "multiple_observations"
+        elif observations:
+            _, record = observations[0]
+            version = record.get("endpoint_version")
+            if record.get("scope_type") != SCOPE_TYPES[kind] or version not in ("v1", "v1alpha1"):
+                result["state"] = "selector_unqualified"
+            else:
+                state = record.get("status")
+                result["state"] = state if state in HIERARCHY_STATES[3:7] else "unqualified"
+                result["endpoint_version"] = version
+                status = record.get("http_error")
+                if type(status) is int and 400 <= status <= 599:
+                    result["http_error"] = status
+        return result
+    return lookup
+
+
 def membership_review(bundle):
     shared = defaultdict(list)
     captured = defaultdict(list)
@@ -71,6 +113,7 @@ def membership_review(bundle):
             else:
                 groups[kind, parent].append(sid)
     rows = []
+    hierarchy = hierarchy_read_context(bundle)
     for (kind, sid), observations in sorted(shared.items()):
         counts = [(s.get("metadata") or {}).get("deviceCount") for s in observations]
         reported = counts[0] if counts and all(type(n) is int and n >= 0 and n == counts[0] for n in counts) else None
@@ -89,7 +132,8 @@ def membership_review(bundle):
         rows.append({"kind": kind, "scope": sid, "name": observations[0].get("name") or sid,
                      "reported": reported, "observed": observed, "state": state,
                      "observed_members": members, "captured_configuration_members": sum(d in captured for d in members),
-                     "unknown_inventory_membership": unknown[kind] if isinstance(inventory, list) else None})
+                     "unknown_inventory_membership": unknown[kind] if isinstance(inventory, list) else None,
+                     "hierarchy_read": hierarchy(kind, sid)})
     return {"rows": rows, "inventory_available": isinstance(inventory, list),
             "qualified_inventory_identities": len(devices), "unqualified_inventory_records": unqualified,
             "unknown_membership_by_kind": dict(unknown), "complete": False, "safe_to_apply": False}
@@ -98,10 +142,13 @@ def membership_review(bundle):
 def anonymous_membership_review(bundle):
     report = membership_review(bundle)
     counts = Counter((row["kind"], row["state"]) for row in report["rows"])
+    hierarchy = Counter((row["kind"], row["hierarchy_read"]["state"]) for row in report["rows"])
     return {"inventory_available": report["inventory_available"],
             "qualified_inventory_identities": report["qualified_inventory_identities"],
             "unqualified_inventory_records": report["unqualified_inventory_records"],
             "unknown_membership_by_kind": report["unknown_membership_by_kind"],
             "scope_count_comparisons": [{"kind": kind, "state": state, "scopes": n}
                                         for (kind, state), n in sorted(counts.items())],
+            "hierarchy_read_comparisons": [{"kind": kind, "state": state, "scopes": n}
+                                            for (kind, state), n in sorted(hierarchy.items())],
             "complete": False, "safe_to_apply": False}

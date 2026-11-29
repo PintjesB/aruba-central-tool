@@ -73,3 +73,22 @@ class MembershipReviewTests(unittest.TestCase):
             self.assertIn("Observed below reported", filtered)
             with self.assertRaises(ValueError):
                 w.scopes({**query, "scope": "unknown"})
+
+
+    def test_hierarchy_observations_match_exact_scope_kind_and_selector(self):
+        from aruba_central.membership_review import hierarchy_read_context
+        bundle = {"scope_hierarchy_evidence": {"records": [
+            {"scope":"7","kind":"group","scope_type":"device-groups","endpoint_version":"v1","status":"request_rejected","http_error":400},
+            {"scope":"7","kind":"site","scope_type":"site","endpoint_version":"v1","status":"response_received","raw":{"private":"value"}},
+            {"scope":"8","kind":"group","scope_type":"site","endpoint_version":"v1","status":"response_received"},
+            {"scope":"9","kind":"group","scope_type":"device-groups","endpoint_version":"v1","status":"response_received"},
+            {"scope":"9","kind":"group","scope_type":"device-groups","endpoint_version":"v1alpha1","status":"response_received"}]}}
+        lookup = hierarchy_read_context(bundle)
+        self.assertEqual(lookup("group","7")["state"],"request_rejected")
+        self.assertEqual(lookup("group","7")["http_error"],400)
+        self.assertEqual(lookup("site","7")["indices"],[1])
+        self.assertEqual(lookup("collection","7")["state"],"not_collected")
+        self.assertEqual(lookup("group","8")["state"],"selector_unqualified")
+        self.assertEqual(lookup("group","9")["state"],"multiple_observations")
+        self.assertEqual(lookup("group","9")["indices"],[3,4])
+        self.assertNotIn("private",str(lookup("site","7")))
