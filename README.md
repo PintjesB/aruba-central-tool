@@ -348,3 +348,23 @@ Anonymous engineering qualification also includes bounded standalone Library ser
 ### Migration review evidence
 
 Plan revalidation retains exact destination and recipient contexts even for profiles with no extracted references. It compares collection/individual read qualification and exact keyed assignment observations. Primary and collateral verification reject ambiguous device scope or serial identities. Reconstructed plans and browser previews distinguish possible overlap due to unresolved membership from confirmed export blockers. Proposed-body prerequisite review traces observed downstream definitions within each exact destination/recipient context, with bounded traversal and no cross-context substitution. Plan verification reports changed downstream edges and target bodies separately from direct prerequisites and context changes. Library promotion verification distinguishes observed assignment inventory from contradictory independent reads. None of these checks establish live deployment, safe cleanup or rollback.
+
+
+### Configuration engineering workbenches
+
+The workspace includes the following captured-evidence tools:
+
+| Workbench | Review capability |
+|---|---|
+| Configuration topology | Focus a scope and inspect explicit device membership and assignment record counts. |
+| Library assignment matrix | Compare exact Library definition bodies and captured effective visibility across devices. |
+| Placement optimizer | Rank existing review candidates by propagation, Library preference or conditional definition reduction. |
+| Custom configuration audit | Evaluate typed literal expectations and field presence across captured effective profiles. |
+| Policy flow analyzer | Compare hypothetical role, protocol and port criteria with supported captured policy predicates; retain unqualified rules. |
+| VLAN lifecycle | Investigate configuration variants, dependencies, SVI observations and captured monitoring. |
+| Dependency graph | Trace resolved direct consumer and prerequisite edges in one exact context. |
+| Port profile designer | Select captured ports and common literal fields, preserving divergent and protected local fields. |
+| Profile history timeline | Compare one exact profile through up to ten saved captures with explicit continuity checks. |
+| Network architecture documentation | Print or export a private inventory of captured scope membership, profile identities and assignment evidence. |
+
+These are offline engineering review tools. They do not establish complete topology, behavioral simulation, client authorization, device applicability, globally optimal placement, actual deployment or safe changes. Architecture export includes private names and identities, not captured profile bodies or registration records.
