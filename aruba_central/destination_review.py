@@ -216,6 +216,31 @@ def destination_changes(before,after,*,limit=20):
         context_total+=1
         if len(context_changes)<limit:
             context_changes.append({"persona":key[0],"scope":key[1],"before":a,"after":b})
+    def downstream(report):
+        grouped=defaultdict(list)
+        for row in report.get("transitive_prerequisites",{}).get("rows",[]):
+            key=canonical([row["persona"],row["scope"],row["source_module"],row["source"],
+                           row["target_module"],row["path"],row.get("target"),row.get("target_member_ranges")])
+            grouped[key].append(row)
+        return grouped
+    left,right=downstream(before),downstream(after)
+    downstream_rows=[]
+    downstream_total=0
+    for key in sorted(left.keys()|right.keys()):
+        a,b=left.get(key,[]),right.get(key,[])
+        if sorted(map(canonical,a))==sorted(map(canonical,b)):
+            continue
+        downstream_total+=1
+        if len(downstream_rows)>=limit:
+            continue
+        exemplar=(a or b)[0]
+        def state(values):
+            return "not_in_review" if not values else "ambiguous_observations" if len(values)!=1 else values[0]["status"]
+        x,y=state(a),state(b)
+        downstream_rows.append({**{k:exemplar[k] for k in ("persona","scope","source_module","source","target_module","target","path")},
+                                "before_status":x,"after_status":y if x!=y else y+" (evidence changed)","before":a,"after":b})
     return {"total":total,"rows":rows,"context_total":context_total,"context_changes":context_changes,
+            "downstream_total":downstream_total,"downstream_changes":downstream_rows,
+            "downstream_truncated":downstream_total>len(downstream_rows),
             "context_truncated":context_total>len(context_changes),
             "truncated":total>len(rows) or before["truncated"] or after["truncated"]}
