@@ -18,7 +18,7 @@ Based on repository routes, implementation, README, ROADMAP and open issues #2, 
 | Consolidation | Grouped candidates, destination impact, review-only exports, dependency order | Qualified executable operations; no production apply |
 | Assignment planning | Single/multi-profile placement, recipients, committed/effective conflicts, unknowns, cycles and atomic collisions | Actual scope/module support, permissions, precedence and deployment |
 | Port reuse | Repeated settings, exact mappings, shared/local fields, existing profile matches | Safe conversion and preservation of topology and operational behavior |
-| Policy/ACL | Effective variants, supported ordered predicate subsets, literal IP overlaps, captured policy-group order | Complete service/address semantics and resultant enforcement |
+| Policy/ACL | Effective variants, supported ordered predicate subsets, literal IP overlaps, referenced service-port and address-group component comparisons, captured policy-group order | Complete service/address semantics and resultant enforcement |
 | Switch security | Access security, AAA, port/VLAN dependencies | Client enforcement and full reference coverage |
 | Wireless | SSID and access dependencies, AP cohort variants | RF, roaming and operational client behavior |
 | Routing | SVI, VRF, interface/protocol evidence and fleet variants | Operational routes, adjacencies and forwarding |
@@ -60,5 +60,10 @@ The read-only toolbox is feature-rich and regression-tested. Production configur
 - #534: continuation from whole-plan revalidation to verification without manifest re-upload; fresh confirmation and reconstruction mandatory.
 - #535: specific preview-blocker guidance and evidence links without changing local disposition identities.
 - #536: offline catalog path/query-variant reconciliation and documented May-November release-note register; not a refreshed vendor collection or new executable endpoints.
+
+- #537: exact-context literal TCP/UDP service-port component relationships.
+- #538: release-note register and pinned-catalog presence in Coverage.
+- #539: literal IPv4/IPv6 HOST and NETWORK group-component comparisons, preserving unsupported and ambiguous items as unresolved.
+- Public Postman Configuration APIs collection metadata checked 2026-11-29: revision remains 2026-04-14T09:49:57Z (collection UID `32717089-1d8b9f9e-2137-4a7d-b735-1b3c06f87e70`). Metadata equality does not prove complete contract coverage; the release-note register is not an executable catalog.
 
 P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
