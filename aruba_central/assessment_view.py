@@ -8,6 +8,9 @@ def assessment_view(workspace, query):
     if query.get("mode") == "optimizer":
         from .placement_optimizer_view import optimizer_view
         return optimizer_view(workspace,query)
+    if query.get("mode") == "audit-rules":
+        from .config_audit_rules_view import audit_rules_view
+        return audit_rules_view(workspace,query)
     if query.get("mode") == "identities":
         from .identity_review_view import identity_view
         return identity_view(workspace,query)
