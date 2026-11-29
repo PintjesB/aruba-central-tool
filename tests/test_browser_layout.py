@@ -400,5 +400,32 @@ class BrowserLayoutTests(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_wide_worklist_review_action_stays_accessible_without_horizontal_scroll(self):
+        from playwright.sync_api import sync_playwright
+        content = table(("Device","Configuration","Global reference","Fallback","Assessment","Action"),[
+            tr("Switch A","Example configuration","Matching observed fields","Not established",
+               "Verify before removal",inspect("Review exact profile","<p>Captured evidence</p>","Compare settings"))],
+            search=True,style="wide-test")
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                for width in (1280,390):
+                    tab=browser.new_page(viewport={"width":width,"height":800})
+                    tab.set_content(page("Wide worklist",content,extra_css=".wide-test{min-width:1800px}"))
+                    scroll=tab.locator(".table-scroll")
+                    self.assertGreater(scroll.evaluate("el=>el.scrollWidth"),scroll.evaluate("el=>el.clientWidth"))
+                    self.assertEqual(scroll.evaluate("el=>el.scrollLeft"),0)
+                    action=tab.get_by_role("button",name="Compare settings")
+                    self.assertLessEqual(action.bounding_box()["x"]+action.bounding_box()["width"],
+                                         scroll.bounding_box()["x"]+scroll.bounding_box()["width"]+2)
+                    action.click()
+                    self.assertEqual(tab.locator("#workspace-inspector-title").inner_text(),"Review exact profile")
+                    tab.locator("#workspace-close").click()
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    tab.close()
+            finally:
+                browser.close()
+
 if __name__ == "__main__":
     unittest.main()
