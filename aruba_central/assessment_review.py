@@ -242,6 +242,7 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 **{"alternative_" + key: alternative_targets[key] for key in ALTERNATIVE_POLICY_CONTEXTS + ("any",)},
                 **{"target_" + key: sequence_target_states[key] for key in SEQUENCE_TARGET_STATES}},
             "explicit_predicate_qualification": explicit_predicate_counts(rules,sequences),
+            "literal_exclusion_qualification": literal_exclusion_counts(rules),
             "policy_predicate_patterns":predicate_pattern_summary(rules),
             "checkpoint": bundle.get("collection_checkpoint", {}), "captured_at": bundle.get("captured_at"),
             "complete": False, "safe_to_apply": False}
@@ -262,6 +263,8 @@ def explicit_predicate_counts(rules,sequences):
         result[name]={"groups":len(groups),"qualified_rules":sum(r["qualified_rules"] for r in groups),
             "unqualified_rules":sum(r["unqualified_rules"] for r in groups),
             "truncated_groups":sum(r["truncated"] is True for r in groups),
+            "combined_coverage_candidates":sum(len(r.get("combined_port_coverage",{}).get("findings",[])) for r in groups),
+            "combined_coverage_truncated_groups":sum(r.get("combined_port_coverage",{}).get("truncated") is True for r in groups),
             "relationships":summary(p for r in groups for p in r["pairs"])}
     for name,groups in (("captured_sequence",sequences),
                         ("library_sequence_preview",[r["library_preview"] for r in sequences if "library_preview" in r])):
@@ -269,4 +272,19 @@ def explicit_predicate_counts(rules,sequences):
             "qualified_rule_occurrences":sum(ref.get("explicit_predicate_count",0) for r in groups for ref in r["references"]),
             "truncated_captures":sum(r.get("explicit_predicate_truncated") is True for r in groups),
             "relationships":summary(p for r in groups for p in r.get("explicit_predicate_pairs",[]))}
+    return result
+
+
+def literal_exclusion_counts(rules):
+    """Aggregate same-context literal subtraction qualification, never IP values."""
+    from .policy_network_group_review import grouped_network_group_evidence, explicit_exclusion_review
+    result={"distinct_evidence_groups":0,"context_observations":0,"qualified":0,"unqualified":0,"truncated_groups":0}
+    for rule in rules:
+        for group in grouped_network_group_evidence(rule.get("network_group_evidence",[])):
+            report=explicit_exclusion_review(group["references"])
+            result["distinct_evidence_groups"]+=1
+            result["context_observations"]+=len(group["locations"])
+            result["qualified"]+=report["qualified"]
+            result["unqualified"]+=report["unqualified"]
+            result["truncated_groups"]+=report["truncated"]
     return result
