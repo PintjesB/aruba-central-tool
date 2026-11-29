@@ -78,6 +78,11 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
     else:
         combined_reasons.append("one_or_more_prior_proposals_changed_or_missing")
     rebuilt = {f["id"]:f for f in current_plan["recommendations"]} if current_plan is not None else {}
+    from .preflight_evidence import (compare_profile_evidence,compare_prerequisite_evidence,
+        prerequisite_index,compare_transitive_prerequisites)
+    old_index=prerequisite_index(workspace.advanced_snapshot(before)["references"])
+    new_index=prerequisite_index(current_workspace.advanced_snapshot(after)["references"])
+    target_cache={}
     for proposal in plan["recommendations"]:
         fid,persona,module,identity = (proposal[k] for k in ("id","persona","module","identity"))
         reasons = []
@@ -109,25 +114,34 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
         if unverified:
             reasons.append("device_identity_unverified")
         library_destination = destination.get("kind") == "library" or proposal["action"] == "reuse_library"
-        from .preflight_evidence import compare_profile_evidence,compare_prerequisite_evidence
         prerequisites=compare_prerequisite_evidence(before,after,proposal,library_destination)
-        if prerequisites["changes"]:
+        transitive=compare_transitive_prerequisites(before,after,proposal,library_destination,
+                                                    old_index,new_index,cache=target_cache)
+        if prerequisites["changes"] or transitive["changes"]:
             reasons.append("prerequisite_profile_evidence_changed")
+        if transitive["removed_or_changed_edges"] or transitive["added_or_changed_edges"]:
+            reasons.append("prerequisite_graph_changed")
+        if transitive["truncated"]:
+            reasons.append("prerequisite_graph_review_truncated")
         profile_changes = compare_profile_evidence(before,after,persona,module,identity,library_destination)
         if profile_changes:
             reasons.append("exact_profile_evidence_changed")
+        assignment_changes = None
         if library_destination:
             assignment_contexts = {(persona, str(sid)) for sid in destination.get("assignment_scopes", [])}
             old_assignments = assignment_evidence(before,module,identity,contexts=assignment_contexts)
             new_assignments = assignment_evidence(after,module,identity,contexts=assignment_contexts)
             if old_assignments != new_assignments:
                 reasons.append("library_assignment_evidence_changed")
+                assignment_changes = {"before":old_assignments,"after":new_assignments,
+                                      "changed_sections":[key for key in old_assignments if old_assignments[key] != new_assignments[key]]}
         if current_plan is None and not reasons:
             reasons.append("combined_review_not_reconstructed")
         rows.append({"id":fid,"action":proposal["action"],"persona":persona,"module":module,"identity":identity,
                      "status":"review_required" if reasons else "observed_evidence_unchanged",
                      "reasons":reasons,"device_pairs_checked":len(device_ids),"unverified_device_pairs":unverified,
-                     "profile_evidence_changes":profile_changes,"prerequisite_evidence":prerequisites})
+                     "profile_evidence_changes":profile_changes,"prerequisite_evidence":prerequisites,
+                     "transitive_prerequisite_evidence":transitive,"assignment_evidence_changes":assignment_changes})
     if current_plan is not None and (current_plan["review_order"] != plan["review_order"] or current_plan["validation"] != plan["validation"]):
         combined_reasons.append("combined_review_order_or_gate_evidence_changed")
     if (snapshot_binding(workspace,previous,before) != before_binding or
