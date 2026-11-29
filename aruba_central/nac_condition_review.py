@@ -2,8 +2,9 @@
 from collections import defaultdict
 from .central_tool import canonical
 
-def condition_relationships(authorization,*,limit=1000,comparison_limit=50000):
+def condition_relationships(authorization,*,limit=1000,comparison_limit=50000,focus=None):
     if not 1<=limit<=5000 or not 1<=comparison_limit<=100000:raise ValueError("Invalid comparison limit")
+    if focus is not None and (not isinstance(focus,tuple) or len(focus)!=2 or not isinstance(focus[0],str) or type(focus[1]) is not int):raise ValueError("Invalid condition focus")
     groups=defaultdict(list)
     skipped=0
     for policy in authorization["policies"]:
@@ -27,8 +28,12 @@ def condition_relationships(authorization,*,limit=1000,comparison_limit=50000):
         return {"pairs":pairs,"qualified_condition_occurrences":sum(map(len,groups.values())),"unqualified_occurrences":skipped,
                 "comparisons":compared,"truncated":truncated,"selection_verified":False,"safe_to_apply":False}
     for key,rows in sorted(groups.items()):
+        selected={i for i,r in enumerate(rows) if (r["policy_id"],r["rule_index"])==focus} if focus is not None else None
+        if selected is not None and not selected:continue
         for i,a in enumerate(rows):
-            for b in rows[i+1:]:
+            candidates=range(i+1,len(rows)) if selected is None or i in selected else sorted(j for j in selected if j>i)
+            for j in candidates:
+                b=rows[j]
                 if compared>=comparison_limit or len(pairs)>=limit:return result(True)
                 compared+=1
                 same=None
