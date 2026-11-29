@@ -17,20 +17,46 @@ def normalized_path(path):
     return re.sub(r"/:([a-zA-Z0-9_-]+)(?=/|$)",r"/{\1}",path.rstrip("/"))
 
 
-def get_signatures(catalog):
+def catalog_signatures(catalog):
+    """Expose input quality without retaining rejected paths or request values."""
     signatures = set()
-    for row in catalog.get("get_requests",[]):
-        if not isinstance(row,dict) or row.get("method")!="GET":
+    rows = catalog.get("get_requests") if isinstance(catalog,dict) else None
+    quality = {"list_present": isinstance(rows,list), "rows": len(rows) if isinstance(rows,list) else 0,
+               "accepted_rows": 0, "duplicate_signatures": 0, "non_get": 0,
+               "invalid_record": 0, "invalid_path": 0, "invalid_query": 0}
+    for row in rows if isinstance(rows,list) else []:
+        if not isinstance(row,dict) or not isinstance(row.get("method"),str):
+            quality["invalid_record"] += 1
+            continue
+        if row["method"]!="GET":
+            quality["non_get"] += 1
             continue
         path=normalized_path(row.get("path"))
         keys=row.get("query",[])
-        if path and isinstance(keys,list) and all(isinstance(key,str) and KEY.fullmatch(key) for key in keys):
-            signatures.add((path,tuple(sorted(set(keys)))))
-    return signatures
+        if not path:
+            quality["invalid_path"] += 1
+            continue
+        if not isinstance(keys,list) or not all(isinstance(key,str) and KEY.fullmatch(key) for key in keys):
+            quality["invalid_query"] += 1
+            continue
+        signature=(path,tuple(sorted(set(keys))))
+        quality["accepted_rows"] += 1
+        if signature in signatures:
+            quality["duplicate_signatures"] += 1
+        signatures.add(signature)
+    quality["unique_signatures"] = len(signatures)
+    quality["qualified_input"] = bool(signatures) and not any(
+        quality[key] for key in ("invalid_record","invalid_path","invalid_query"))
+    return signatures,quality
+
+
+def get_signatures(catalog):
+    return catalog_signatures(catalog)[0]
 
 
 def compare_catalogs(previous,current):
-    old,new=get_signatures(previous),get_signatures(current)
+    old,previous_quality=catalog_signatures(previous)
+    new,current_quality=catalog_signatures(current)
     before={p for p,_ in old}
     after={p for p,_ in new}
     changed=[]
@@ -41,6 +67,8 @@ def compare_catalogs(previous,current):
             changed.append({"path":path,"previous_query_variants":a,"current_query_variants":b})
     return {"added_paths":sorted(after-before),"no_longer_listed_paths":sorted(before-after),
             "changed_query_variants":changed,"previous_paths":len(before),"current_paths":len(after),
+            "previous_input_quality":previous_quality,"current_input_quality":current_quality,
+            "diff_input_qualified":previous_quality["qualified_input"] and current_quality["qualified_input"],
             "complete":False,"safe_to_collect":False}
 
 
