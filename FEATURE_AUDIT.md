@@ -245,9 +245,10 @@ All ten implementation PRs passed PR CI and merged. Cross-capture audit comparis
 - #683: detailed historical audit outcome transitions and before/after investigation links.
 - #684: literal role ACL permit/deny address coverage and overlap counts.
 - #685: bounded generic configuration consistency workbench across captured device cohorts.
+- #686: project selection JSON import/export and standalone manifest verification.
 - #687: dependent captured scope and configuration-family audit selectors.
 
 - #688: save observed common port fields as reusable templates; private named-template export.
 - #689: typed field comparison between qualified consistency variants.
 
-These nine changes passed PR CI and merged. Configuration consistency is literal body comparison, not an approved standard or behavioral simulation. Template reuse requires fresh review of the selected context; no production writes are authorized.
+All ten changes passed PR CI and merged. Configuration consistency is literal body comparison, not an approved standard or behavioral simulation. Template reuse requires fresh review of the selected context; no production writes are authorized.
