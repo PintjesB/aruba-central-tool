@@ -333,7 +333,10 @@ def advisor_view(workspace, query):
         raise ValueError("Finding or snapshot changed; reopen the worklist")
     render_details = detail_only or bool(query.get("group") or (scope_filter and identity_filter))
     enrich_advisor_findings(workspace,bundle,findings)
-    short = {key: value[0] for key, value in ACTION_GUIDE.items()}
+    short = {"remove_override": "Matches Global / nearest scope", "promote_local": "Repeated local profiles",
+             "reuse_library": "Matches Library", "create_library": "Optional reuse",
+             "conflict": "Different definitions", "default_review": "Verify VLAN settings",
+             "unassigned_library": "No assignment observed"}
     counts = Counter(f["action"] for f in findings)
     recommendation_options = [
         ("opportunities", f"Consolidation opportunities ({sum(counts[k] for k in OPPORTUNITIES)})"),
@@ -353,9 +356,15 @@ def advisor_view(workspace, query):
         if len(sources) > 2:
             names += f" +{len(sources)-2}"
         summary = f'<strong>{e(profile)}</strong><small>{e(module_label(f["module"]))} · {e(persona_label(f["persona"]))}</small>'
-        placement = e(f["target"] if action == "remove_override" or f.get("individual_conflicts") or f.get("blocked_destinations") else ACTION_GUIDE[action][2])
+        placement_labels = {"remove_override": "Check inherited source", "promote_local": "Review placement",
+                            "reuse_library": "Reuse Library", "create_library": "Keep local",
+                            "conflict": "Compare variants", "default_review": "Verify settings",
+                            "unassigned_library": "Retain profile"}
+        placement = e(placement_labels[action])
+        if f.get("individual_conflicts") or f.get("blocked_destinations"):
+            placement = "Review conflicts"
         if f.get("protected_svi_review"):
-            placement = e(f["target"])
+            placement = "Retain routed VLAN"
         if action == "promote_local" and f["preview_selectable"]:
             choices = [("", "Choose destination for review")]
             if not any(d["destination"] == "library" for d in f.get("blocked_destinations", [])):
@@ -447,10 +456,15 @@ def advisor_view(workspace, query):
                     for d in svi["devices"]], search=True)
             details = (
                 f'<div class="review-decision"><div><strong>{e(f["target"] if action == "remove_override" or svi else ACTION_GUIDE[action][2])}</strong><p>{e("Inspection only. No migration preview is available for the protected VLAN." if svi else ACTION_GUIDE[action][1])}</p></div></div>'
-                + svi_html + fallback_html + comparison + dependency_html
-                + ('<h3>Destination impact</h3>' + table(("Destination", "Type", "Intended", "Additional", "Additional not confirmed matching", "Unknown", "Current"), placement_rows) if placement_rows else "")
-                + ('<h3>Proposed workflow</h3>' + list_items(f["steps"], ordered=True) if not svi else '')
-                + '<h3>Validation required</h3>' + list_items(f["blockers"])
+                + '<div class="advisor-inspector-summary">' + badge("Review only", "neutral")
+                + '<span>' + str(len(sources)) + ' source scopes</span><span>' + str(len(f["blockers"])) + ' validation requirements</span></div>'
+                + ('<details class="evidence-disclosure" open><summary>Protected Layer 3 association</summary>' + svi_html + '</details>' if svi_html else "")
+                + ('<details class="evidence-disclosure"><summary>Inheritance and conflicts</summary>' + fallback_html + '</details>' if fallback_html else "")
+                + '<details class="evidence-disclosure" open><summary>Configuration comparison</summary>' + comparison + '</details>'
+                + '<details class="evidence-disclosure"><summary>Dependencies and impact</summary>' + dependency_html + '</details>'
+                + ('<details class="evidence-disclosure"><summary>Destination impact</summary>' + table(("Destination", "Type", "Intended", "Additional", "Additional not confirmed matching", "Unknown", "Current"), placement_rows) + '</details>' if placement_rows else "")
+                + ('<details class="evidence-disclosure"><summary>Proposed workflow</summary>' + list_items(f["steps"], ordered=True) + '</details>' if not svi else '')
+                + '<details class="evidence-disclosure" open><summary>Validation required</summary>' + list_items(f["blockers"]) + '</details>'
                 + '<details><summary>Affected scopes and devices</summary>' + source_table
                 + ('<h3>Observed device configuration</h3>' + table(("Device", "Profile state"), device_rows) if device_rows else "")
                 + ('<h3>Higher-scope configuration</h3>' + table(("Scope", "Type", "Effective body"), scope_rows) if scope_rows else "") + '</details>'
@@ -471,9 +485,9 @@ def advisor_view(workspace, query):
         selectable = action in OPPORTUNITIES and f["preview_selectable"]
         readiness = ("destination" if selectable and action == "promote_local" else
                      "selectable" if selectable else "blocked" if action in OPPORTUNITIES else "review")
-        readiness_text = ("Protected SVI; review only" if f.get("protected_svi_review") else
-                          {"destination": "Choose destination", "selectable": "Preview available",
-                           "blocked": "Evidence blocks preview", "review": "Inspection only"}[readiness])
+        readiness_text = ("Protected SVI" if f.get("protected_svi_review") else
+                          {"destination": "Select target", "selectable": "Preview available",
+                           "blocked": "Preview blocked", "review": "Review only"}[readiness])
         # Inspection-only findings cannot enter selection() or preview export.
         # Keep only the fields required by the filtered CSV and row identity.
         plan = advisor_preview_payload(f) if selectable else {k: f[k] for k in ("id", "identity", "module", "persona", "action")}
@@ -482,7 +496,8 @@ def advisor_view(workspace, query):
             plan["observed_counts"] = {key: len(values) for key, values in observed.items()}
         rows.append(tr(
             f'<input type="checkbox" class="choose" aria-label="Select {e(profile)}" data-plan="{e(json.dumps(plan, ensure_ascii=False))}"{" disabled" if not selectable else ""}>',
-            summary, badge(short[action], "warn" if action in ("conflict", "default_review") else "info" if action in OPPORTUNITIES else "neutral") + f'<small>{e(SHORT_REASON[action])}</small><small><strong>{e(readiness_text)}</strong></small>',
+            summary, f'<strong title="{e(SHORT_REASON[action])}">{e(short[action])}</strong>'
+            + '<small>' + badge(readiness_text, "warn" if readiness == "blocked" else "good" if readiness == "selectable" else "neutral") + '</small>',
             f'<strong>{len(sources)}</strong><small>{e(names or "Library definition")}</small>', placement, device_summary,
             review_control,
             attrs=f' data-readiness="{readiness}" data-source-count="{len(sources)}" data-action="{e(action)}" data-module="{e(f["module"])}" data-persona="{e(f["persona"])}" data-search="{e(profile+" "+str([s["name"] for s in sources]))}"'))
@@ -495,7 +510,7 @@ def advisor_view(workspace, query):
         + select("advisor-sort", [("", "Default recommendation order"), ("copies", "Most local copies first")], label="Sort")
         + '<label class="searchbox">Search<input id="search" type="search" placeholder="Profile or scope"></label>'
         '<button id="clear" type="button" class="quiet">Reset</button></div>')
-    listing = '<div id="advisor-table">' + table(("Select", "Profile", "Why flagged", "Local copies", "Suggested next step", "Devices with identical settings", ""), rows) + '</div>'
+    listing = '<div id="advisor-table">' + table(("Select", "Profile", "Recommendation", "Local copies", "Target / action", "Matching devices", ""), rows, style="advisor-table") + '</div>'
     bar = ('<div class="selection-bar"><div><strong id="selected" aria-live="polite">0 selected</strong>'
            '<small id="hidden-selected" aria-live="polite"></small><small>Preview only · no Central writes</small></div><div class="selection-actions">'
            '<button id="select-visible" type="button">Select all filtered</button><button id="clear-selection" type="button">Clear</button>'
@@ -505,8 +520,9 @@ def advisor_view(workspace, query):
               '<p class="note">These steps are not executable API operations. All writes require separate qualification and approval.</p>'
               '<div id="preview"></div><button id="export-plan" type="button" class="primary" disabled>Export private preview JSON</button>'
               '</div></dialog>')
-    return page("Consolidation advisor", intro("Consolidation", "Choose a task, inspect the evidence, and prepare a change preview.", picker)
+    return page("Consolidation advisor", intro("Consolidation", "Review duplicate definitions and plan changes.", picker)
                 + '<section><div id="snapshot-label" hidden data-snapshot="' + e(name) + '" data-binding="' + e(binding) + '" data-export-endpoint="' + e(root+"advisor-plan") + '"></div>'
+                + '<div class="advisor-head"><h2>Recommendations</h2><span class="muted">Read-only review</span></div>'
                 + filters + '<div class="table-toolbar"><span id="visible-count" class="muted" aria-live="polite"></span>'
                 '<button id="advisor-export-csv" type="button" title="Export all recommendations matching the current filters, including other pages">Export filtered CSV</button>'
                 '<div><button id="advisor-prev" type="button">Previous</button> <span id="advisor-page" class="muted"></span> '
@@ -516,8 +532,23 @@ def advisor_view(workspace, query):
 
 
 ADVISOR_CSS = """
-.advisor-filters{margin-bottom:14px}.advisor-filters select{min-width:135px}.advisor-filters .searchbox{min-width:150px}
-#advisor-table td:nth-child(2){min-width:145px}#advisor-table td:nth-child(5){max-width:290px;min-width:160px}
+.advisor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.advisor-head h2{margin:0}.advisor-head .muted{font-size:12px}
+.advisor-filters{margin-bottom:14px;display:grid;grid-template-columns:2fr 1.15fr 1.15fr 1.15fr 1.2fr 1.4fr auto;gap:8px;align-items:end}
+.advisor-filters label,.advisor-filters select,.advisor-filters .searchbox{min-width:0;width:100%;max-width:none}
+.advisor-filters select,.advisor-filters input{font-size:12px}.advisor-filters label{font-size:11px}
+@media(max-width:1450px){.advisor-filters{grid-template-columns:repeat(3,minmax(0,1fr)) auto}.advisor-filters .searchbox{grid-column:span 2}}
+@media(max-width:700px){.advisor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.advisor-filters .searchbox{grid-column:auto}}
+.advisor-inspector-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:8px 0 16px}
+.evidence-disclosure{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:10px 14px;background:var(--surface)}
+.evidence-disclosure>summary{font-weight:650;cursor:pointer;color:var(--text);padding:4px 0;margin:0}
+.evidence-disclosure[open]>summary{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+.evidence-disclosure h3:first-of-type{font-size:14px}
+.advisor-table{min-width:760px;table-layout:auto}.advisor-table td{padding:10px 12px;vertical-align:middle}.advisor-table td strong{font-size:12px}
+.advisor-table td small{font-size:11px;line-height:1.35}.advisor-table td:nth-child(2){width:23%}.advisor-table td:nth-child(3){width:23%}.advisor-table td:nth-child(4){width:13%}
+.advisor-table :is(td,th):last-child{position:sticky;right:0;background:var(--surface);z-index:1;min-width:76px;border-left:1px solid var(--line)}.advisor-table th:last-child{background:var(--bg)}
+.advisor-table .tag{font-size:10px;padding:3px 6px}.advisor-table .tag:before{display:none}
+
+#advisor-table td:nth-child(2){min-width:125px}#advisor-table td:nth-child(5){max-width:225px;min-width:120px}
 #advisor-table td:nth-child(5) select{width:100%;font-size:12px}
 #advisor-table th:first-child{font-size:0;width:38px}.selection-bar{position:sticky;bottom:12px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 5px 24px #0002;border-radius:10px}
 .selection-bar small{display:block}.selection-actions{display:flex;gap:8px;flex-wrap:wrap}.plan-content{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px}.plan-item{padding:14px 0;border-bottom:1px solid var(--line)}.plan-item h3{margin:0 0 5px}.preview-metrics,.preview-transition{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0}.preview-metrics>div,.preview-transition>div,.preview-decision{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0;overflow-wrap:anywhere}.preview-metrics strong{font-size:24px}.preview-metrics small,.preview-transition small{display:block;color:var(--muted)}.preview-decision{background:var(--bg)}.preview-transition ul{padding-left:18px;margin-bottom:0}.plan-item p{margin:4px 0}.tabs button[aria-pressed=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:700}
@@ -694,7 +725,7 @@ function preview(){
  for(const [value,label] of [[chosen.length,'Selected proposals'],[review.known_recipients.length,'Observed recipient pairs'],[review.unknown_recipients.length,'Uncertain recipient pairs']]){
   const card=el('div','');card.append(el('strong',String(value)),el('small',label));cards.append(card);
  }
- summary.append(cards,el('p','Counts include source recipients and selected destination impact. They are not a simulated deployment.'));
+ summary.append(cards,el('p','Observed recipients, not simulated deployment.'));
  const restrictions=[];
  if(review.missing_destinations.length)restrictions.push(review.missing_destinations.length+' missing destination selections');
  if(review.collisions.length)restrictions.push(review.collisions.length+' overlapping proposal conflicts');
@@ -735,7 +766,7 @@ function preview(){
  summary.append(phases);$('preview').append(summary);
  for(const f of chosen){
   const item=document.createElement('div');item.className='plan-item';
-  item.append(el('h3',f.module+' / '+f.identity),el('p',({remove_override:'Review matching nearest inheritance',promote_local:'Consolidate repeated local profiles',reuse_library:'Reuse matching Library profile'}[f.action]||f.action)+' · '+f.target));
+  item.append(el('h3',f.module+' / '+f.identity),el('p',({remove_override:'Review matching nearest inheritance',promote_local:'Consolidate repeated local profiles',reuse_library:'Reuse matching Library profile'}[f.action]||f.action)));
   const evidence=f.dependency_review||{};
   const {other=0,gaps=0,nac=0}=f.dependency_counts||{};
   if(gaps||nac||(other&&f.selected_destination?.kind==='library')){
@@ -765,9 +796,9 @@ function preview(){
     after.append(el('p','Additional recipients have matching observed settings. This does not establish safe deployment.'));
    }
   }
-  const goal=el('p','Expected goal: retain effective settings at intended recipients. Not a simulated or verified outcome.');
-  flow.append(before,after);item.append(flow,goal);
-  const steps=document.createElement('ol');for(const s of f.steps)steps.append(el('li',s));item.append(steps);
+  flow.append(before,after);item.append(flow);
+  const workflow=el('details','');workflow.append(el('summary','Proposal steps ('+f.steps.length+')'));
+  const steps=document.createElement('ol');for(const s of f.steps)steps.append(el('li',s));workflow.append(steps);item.append(workflow);
   const blockers=document.createElement('details');blockers.append(el('summary','Validation required ('+f.blockers.length+')'));
   const ul=document.createElement('ul');for(const b of f.blockers)ul.append(el('li',b));blockers.append(ul);item.append(blockers);$('preview').append(item);
  }
