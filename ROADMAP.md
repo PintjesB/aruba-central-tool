@@ -216,7 +216,8 @@ These items establish offline review capabilities only. Reusable cross-customer 
 ### Reusable template and consistency acceptance
 
 - [x] Persist named literal port field templates locally, with validation and separate review of selected devices.
-- [x] Compare observed effective configuration bodies for exact profile identities in a selected captured cohort.
+- [x] Compare observed effective configuration bodies for exact profile identities in a selected captured cohort, including typed field differences between qualified variants.
+- [x] Save common observed port fields as named templates and export private template definitions.
 - [x] Extend declarative audit operators to typed array membership and expose historical per-profile outcome evidence.
 - [x] Link focused topology cohorts to additional workbenches and use captured audit selectors.
 - [x] Summarize literal ACL destination coverage, preserving overlapping actions and unknown enforcement semantics.
