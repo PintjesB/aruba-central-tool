@@ -51,3 +51,16 @@ WORKBENCHES = (
     ("report", "Configuration field search", "search", "Search captured field paths and exact values.", "search configuration settings", {"mode":"search"}),
     ("assessment", "Individual profile evidence", "coverage", "Investigate keyed collection and individual read evidence.", "keyed evidence diagnostics", {"mode":"keyed"}),
 )
+
+# Secondary workflows searchable without expanding default dashboard cards.
+QUICK_WORKBENCHES = (
+    ("advanced", "Scope precedence review", "sources", "Inspect observed higher-scope shadowing and conflicts.", "shadow inheritance override precedence", {"workflow":"shadow"}),
+    ("advanced", "Policy variants", "compare", "Compare same-identity effective policy variants.", "policy differences cross function", {"workflow":"variants"}),
+    ("advanced", "Policy rule review", "shield", "Investigate ordered rule conditions, overlaps and policy groups.", "acl rules security predicates", {"workflow":"rules"}),
+    ("advanced", "Observed references", "impact", "Review positively observed reference targets.", "resolved dependencies consumers", {"workflow":"resolved"}),
+    ("assignments", "Single-profile placement", "assignments", "Review one shared profile at selected destinations.", "bulk assignment single library placement", {"mode":"plan"}),
+    ("assessment", "Profile identity review", "compare", "Inspect distinct names with case or whitespace similarities.", "identity collision profile name", {"mode":"identities"}),
+    ("assessment", "Scope health", "assessment", "Inspect captured configuration consistency and evidence gaps.", "health deployment issue scope", {"mode":"health"}),
+    ("assessment", "Optimization workload history", "drift", "Compare review workload across saved captures.", "historical optimization workload", {"mode":"history"}),
+    ("assessment", "Customer assessment report", "report", "Open the private printable customer assessment.", "print customer report assessment", {"mode":"customer-report"}),
+)
