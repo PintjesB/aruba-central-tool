@@ -645,3 +645,35 @@ class AmbiguousEngineeringCollectionTests(unittest.TestCase):
         self.assertFalse(dependency_impact(refs, "sw-port-profiles", "a")["paths"])
         self.assertTrue(any(r["module"] == "ethernet-interfaces" and r["status"] == "ambiguous_collection"
                             for r in report["coverage"]))
+
+
+class InterfaceVRFDependencyTests(unittest.TestCase):
+    def test_documented_vrf_references_are_exact_and_context_bound(self):
+        from aruba_central.advanced_review import explicit_references
+        from aruba_central.dependency_impact import dependency_impact
+        modules=("ethernet-interfaces","portchannels","vlan-interfaces","loopback-interfaces")
+        for module in modules:
+            self.assertEqual(list(explicit_references({"vrf-forwarding":"Corporate"},module=module)),
+                             [("vrfs","Corporate",("vrf-forwarding",))])
+            self.assertEqual(list(explicit_references({"vrf-forwarding":[]},module=module)),
+                             [("vrfs",None,("vrf-forwarding",))])
+            self.assertFalse(list(explicit_references({"description":"vrf-forwarding"},module=module)))
+            self.assertFalse(list(explicit_references({"unknown":{"vrf-forwarding":"Corporate"}},module=module)))
+        self.assertFalse(list(explicit_references({"vrf-forwarding":"Corporate"},module="unqualified")))
+        def captured(profiles):
+            return {"scope":"1","effective_view":view(profiles)}
+        persona="ACCESS_SWITCH"
+        bundle={"results":{persona:{"scopes":[{"id":"1","kind":"device","name":"Switch"}],
+            "modules":{**{module:{"scope_results":[captured({"10":{"vrf-forwarding":"Corporate"}})]}
+                           for module in modules},
+                       "vrfs":{"scope_results":[captured({"Corporate":{"name":"Corporate"}})]}}}}}
+        refs=advanced_analysis(bundle)["references"]
+        vrf_refs=[r for r in refs if r["target_module"]=="vrfs"]
+        self.assertEqual(len(vrf_refs),4)
+        self.assertTrue(all(r["status"]=="observed" for r in vrf_refs))
+        impact=dependency_impact(refs,"vrfs","Corporate")
+        self.assertEqual({r["module"] for r in impact["paths"] if r["direction"]=="consumers"},set(modules))
+        bundle["results"][persona]["modules"]["vrfs"]["scope_results"].append(captured({}))
+        refs=advanced_analysis(bundle)["references"]
+        self.assertTrue(all(r["status"]=="conflicting_observation" for r in refs if r["target_module"]=="vrfs"))
+        self.assertFalse(dependency_impact(refs,"vrfs","Corporate")["paths"])
