@@ -28,7 +28,11 @@ def port_designer_view(workspace,query):
         body+='<section><h2>Proposed shared field candidates</h2>'+property_table(result["candidate_fields"])
         body+=table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])+'</section>'
         body+='<section><h2>Selected ports and retained fields</h2>'+table(("Device / port","Evidence","Retain locally"),[
-            tr(e(r["scope"]+" / "+r["port"]),e(pretty(r["state"])),property_table(r["retained_fields"])) for r in result["ports"]],search=True)+'</section>'
+            tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(r["scope"]+" / "+r["port"])}</a>',e(pretty(r["state"])),property_table(r["retained_fields"])) for r in result["ports"]],search=True)+'</section>'
         body+='<section><h2>Candidate dependency review</h2>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in result["dependencies"]["counts"].items()])
+        deps=result["dependencies"]
+        body+='<h3>Exact prerequisite observations</h3>'+table(("Context","Target","Field path","Evidence"),[
+            tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["target_module"]+" / "+(r["target"] or "Unresolved or set")),e("/".join(str(p) for p in r["path"])),e(pretty(r["status"]))) for r in deps["references"]],search=True)
+        if deps["truncated"]:body+='<p class="note">Prerequisite evidence is truncated. Do not interpret missing rows as absence.</p>'
         body+=private_export("private-port-design",{"snapshot":name,"persona":persona,"design":result})+'</section>'
     return page("Engineering review",body,workspace.nav(name),context_title="Port profile designer")
