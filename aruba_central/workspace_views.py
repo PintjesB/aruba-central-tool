@@ -2333,6 +2333,15 @@ def coverage_view(workspace, query):
         tr(e(row["resource"]),''.join('<div><strong>'+e(v["version"])+'</strong><small>'+
             e("; ".join(", ".join(keys) or "No documented query keys" for keys in v["query_variants"]))+'</small></div>'
             for v in row["versions"]),e(pretty(row["query_relationship"]))) for row in selected])+'</div></details>'
+    selectors=release["selector_version_candidates"]
+    opened=" open" if query.get("coverage_table") == "selectors" else ""
+    body += '<details class="evidence-disclosure"'+opened+'><summary>Cross-version selector review ('+str(len(selectors))+')</summary><p>Same literal route segments and selector positions, but different documented selector names. These are investigation candidates, not interchangeable selectors or authorization to collect.</p>'
+    selected,controls=coverage_batch(root,name,query,"selectors",selectors,
+        lambda row:row["route_shape"]+" "+row["relationship"]+" "+str(row["alternatives"]))
+    body += '<div id="coverage-selectors">'+controls+table(("Route shape","Documented alternatives","Selector relationship"),[
+        tr(e(row["route_shape"]),''.join('<div><strong>'+e(v["path"])+'</strong><small>'+
+            e("; ".join(", ".join(keys) or "No documented query keys" for keys in v["query_variants"]))+'</small></div>'
+            for v in row["alternatives"]),e(pretty(row["relationship"]))) for row in selected])+'</div></details>'
     body += '<details class="context-help"><summary>Other documented contract changes</summary>'+table(("Topic","Release","Review note","Source"),[
         tr(e(row["topic"]),e(row["month"]),e(row["note"]),f'<a href="{e(row["source"])}" target="_blank" rel="noopener noreferrer">HPE notes</a>')
         for row in release["contract_notes"]])+'</details></section>'

@@ -68,3 +68,27 @@ class CatalogReconciliationTests(unittest.TestCase):
         self.assertEqual(result["/roles"]["query_relationship"],"identical_documented_keys")
         self.assertEqual(result["/hierarchy"]["query_relationship"],"no_identical_variant")
         self.assertTrue(all(not r["response_equivalence_verified"] and not r["safe_to_collect"] for r in result.values()))
+
+
+    def test_selector_change_candidates_preserve_resource_and_repeated_selector_relationships(self):
+        from aruba_central.catalog_reconciliation import selector_version_candidates
+        def row(path,query=()):
+            return {"method":"GET","path":"/network-config/"+path,"query":list(query)}
+        a={"get_requests":[row("v1/dns/:name",["scope-id"]),row("v1/pair/:id/other/:id"),
+                           row("v1/roles/:name"),row("v1/roles/:role-id")]}
+        b={"get_requests":[row("v1/dns/{id}",["scope-id"]),row("v1/pair/{left}/other/{right}"),
+                           row("v1/roles/{identifier}"),row("v1alpha1/dns/{name}",["scope-id"])]}
+        report=compare_catalogs(a,b)
+        candidates={r["route_shape"]:r for r in report["selector_change_candidates"]}
+        self.assertEqual(set(candidates),{"/dns/{1}","/roles/{1}"})
+        self.assertEqual(candidates["/dns/{1}"]["relationship"],"one_to_one_selector_candidate")
+        self.assertEqual(candidates["/roles/{1}"]["relationship"],"ambiguous_selector_candidates")
+        self.assertEqual(candidates["/dns/{1}"]["shared_query_variants"],[["scope-id"]])
+        self.assertFalse(candidates["/dns/{1}"]["selector_equivalence_verified"])
+        cross=selector_version_candidates(b)
+        self.assertEqual(len(cross),1)
+        self.assertEqual(cross[0]["route_shape"],"/dns/{1}")
+        self.assertEqual(cross[0]["relationship"],"one_path_per_version")
+        self.assertFalse(cross[0]["safe_to_collect"])
+        b["get_requests"].append(row("v1/dns/{other}"))
+        self.assertEqual(selector_version_candidates(b)[0]["relationship"],"ambiguous_within_version")
