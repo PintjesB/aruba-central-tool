@@ -65,7 +65,7 @@ def verify_plan(workspace, manifest, after_name, *, confirmed=False):
         # generation for every selected proposal. Strip reconstruction-only
         # additions to preserve the standalone remediation report structure.
         candidate = {k: value for k, value in proposal.items()
-                     if k not in ("selected_destination", "recipient_evidence", "dependency_review")}
+                     if k not in ("selected_destination", "recipient_evidence", "dependency_review", "destination_prerequisites")}
         if action == "remove_override":
             if not candidate["sources"] or not all(s["kind"] == "device" for s in candidate["sources"]):
                 raise ValueError("Unsupported override verification candidate")

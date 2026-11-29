@@ -451,6 +451,20 @@ def advisor_view(workspace, query):
                                + table(("Relationship", "Scope", "Source", "Target", "Evidence"), dependency_rows, search=True)
                                + cross_context
                                + f'<p><a href="{url(root, "impact", snapshot=name, module=f["module"], identity=f["identity"])}">Trace direct and transitive impact</a></p>')
+            from .destination_review import destination_options_review
+            compatibility=destination_options_review(bundle,f)
+            compatibility_html=""
+            if compatibility["options"]:
+                compatibility_html='<p>Review prerequisites in each proposed destination and its captured recipients. Missing Library definitions, effective target discrepancies and uncertain membership are separate observations. This is not a deployment simulation.</p>'
+                compatibility_html+=table(("Destination","Contexts","Prerequisite observations","Review examples"),[
+                    tr(e(option["label"]),str(option["contexts"]),
+                       '<br>'.join(e(pretty(key))+": "+str(n) for key,n in sorted(option["counts"].items())) or "No explicit references extracted",
+                       '<br>'.join(e(row["target_module"]+" / "+str(row["target"] or "Unqualified"))+'<small>'+e(row["persona"]+" / "+(row["scope"] or "Library")+" · "+pretty(row["status"]))+'</small>' for row in option["examples"])
+                       + ('<small>'+str(option["additional_examples"])+' additional observations</small>' if option["additional_examples"] else "")
+                       + ('<small>Reference limit reached</small>' if option["truncated"] else ""))
+                    for option in compatibility["options"]])
+                if compatibility["truncated"]:
+                    compatibility_html+='<p class="note">Destination preview limit reached; the reconstructed selected plan includes its own prerequisite review.</p>'
             svi = f.get("protected_svi_review")
             svi_html = ""
             if svi:
@@ -472,6 +486,7 @@ def advisor_view(workspace, query):
                 + (f'<details class="evidence-disclosure"{" open" if f.get("individual_conflicts") or f.get("blocked_destinations") else ""}><summary>Inheritance and conflicts</summary>' + fallback_html + '</details>' if fallback_html else "")
                 + '<details class="evidence-disclosure" open><summary>Configuration comparison</summary>' + comparison + '</details>'
                 + '<details class="evidence-disclosure"><summary>Dependencies and impact</summary>' + dependency_html + '</details>'
+                + ('<details class="evidence-disclosure"><summary>Destination prerequisite compatibility</summary>'+compatibility_html+'</details>' if compatibility_html else "")
                 + ('<details class="evidence-disclosure"><summary>Destination impact</summary>' + table(("Destination", "Type", "Intended", "Additional", "Additional not confirmed matching", "Unknown", "Current"), placement_rows) + '</details>' if placement_rows else "")
                 + ('<details class="evidence-disclosure"><summary>Proposed workflow</summary>' + list_items(f["steps"], ordered=True) + '</details>' if not svi else '')
                 + '<details class="evidence-disclosure" open><summary>Validation required</summary>' + list_items(f["blockers"]) + '</details>'
