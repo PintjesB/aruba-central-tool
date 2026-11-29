@@ -45,7 +45,8 @@ def assessment_view(workspace, query):
     body += '<nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("health", "Scope health"), ("keyed", "Individual API evidence"),
-                            ("history", "Workload history"), ("customer-report", "Customer report"))) + '</nav>'
+                            ("history", "Workload history"), ("customer-report", "Customer report"),
+                            ("optimizer", "Placement optimizer"), ("audit-rules", "Custom audit"), ("architecture", "Architecture documentation"))) + '</nav>'
     body += metrics([("Device/function pairs", report["device_function_pairs"], "Captured inventory"),
                      ("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
                      ("Count-confirmed views", f"{confirmed}/{expected}", "Not complete API coverage"),

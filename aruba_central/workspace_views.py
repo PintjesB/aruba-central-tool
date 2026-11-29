@@ -1857,8 +1857,11 @@ def engineering_view(workspace, query):
     tabs = '<nav class="workflow-tabs" aria-label="Engineering workflows">' + "".join(
         f'<a href="{url(root, "advanced", snapshot=name, workflow=k)}"{" aria-current=true" if k == selected else ""}>{e(label)} <span>{n}</span></a>'
         for k, label, n, _ in panels) + '</nav>'
+    launchers='<nav class="assessment-nav" aria-label="Engineering workbenches">'+" ".join(
+        f'<a class="button" href="{url(root,"advanced",snapshot=name,workflow=workflow)}">{e(label)}</a>'
+        for workflow,label in (("flow","Policy flow analyzer"),("port-designer","Port profile designer")))+'</nav>'
     return page("Engineering review", intro("Engineering review", "Review reusable ports, scope precedence, Library duplication and references.", picker)
-                + tabs + next(p[3] for p in panels if p[0] == selected) + '<script>' + DUPLICATE_JS + '</script>', workspace.nav(name))
+                + launchers + tabs + next(p[3] for p in panels if p[0] == selected) + '<script>' + DUPLICATE_JS + '</script>', workspace.nav(name))
 
 
 
@@ -1995,7 +1998,7 @@ def library_view(workspace, query):
                        str(len(view["profiles"])) if view["status"] == "list_parsed" else "Unavailable",
                        status(view["status"])))
     body = intro("Library", "Shared profiles and their observed assignments.", picker)
-    actions = []
+    actions = [f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",**({"module":module} if module else {}))}">Assignment matrix</a>']
     if "net-services" in modules and module in ("", "net-services"):
         actions.append(f'<a class="button" href="{url(root, "library", snapshot=name, mode="services")}">Review service port relationships</a>')
     if "net-groups" in modules and module in ("","net-groups"):
