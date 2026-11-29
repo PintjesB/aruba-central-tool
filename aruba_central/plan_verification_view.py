@@ -135,7 +135,9 @@ def preflight_result(workspace, report):
         content = "<br>".join(e(pretty(reason)) for reason in row["reasons"]) or "No observed differences"
         changes = row.get("profile_evidence_changes", [])
         prerequisites = row.get("prerequisite_evidence", {}).get("changes", [])
-        if changes or prerequisites:
+        transitive = row.get("transitive_prerequisite_evidence", {})
+        assignment = row.get("assignment_evidence_changes")
+        if changes or prerequisites or transitive.get("changes") or transitive.get("removed_or_changed_edges") or transitive.get("added_or_changed_edges") or transitive.get("truncated") or assignment:
             content += '<details class="evidence-disclosure"><summary>Changed evidence</summary>'
             if changes:
                 content += '<p><strong>Profile observations</strong></p><ul>'
@@ -152,6 +154,20 @@ def preflight_result(workspace, report):
                 content += '</ul>'
                 if len(prerequisites)>20:
                     content += '<small>'+str(len(prerequisites)-20)+' more prerequisite targets in private export.</small>'
+            if transitive:
+                content += '<p><strong>Transitive prerequisite graph</strong></p><p>'+str(transitive["before_edges"])+' / '+str(transitive["after_edges"])+' observed edges before / after; '+str(transitive["target_contexts_checked"])+' target contexts compared.</p>'
+                content += '<p>'+str(len(transitive["removed_or_changed_edges"]))+' removed or changed edges; '+str(len(transitive["added_or_changed_edges"]))+' added or changed edges.</p>'
+                if transitive["changes"]:
+                    content += '<ul>'
+                    for change in transitive["changes"][:20]:
+                        href=url(root,"impact",snapshot=name,persona=change["persona"],module=change["module"],identity=change["identity"])
+                        content += f'<li><a href="{href}">{e(change["module"]+" / "+change["identity"])}</a> · '+e(change["persona"])+'<small>'+str(len(change["observations"]))+' changed observations</small></li>'
+                    content += '</ul>'
+                if transitive["truncated"]:
+                    content += '<p class="note">Graph traversal limit reached; additional prerequisite evidence requires review.</p>'
+            if assignment:
+                href=url(root,"assignments",snapshot=name,persona=row["persona"],module=row["module"],identity=row["identity"])
+                content += '<p><strong>Library assignment evidence</strong></p><p>Changed sections: '+e(", ".join(pretty(key) for key in assignment["changed_sections"]))+f'. <a href="{href}">Review current assignments</a></p>'
             content += '<small>Full before/after evidence is retained in the private export.</small></details>'
         return content
     def investigation_links(row):
