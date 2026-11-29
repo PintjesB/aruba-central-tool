@@ -1,6 +1,7 @@
 """Evidence-based device override fallback using documented Central precedence."""
 from .central_tool import canonical, field_differences, profile_body
 from .consolidation import scope_memberships
+from .standard_evidence import collection_count_qualified
 
 PRECEDENCE = ("group", "site", "collection", "global")
 # Identity-preserving, additive profile families already reviewed by the advisor.
@@ -9,6 +10,18 @@ ATOMIC = {"dns", "ntp", "ospfv2", "ospfv3", "bgp", "stp", "stp-gw"}
 # These topology-sensitive modules are observation-only, even when exact.
 TOPOLOGY_REVIEW = {"ospfv2", "ospfv3", "bgp", "stp", "stp-gw"}
 SUPPORTED = ADDITIVE | ATOMIC
+
+
+def unique_scope_views(records):
+    """Do not resolve multiple collection observations by arrival order."""
+    views, duplicates = {}, set()
+    for record in records:
+        sid = record["scope"]
+        if sid in views:
+            duplicates.add(sid)
+        else:
+            views[sid] = record
+    return {sid: record for sid, record in views.items() if sid not in duplicates}
 
 
 def nearest_fallback(entry, module, device, identity, local, effective, annotations, *, index=None):
@@ -38,7 +51,7 @@ def nearest_fallback(entry, module, device, identity, local, effective, annotati
     if index is None:
         index = (scope_memberships(entry["scopes"]),
                  {s["id"]: s for s in entry["scopes"]},
-                 {s["scope"]: s for s in entry["modules"].get(module, {}).get("scope_results", [])})
+                 unique_scope_views(entry["modules"].get(module, {}).get("scope_results", [])))
     members, scopes, views = index
     membership = members.get(device)
     if not membership:
@@ -47,7 +60,7 @@ def nearest_fallback(entry, module, device, identity, local, effective, annotati
     if atomic:
         for key in ("local_view", "effective_view"):
             view = views.get(device, {}).get(key, {})
-            if (view.get("status") != "list_parsed" or view.get("count_confirmed") is not True
+            if (not collection_count_qualified(view)
                     or set(view.get("profiles", {})) != {identity}):
                 result["blockers"].append("Atomic device profile cardinality not confirmed")
                 return result
@@ -69,7 +82,7 @@ def nearest_fallback(entry, module, device, identity, local, effective, annotati
         profiles = view.get("profiles", {})
         source_identity = identity
         if atomic:
-            if view.get("count_confirmed") is not True or len(profiles) > 1:
+            if not collection_count_qualified(view) or len(profiles) > 1:
                 result["chain"].append({**step, "status": "atomic_cardinality_unverified"})
                 result["blockers"].append(f"{kind} atomic profile cardinality not confirmed")
                 continue
@@ -77,7 +90,7 @@ def nearest_fallback(entry, module, device, identity, local, effective, annotati
                 source_identity = next(iter(profiles))
         raw = profiles.get(source_identity)
         if raw is None:
-            confirmed = view.get("count_confirmed") is True
+            confirmed = collection_count_qualified(view)
             result["chain"].append({**step, "status": "absent_count_confirmed" if confirmed else "absence_unverified"})
             if not confirmed:
                 result["blockers"].append(f"{kind} absence not count-confirmed")
