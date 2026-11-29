@@ -1693,6 +1693,9 @@ def library_profile_detail(bundle, root, name, module, identity, profile, review
 
 
 def library_view(workspace, query):
+    if query.get("mode") == "services":
+        from .service_overlap_view import service_overlap_view
+        return service_overlap_view(workspace, query)
     from .config_app import library_profile_comparison
     from .advanced_review import advanced_analysis, library_usage
     loaded, empty = load(workspace, query, "Library", "library")
@@ -1718,6 +1721,8 @@ def library_view(workspace, query):
                        str(len(view["profiles"])) if view["status"] == "list_parsed" else "Unavailable",
                        status(view["status"])))
     body = intro("Library", "Shared profiles and their observed assignments.", picker)
+    if "net-services" in modules and module in ("", "net-services"):
+        body += f'<p><a class="button" href="{url(root, "library", snapshot=name, mode="services")}">Review service port relationships</a></p>'
     body += f'<p><a class="button" href="{url(root, "assignments", snapshot=name, module=module)}">Review Library assignments</a></p>'
     if not module:
         body += f'<p><a class="button" href="{url(root, "advanced", snapshot=name, workflow="duplicates")}">Review duplicate Library profiles</a></p>'
