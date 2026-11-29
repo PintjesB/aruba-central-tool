@@ -1399,6 +1399,17 @@ def policy_sequence_detail(report):
         detail += '<p>Match relationship: '+e(pretty(finding.get("condition_relationship","unverified")))+'</p>'
         detail += '<h4>' + e(finding["earlier_policy"]) + ' → ' + e(finding["later_policy"]) + '</h4><p>' + e("Same action body" if finding["same_action"] else "Different action bodies") + '</p>'
         detail += '<p>Earlier rule</p>' + property_table(finding["earlier_rule"]) + '<p>Later rule</p>' + property_table(finding["later_rule"])
+    explicit=report.get("explicit_predicate_pairs",[])
+    if explicit or report.get("explicit_predicate_truncated"):
+        detail += '<h3>Cross-policy explicit transport predicates</h3><p>Both port axes and explicit role/protocol criteria are compared within the captured sequence. Device and role applicability are not verified.</p>'
+        detail += table(("Earlier policy / rule","Later policy / rule","Protocol","Relationship","Action bodies"),[
+            tr(e(row["earlier_policy"])+'<small>Rule '+str(row["earlier_rule_position"])+'</small>',
+               e(row["later_policy"])+'<small>Rule '+str(row["later_rule_position"])+'</small>',
+               e(row["protocol"]),e(pretty(row["relationship"])),e("Same" if row["same_action_body"] else "Different"))
+            for row in explicit],search=len(explicit)>30)
+        detail += raw(explicit,"Full cross-policy predicate evidence")
+        if report.get("explicit_predicate_truncated"):
+            detail += '<p class="note">Cross-policy explicit predicate comparison limit reached.</p>'
     if report["truncated"]:
         detail += '<p class="note">Comparison limit reached; more relationships may exist.</p>'
     if report["status"] != "order_observed":
