@@ -4561,6 +4561,8 @@ def main():
     browser.add_argument("--output", required=True, type=Path, help="Private HTML output")
     app = commands.add_parser("app", help="Open the local configuration workspace")
     app.add_argument("--directory", required=True, type=Path, help="Private customer audit directory")
+    app.add_argument("--customer-directory", action="append", default=[], type=Path,
+                     help="Additional existing private customer directory; repeat to enable workspace switching")
     app.add_argument("--region-file", type=Path)
     app.add_argument("--enable-refresh", action="store_true", help="Enable read-only Central refresh using environment credentials")
     app.add_argument("--no-browser", action="store_true")
@@ -4588,6 +4590,8 @@ def main():
         if args.command == "app":
             from .config_app import serve, verify_workspace_identity
             refresh = None
+            if args.customer_directory and args.enable_refresh:
+                raise ValueError("Multi-customer mode cannot reuse environment credentials; enter credentials separately")
             if args.enable_refresh:
                 preferred = os.getenv("CENTRAL_BASE_URL")
                 if not preferred and args.region_file and args.region_file.exists():
@@ -4603,7 +4607,7 @@ def main():
                 refresh.supports_module_preview = True
                 refresh.collection_strategy = "targeted" if args.targeted_catalog else "deep" if args.deep_catalog else "standard"
                 refresh.exhaustive_details = args.exhaustive_details
-            serve(args.directory, refresh=refresh, open_browser=not args.no_browser)
+            serve(args.directory, refresh=refresh, open_browser=not args.no_browser, customer_directories=args.customer_directory)
             return 0
         if args.output.exists():
             raise ValueError("Output already exists")
