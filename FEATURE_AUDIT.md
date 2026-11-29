@@ -221,3 +221,18 @@ All listed PRs passed CI and merged. These changes do not qualify live tenant be
 - #664: private Excel export of the filtered assignment matrix window.
 
 All ten listed changes passed PR CI and merged. The customer-specific acceptance, complete behavioral semantics and deployment qualification gates remain open.
+
+### Planning and audit history sprint
+
+- #667: save revalidated selections as new independently snapshot-bound projects.
+- #668: compare saved audit collections across confirmed same-tenant captures.
+- #669: VLAN lifecycle scope cohort selection.
+- #670: bounded exact captured port picker with topology protection.
+- #671: save custom audit rules as reusable collections.
+- #672: preserve selected matrix cohort during pagination.
+- #673: private reconstructed project Excel workbooks.
+- #674: filter individual and combined consolidation scenarios by exact function and family before ranking.
+- #675: compare captured port fields against literal target templates.
+- #676: proposed VLAN name and identity review with protected and unknown states.
+
+All ten implementation PRs passed PR CI and merged. Cross-capture audit comparisons are bounded and do not establish complete compliance. Literal port and VLAN planning does not establish applicability, live behavior or safe deployment.

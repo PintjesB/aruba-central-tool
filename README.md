@@ -391,3 +391,11 @@ Create an immutable engineering project revision from a saved project. Each new 
 Reusable audit collections accept typed `one_of` and `none_of` value lists and can export a private Excel workbook containing rule definitions, collection coverage and bounded observations. Focus a topology scope to inspect known and uncertain recipients and open its Library assignment matrix. Role ACL destination queries accept exact CIDRs as well as addresses, distinguishing partial prefix overlap from full literal coverage. NAC condition comparisons prioritize the selected captured rule occurrence. None of these workflows authorize changes.
 
 The filtered assignment matrix also exports its current bounded window as a private Excel workbook, including exact filter, cohort and pagination metadata. It is not a full unfiltered export.
+
+### Planning, reusable reviews and audit history
+
+A captured plan whose existing offline revalidation evidence matches can be saved as a new independently validated project bound to the newer capture. Saved projects export reconstructed private Excel workbooks with ordered proposals, source scopes, recipient evidence and direct prerequisites. The placement optimizer and combined scenario views can be restricted to an exact function or configuration family before ranking.
+
+Save a check directly from the custom audit form as a reusable collection. Compare saved audit collections on two confirmed same-tenant captures; qualified exact device/profile outcome transitions are separated from unmatched or unqualified observations and coverage. These are literal observed outcomes, not compliance certification.
+
+VLAN lifecycle review supports an explicit scope cohort and optional proposed VLAN name, separating count-confirmed absence, unknown definition evidence, literal name differences and protected VLANs. Port profile design includes a captured device/port picker and an optional bounded literal target template for comparing existing field values and inspecting prerequisites. The selected template is not a validated API payload. None of these workflows authorize production writes.
