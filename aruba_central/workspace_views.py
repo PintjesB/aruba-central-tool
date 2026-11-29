@@ -373,7 +373,7 @@ def advisor_view(workspace, query):
             choices = [("", "Choose destination for review")]
             if not any(d["destination"] == "library" for d in f.get("blocked_destinations", [])):
                 choices.append(("library", "Library / exact source scopes"))
-            choices += [(p["scope"], f'{pretty(p["kind"])} / {p["name"]} (+{len(p["additional_devices"])} extra, {len(p["additional_not_confirmed_matching"])} unverified, {len(p["unknown_membership"])} unknown)')
+            choices += [(p["scope"], f'{pretty(p["kind"])} / {p["name"]} (+{len(p["additional_devices"])} extra, {len(p["additional_not_confirmed_matching"])} not confirmed matching, {len(p["unknown_membership"])} unknown)')
                         for p in f["placement_options"]]
             placement = '<select class="destination" aria-label="Proposed destination">' + "".join(
                 f'<option value="{e(key)}">{e(value)}</option>' for key, value in choices) + '</select>'
@@ -537,11 +537,11 @@ def advisor_view(workspace, query):
 
 ADVISOR_CSS = """
 .advisor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.advisor-head h2{margin:0}.advisor-head .muted{font-size:12px}
-.advisor-filters{margin-bottom:14px;display:grid;grid-template-columns:2fr 1.15fr 1.15fr 1.15fr 1.2fr 1.4fr auto;gap:8px;align-items:end}
+.filter-bar.advisor-filters{margin-bottom:14px;display:grid;grid-template-columns:2fr 1.15fr 1.15fr 1.15fr 1.2fr 1.4fr auto;gap:8px;align-items:end}
 .advisor-filters label,.advisor-filters select,.advisor-filters .searchbox{min-width:0;width:100%;max-width:none}
 .advisor-filters select,.advisor-filters input{font-size:12px}.advisor-filters label{font-size:11px}
-@media(max-width:1450px){.advisor-filters{grid-template-columns:repeat(3,minmax(0,1fr)) auto}.advisor-filters .searchbox{grid-column:span 2}}
-@media(max-width:700px){.advisor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.advisor-filters .searchbox{grid-column:auto}}
+@media(max-width:1450px){.filter-bar.advisor-filters{grid-template-columns:repeat(3,minmax(0,1fr)) auto}.advisor-filters .searchbox{grid-column:span 2}}
+@media(max-width:700px){.filter-bar.advisor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.advisor-filters .searchbox{grid-column:auto}}
 .advisor-inspector-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:8px 0 16px}
 .evidence-disclosure{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:10px 14px;background:var(--surface)}
 .evidence-disclosure>summary{font-weight:650;cursor:pointer;color:var(--text);padding:4px 0;margin:0}
@@ -729,7 +729,7 @@ function preview(){
  for(const [value,label] of [[chosen.length,'Selected proposals'],[review.known_recipients.length,'Observed recipient pairs'],[review.unknown_recipients.length,'Uncertain recipient pairs']]){
   const card=el('div','');card.append(el('strong',String(value)),el('small',label));cards.append(card);
  }
- summary.append(cards,el('p','Observed recipients, not simulated deployment.'));
+ summary.append(cards,el('p','Goal: retain effective settings. Not a simulated or verified outcome.'));
  const restrictions=[];
  if(review.missing_destinations.length)restrictions.push(review.missing_destinations.length+' missing destination selections');
  if(review.collisions.length)restrictions.push(review.collisions.length+' overlapping proposal conflicts');
