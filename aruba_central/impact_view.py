@@ -72,6 +72,8 @@ def impact_view(workspace, query):
         if direction not in ("", "consumers", "dependencies"):
             raise ValueError("Unknown reference direction")
         body += direction_panel(root, name, module, identity, persona, scope, counts, direction, result["truncated"])
+        from .dependency_graph_view import dependency_graph
+        body += dependency_graph(root,name,result,persona,scope)
         from .history_view import drift_batch
         common={**params,"direction":direction}
         def batch(kind,fields,predicate=None):
