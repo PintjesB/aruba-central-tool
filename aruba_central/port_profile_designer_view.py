@@ -16,7 +16,15 @@ def port_designer_view(workspace,query):
     persona=query.get("persona") or functions[0]
     if persona not in functions:raise ValueError("Unknown port function")
     ports=query.get("ports","");fields=query.get("fields","switchport,poe,lldp")
+    from .local_port_templates import list_templates,read_template
+    saved=query.get("template_id","")
     template=query.get("template","")
+    if saved:template=json.dumps(read_template(workspace.directory,saved)["fields"],ensure_ascii=False)
+    records=list_templates(workspace.directory)
+    if records:
+        body+='<section><h2>Saved port templates</h2>'+table(("Template","Fields","Review"),[tr(e(row["name"]),str(row["fields"]),f'<a href="{url(root,"advanced",snapshot=name,workflow="port-designer",persona=persona,template_id=row["id"])}">Load template</a>') for row in records])+'</section>'
+    if saved:
+        body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template_id" value="{e(saved)}"><input type="hidden" name="operation" value="delete"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved template</span></label><button>Delete template</button></form>'
     if len(template.encode("utf-8"))>4096:raise ValueError("Template too large")
     body+=f'<section><form method="get" id="port-design-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
     body+=select("persona",[(p,p) for p in functions],persona,"Function")
@@ -59,5 +67,6 @@ def port_designer_view(workspace,query):
             body+=metrics([(pretty(k),v,"Field observations") for k,v in sorted(target["counts"].items())])
             body+=table(("Scope / port","Field","Captured value","Target value","Evidence"),[tr(e(row["scope"]+" / "+row["port"]),e(row["field"]),e(json.dumps(row["observed"],ensure_ascii=False)) if "observed" in row else "Unavailable",e(json.dumps(row["expected"],ensure_ascii=False)),e(pretty(row["state"]))) for row in target["rows"]],search=True)
             body+='<h3>Target prerequisites</h3>'+table(("Evidence","Observations"),[tr(e(pretty(k)),str(v)) for k,v in target["dependencies"]["counts"].items()])
+            body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(target["template"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save reusable port template</button></form>'
             body+=private_export("private-port-target-template",{"snapshot":name,"persona":persona,"review":target})+'</section>'
     return page("Engineering review",body,workspace.nav(name),context_title="Port profile designer")
