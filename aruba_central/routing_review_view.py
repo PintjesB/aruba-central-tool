@@ -51,6 +51,18 @@ def routing_review_view(workspace, query):
             for row in result["coverage"]])+'</section>'
     def link(row):
         return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""),fleet_cohort=query.get("fleet_cohort",""))+"#routing-detail"
+    vrf = result["vrf_review"]
+    effective_refs = [r for r in vrf["references"] if r["view"] == "effective" and r["source"] == "collection_body"]
+    body += '<section><h2>VRF compatibility</h2><p>Explicit interface, service and role ACL references against the same device and view. A saved reference need not have a saved VRF definition. Effective absence is a captured discrepancy, not proof of forwarding failure. Omitted defaults are not inferred.</p>'
+    body += metrics([("Effective reference observations",len(effective_refs),"Literal configured references"),
+                     ("Effective VRF not observed",vrf["effective_counts"].get("effective_vrf_not_observed",0),"Count-confirmed definition absence"),
+                     ("Unqualified references",sum(n for k,n in vrf["effective_counts"].items() if k not in ("same_view_definition_observed","effective_vrf_not_observed")),"Source or target unresolved")])
+    body += '<details><summary>Inspect VRF reference evidence · '+str(len(vrf["references"]))+' observations</summary>'+table(
+        ("Consumer","VRF","View / source","Reference evidence","Target evidence"),[
+            tr(e(module_label(r["module"]))+'<small>'+e(r["identity"])+' · '+e(" / ".join(map(str,r["path"])))+'</small>',
+               e(r["vrf"] or "Unqualified"),e(pretty(r["view"]))+'<small>'+e(pretty(r["source"]))+'</small>',
+               e(pretty(r["status"])),e(pretty(r["target_state"])))
+            for r in vrf["references"]],search=True)+'</details></section>'
     body += result_count(all_rows, rows)
     body += '<section><h2>Routing profile evidence</h2><details class="context-help"><summary>Only explicit routed Ethernet/LAG settings</summary><p>Omitted defaults are not inferred.</p></details>'+table(
         ("Module","Identity","Saved","Effective","Comparison","VLAN associations","Review"),[

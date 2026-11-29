@@ -117,6 +117,10 @@ def explicit_references(value, path=(), module=None):
             elif key == "vrf" and ((module == "ntp" and not path) or
                                   (module == "dns" and len(path) == 2 and path[0] == "resolver" and type(path[1]) is int)):
                 yield "vrfs", item if isinstance(item, str) and item.strip() else None, here
+            # Role ACL rules explicitly select the routing instance.
+            # https://developer.arubanetworks.com/new-central-config/reference/updateroleaclsaclbyid
+            elif module == "role-acls" and key == "vrf" and len(path) == 2 and path[0] == "rules" and type(path[1]) is int:
+                yield "vrfs", item if isinstance(item, str) and item.strip() else None, here
             elif module == "snmp" and not path and key == "vrf":
                 if isinstance(item, list):
                     for i, member in enumerate(item):
