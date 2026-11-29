@@ -37,15 +37,21 @@ def service_overlap_review(bundle, persona, scope, *, limit=2000, comparison_lim
     profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
     conflicts = conflicting_profiles(bundle, persona, "net-services", scope, view,
                                     side="library" if persona == "Library" else "effective")
+    side="library" if persona=="Library" else "effective"
+    keyed=(bundle.get("keyed_profile_details") or {}).get("profiles",{}).get(persona,{}).get(scope,{}).get("net-services",{})
+    independent={identity:entry[side]["profile"] for identity,entry in keyed.items()
+                 if entry.get(side,{}).get("status")=="identity_observed" and isinstance(entry[side].get("profile"),dict)}
     definitions = []
     literal = []
     protocols = []
-    for identity in sorted(set(profiles) | set(conflicts)):
+    for identity in sorted(set(profiles) | set(conflicts) | set(independent)):
         raw = profiles.get(identity)
         body = profile_body(raw) if isinstance(raw, dict) else None
         row = {"identity": identity, "shape": service_shape(body), "components": service_components(body)}
         if identity in conflicts:
             row.update(status="individual_conflict", conflict=conflicts[identity])
+        elif identity in independent and body is None:
+            row.update(status="individual_only",individual_definition=profile_body(independent[identity]))
         elif body is None:
             row["status"] = "unqualified"
         elif (ports := literal_service(body)) is not None:
