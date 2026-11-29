@@ -1824,23 +1824,8 @@ def inventory_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    rows = []
-    for persona, entry in sorted(bundle["results"].items()):
-        totals, qualified_counts = Counter(), Counter()
-        for data in entry["modules"].values():
-            for view in data["scope_results"]:
-                totals[view["scope"]] += 1
-                qualified_counts[view["scope"]] += bool(view["review"]["qualified"])
-        for s in sorted(entry["scopes"], key=lambda s: (s["kind"] != "device", s["kind"], s.get("name") or s["id"])):
-            sid = s["id"]
-            qualified = qualified_counts[sid]
-            href = url(root, "report", snapshot=name, persona=persona, scope=sid)
-            rows.append(tr(f'<strong>{e(s.get("name") or sid)}</strong>', e(pretty(s["kind"])), e(persona_label(persona)),
-                           f'{qualified}/{totals[sid]}', ((f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a> · ' + f'<a href="{url(root, "overrides", snapshot=name, persona=persona, device=sid)}">Compare overrides</a> · ') if s["kind"] == "device" else "") + f'<a href="{href}">Open configuration</a>'))
-    from .workspace_ui import tool_launcher
-    return page("Scopes", intro("Inventory", "Browse captured devices and configuration scopes.", picker)
-                + tool_launcher(root,name,inventory=True)
-                + '<section><h2>Captured inventory</h2>' + table(("Scope / device", "Type", "Function", "Qualified modules", ""), rows, search=True) + '</section>', workspace.nav(name))
+    from .inventory_explorer import inventory_explorer
+    return inventory_explorer(workspace,root,name,bundle,picker,query)
 
 
 def comparison_view(workspace, query):
