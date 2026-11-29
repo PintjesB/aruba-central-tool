@@ -102,3 +102,21 @@ def assignment_matrix_xlsx(snapshot,persona,module,report,*,profile_filter="",de
             rows.append([profile["identity"],cell["scope"],names[cell["scope"]],cell["state"],len(cell["assignments"])])
     return workbook([("Overview",["Field","Value"],[["Capture",snapshot],["Function",persona],["Profile family",module],["Profile filter",profile_filter],["Device filter",device_filter],["Cohort",cohort],["Uncertain membership",report["uncertain_membership"]],["Matching profiles",report["profile_total"]],["Matching devices",report["device_total"]],["Profile offset",report["offset"]],["Device offset",report["device_offset"]],["Scope","Current bounded matrix window only; body visibility does not establish deployment"]]),
                      ("Visibility",["Library profile","Device scope","Device name","Captured visibility","Assignment observations"],rows)])
+
+
+def project_review_xlsx(project,plan):
+    import json
+    proposals=[];sources=[];recipients=[];references=[]
+    for position,finding in enumerate(plan["recommendations"],1):
+        destination=finding.get("selected_destination") or {}
+        proposals.append([position,finding["id"],finding["action"],finding["persona"],finding["module"],finding["identity"],destination.get("kind","inheritance"),destination.get("scope"),"; ".join(finding.get("blockers",[]))])
+        for row in finding["sources"]:sources.append([finding["id"],row["scope"],row["kind"]])
+        for kind,rows in finding["recipient_evidence"].items():
+            for row in rows:recipients.append([finding["id"],kind,row["scope"],row.get("name")])
+        for row in finding["destination_prerequisites"]["references"]:
+            references.append([finding["id"],row["persona"],row["scope"],row["target_module"],row["target"] if row["target"] is not None else json.dumps(row.get("target_member_ranges")),json.dumps(row["path"]),row["status"]])
+    return workbook([("Overview",["Field","Value"],[["Project",project["name"]],["Notes",project["note"]],["Capture",plan["selection_manifest"]["snapshot"]],["Interpretation","Independently reconstructed offline review only; no deployment approval"]]+[[k,json.dumps(v,ensure_ascii=False)] for k,v in plan["validation"].items()]),
+                     ("Proposals",["Review order","Proposal ID","Action","Function","Family","Identity","Destination kind","Destination scope","Review blockers"],proposals),
+                     ("Sources",["Proposal ID","Scope","Scope kind"],sources),
+                     ("Recipients",["Proposal ID","Membership evidence","Device scope","Device name"],recipients),
+                     ("Prerequisites",["Proposal ID","Function","Scope","Target family","Target","Field path","Evidence"],references)])

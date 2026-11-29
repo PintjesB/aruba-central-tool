@@ -47,3 +47,20 @@ class PrivateXlsxTests(unittest.TestCase):
             self.assertIn("matching_body",sheet)
             self.assertIn("unqualified",sheet)
             self.assertIn("Current bounded matrix window",z.read("xl/worksheets/sheet1.xml").decode())
+
+    def test_project_review_excel_reconstructs_real_selection(self):
+        import json,tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        from aruba_central.combined_optimizer import combined_optimization
+        from aruba_central.review_manifest import reconstruct_selection
+        from aruba_central.private_xlsx import project_review_xlsx
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-example.json"
+            (Path(d)/name).write_text(json.dumps(fixture()))
+            w=Workspace(d)
+            plan=reconstruct_selection(w,combined_optimization(w,name,w.reviewed_snapshot(name))["manifest"])
+            with zipfile.ZipFile(io.BytesIO(project_review_xlsx({"name":"Test project","note":"Review"},plan))) as z:
+                for filename in z.namelist():ET.fromstring(z.read(filename))
+                self.assertIn("Test project",z.read("xl/worksheets/sheet1.xml").decode())
+                self.assertIn("Prerequisites",z.read("xl/workbook.xml").decode())

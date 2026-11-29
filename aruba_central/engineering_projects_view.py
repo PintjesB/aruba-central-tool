@@ -49,6 +49,7 @@ def projects_view(workspace,query):
                     body+=table(("Proposal","Change","Baseline destination","Current destination"),[tr(label(row),e(pretty(row["state"])),e(row["before"] or "None"),e(row["after"] or "None")) for row in comparison["rows"]],search=True)
         if report["state"]=="review_gates_passed":
             body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=selected["manifest"]["snapshot"],mode="projects",project=identity)}">Open original capture</a></p>'
+            body+=f'<p><a class="button" href="{url(root,"project-review-xlsx",project=identity)}">Export reconstructed project to Excel</a></p>'
             from .config_app import audit_files
             from .workspace_views import select
             choices=[(p.name,p.name) for p in audit_files(workspace.directory) if p.name!=selected["manifest"]["snapshot"]]
