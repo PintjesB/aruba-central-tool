@@ -140,6 +140,7 @@ def destination_prerequisite_review(bundle,finding,destination,recipients,*,inde
             if truncated:
                 break
     return {"references":rows,"counts":dict(counts),"contexts":len(contexts),
+            "context_observations":[{**context,"roles":sorted(context["roles"])} for _,context in sorted(contexts.items())],
             "proposed_body_observed":isinstance(body,dict),"truncated":truncated,
             "complete":False,"safe_to_apply":False}
 
@@ -200,4 +201,18 @@ def destination_changes(before,after,*,limit=20):
         rows.append({**{k:exemplar[k] for k in ("persona","scope","target_module","target","path")},
                      "before_status":left,"after_status":right if left!=right else right+" (evidence changed)",
                      "before":a,"after":b})
-    return {"total":total,"rows":rows,"truncated":total>len(rows) or before["truncated"] or after["truncated"]}
+    def contexts(report):
+        return {(r["persona"],r["scope"]):r for r in report.get("context_observations",[])}
+    left,right=contexts(before),contexts(after)
+    context_changes=[]
+    context_total=0
+    for key in sorted(left.keys()|right.keys()):
+        a,b=left.get(key),right.get(key)
+        if a==b:
+            continue
+        context_total+=1
+        if len(context_changes)<limit:
+            context_changes.append({"persona":key[0],"scope":key[1],"before":a,"after":b})
+    return {"total":total,"rows":rows,"context_total":context_total,"context_changes":context_changes,
+            "context_truncated":context_total>len(context_changes),
+            "truncated":total>len(rows) or before["truncated"] or after["truncated"]}
