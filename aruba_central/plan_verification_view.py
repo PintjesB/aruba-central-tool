@@ -225,6 +225,10 @@ def preflight_result(workspace, report):
     if report["combined_reasons"]:
         body += '<h3>Combined review blockers</h3><p>' + e(", ".join(pretty(r) for r in report["combined_reasons"])) + '</p>'
     body += private_export("private_plan_preflight",report) + '</section>'
+    selection=report.get("revalidated_selection")
+    if selection is not None:
+        body+='<section><h2>Reuse revalidated selection</h2><p>Save a new independent project bound to this newer capture. Existing captured evidence matched; this is not live approval or deployment authorization.</p>'
+        body+=f'<form method="post" action="{e(root+"save-project")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="manifest" value="{e(json.dumps(selection,ensure_ascii=False))}"><label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000"></textarea></label><button>Save revalidated project</button></form></section>'
     body += continue_review(workspace,report,name,operation="verify")
     body += f'<p><a href="{url(root,"remediation",snapshot=name)}">Return to remediation verification</a></p>'
     return page("Remediation verification",body,workspace.nav(name))

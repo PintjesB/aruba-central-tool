@@ -31,12 +31,18 @@ class PlanPreflightTests(unittest.TestCase):
                       "selections":[{"id":proposal["id"],"destination":"library"}]}
             report=revalidate_plan(workspace,manifest,after_name,confirmed=True)
             self.assertTrue(report["observed_review_matches"])
+            self.assertEqual(report["revalidated_selection"]["snapshot"],after_name)
+            from aruba_central.review_manifest import validate_selection
+            self.assertTrue(validate_selection(workspace,report["revalidated_selection"])["review_export_gates_passed"])
+            from aruba_central.plan_verification_view import preflight_result
+            self.assertIn("Save revalidated project",preflight_result(workspace,report))
             self.assertFalse(report["safe_to_apply"])
             self.assertFalse(report["complete"])
             after["library"]["assignments"]["collection_count_verified"]=False
             (Path(directory)/after_name).write_text(json.dumps(after))
             report=revalidate_plan(workspace,manifest,after_name,confirmed=True)
             self.assertIn("library_assignment_evidence_changed",report["rows"][0]["reasons"])
+            self.assertIsNone(report["revalidated_selection"])
             self.assertFalse(report["observed_review_matches"])
             del after["library"]["assignments"]["collection_count_verified"]
             after["results"]["ACCESS_SWITCH"]["scopes"][-1]["metadata"]["serial"]="Replaced"
