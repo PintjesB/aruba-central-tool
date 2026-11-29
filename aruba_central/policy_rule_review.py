@@ -352,14 +352,18 @@ def policy_rule_groups(bundle):
     groups = {}
     from .policy_service_review import service_evidence
     from .policy_network_group_review import network_group_evidence
-    service_views={(persona,row["scope"]):row.get("effective_view",{})
-                   for persona,entry in bundle["results"].items()
-                   for row in entry["modules"].get("net-services",{}).get("scope_results",[])}
-    service_views["Library",""]=(bundle.get("library") or {}).get("modules",{}).get("net-services",{})
-    group_views={(persona,row["scope"]):row.get("effective_view",{})
-                 for persona,entry in bundle["results"].items()
-                 for row in entry["modules"].get("net-groups",{}).get("scope_results",[])}
-    group_views["Library",""]=(bundle.get("library") or {}).get("modules",{}).get("net-groups",{})
+    def exact_views(module):
+        observations = defaultdict(list)
+        for persona, entry in bundle["results"].items():
+            scope_counts = Counter(str(s["id"]) for s in entry["scopes"])
+            for row in entry["modules"].get(module, {}).get("scope_results", []):
+                if scope_counts[str(row["scope"])] == 1:
+                    observations[(persona,row["scope"])].append(row.get("effective_view",{}))
+        views = {key: values[0] for key,values in observations.items() if len(values)==1}
+        views["Library",""] = (bundle.get("library") or {}).get("modules",{}).get(module,{})
+        return views
+    service_views = exact_views("net-services")
+    group_views = exact_views("net-groups")
     library = (bundle.get("library") or {}).get("modules", {}).get("policies", {})
     library_conflicts = conflicting_profiles(bundle,"Library","policies","",library,side="library")
     def add_conflicts(persona,module,location,conflicts):
@@ -404,9 +408,24 @@ def policy_rule_groups(bundle):
                 group.setdefault("network_group_evidence",[]).append({"location":location,"references":network})
     modules = ("policies", "role-acls")
     for persona, entry in sorted(bundle["results"].items()):
-        scopes = {s["id"]: s for s in entry["scopes"]}
+        scope_counts = Counter(s["id"] for s in entry["scopes"])
+        scopes = {s["id"]: s for s in entry["scopes"] if scope_counts[s["id"]]==1}
         for module in modules:
-            for row in entry["modules"].get(module, {}).get("scope_results", []):
+            records = entry["modules"].get(module, {}).get("scope_results", [])
+            counts = Counter(row["scope"] for row in records)
+            for row in records:
+                if counts[row["scope"]]!=1:
+                    location={"scope":row["scope"],"name":scopes.get(row["scope"],{}).get("name") or row["scope"],"view":"effective"}
+                    view=row.get("effective_view",{})
+                    if view.get("status")=="list_parsed":
+                        for identity in view.get("profiles",{}):
+                            key=(persona,module,identity,"ambiguous_collection")
+                            group=groups.setdefault(key,{"persona":persona,"module":module,"identity":identity,"locations":[],
+                                "findings":[],"rules":0,"qualified_match_rules":0,"unsupported_rules":0,
+                                "order_verified":False,"truncated":False,"status":"ambiguous_collection","safe_to_apply":False})
+                            if location not in group["locations"]:
+                                group["locations"].append(location)
+                    continue
                 scope = scopes.get(row["scope"], {})
                 view = row.get("effective_view", {})
                 if scope.get("kind") != "device" or view.get("status") != "list_parsed":
