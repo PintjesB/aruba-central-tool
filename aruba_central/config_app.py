@@ -1358,6 +1358,23 @@ def handler_for(workspace):
                 return
             try:
                 query = {k: v[-1] for k, v in parse_qs(parsed.query, max_num_fields=16).items()}
+                if parsed.path == root+"assignment-matrix-xlsx":
+                    from .assignment_matrix import assignment_matrix
+                    from .private_xlsx import assignment_matrix_xlsx
+                    bundle=workspace.reviewed_snapshot(query["snapshot"])
+                    filters={key:query.get(key,"") for key in ("profile_filter","device_filter","cohort")}
+                    if any(len(value)>256 for value in filters.values()):raise ValueError("Matrix filter too long")
+                    matrix=assignment_matrix(bundle,query["persona"],query["module"],offset=int(query.get("offset","0")),device_offset=int(query.get("device_offset","0")),**filters)
+                    data=assignment_matrix_xlsx(query["snapshot"],query["persona"],query["module"],matrix,**filters)
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    self.send_header("Content-Disposition",'attachment; filename="private-assignment-matrix.xlsx"')
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Content-Length",str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if parsed.path == root+"architecture-xlsx":
                     from .architecture_report import architecture_report
                     from .private_xlsx import architecture_xlsx
