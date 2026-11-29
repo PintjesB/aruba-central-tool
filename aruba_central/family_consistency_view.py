@@ -1,7 +1,7 @@
 """Exact observed effective profile consistency by captured scope."""
-from .family_consistency import family_consistency
+from .family_consistency import family_consistency,compare_variants
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,diff_table
 from .history_view import private_export
 
 def consistency_view(workspace,query):
@@ -26,10 +26,19 @@ def consistency_view(workspace,query):
     body+=metrics([("Observed identities",report["total"],"Filtered family"),("Devices",report["devices"],"Known cohort"),("Uncertain membership",report["uncertain_membership"],"Excluded")])
     body+='<section><h2>Captured consistency evidence</h2><p>Multiple literal body variants may reflect intentional local settings. Missing observations are not mismatches.</p>'
     def details(row):
-        return '<details><summary>Observed variants</summary>'+''.join('<p>Variant '+str(i+1)+': '+', '.join(f'<a href="{url(root,"report",snapshot=name,persona=persona,module=module,scope=sid,identity=row["identity"],view="all")}">{e(sid)}</a>' for sid in group["devices"])+'</p>' for i,group in enumerate(row["variants"]))+'</details>'
+        content='<details><summary>Observed variants</summary>'+''.join('<p>Variant '+str(i+1)+': '+', '.join(f'<a href="{url(root,"report",snapshot=name,persona=persona,module=module,scope=sid,identity=row["identity"],view="all")}">{e(sid)}</a>' for sid in group["devices"])+'</p>' for i,group in enumerate(row["variants"]))
+        if len(row["variants"])>1:
+            first=row["variants"][0]["devices"][0]
+            for group in row["variants"][1:]:
+                other=group["devices"][0]
+                content+=f'<p><a href="{url(root,"assessment",snapshot=name,mode="consistency",persona=persona,module=module,cohort=cohort,keyword=keyword,offset=report["offset"],identity=row["identity"],left=first,right=other)}">Compare {e(first)} and {e(other)}</a></p>'
+        return content+'</details>'
     body+=table(("Identity","Literal variants","Qualified devices","Other observations","Review"),[tr(e(row["identity"]),str(len(row["variants"])),str(row["states"].get("definition_observed",0)),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items() if k!="definition_observed")),details(row)) for row in report["rows"]],search=True)
     for label,offset in (("Previous",report["offset"]-report["limit"]),("Next",report["offset"]+report["limit"])):
         if 0<=offset<report["total"]:
             body+=f'<a class="button" href="{url(root,"assessment",snapshot=name,mode="consistency",persona=persona,module=module,cohort=cohort,keyword=keyword,offset=offset)}">{label}</a> '
+    if query.get("identity"):
+        comparison=compare_variants(bundle,persona,module,report,query["identity"],query.get("left",""),query.get("right",""))
+        body+='<h3>Exact variant field comparison: '+e(comparison["identity"])+'</h3><p>Selected observations only; neither device is an approved standard.</p>'+diff_table(comparison["fields"],comparison["left"],comparison["right"])
     body+=private_export("private-family-consistency",{"snapshot":name,"persona":persona,"module":module,"cohort":cohort,"report":report})+'</section>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Configuration consistency")
