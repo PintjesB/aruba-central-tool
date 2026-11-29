@@ -73,15 +73,27 @@ def keyed_gap_context(bundle):
     for row in (bundle.get("api_read_coverage") or {}).get("operations", []):
         if isinstance(row, dict) and isinstance(row.get("path"), str):
             ledger[row["path"]].append(row)
-    return {"contracts": keyed_profile_contracts(include_raw=True),
+    from .catalog_reconciliation import release_review, normalized_path
+    lifecycle = {normalized_path(row["path"]): row for row in release_review()["paths"]}
+    return {"lifecycle": lifecycle, "contracts": keyed_profile_contracts(include_raw=True),
             "plan": bundle.get("keyed_profile_details") or {},
             "raw": bundle.get("unadapted_profiles") or {},
             "ledger": ledger}
 
 
+def lifecycle_note(path, context):
+    from .catalog_reconciliation import normalized_path
+    return context.get("lifecycle", {}).get(normalized_path(path), {})
+
+
 def gap_handling(row, context):
     path = row["path"]
     base = operation_handling(path)
+    note = lifecycle_note(path, context)
+    if note.get("disposition") == "vendor_removed_family":
+        return "Vendor removal documented (" + note["month"] + "); historical responses are not current support"
+    if note.get("disposition") == "privacy_excluded_pending_schema_review":
+        return "Privacy excluded pending schema review (" + note["month"] + ")"
     if row.get("attempted"):
         return base
     if path in SCOPE_ALTERNATES:
@@ -122,6 +134,7 @@ def gap_handling(row, context):
 
 # Stable review buckets, independent of the transport status and module qualification.
 DISPOSITIONS = {
+    "vendor_removed": "Vendor removal documented",
     "privacy_excluded": "Privacy exclusion",
     "principal_required": "Principal selector required",
     "failed_read": "Failed read review",
@@ -144,7 +157,10 @@ def endpoint_disposition(row, context):
     path = row["path"]
     endpoint = path[len(ALPHA) + 1:] if path.startswith(ALPHA + "/") else ""
     handling = ENDPOINTS.get(endpoint, "")
-    if "excluded_" in handling:
+    lifecycle = lifecycle_note(path, context).get("disposition")
+    if lifecycle == "vendor_removed_family":
+        return "vendor_removed"
+    if "excluded_" in handling or lifecycle == "privacy_excluded_pending_schema_review":
         return "privacy_excluded"
     if row.get("attempted"):
         if not row.get("received"):
