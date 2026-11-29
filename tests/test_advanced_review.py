@@ -615,3 +615,33 @@ class AdvancedTests(unittest.TestCase):
         self.assertEqual(usage["unknown_devices"][0]["visibility_reason"], "ambiguous_collection")
         self.assertEqual(usage["absent_devices"], [])
         self.assertFalse(usage["coverage_complete"])
+
+
+class AmbiguousEngineeringCollectionTests(unittest.TestCase):
+    def test_duplicate_source_and_target_collections_never_qualify_edges(self):
+        from aruba_central.dependency_impact import dependency_impact
+        persona = "ACCESS_SWITCH"
+        def row(profiles):
+            return {"scope": "1", "effective_view": view(profiles), "local_view": view(profiles)}
+        bundle = {"results": {persona: {"scopes": [{"id": "1", "kind": "device", "name": "Switch"}],
+            "modules": {
+                "ethernet-interfaces": {"scope_results": [
+                    row({"1": {"name": "1", "sw-profile": "a"}, "2": {"name": "2", "switchport": {"access-vlan": 10}}}),
+                    row({"1": {"name": "1", "sw-profile": "b"}, "2": {"name": "2", "switchport": {"access-vlan": 10}},
+                         "3": {"name": "3", "switchport": {"access-vlan": 10}}})]},
+                "sw-port-profiles": {"scope_results": [row({"a": {"profile-name": "a"}, "b": {"profile-name": "b"}})]},
+                "roles": {"scope_results": [row({"r": {"name": "r", "vlan-parameters": {"wired-access-vlan-id": 10}}})]},
+                "layer2-vlan": {"scope_results": [row({"10": {"vlan": 10}}), row({"20": {"vlan": 20}})]}
+            }}}}
+        report = advanced_analysis(bundle)
+        self.assertFalse(report["port_groups"])
+        refs = report["references"]
+        port_refs = [r for r in refs if r["source"] == "1" and r["target_module"] == "sw-port-profiles"]
+        self.assertEqual({r["target"] for r in port_refs}, {"a", "b"})
+        self.assertTrue(all(r["status"] == "conflicting_observation" and r["source_collection_ambiguous"] for r in port_refs))
+        role_refs = [r for r in refs if r["source"] == "r" and r["target_module"] == "layer2-vlan"]
+        self.assertTrue(role_refs)
+        self.assertTrue(all(r["status"] == "conflicting_observation" and r["target_collection_ambiguous"] for r in role_refs))
+        self.assertFalse(dependency_impact(refs, "sw-port-profiles", "a")["paths"])
+        self.assertTrue(any(r["module"] == "ethernet-interfaces" and r["status"] == "ambiguous_collection"
+                            for r in report["coverage"]))
