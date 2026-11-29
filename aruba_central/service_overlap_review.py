@@ -1,7 +1,7 @@
 """Compare explicit service definitions, not complete policy or packet behavior."""
 from .central_tool import profile_body
 from .policy_service_review import literal_service, protocol_only_service, service_shape, service_components
-from .standard_evidence import conflicting_profiles
+from .standard_evidence import conflicting_profiles, collection_count_qualified
 
 
 def port_intersection(left, right):
@@ -30,12 +30,16 @@ def service_overlap_review(bundle, persona, scope, *, limit=2000, comparison_lim
         if entry is None or scope not in {s["id"] for s in entry["scopes"]}:
             raise ValueError("Unknown service review context")
         records = [r for r in entry["modules"].get("net-services", {}).get("scope_results", []) if r["scope"] == scope]
-        view = records[0].get("effective_view", {}) if len(records) == 1 else {}
+        scope_count = sum(s["id"] == scope for s in entry["scopes"])
+        view = ({"status":"ambiguous_scope"} if scope_count != 1 else
+                {"status":"ambiguous_collection"} if len(records)>1 else
+                records[0].get("effective_view", {}) if records else {})
     profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
     conflicts = conflicting_profiles(bundle, persona, "net-services", scope, view,
                                     side="library" if persona == "Library" else "effective")
     definitions = []
     literal = []
+    protocols = []
     for identity in sorted(set(profiles) | set(conflicts)):
         raw = profiles.get(identity)
         body = profile_body(raw) if isinstance(raw, dict) else None
@@ -49,6 +53,7 @@ def service_overlap_review(bundle, persona, scope, *, limit=2000, comparison_lim
             literal.append(row)
         elif (protocol := protocol_only_service(body)) is not None:
             row.update(status="protocol_only", protocol=protocol)
+            protocols.append(row)
         else:
             row["status"] = "unqualified"
         definitions.append(row)
@@ -57,12 +62,12 @@ def service_overlap_review(bundle, persona, scope, *, limit=2000, comparison_lim
     truncated = False
     for i, left in enumerate(literal):
         for right in literal[i+1:]:
-            if left["literal"]["protocol"] != right["literal"]["protocol"]:
-                continue
             if comparisons >= comparison_limit:
                 truncated = True
                 break
             comparisons += 1
+            if left["literal"]["protocol"] != right["literal"]["protocol"]:
+                continue
             a, b = left["literal"]["port_ranges"], right["literal"]["port_ranges"]
             common = port_intersection(a, b)
             if not common:
@@ -76,8 +81,28 @@ def service_overlap_review(bundle, persona, scope, *, limit=2000, comparison_lim
                           "left_ports": a, "right_ports": b, "common_ports": common, "relationship": relation})
         if truncated:
             break
+    protocol_pairs=[]
+    protocol_comparisons=0
+    protocol_truncated=False
+    for i,left in enumerate(protocols):
+        for right in protocols[i+1:]:
+            if protocol_comparisons>=comparison_limit:
+                protocol_truncated=True
+                break
+            protocol_comparisons+=1
+            if left["protocol"]!=right["protocol"]:
+                continue
+            if len(protocol_pairs)>=limit:
+                protocol_truncated=True
+                break
+            protocol_pairs.append({"left":left["identity"],"right":right["identity"],
+                                   "ip_protocol_number":left["protocol"]["ip_protocol_number"],
+                                   "relationship":"equal_explicit_protocol",
+                                   "behavior_verified":False})
+        if protocol_truncated:
+            break
     return {"definitions": definitions, "pairs": pairs, "comparisons": comparisons, "truncated": truncated,
+            "protocol_pairs":protocol_pairs,"protocol_comparisons":protocol_comparisons,"protocol_truncated":protocol_truncated,
             "collection_status": view.get("status", "not_collected"),
-            "count_confirmed": view.get("status") == "list_parsed" and view.get("count_confirmed") is True
-                               and view.get("pagination_status") in (None, "complete", "pagination_exhausted"),
+            "count_confirmed": collection_count_qualified(view),
             "complete": False, "safe_to_apply": False}
