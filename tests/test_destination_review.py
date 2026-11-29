@@ -54,7 +54,7 @@ class DestinationReviewTests(unittest.TestCase):
 
     def test_vlan_set_member_absence_is_not_direct_dependency_failure(self):
         f=finding()
-        f["local"]={"switchport":{"trunk-vlan-ranges":["20","21"]}}
+        f["local"]={"switchport":{"allowed-vlans":["20","21"]}}
         result=destination_prerequisite_review(fixture(),f,f["placement_options"][0],f["recipient_evidence"])
         self.assertNotIn("configured_target_not_observed",result["counts"])
         self.assertGreater(result["counts"].get("set_member_not_observed",0),0)
