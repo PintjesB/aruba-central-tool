@@ -15,3 +15,13 @@ class PrivateXlsxTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(architecture_xlsx(architecture_report(fixture())))) as z:
             self.assertEqual(len([n for n in z.namelist() if n.startswith("xl/worksheets/")]),5)
             self.assertIn("Switch A",z.read("xl/worksheets/sheet2.xml").decode())
+
+    def test_workbook_view_and_excel_limits(self):
+        with zipfile.ZipFile(io.BytesIO(workbook([("Valid",["Value"],[])]))) as z:
+            root=ET.fromstring(z.read("xl/workbook.xml"))
+            self.assertIsNotNone(root.find(".//{"+NS+"}workbookView"))
+        for name in ("'Invalid", "Invalid'", "Invalid\x01"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                workbook([(name,["Value"],[])])
+        with self.assertRaises(ValueError):
+            workbook([("Valid",["Value"],[["😀"*16384]])])
