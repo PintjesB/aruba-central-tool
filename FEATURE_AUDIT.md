@@ -117,5 +117,6 @@ P1 tracks remain active. Full semantic policy/address analysis, live contracts, 
 - #576: duplicate scope identities cannot qualify reference traversal or alternative scope observations.
 - #577: selected SSID downstream access paths, unqualified boundaries and cycle witnesses in the captured effective context.
 - #578: whole-plan post-change prerequisite comparison at original proposed body and recipient contexts.
+- #579: explicit single-level same-family literal address subtraction; missing flags, nested exclusions, unsupported entries and actual enforcement remain unqualified.
 
 All of the above are merged and passed PR CI. No fresh tenant acceptance or production changes were performed. Full policy enforcement, live API contract coverage and isolated write/rollback qualification remain open.
