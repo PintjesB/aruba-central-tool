@@ -112,3 +112,20 @@ class ExplicitPredicateTests(unittest.TestCase):
         html=policy_rule_detail({**rule_review("policies",policy(rules)),"locations":[]})
         self.assertIn("Combined earlier port coverage",html)
         self.assertIn("All match later action",html)
+
+
+    def test_combined_cross_policy_coverage_preserves_occurrence_identity(self):
+        from aruba_central.policy_sequence_review import compare_sequence
+        from aruba_central.workspace_views import policy_sequence_detail
+        parsed={"status":"order_observed","entries":[{"name":"a","position":1},{"name":"b","position":2},{"name":"c","position":3}]}
+        view={"status":"list_parsed","profiles":{"a":policy([rule(10,source=(0,9))]),
+              "b":policy([rule(10,source=(10,19))]),"c":policy([rule(10,source=(0,19))])}}
+        report=compare_sequence(parsed,view)
+        result=report["combined_cross_policy_coverage"]
+        self.assertEqual(len(result["findings"]),1)
+        row=result["findings"][0]
+        self.assertEqual(row["later_occurrence"]["policy"],"c")
+        self.assertEqual([r["policy"] for r in row["earlier_occurrences"]],["a","b"])
+        self.assertFalse(result["safe_to_apply"])
+        self.assertIn("Combined earlier cross-policy port coverage",policy_sequence_detail(report))
+        self.assertFalse(compare_sequence(parsed,view,conflicts={"a":{}})["combined_cross_policy_coverage"]["findings"])
