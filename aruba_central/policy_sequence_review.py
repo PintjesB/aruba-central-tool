@@ -49,9 +49,11 @@ def qualified_rules(body, *, conditional=False):
 def compare_sequence(parsed, policy_view, limit=1000, *, conflicts=None):
     result = {**parsed, "references": [], "findings": [], "truncated": False,
               "explicit_predicate_pairs": [], "explicit_predicate_truncated": False,
+              "combined_cross_policy_coverage":{"findings":[],"truncated":False},
               "complete": False, "safe_to_apply": False}
     from .policy_predicate_review import explicit_predicate, predicate_relationship
     previous_predicates = []
+    all_predicates=[]
     predicate_comparisons = 0
     if parsed["status"] != "order_observed":
         return result
@@ -86,6 +88,8 @@ def compare_sequence(parsed, policy_view, limit=1000, *, conflicts=None):
                           "unsupported_rule_count": len(rules) - len(qualified)})
         explicit = [(rule, predicate) for rule in rules if (predicate := explicit_predicate(rule)) is not None]
         reference["explicit_predicate_count"] = len(explicit)
+        for rule,predicate in explicit:
+            all_predicates.append(({**rule,"position":len(all_predicates),"policy_position":entry["position"],"policy_name":name,"rule_position":rule["position"]},predicate))
         if not result["explicit_predicate_truncated"]:
             for rule, predicate in explicit:
                 for old_name, old_position, old_rule, old_predicate in previous_predicates:
@@ -128,6 +132,16 @@ def compare_sequence(parsed, policy_view, limit=1000, *, conflicts=None):
                 break
         if not result["truncated"]:
             earlier.extend(candidates)
+    from .policy_predicate_review import combined_port_coverage
+    coverage=combined_port_coverage(all_predicates,limit=limit,
+        eligible=lambda earlier,later:earlier["policy_position"]!=later["policy_position"])
+    for row in coverage["findings"]:
+        def occurrence(position):
+            rule=all_predicates[position][0]
+            return {"policy":rule["policy_name"],"policy_position":rule["policy_position"],"rule_position":rule["rule_position"]}
+        row["later_occurrence"]=occurrence(row["later_position"])
+        row["earlier_occurrences"]=[occurrence(p) for p in row["earlier_positions"]]
+    result["combined_cross_policy_coverage"]=coverage
     return result
 
 
