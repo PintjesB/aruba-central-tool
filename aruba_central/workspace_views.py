@@ -2067,6 +2067,9 @@ def library_view(workspace, query):
 
 
 def inventory_view(workspace, query):
+    if query.get("mode") == "topology":
+        from .scope_topology_view import scope_topology_view
+        return scope_topology_view(workspace,query)
     if query.get("mode") == "routing":
         from .routing_review_view import routing_review_view
         return routing_review_view(workspace, query)
