@@ -5,6 +5,43 @@ from .vlan_membership import target_matches
 RESOLVED = {"observed", "definition_observed"}
 
 
+def cycle_witnesses(root, adjacency, limit):
+    """Bounded iterative DFS; report observed back-edge witnesses, not all cycles."""
+    active = {root: 0}
+    finished = set()
+    nodes = [root]
+    edges = []
+    stack = [iter(adjacency.get(root, ()))]
+    cycles = []
+    visited = 0
+    while stack:
+        try:
+            end, ref = next(stack[-1])
+        except StopIteration:
+            node = nodes.pop()
+            finished.add(node)
+            del active[node]
+            stack.pop()
+            if edges:
+                edges.pop()
+            continue
+        visited += 1
+        if visited > 100000:
+            return cycles, True
+        if end in active:
+            start = active[end]
+            if len(cycles) >= limit:
+                return cycles, True
+            cycles.append({"nodes": [list(node) for node in nodes[start:]]+[list(end)],
+                           "edges": edges[start:]+[ref]})
+        elif end not in finished:
+            active[end] = len(nodes)
+            nodes.append(end)
+            edges.append(ref)
+            stack.append(iter(adjacency.get(end, ())))
+    return cycles, False
+
+
 def dependency_impact(references, module, identity, *, persona="", scope="", limit=1000):
     """Find direct and transitive incoming/outgoing reference observations.
 
@@ -48,6 +85,8 @@ def dependency_impact(references, module, identity, *, persona="", scope="", lim
     boundaries = []
     boundary_keys = set()
     boundary_truncated = False
+    cycles = []
+    cycle_truncated = False
     truncated = False
     # Include contexts with an incident unqualified edge, even when no
     # resolved path exists. Never traverse that edge or infer its target.
@@ -59,6 +98,13 @@ def dependency_impact(references, module, identity, *, persona="", scope="", lim
             for source, target, ref in edges:
                 start, end = (target, source) if direction == "consumers" else (source, target)
                 adjacency[start].append((end, ref))
+            # Separate cycle evidence from shortest-path reachability.
+            # A reverse walk is useful for cycles upstream of the selected root.
+            witnesses, limited = cycle_witnesses(root, adjacency, max(0, limit-len(cycles)))
+            cycle_truncated |= limited
+            for witness in witnesses:
+                cycles.append({"persona":context[0],"scope":context[1],"view":context[2],
+                               "direction":direction,**witness})
             stopped = defaultdict(list)
             for source,target,ref in unqualified[context]:
                 start = target if direction == "consumers" else source
@@ -104,4 +150,5 @@ def dependency_impact(references, module, identity, *, persona="", scope="", lim
             "unresolved_target_observations": unresolved, "paths": paths,
             "unqualified_boundaries":boundaries,"boundary_truncated":boundary_truncated,
             "conditional_tenant_observations":tenant_candidates,
+            "cycles":cycles,"cycle_truncated":cycle_truncated or truncated,
             "truncated": truncated, "complete": False, "safe_to_apply": False}
