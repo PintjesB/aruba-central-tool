@@ -7,10 +7,19 @@ from .central_tool import canonical
 
 MISSING=object()
 NUMERIC_OPERATORS=("less_than","at_most","greater_than","at_least")
-OPERATORS=("equals","not_equals","present","absent",*NUMERIC_OPERATORS)
+SET_OPERATORS=("one_of","none_of")
+OPERATORS=("equals","not_equals","present","absent",*NUMERIC_OPERATORS,*SET_OPERATORS)
 
 def finite_number(value):
     return type(value) is int or type(value) is float and math.isfinite(value)
+def validate_expected(operator,value):
+    if operator in NUMERIC_OPERATORS and not finite_number(value):raise ValueError("Expected a finite numeric threshold")
+    if operator in SET_OPERATORS:
+        if not isinstance(value,list) or not 1<=len(value)<=50:raise ValueError("Expected one to fifty allowed or excluded JSON values")
+    try:encoded=json.dumps(value,allow_nan=False)
+    except (TypeError,ValueError):raise ValueError("Expected finite JSON") from None
+    if len(encoded)>4096:raise ValueError("Expected value too large")
+
 def parse_path(value):
     if not isinstance(value,str) or len(value)>512:raise ValueError("Invalid path")
     parts=value.split("/")
@@ -27,7 +36,8 @@ def read_path(body,path):
 def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope="",identity=""):
     if persona not in bundle["results"] or operator not in OPERATORS:raise ValueError("Unknown rule selection")
     if not 1<=limit<=10000:raise ValueError("Invalid limit")
-    if operator in NUMERIC_OPERATORS and not finite_number(value):raise ValueError("Expected a finite numeric threshold")
+    validate_expected(operator,value)
+    alternatives={canonical(item) for item in value} if operator in SET_OPERATORS else set()
     parts=parse_path(path)
     index=DestinationEvidence(bundle)
     entry=bundle["results"][persona]
@@ -63,6 +73,9 @@ def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope
             if operator=="present":state="matches_rule" if actual is not MISSING else "literal_field_not_present"
             elif operator=="absent":state="matches_literal_absence" if actual is MISSING else "does_not_match_rule"
             elif actual is MISSING:state="field_unavailable"
+            elif operator in SET_OPERATORS:
+                matches=canonical(actual) in alternatives
+                state="matches_rule" if matches==(operator=="one_of") else "does_not_match_rule"
             elif operator in NUMERIC_OPERATORS:
                 if not finite_number(actual):state="numeric_value_unqualified"
                 else:

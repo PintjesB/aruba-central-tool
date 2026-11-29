@@ -35,3 +35,12 @@ class ConfigAuditRuleTests(unittest.TestCase):
         self.assertEqual(result["counts"]["does_not_match_rule"],2)
         with self.assertRaises(ValueError):audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","at_least",True)
         with self.assertRaises(ValueError):audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","at_least",float("nan"))
+
+    def test_literal_alternatives_preserve_json_types(self):
+        data=fixture()
+        for operator,expected,state in (("one_of",[20,30],"matches_rule"),("one_of",["20",True],"does_not_match_rule"),("none_of",["20"],"matches_rule")):
+            with self.subTest(operator=operator,expected=expected):
+                result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan",operator,expected,identity="20")
+                self.assertEqual(result["counts"][state],2)
+        for invalid in ([],20,[float("inf")]):
+            with self.assertRaises(ValueError):audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","one_of",invalid)
