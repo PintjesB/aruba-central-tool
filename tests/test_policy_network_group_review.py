@@ -87,3 +87,26 @@ class LiteralGroupComponentTests(unittest.TestCase):
         self.assertFalse(result["match_set_verified"])
         self.assertTrue(literal_group_relationships([a,b],limit=0)["truncated"])
         self.assertFalse(literal_group_relationships([a,b,ref("a",{"index":1,"type":"HOST","address":"2001:db8::2"})])["pairs"])
+
+
+    def test_exclusion_targets_are_compared_without_claiming_set_semantics(self):
+        from aruba_central.policy_network_group_review import literal_group_relationships
+        def node(name, item, **flags):
+            return {"identity": name, "definition": {
+                "netdestination-type": "IPV4_ONLY", "items": [item], **flags}}
+        outer = node("outer", {"index": 1, "type": "NETWORK", "prefix": "192.0.2.0/24"},
+                     exclude="inner")
+        inner = node("inner", {"index": 1, "type": "HOST", "address": "192.0.2.9"})
+        ref = {"chain": [outer, inner], "status": "chain_observed"}
+        report = literal_group_relationships([ref])
+        self.assertEqual(len(report["pairs"]), 1)
+        pair = report["pairs"][0]
+        self.assertEqual((pair["left"], pair["right"]), ("inner", "outer"))
+        self.assertTrue(pair["right_excludes_left"])
+        self.assertFalse(pair["left_excludes_right"])
+        self.assertFalse(report["match_set_verified"])
+        conflict = {"chain": [], "status": "individual_evidence_conflict",
+                    "conflicting_identity": "inner"}
+        self.assertEqual(literal_group_relationships([ref, conflict])["pairs"], [])
+        contradictory = node("inner", {"index": 1, "type": "HOST", "address": "192.0.2.10"})
+        self.assertEqual(literal_group_relationships([ref, {"chain": [contradictory]}])["pairs"], [])
