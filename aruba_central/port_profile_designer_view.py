@@ -20,7 +20,7 @@ def port_designer_view(workspace,query):
     if len(template.encode("utf-8"))>4096:raise ValueError("Template too large")
     body+=f'<section><form method="get" id="port-design-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
     body+=select("persona",[(p,p) for p in functions],persona,"Function")
-    body+=f'<label>Scope ID:port, one per line<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><label>Optional target template (literal JSON)<textarea name="template" rows="3" maxlength="4096" placeholder="{&quot;mtu&quot;:1500}">{e(template)}</textarea></label><button>Design candidate</button></form>'
+    body+=f'<label>Scope ID:port, one per line<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><label>Optional target template (literal JSON)<textarea name="template" rows="3" maxlength="4096" placeholder="{{&quot;mtu&quot;:1500}}">{e(template)}</textarea></label><button>Design candidate</button></form>'
     body+='<p><small>Available field candidates: '+e(", ".join(sorted(PORT_FIELDS-{"routing"})))+'. This is an exact captured field comparison, not a validated API payload.</small></p></section>'
     device=query.get("device","")
     keyword=query.get("port_q","")
