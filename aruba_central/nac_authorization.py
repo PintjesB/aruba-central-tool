@@ -155,5 +155,5 @@ def policy_review(bundle):
             "store_capture_status": stores.get("status", "not_collected"),
             "auth_capture_status": auth.get("status", "not_collected"),
             "policy_order_verified": order_verified and policies.get("status") == "list_parsed",
-            "complete_policy_order_observed": order_verified and policies.get("status") == "list_parsed" and policies.get("count_confirmed") is True,
+            "complete_policy_order_observed": order_verified and policies.get("status") == "list_parsed" and collection_count_qualified(policies),
             "policies": reports, "authentication": authentication, "safe_to_apply": False}
