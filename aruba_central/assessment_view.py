@@ -24,7 +24,7 @@ def assessment_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    from .optimization_worklist import reduction_scenario, preview_blocker_reasons, BLOCKER_GUIDANCE
+    from .optimization_worklist import reduction_scenario, preview_blocker_reasons, BLOCKER_GUIDANCE, promotion_destination_guidance
     report = workspace.assessment_snapshot(bundle)
     coverage = report["coverage"]
     engineering, consolidation, assignments, variants = (report[k] for k in ("engineering", "consolidation", "assignments", "variants"))
@@ -148,8 +148,8 @@ def assessment_view(workspace, query):
         workload = f'<strong>{row["instances"]}</strong> {e(row["unit"])}<small>Conditional reduction: {reduction_cell}</small>'
         impact = f'<strong>{row["known"]}</strong> observed<small>' + (f'{row["unknown"]} unknown' if row["unknown"] is not None else "Unknown impact not assessed") + '</small>'
         next_step = e(row["next_step"])
+        finding = findings_by_id.get(row["params"].get("group"),{})
         if row["next_step"] == "Evidence blocks preview":
-            finding = findings_by_id.get(row["params"].get("group"),{})
             reasons = preview_blocker_reasons(finding) or ["other_evidence"]
             next_step = badge("Preview blocked", "warn") + "".join(
                 '<small>'+e(BLOCKER_GUIDANCE[reason])+'</small>' for reason in reasons)
@@ -157,6 +157,20 @@ def assessment_view(workspace, query):
                 next_step += f'<small><a href="{url(root,"scopes",snapshot=name,persona=row["persona"],mode="routing")}">Open routing workbench</a></small>'
             if "contradictory_reads" in reasons:
                 next_step += f'<small><a href="{url(root,"assessment",snapshot=name,mode="keyed",persona=row["persona"],module=row["module"])}">Review individual evidence</a></small>'
+        destination = promotion_destination_guidance(finding)
+        if destination:
+            labels = []
+            if destination["library_blocked"]:
+                labels.append("Library excluded")
+            if destination["blocked_scopes"]:
+                labels.append(str(destination["blocked_scopes"])+" scoped destinations excluded")
+            labels.append(str(destination["remaining_scope_options"])+" remaining scoped options")
+            next_step += '<small>'+e("; ".join(labels))+'</small>'
+            reasons = [label for key,label in (("contradictory_reads","Conflicting individual reads"),
+                       ("different_definitions","Different committed definitions"),
+                       ("ambiguous_collections","Ambiguous collections")) if destination[key]]
+            if reasons:
+                next_step += '<small>'+e("; ".join(reasons))+'</small>'
         review = badge(STATES[disposition["state"]], "warn" if disposition["state"] == "investigate" else "info" if disposition["state"] == "deferred" else "neutral")
         if disposition["note"]:
             review += f'<small class="review-note-preview">{e(disposition["note"])}</small>'

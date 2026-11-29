@@ -104,3 +104,18 @@ def preview_blocker_reasons(finding):
         if not statuses or any(s not in ("matching_fallback","different_fallback") for s in statuses):
             reasons.append("unqualified_fallback")
     return reasons or ["other_evidence"]
+
+
+def promotion_destination_guidance(finding):
+    """Explain excluded promotion destinations without changing review eligibility."""
+    if finding.get("action") != "promote_local" or not finding.get("blocked_destinations"):
+        return None
+    blocked = finding["blocked_destinations"]
+    library_blocked = any(row.get("destination") == "library" for row in blocked)
+    return {"blocked_scopes": len({row["destination"] for row in blocked
+                                  if row.get("destination") not in (None, "library")}),
+            "library_blocked": library_blocked,
+            "remaining_scope_options": len(finding.get("placement_options", [])),
+            "contradictory_reads": any(row.get("individual_conflicts") for row in blocked),
+            "different_definitions": any(row.get("existing_definition_conflicts") for row in blocked),
+            "ambiguous_collections": any(row.get("ambiguous_collection") for row in blocked)}

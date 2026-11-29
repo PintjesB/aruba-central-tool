@@ -66,3 +66,22 @@ class PreviewBlockerGuidanceTests(unittest.TestCase):
         self.assertEqual(preview_blocker_reasons({"preview_selectable":False,"action":"promote_local","protected_svi_review":{"observed":True},"individual_conflicts":[{}],"blocked_destinations":[{}]}),
                          ["protected_routing","contradictory_reads","destination_conflict"])
         self.assertEqual(preview_blocker_reasons({"preview_selectable":False}),["other_evidence"])
+
+
+    def test_partial_destination_exclusions_are_visible_without_changing_eligibility(self):
+        from aruba_central.optimization_worklist import promotion_destination_guidance
+        finding = {"action": "promote_local", "preview_selectable": True,
+                   "placement_options": [{"scope": "7"}],
+                   "blocked_destinations": [
+                       {"destination": "library", "individual_conflicts": [{}]},
+                       {"destination": "3", "existing_definition_conflicts": [{}]},
+                       {"destination": "4", "ambiguous_collection": True}]}
+        result = promotion_destination_guidance(finding)
+        self.assertEqual(result["blocked_scopes"], 2)
+        self.assertTrue(result["library_blocked"])
+        self.assertEqual(result["remaining_scope_options"], 1)
+        self.assertTrue(result["contradictory_reads"])
+        self.assertTrue(result["different_definitions"])
+        self.assertTrue(result["ambiguous_collections"])
+        self.assertTrue(finding["preview_selectable"])
+        self.assertIsNone(promotion_destination_guidance({"action": "promote_local"}))
