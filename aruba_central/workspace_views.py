@@ -437,6 +437,10 @@ def advisor_view(workspace, query):
             if svi:
                 svi_html = '<h3>Protected Layer 3 association</h3><p>Keep the VLAN and its routed interface configuration. The captured SVI bodies are not transferable policy; routing behavior and dependency safety are unverified.</p>'
                 svi_html += '<p>' + str(svi["known_recipients"]) + ' known recipients; ' + str(len(svi["unknown_membership"])) + ' unknown membership observations; ' + str(svi["observed_effective_body_variants"]) + ' distinct observed SVI bodies.</p>'
+                positives = svi.get("positive_scope_observations", [])
+                if positives:
+                    svi_html += '<h4>Independent SVI identities</h4><p>Positive SVI evidence is protected even when the Layer 2 association flag is false or omitted.</p>' + table(
+                        ("Scope", "Positive observations"), [tr(e(row["name"]), e(", ".join(pretty(value) for value in row["evidence"]))) for row in positives])
                 svi_html += table(("Device", "Committed SVI", "Effective SVI", "Monitoring", "Private evidence"), [
                     tr(e(d["name"]), e(pretty(d["local"]["status"])), e(pretty(d["effective"]["status"])),
                        e(pretty(d["monitoring_status"])), inspect(d["name"], raw(d), "Inspect SVI"))

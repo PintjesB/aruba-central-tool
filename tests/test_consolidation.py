@@ -784,3 +784,34 @@ class ConsolidationTests(unittest.TestCase):
         candidates, counts = candidate_requests([finding])
         self.assertEqual(candidates, [])
         self.assertEqual(counts["protected_svi_review"], 1)
+
+
+    def test_independent_svi_identity_protects_vlan_without_l2_flag(self):
+        data = fixture()
+        entry = data["results"]["ACCESS_SWITCH"]
+        from aruba_central.central_tool import review_module_scope
+        for row in entry["modules"]["layer2-vlan"]["scope_results"]:
+            for side in ("local_view", "effective_view"):
+                raw = row[side].get("profiles", {}).get("20")
+                if raw is not None:
+                    raw["is-l3-vlan"] = False
+            row["review"] = review_module_scope(row["local_view"], row["effective_view"], {})
+        entry["modules"]["vlan-interfaces"] = {"scope_results": [{
+            "scope": "3", "local_view": {"status": "list_parsed", "profiles": {}},
+            "effective_view": {"status": "list_parsed", "profiles": {"vlan20": {"id": "vlan20"}}}}]}
+        data["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {"4": {"vlan-interfaces": {
+            "vlan20": {"effective": {"status": "identity_observed", "profile": {"id": "vlan20"}}}}}}}}
+        finding = next(f for f in profile_recommendations(data) if f["identity"] == "20")
+        self.assertFalse(finding["preview_selectable"])
+        review = finding["protected_svi_review"]
+        self.assertFalse(review["explicit_l2_flag"])
+        self.assertEqual({row["scope"]: row["evidence"] for row in review["positive_scope_observations"]},
+                         {"3": ["effective_collection"], "4": ["effective_individual"]})
+        self.assertEqual(review["effective_outcomes"], {"svi_observed": 1, "individual_svi_observed_collection_unqualified": 1})
+        self.assertFalse(review["safe_to_apply"])
+        # The same VLAN number in an unrelated device context is not
+        # sufficient to protect a different source recipient set.
+        entry["modules"]["vlan-interfaces"]["scope_results"][0]["scope"] = "5"
+        data["keyed_profile_details"] = {}
+        other = next(f for f in profile_recommendations(data) if f["identity"] == "20")
+        self.assertNotIn("protected_svi_review", other)

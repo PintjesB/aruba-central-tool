@@ -170,6 +170,10 @@ def library_usage(bundle, module, identities, references):
     for persona, entry in sorted(bundle["results"].items()):
         if module not in entry["modules"]:
             continue
+        svi_index = {}
+        if module == "layer2-vlan":
+            from .svi_review import positive_svi_index
+            svi_index = positive_svi_index(bundle, persona)
         views = {s["scope"]: s.get("effective_view", {}) for s in entry["modules"][module]["scope_results"]}
         for device in (s for s in entry["scopes"] if s["kind"] == "device"):
             sid = device["id"]
@@ -206,7 +210,7 @@ def library_usage(bundle, module, identities, references):
                             and r.get("scope") == sid and r.get("source_view", "effective") == "effective"]
                     record = {**record, "operational_vlan": operational,
                               "observed_effective_reference_count": len(refs),
-                              "svi_protected": profile.get("is-l3-vlan") is not False}
+                              "svi_protected": profile.get("is-l3-vlan") is not False or (str(sid), identity) in svi_index}
                     if apparent_unused_review(record):
                         usage.setdefault("empty_port_review_devices", []).append(record)
                 if isinstance(annotation, dict) and annotation.get("aruba-annotation:object_type") == "SHARED":
