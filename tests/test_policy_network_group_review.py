@@ -53,3 +53,36 @@ class NetworkGroupEvidenceTests(unittest.TestCase):
         self.assertIn("Referenced network groups", html)
         self.assertIn("outer → inner", html)
         self.assertIn("match semantics remain unverified", html)
+
+
+class LiteralGroupComponentTests(unittest.TestCase):
+    def test_explicit_host_network_and_unknowns(self):
+        from aruba_central.policy_network_group_review import literal_ip_components
+        body={"netdestination-type":"IPV4_ONLY","invert":True,"exclude":"other","items":[
+            {"index":1,"type":"HOST","address":"192.0.2.9"},
+            {"index":2,"type":"NETWORK","prefix":"192.0.2.0/24"},
+            {"index":3,"type":"HOST","address":"192.0.2.8","default-host":False},
+            {"index":4,"type":"NETWORK","prefix":"192.0.2.9/24"},
+            {"index":5,"type":"HOST","address":"2001:db8::1"},
+            {"index":6,"type":"HOST","address":"192.0.2.1"},
+            {"index":6,"type":"HOST","address":"192.0.2.2"}]}
+        result=literal_ip_components(body)
+        self.assertEqual([item["index"] for item in result["items"]],[1,2])
+        self.assertEqual(result["unqualified"],5)
+        self.assertFalse(result["match_set_verified"])
+        self.assertEqual(literal_ip_components({**body,"netdestination-type":"IPV4_IPV6_MIXED"})["items"],[])
+        self.assertTrue(literal_ip_components(body,limit=1)["truncated"])
+
+    def test_ipv6_and_distinct_groups_do_not_expand_exclusion(self):
+        from aruba_central.policy_network_group_review import literal_group_relationships
+        def ref(name,item,**flags):
+            return {"chain":[{"identity":name,"definition":{"netdestination-type":"IPV6_ONLY","items":[item],**flags}}]}
+        a=ref("a",{"index":1,"type":"NETWORK","prefix":"2001:db8::/64"},exclude="b")
+        b=ref("b",{"index":2,"type":"HOST","address":"2001:db8::1"},invert=True)
+        result=literal_group_relationships([a,b])
+        self.assertEqual(len(result["pairs"]),1)
+        self.assertEqual(result["pairs"][0]["intersection"],["2001:db8::1","2001:db8::1"])
+        self.assertEqual(result["pairs"][0]["relationship"],"left_contains_component")
+        self.assertFalse(result["match_set_verified"])
+        self.assertTrue(literal_group_relationships([a,b],limit=0)["truncated"])
+        self.assertFalse(literal_group_relationships([a,b,ref("a",{"index":1,"type":"HOST","address":"2001:db8::2"})])["pairs"])
