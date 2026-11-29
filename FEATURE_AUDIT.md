@@ -75,4 +75,11 @@ The read-only toolbox is feature-rich and regression-tested. Production configur
 
 - #545: distinguish excluded Library and scoped promotion destinations, remaining placement options and observed conflict categories without changing preview eligibility.
 
+### Engineering evidence and investigation continuation
+
+- #547: duplicate collection records cannot qualify dependency traversal, port consolidation or inheritance analysis; contradictory observed references remain visible.
+- #548: literal transport clause relationships preserve protocol and source/destination port boundaries; no complete rule matching or shadowing inference.
+- #549: preflight details identify changed scope/view contexts and prerequisites, with direct original-proposal and current dependency investigation links.
+- #550: exact resource/selector API version alternatives and documented query variants are available in offline catalog review and Coverage; response equivalence remains unverified.
+
 P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
