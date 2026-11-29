@@ -360,7 +360,7 @@ def page(title, content, nav="", extra_css=""):
             '<button type="button" class="icon-button" id="workspace-close" autofocus aria-label="Close inspector">' + icon("close") + '</button></div></div>'
             '<div id="workspace-inspector-body"></div></dialog>'
             '<dialog id="workspace-palette" class="command-palette" aria-label="Quick navigation"><div class="command-input">' + icon("search")
-            + '<input id="command-query" type="search" placeholder="Find a tool, page or task..." aria-label="Find a workspace page"><kbd>Esc</kbd></div>'
+            + '<input id="command-query" type="search" placeholder="Find a tool or search captured configuration..." maxlength="200" aria-label="Find a workspace page"><kbd>Esc</kbd></div>'
             '<div id="command-results" class="command-results"></div><p id="command-empty" class="empty" hidden>No matching tools.</p>'
             '<div class="command-footer">Navigate <kbd>↑</kbd> <kbd>↓</kbd><span>Open <kbd>Enter</kbd></span></div></dialog>'
             f'<script>{SCRIPT}</script></body></html>')
@@ -763,6 +763,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .command-text { flex:1; min-width:0; display:grid; gap:3px; }
 .command-text small { color:var(--muted); font-size:11px; line-height:1.3; }
 .command-label { font-weight:600; }
+.command-section-label { color:var(--muted); font-size:11px; font-weight:650; border-top:1px solid var(--line); margin:6px 5px 2px; padding:10px 7px 3px; }
 .command-group { flex:none; color:var(--muted); font-size:10px; }
 @media(max-width: 480px) { .command-group { display:none; } }
 .nav-scrim { display:none; }
@@ -932,13 +933,46 @@ function renderCommands(){
   const item=a.cloneNode(true);
   item.removeAttribute('aria-current');
   item.removeAttribute('data-nav');
-  item.className='command-result';
+  item.className='command-result';item.dataset.commandKind='tool';
   const label=item.querySelector('.nav-label');
   if(label){const stack=document.createElement('span');stack.className='command-text';label.className='command-label';stack.append(label);const description=document.createElement('small');description.textContent=a.dataset.commandDescription||'';stack.append(description);item.append(stack);}
   if(a.dataset.commandGroup){const group=document.createElement('small');group.className='command-group';group.textContent=a.dataset.commandGroup;item.append(group);}
   return item;
  });
- results.replaceChildren(...matching);selected=0;
+ const searchText=query.value.trim();
+ const snapshotActions=[];
+ if(searchText&&searchText.length<=200){
+  for(const [name,label,description] of [
+   ['Find devices and profiles','Search captured objects','Find matching names, identities and scopes in the selected snapshot.'],
+   ['Configuration field search','Search configuration fields','Find matching captured paths and values in the selected snapshot.']
+  ]){
+   const source=pages.find(a=>a.dataset.nav===name);
+   if(!source)continue;
+   const href=source.getAttribute('href');
+   const at=href.indexOf('?');
+   if(at<0)continue;
+   const params=new URLSearchParams(href.slice(at+1));
+   if(!params.get('snapshot'))continue;
+   params.set('q',searchText);
+   const item=document.createElement('a');
+   item.className='command-result snapshot-command';item.dataset.commandKind='snapshot';
+   item.setAttribute('href',href.slice(0,at)+'?'+params.toString());
+   const glyph=source.querySelector('.ui-icon');if(glyph)item.append(glyph.cloneNode(true));
+   const stack=document.createElement('span');stack.className='command-text';
+   const title=document.createElement('span');title.className='command-label';title.textContent=label;
+   const detail=document.createElement('small');detail.textContent=description;
+   stack.append(title,detail);item.append(stack);
+   const type=document.createElement('small');type.className='command-group';type.textContent='Snapshot search';item.append(type);
+   snapshotActions.push(item);
+  }
+ }
+ const items=[...matching];
+ if(snapshotActions.length){
+  const divider=document.createElement('div');divider.className='command-section-label';divider.textContent='Search the selected snapshot';
+  items.push(divider,...snapshotActions);
+ }
+ matching.push(...snapshotActions);
+ results.replaceChildren(...items);selected=0;
  document.getElementById('command-empty').hidden=matching.length>0;
  highlight();
 }
