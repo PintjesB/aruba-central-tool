@@ -80,8 +80,23 @@ def group_review_view(workspace, query):
             if len(review["observed_names"]) > 1:
                 body += '<p class="note">The selected group ID has inconsistent names across captured functions.</p>'
             body += '<p class="note">Name availability, allowed characters, permissions and rename behavior are not verified. No rename request is generated.</p></section>'
+    if query.get("export") and not group:
+        raise ValueError("Select a group before exporting")
+    if group:
+        from .management_review_export import management_export
+        selection = {"mode": "groups", "persona": persona, "group": group, "device": device, "proposed_name": proposed}
+        report = {"group": groups[group], "observed_members": [devices[sid] for sid in inventory["members"][group]],
+                  "unresolved_membership": inventory["unknown"], "count_evidence": count_rows.get(group),
+                  "rename": rename_review(bundle, persona, group, proposed) if proposed else None,
+                  "movement": group_move_review(bundle, persona, device, group) if device else None,
+                  "complete": False, "safe_to_apply": False}
+        exported, export_content = management_export(workspace, root, name, bundle, picker, "scopes", selection, report, query,
+            kind="device-group-review", title="Device groups")
+        if exported:
+            return export_content
+        body += export_content
     if group and device:
-        result = group_move_review(bundle, persona, device, group)
+        result = report["movement"]
         body += '<section><h2>Membership change review</h2>' + table(("Device", "Current group", "Proposed group"), [
             tr(e(label(devices[device])), e(label(groups[result["source"]])) if result["source"] in groups else "Unavailable", e(label(groups[group])))])
         if result["status"] != "captured_group_comparison":
