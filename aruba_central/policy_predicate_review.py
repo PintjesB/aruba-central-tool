@@ -111,7 +111,7 @@ def explicit_predicate_review(rules, *, limit=1000, comparison_limit=50000):
     return result
 
 
-def combined_port_coverage(candidates, *, limit=1000, work_limit=50000):
+def combined_port_coverage(candidates, *, limit=1000, work_limit=50000, eligible=None):
     """Find exact combined coverage of later explicit two-axis port rectangles.
 
     Only earlier predicates that cover both later role axes and have the
@@ -135,6 +135,8 @@ def combined_port_coverage(candidates, *, limit=1000, work_limit=50000):
         for earlier,a in candidates[:i]:
             if not spend():
                 return result
+            if eligible is not None and not eligible(earlier,later):
+                continue
             if a["protocol"]!=b["protocol"] or a["established"]!=b["established"]:
                 continue
             if not all(a[k]==("any",) or a[k]==b[k] for k in ("source","destination")):

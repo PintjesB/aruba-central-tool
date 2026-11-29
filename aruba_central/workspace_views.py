@@ -1453,6 +1453,17 @@ def policy_sequence_detail(report):
         detail += raw(explicit,"Full cross-policy predicate evidence")
         if report.get("explicit_predicate_truncated"):
             detail += '<p class="note">Cross-policy explicit predicate comparison limit reached.</p>'
+    combined=report.get("combined_cross_policy_coverage",{})
+    if combined.get("findings") or combined.get("truncated"):
+        detail += '<h3>Combined earlier cross-policy port coverage</h3><p>Multiple earlier policy occurrences collectively cover the two explicit port axes; no resultant enforcement is inferred.</p>'
+        def occurrence(row):
+            return row["policy"]+" / "+str(row["rule_position"])
+        detail += table(("Later policy / rule","Earlier witnesses","Protocol","Action bodies"),[
+            tr(e(occurrence(row["later_occurrence"])),e(", ".join(occurrence(r) for r in row["earlier_occurrences"])),
+               e(row["protocol"]),e("All match later action" if row["all_witness_actions_match_later"] else "Different action bodies"))
+            for row in combined["findings"]],search=len(combined["findings"])>30)
+        if combined["truncated"]:
+            detail += '<p class="note">Combined cross-policy work limit reached.</p>'
     if report["truncated"]:
         detail += '<p class="note">Comparison limit reached; more relationships may exist.</p>'
     if report["status"] != "order_observed":
