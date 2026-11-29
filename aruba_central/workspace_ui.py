@@ -353,7 +353,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<button id="workspace-nav-scrim" class="nav-scrim" type="button" aria-label="Close navigation overlay" hidden></button>'
             '<div class="app-body"><header class="topbar"><div class="topbar-left">'
             '<button id="workspace-menu" class="icon-button" type="button" aria-label="Toggle navigation" aria-controls="workspace-sidebar" aria-expanded="false">' + icon("menu") + '</button>'
-            breadcrumb + icon("chevron") + f'<strong id="workspace-context" title="{e(context)}">{e(context)}</strong></div>'
+            + breadcrumb + icon("chevron") + f'<strong id="workspace-context" title="{e(context)}">{e(context)}</strong></div>'
             '<div class="topbar-actions"><div id="snapshot-slot"></div>'
             '<button id="workspace-command" class="command-trigger" type="button" aria-label="Quick navigation" aria-haspopup="dialog">' + icon("search") + '<span>Quick navigation</span><kbd>Ctrl K</kbd></button>'
             '<button id="workspace-theme" class="icon-button" type="button" aria-label="Switch color theme" aria-pressed="false">' + '<span class="theme-moon">' + icon("moon") + '</span><span class="theme-sun">' + icon("sun") + '</span></button></div></header>'
