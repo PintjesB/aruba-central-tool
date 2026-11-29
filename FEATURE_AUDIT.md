@@ -141,3 +141,16 @@ All of the above are merged and passed PR CI. No fresh tenant acceptance or prod
 - #598: anonymous standalone Library object and combined cross-policy coverage qualification, separating captured sequences from Library previews.
 
 All listed PRs merged after CI. Tenant acceptance and operational behavior remain unverified.
+
+### Migration evidence qualification continuation
+
+- #600–603: retain destination context drift, read qualification changes, duplicate device identity protection in collateral verification and exact keyed assignment payload changes.
+- #604: qualify primary device continuity and configuration history with unique scope/serial evidence.
+- #605: distinguish potential uncertain-recipient overlaps from confirmed plan-selection conflicts.
+- #606: display recipient context changes and exact prerequisite paths, including compact VLAN ranges.
+- #607: trace downstream dependencies of the proposed profile within exact observed destination contexts.
+- #608: preserve observed assignment inventory while withholding destination qualification over contradictory independent reads.
+- #609: expose possible recipient overlap pairs in browser previews and private exports.
+- #610: show exact downstream prerequisite changes independently of direct rows and context counts.
+
+All listed changes merged after CI. Live tenant acceptance, applicability, operational verification and write/rollback qualification remain open.
