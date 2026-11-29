@@ -1,5 +1,5 @@
 """Conservative, offline consolidation recommendations from captured evidence."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import hashlib
 
 from .central_tool import canonical, field_differences, profile_body, assess_vlan_reference, PERSONAS
@@ -36,6 +36,7 @@ def scope_memberships(scopes):
     A missing, ambiguous or unmatched ID remains unknown; no name matching.
     Scope IDs and entity IDs are separate selectors, so aliases must be unique.
     """
+    counts = Counter(scope["id"] for scope in scopes)
     by_kind = defaultdict(dict)
     for scope in scopes:
         kind = scope["kind"]
@@ -51,19 +52,25 @@ def scope_memberships(scopes):
         if type(value) not in (str, int) or not str(value).isdigit():
             return None
         matches = by_kind[kind].get(str(int(value)), set())
-        return next(iter(matches)) if len(matches) == 1 else None
+        if len(matches) != 1:
+            return None
+        sid = next(iter(matches))
+        return sid if counts[sid] == 1 else None
     globals_ = [s["id"] for s in scopes if s["kind"] == "global"]
-    sites = {s["id"]: s for s in scopes if s["kind"] == "site"}
+    sites = {s["id"]: s for s in scopes if s["kind"] == "site" and counts[s["id"]] == 1}
     membership = {}
     for scope in scopes:
         if scope["kind"] != "device":
+            continue
+        if counts[scope["id"]] != 1:
+            membership[scope["id"]] = dict.fromkeys(("global", "site", "group", "collection"))
             continue
         metadata = scope.get("metadata") or {}
         site = resolve("site", metadata, "siteId")
         group = resolve("group", metadata, "deviceGroupId")
         collection = resolve("collection", sites[site].get("metadata") or {}, "collectionId") if site else None
         membership[scope["id"]] = {
-            "global": globals_[0] if len(globals_) == 1 else None,
+            "global": globals_[0] if len(globals_) == 1 and counts[globals_[0]] == 1 else None,
             "site": site, "group": group, "collection": collection}
     return membership
 
@@ -71,8 +78,9 @@ def scope_memberships(scopes):
 def placement_index(scopes):
     """Build one immutable-in-use membership/recipient index per persona."""
     membership = scope_memberships(scopes)
+    counts = Counter(s["id"] for s in scopes)
     scope_by_id = {s["id"]: s for s in scopes}
-    names = {s["id"]: s.get("name") or s["id"] for s in scopes}
+    names = {s["id"]: (s.get("name") or s["id"]) if counts[s["id"]] == 1 else s["id"] for s in scopes}
     # Build the inverse membership map in one pass over devices. Unknown
     # membership sets are shared by scope kind rather than duplicated for
     # each possible destination. Callers only read these sets.
@@ -87,6 +95,8 @@ def placement_index(scopes):
     all_devices = set(membership)
     empty = set()
     def recipients(sid):
+        if counts[sid] != 1:
+            return empty, all_devices
         kind = scope_by_id[sid]["kind"]
         if kind == "device":
             return ({sid}, empty) if sid in membership else (empty, all_devices)
