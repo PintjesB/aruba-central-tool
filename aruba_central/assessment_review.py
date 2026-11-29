@@ -241,6 +241,32 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 **{"schema_" + key: sequence_schema_reasons[key] for key in POLICY_SCHEMA_STATES + ("unknown",)},
                 **{"alternative_" + key: alternative_targets[key] for key in ALTERNATIVE_POLICY_CONTEXTS + ("any",)},
                 **{"target_" + key: sequence_target_states[key] for key in SEQUENCE_TARGET_STATES}},
+            "explicit_predicate_qualification": explicit_predicate_counts(rules,sequences),
             "policy_predicate_patterns":predicate_pattern_summary(rules),
             "checkpoint": bundle.get("collection_checkpoint", {}), "captured_at": bundle.get("captured_at"),
             "complete": False, "safe_to_apply": False}
+
+
+def explicit_predicate_counts(rules,sequences):
+    """Fixed numeric categories only; Library previews remain separate."""
+    relationships=("equal_explicit_predicates","earlier_contains_later","later_contains_earlier","partial_overlap")
+    def summary(pairs):
+        counts=Counter()
+        for pair in pairs:
+            key=pair.get("relationship")
+            counts[key if key in relationships else "other"]+=1
+            counts["same_action_body" if pair.get("same_action_body") is True else "different_or_unqualified_action_body"]+=1
+        return dict(sorted(counts.items()))
+    result={}
+    for name,groups in (("captured_policy",[r["explicit_predicate_review"] for r in rules if "explicit_predicate_review" in r]),):
+        result[name]={"groups":len(groups),"qualified_rules":sum(r["qualified_rules"] for r in groups),
+            "unqualified_rules":sum(r["unqualified_rules"] for r in groups),
+            "truncated_groups":sum(r["truncated"] is True for r in groups),
+            "relationships":summary(p for r in groups for p in r["pairs"])}
+    for name,groups in (("captured_sequence",sequences),
+                        ("library_sequence_preview",[r["library_preview"] for r in sequences if "library_preview" in r])):
+        result[name]={"captures":len(groups),
+            "qualified_rule_occurrences":sum(ref.get("explicit_predicate_count",0) for r in groups for ref in r["references"]),
+            "truncated_captures":sum(r.get("explicit_predicate_truncated") is True for r in groups),
+            "relationships":summary(p for r in groups for p in r.get("explicit_predicate_pairs",[]))}
+    return result
