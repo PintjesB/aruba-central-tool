@@ -212,3 +212,13 @@ Reusable cross-capture change-set templates, global optimality, behavioral seman
 - [x] Export independently reconstructed private project review workbooks.
 
 These items establish offline review capabilities only. Reusable cross-customer configuration templates, full prospective simulation, complete compliance, actual client authorization and operational/write qualification remain open.
+
+### Reusable template and consistency acceptance
+
+- [x] Persist named literal port field templates locally, with validation and separate review of selected devices.
+- [x] Compare observed effective configuration bodies for exact profile identities in a selected captured cohort.
+- [x] Extend declarative audit operators to typed array membership and expose historical per-profile outcome evidence.
+- [x] Link focused topology cohorts to additional workbenches and use captured audit selectors.
+- [x] Summarize literal ACL destination coverage, preserving overlapping actions and unknown enforcement semantics.
+
+Cross-customer template portability, full prospective semantics, live tenant acceptance and deployment qualification remain open.
