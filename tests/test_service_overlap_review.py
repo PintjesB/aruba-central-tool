@@ -81,3 +81,19 @@ class ServiceOverlapReviewTests(unittest.TestCase):
         ambiguous=service_overlap_review(bundle,"ACCESS_SWITCH","3")
         self.assertEqual(ambiguous["collection_status"],"ambiguous_scope")
         self.assertFalse(ambiguous["definitions"])
+
+
+    def test_individual_only_service_is_retained_but_not_compared(self):
+        bundle=self.fixture()
+        view=bundle["library"]["modules"]["net-services"]
+        view["count_confirmed"]=False
+        bundle["keyed_profile_details"]={"profiles":{"Library":{"":{"net-services":{"Keyed":{"library":{
+            "status":"identity_observed","profile":{"name":"Keyed","protocol":6,"ports":[80]}}}}}}}}
+        report=service_overlap_review(bundle,"Library","")
+        row=next(r for r in report["definitions"] if r["identity"]=="Keyed")
+        self.assertEqual(row["status"],"individual_only")
+        self.assertEqual(row["individual_definition"]["ports"],[80])
+        self.assertFalse(any("Keyed" in (r["left"],r["right"]) for r in report["pairs"]))
+        view["count_confirmed"]=True
+        row=next(r for r in service_overlap_review(bundle,"Library","")["definitions"] if r["identity"]=="Keyed")
+        self.assertEqual(row["status"],"individual_conflict")
