@@ -81,9 +81,8 @@ def wireless_access_chain(bundle,persona,device,identity,references,*,limit=200)
             "truncated":False,"client_authorization_verified":False,"safe_to_apply":False}
     if root_state!="observed" or sum(str(s["id"])==device for s in bundle["results"][persona]["scopes"])!=1:
         return result
-    # This graph contains only one exact scope; filter to outgoing evidence
-    # after the bounded general traversal. Incoming paths are not access chains.
-    graph=dependency_impact(scoped,"wlan-ssids",identity,persona=persona,scope=device,limit=limit)
+    # Reserve the traversal budget for downstream access chains.
+    graph=dependency_impact(scoped,"wlan-ssids",identity,persona=persona,scope=device,limit=limit,direction="dependencies")
     result["paths"]=[p for p in graph["paths"] if p["direction"]=="dependencies"]
     result["boundaries"]=[p for p in graph["unqualified_boundaries"] if p["direction"]=="dependencies"]
     result["cycles"]=[p for p in graph["cycles"] if p["direction"]=="dependencies"]
