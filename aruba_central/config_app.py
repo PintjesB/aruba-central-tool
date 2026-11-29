@@ -1429,7 +1429,7 @@ def handler_for(workspace):
             # form pages or privacy settings may send an opaque/null Origin;
             # permit that only with same-origin fetch metadata and a CSRF token.
             origin_ok = origin == expected or (origin in (None, "null") and fetch_site == "same-origin")
-            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection")
+            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection", root + "save-project", root + "delete-project")
                     or not origin_ok or fetch_site not in (None, "same-origin")):
                 self.reply("Forbidden: local session or origin check failed. Reopen the application.", 403)
                 return
@@ -1447,6 +1447,22 @@ def handler_for(workspace):
                 token = values.pop("csrf", [""])[0]
                 if not secrets.compare_digest(token.encode("utf-8"), workspace.csrf.encode("utf-8")):
                     self.reply("Forbidden: stale or invalid form token. Reopen the application.", 403)
+                    return
+                if self.path in (root+"save-project",root+"delete-project"):
+                    from .engineering_projects import create_project,delete_project
+                    form={key:value[0] for key,value in values.items()}
+                    workspace.reviewed_snapshot(form["snapshot"])
+                    if self.path==root+"save-project":
+                        if set(form)!={"snapshot","name","note","manifest"}:raise ValueError("Invalid project form")
+                        create_project(workspace,form["name"],form["note"],json.loads(form["manifest"]))
+                    else:
+                        if set(form)!={"snapshot","id","confirmed"} or form["confirmed"]!="yes":raise ValueError("Invalid project deletion")
+                        delete_project(workspace.directory,form["id"])
+                    self.send_response(303)
+                    self.send_header("Location",root+"assessment?"+urlencode({"snapshot":form["snapshot"],"mode":"projects"}))
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("Content-Length","0")
+                    self.end_headers()
                     return
                 if self.path == root + "audit-collection":
                     form={key:value[0] for key,value in values.items()}
