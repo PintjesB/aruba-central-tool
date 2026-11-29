@@ -48,7 +48,11 @@ def qualified_rules(body, *, conditional=False):
 
 def compare_sequence(parsed, policy_view, limit=1000, *, conflicts=None):
     result = {**parsed, "references": [], "findings": [], "truncated": False,
+              "explicit_predicate_pairs": [], "explicit_predicate_truncated": False,
               "complete": False, "safe_to_apply": False}
+    from .policy_predicate_review import explicit_predicate, predicate_relationship
+    previous_predicates = []
+    predicate_comparisons = 0
     if parsed["status"] != "order_observed":
         return result
     from .standard_evidence import collection_count_qualified
@@ -80,6 +84,29 @@ def compare_sequence(parsed, policy_view, limit=1000, *, conflicts=None):
         qualified = [(rule, simple_match(rule)) for rule in rules if unsupported_security_reason(rule) is None]
         reference.update({"rule_count": len(rules), "qualified_rule_count": len(qualified),
                           "unsupported_rule_count": len(rules) - len(qualified)})
+        explicit = [(rule, predicate) for rule in rules if (predicate := explicit_predicate(rule)) is not None]
+        reference["explicit_predicate_count"] = len(explicit)
+        if not result["explicit_predicate_truncated"]:
+            for rule, predicate in explicit:
+                for old_name, old_position, old_rule, old_predicate in previous_predicates:
+                    if predicate_comparisons >= 50000 or len(result["explicit_predicate_pairs"]) >= limit:
+                        result["explicit_predicate_truncated"] = True
+                        break
+                    predicate_comparisons += 1
+                    relationship = predicate_relationship(old_predicate, predicate)
+                    if relationship is not None:
+                        result["explicit_predicate_pairs"].append({
+                            **relationship, "earlier_policy": old_name, "earlier_policy_position": old_position,
+                            "earlier_rule_position": old_rule["position"], "later_policy": name,
+                            "later_policy_position": entry["position"], "later_rule_position": rule["position"],
+                            "protocol": predicate["protocol"],
+                            "same_action_body": canonical(old_rule["action"]) == canonical(rule["action"]),
+                            "earlier_predicate": old_predicate, "later_predicate": predicate,
+                            "resultant_behavior_verified": False})
+                if result["explicit_predicate_truncated"]:
+                    break
+            if not result["explicit_predicate_truncated"]:
+                previous_predicates.extend((name, entry["position"], rule, predicate) for rule,predicate in explicit)
         if result["truncated"]:
             continue
         candidates = []
