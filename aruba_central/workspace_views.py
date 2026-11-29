@@ -1572,6 +1572,9 @@ def engineering_view(workspace, query):
     if query.get("workflow") == "port-designer":
         from .port_profile_designer_view import port_designer_view
         return port_designer_view(workspace,query)
+    if query.get("workflow") == "acl-flow":
+        from .role_acl_flow_view import role_acl_flow_view
+        return role_acl_flow_view(workspace,query)
     if query.get("workflow") == "flow":
         from .policy_flow_view import policy_flow_view
         return policy_flow_view(workspace,query)
