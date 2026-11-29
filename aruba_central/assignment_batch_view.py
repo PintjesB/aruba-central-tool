@@ -1,0 +1,114 @@
+"""Private multi-profile review using the existing assignment planner."""
+import json
+from collections import Counter
+from .assignment_batch import assignment_batch_review, MAX_PROFILES
+from .consolidation import placement_index
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, persona_label
+from .workspace_views import load, select, url
+
+
+def assignment_batch_view(workspace, query):
+    loaded, empty = load(workspace, query, "Library assignments", "assignments")
+    if empty:
+        return empty
+    root, name, bundle, picker = loaded
+    body = intro("Multi-profile assignment planning", "Review several Library profiles together at the same destination scopes.", picker)
+    body += f'<p><a href="{url(root,"assignments",snapshot=name,mode="plan")}">Single-profile planning</a> · <a href="{url(root,"assignments",snapshot=name)}">Observed assignments</a></p>'
+    personas = sorted(bundle["results"])
+    if not personas:
+        return page("Library assignments",body,workspace.nav(name))
+    persona = query.get("persona") or personas[0]
+    if persona not in personas:
+        raise ValueError("Unknown device function")
+    library = (bundle.get("library") or {}).get("modules",{})
+    profiles = {(module, identity) for module, view in library.items() if view.get("status")=="list_parsed"
+                for identity, profile in view.get("profiles",{}).items() if isinstance(profile,dict)}
+    try:
+        chosen = json.loads(query.get("profiles","[]"))
+    except (ValueError, TypeError):
+        raise ValueError("Invalid profile selection") from None
+    if (not isinstance(chosen,list) or len(chosen)>MAX_PROFILES
+            or any(not isinstance(row,list) or len(row)!=2 or any(not isinstance(v,str) for v in row)
+                   for row in chosen)):
+        raise ValueError("Invalid profile selection")
+    selected = {tuple(row) for row in chosen}
+    if len(selected)!=len(chosen) or not selected<=profiles:
+        raise ValueError("Unknown or duplicate Library profile")
+    _, scopes, names, recipient_sets = placement_index(bundle["results"][persona]["scopes"])
+    allowed = {sid for sid,s in scopes.items() if s["kind"] in ("global","collection","site","group","device")}
+    targets = [sid.strip() for sid in query["scope_ids"].split(",")] if query.get("scope_ids") else []
+    if len(targets)>100 or len(set(targets))!=len(targets) or not set(targets)<=allowed:
+        raise ValueError("Unknown, duplicate or excessive destinations")
+    selection = {"mode":"batch","persona":persona,"profiles":json.dumps(sorted(selected),ensure_ascii=False,separators=(",",":")),
+                 "scope_ids":",".join(sorted(targets))}
+    body += (f'<section><form method="get" action="{e(root+"assignments")}">'
+             f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="batch">'
+             + select("persona",[(p,persona_label(p)) for p in personas],persona,"Device function")
+             + '<p>Changing the function clears selected destinations. Submit to load its captured scopes.</p>'
+             + f'<label>Selected profiles (JSON pairs)<input id="batch-profiles" name="profiles" value="{e(selection["profiles"])}" maxlength="16000"></label>'
+             + f'<p id="batch-selection-count">Select up to {MAX_PROFILES} profiles.</p>'
+             + '<h2>Library profiles</h2>' + table(("Select","Collection","Identity"),[
+                 tr(f'<input type="checkbox" data-batch-profile="{e(json.dumps([m,i],ensure_ascii=False,separators=(",",":")))}" aria-label="{e(m+" / "+i)}"{" checked" if (m,i) in selected else ""}>',
+                    e(module_label(m)),e(i)) for m,i in sorted(profiles)],search=True)
+             + f'<label>Selected scope IDs<input id="batch-targets" name="scope_ids" value="{e(selection["scope_ids"])}" maxlength="4096"></label>'
+             + '<h2>Common destinations</h2>' + table(("Select","Scope","Kind","Known devices","Unknown membership"),[
+                 tr(f'<input type="checkbox" data-batch-target="{e(sid)}" aria-label="{e("Select "+names[sid])}"{" checked" if sid in targets else ""}>',
+                    e(names[sid]),e(pretty(scopes[sid]["kind"])),str(len(recipient_sets[sid][0])),str(len(recipient_sets[sid][1])))
+                 for sid in sorted(allowed,key=lambda sid:(scopes[sid]["kind"]=="device",scopes[sid]["kind"],names[sid].casefold(),sid))],search=True)
+             + '<p><button type="submit">Review selected profiles and scopes</button> '
+             + f'<a class="button" href="{url(root,"assignments",snapshot=name,mode="batch",persona=persona)}">Clear selection</a></p></form></section>')
+    body += """<script>
+(function(){
+ const profiles=document.getElementById('batch-profiles'),targets=document.getElementById('batch-targets');
+ const boxes=Array.from(document.querySelectorAll('[data-batch-profile]')),scopes=Array.from(document.querySelectorAll('[data-batch-target]'));
+ const form=profiles.form, original=form.elements.namedItem('persona').value;
+ function readProfiles(){try{const rows=JSON.parse(profiles.value);return new Set(rows.map(row=>JSON.stringify(row)));}catch(e){return new Set();}}
+ function readTargets(){return new Set(targets.value.split(',').map(x=>x.trim()).filter(Boolean));}
+ function sync(){const p=readProfiles(),s=readTargets();boxes.forEach(b=>b.checked=p.has(b.dataset.batchProfile));scopes.forEach(b=>b.checked=s.has(b.dataset.batchTarget));
+ document.getElementById('batch-selection-count').textContent=p.size+' profile(s) selected';}
+ boxes.forEach(b=>b.addEventListener('change',()=>{const p=readProfiles();if(b.checked){if(p.size>=12){b.checked=false;return;}p.add(b.dataset.batchProfile);}else p.delete(b.dataset.batchProfile);profiles.value=JSON.stringify(Array.from(p,JSON.parse));sync();}));
+ scopes.forEach(b=>b.addEventListener('change',()=>{const s=readTargets();if(b.checked){if(s.size>=100){b.checked=false;return;}s.add(b.dataset.batchTarget);}else s.delete(b.dataset.batchTarget);targets.value=Array.from(s).join(',');sync();}));
+ profiles.addEventListener('input',sync);targets.addEventListener('input',sync);
+ form.elements.namedItem('persona').addEventListener('change',()=>{targets.value='';const stale=form.elements.namedItem('persona').value!==original;scopes.forEach(b=>b.disabled=stale);targets.readOnly=stale;sync();});
+ sync();
+})();
+</script>"""
+    if not selected or not targets:
+        if query.get("export"):
+            raise ValueError("Select profiles and destinations before exporting")
+        return page("Library assignments",body,workspace.nav(name))
+    result = assignment_batch_review(bundle,persona,sorted(selected),targets)
+    from .management_review_export import management_export
+    exported, content = management_export(workspace,root,name,bundle,picker,"assignments",selection,result,query,
+        kind="multi-profile-assignment-review",title="Multi-profile assignment planning")
+    if exported:
+        return content
+    body += content
+    body += metrics([("Selected profiles",len(selected),"Distinct exact Library identities"),
+                     ("Known recipients",result["known_recipient_count"],"Common observed target union"),
+                     ("Profile / recipient pairs",result["profile_recipient_pairs"],"Separate single-profile reviews"),
+                     ("Atomic module collisions",len(result["atomic_module_collisions"]),"Multiple selected identities in one atomic module"),
+                     ("Selected reference candidates",len(result["selected_reference_candidates"]),"Not complete dependency evidence")])
+    if result["atomic_module_collisions"]:
+        body += '<section><h2>Atomic module conflicts</h2><p>Review these profiles separately. Multiple identities for a known atomic module are not treated as a valid combined placement.</p>'+table(("Module","Selected identities"),[
+            tr(e(module_label(row["module"])),e(", ".join(row["identities"]))) for row in result["atomic_module_collisions"]])+'</section>'
+    def label(node):
+        return module_label(node[0])+" / "+node[1]
+    body += '<section><h2>Candidate dependency review order</h2><p>Only direct references extracted from proposed Library bodies at known recipients participate. Review order is incomplete and never an execution sequence. A selected prerequisite does not resolve its current absence or prove that it will deploy.</p>'+table(("Review layer","Selected profiles"),[
+        tr(str(index+1),e("; ".join(label(node) for node in layer))) for index,layer in enumerate(result["review_layers"])]) 
+    if result["cycle_or_dependent_nodes"]:
+        body += '<p class="note">Cycle or dependency on a cycle: '+e("; ".join(label(node) for node in result["cycle_or_dependent_nodes"]))+'</p>'
+    body += table(("Prerequisite","Consumer","Known devices","Current target observations"),[
+        tr(e(label(row["prerequisite"])),e(label(row["consumer"])),str(len(row["devices"])),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items())))
+        for row in result["selected_reference_candidates"]],search=True)+'</section>'
+    def summary(plan):
+        counts=Counter(r["status"] for r in plan["recipients"])
+        gaps=sum(r["status"]!="observed" for r in plan["dependencies"]["rows"])
+        return tr(e(label((plan["module"],plan["identity"]))),str(len(plan["recipients"])),str(len(plan["unknown_members"])),
+            str(counts["different_body"]),str(sum(counts[k] for k in ("individual_evidence_conflict","unqualified","individual_only","ambiguous_collection"))),
+            str(gaps),str(len(plan["dependencies"]["truncated_devices"])),
+            f'<a href="{url(root,"assignments",snapshot=name,mode="plan",persona=persona,module=plan["module"],identity=plan["identity"],scope_ids=selection["scope_ids"])}">Inspect full profile review</a>')
+    body += '<section><h2>Individual profile reviews</h2><p>Every profile retains its original destination, recipient, committed and dependency evidence. No combined deployment is simulated.</p>'+table(
+        ("Profile","Known devices","Unknown membership","Different effective bodies","Unqualified effective evidence","Reference gaps","Truncated devices","Review"),
+        [summary(plan) for plan in result["plans"]],search=True)+'</section>'
+    return page("Library assignments",body,workspace.nav(name))
