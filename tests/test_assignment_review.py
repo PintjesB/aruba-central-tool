@@ -312,3 +312,26 @@ class AssignmentReviewTests(unittest.TestCase):
         self.assertEqual(recipient["collection_records"], 2)
         self.assertEqual(len(filter_assignment_review(report, state="ambiguous_collection")["rows"]), 1)
         self.assertFalse(report["safe_to_apply"])
+
+
+    def test_duplicate_scope_identity_never_qualifies_assignment_recipients(self):
+        from aruba_central.assignment_review import filter_assignment_review
+        persona="ACCESS_SWITCH"
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"device","name":"A"},
+                {"id":"2","kind":"device","name":"B"},{"id":"3","kind":"device","name":"C"}]
+        base={"profile-type":"layer2-vlan","profile-instance":"20","device-function":persona}
+        bundle={"results":{persona:{"scopes":scopes,"modules":{}}},
+                "library":{"assignments":{"rows":[{**base,"scope-id":"2"},{**base,"scope-id":"1"}]}}}
+        for _ in range(2):
+            report=assignment_review(bundle)
+            direct, global_=report["rows"]
+            self.assertFalse(direct["scope_resolved"])
+            self.assertEqual(direct["scope_resolution"],"scope_identity_ambiguous")
+            self.assertEqual(direct["known_count"],0)
+            self.assertEqual(direct["unknown_count"],2)
+            self.assertEqual({r["status"] for r in direct["recipients"]},{"membership_unverified"})
+            self.assertEqual(global_["known_count"],1)
+            self.assertEqual(global_["unknown_count"],1)
+            self.assertFalse(report["overlaps"])
+            self.assertEqual(filter_assignment_review(report,state="scope_identity_ambiguous")["rows"],[direct])
+            scopes.reverse()
