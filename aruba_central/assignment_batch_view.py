@@ -45,11 +45,15 @@ def assignment_batch_view(workspace, query):
     for m, i in sorted(profiles, key=lambda pair: (module_label(pair[0]).casefold(), pair[1].casefold(), pair)):
         profile_groups[module_label(m)].append((json.dumps([m,i],ensure_ascii=False,separators=(",",":")), m+" / "+i, i, "", (m,i) in selected))
     scope_groups = defaultdict(list)
+    scope_name_counts = Counter((scopes[sid]["kind"], names[sid]) for sid in allowed)
     for sid in sorted(allowed,key=lambda sid:(scopes[sid]["kind"]=="device",scopes[sid]["kind"],names[sid].casefold(),sid)):
         known, unknown = recipient_sets[sid]
-        scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid], names[sid],
+        display = names[sid]
+        if scope_name_counts[(scopes[sid]["kind"], display)] > 1:
+            display += " (" + sid + ")"
+        scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", display,
             f"{len(known)} known · {len(unknown)} unknown", sid in targets))
-    body += (f'<section><form class="batch-placement-form" method="get" action="{e(root+"assignments")}">'
+    body += (f'<section><form class="batch-placement-form" data-placement-form method="get" action="{e(root+"assignments")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="batch">'
              + '<div class="batch-placement-top" style="max-width:1120px">'
              + select("persona",[(p,persona_label(p)) for p in personas],persona,"Device function")
@@ -66,7 +70,7 @@ def assignment_batch_view(workspace, query):
              + '</div><details class="context-help"><summary>Exact selection identifiers</summary>'
              + f'<label>Selected profiles (JSON pairs)<input id="batch-profiles" name="profiles" value="{e(selection["profiles"])}" maxlength="16000"></label>'
              + f'<label>Selected scope IDs<input id="batch-targets" name="scope_ids" value="{e(selection["scope_ids"])}" maxlength="4096"></label></details>'
-             + '</form></section>')
+             + '<p class="placement-feedback" role="status" data-placement-feedback hidden></p></form></section>')
     body += """<style>
 .batch-placement-form{display:grid!important;grid-template-columns:minmax(0,1fr);gap:18px;align-items:stretch}
 .batch-placement-top,.batch-step-head,.batch-placement-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -84,18 +88,28 @@ def assignment_batch_view(workspace, query):
  const profiles=document.getElementById('batch-profiles'),targets=document.getElementById('batch-targets');
  const boxes=Array.from(document.querySelectorAll('[data-batch-profile]')),scopes=Array.from(document.querySelectorAll('[data-batch-target]'));
  const form=profiles.form, original=form.elements.namedItem('persona').value;
- function readProfiles(){try{const rows=JSON.parse(profiles.value);return new Set(rows.map(row=>JSON.stringify(row)));}catch(e){return new Set();}}
- function readTargets(){return new Set(targets.value.split(',').map(x=>x.trim()).filter(Boolean));}
- function sync(){const p=readProfiles(),s=readTargets();boxes.forEach(b=>b.checked=p.has(b.dataset.batchProfile));scopes.forEach(b=>b.checked=s.has(b.dataset.batchTarget));
- document.getElementById('batch-selection-count').textContent=p.size+' / 12 selected';
- document.getElementById('batch-target-count').textContent=s.size+' selected';
+ const profileKeys=new Set(boxes.map(b=>b.dataset.batchProfile)),scopeKeys=new Set(scopes.map(b=>b.dataset.batchTarget));
+ function readProfiles(){try{const rows=JSON.parse(profiles.value);if(!Array.isArray(rows))return null;
+ const keys=rows.map(row=>JSON.stringify(row)),set=new Set(keys);
+ return keys.length===set.size&&keys.length<=12&&keys.every(key=>profileKeys.has(key))?set:null;}catch(e){return null;}}
+ function readTargets(){const keys=targets.value.split(',').map(x=>x.trim()).filter(Boolean),set=new Set(keys);
+ return keys.length===set.size&&keys.length<=100&&keys.every(key=>scopeKeys.has(key))?set:null;}
+ function sync(){const p=readProfiles(),s=readTargets();boxes.forEach(b=>b.checked=!!p?.has(b.dataset.batchProfile));scopes.forEach(b=>b.checked=!!s?.has(b.dataset.batchTarget));
+ document.getElementById('batch-selection-count').textContent=p?p.size+' / 12 selected':'Invalid selection';
+ document.getElementById('batch-target-count').textContent=s?s.size+' selected':'Invalid selection';
  const changed=form.elements.namedItem('persona').value!==original;
  const review=document.getElementById('batch-review');
  review.textContent=changed?'Load destinations':'Review selected profiles and scopes';
- review.disabled=!changed&&(!p.size||!s.size);
+ review.disabled=!p||!s||(!changed&&(!p.size||!s.size));
+ boxes.forEach(b=>b.disabled=!!p&&p.size>=12&&!b.checked);
+ scopes.forEach(b=>b.disabled=changed||(!!s&&s.size>=100&&!b.checked));
+ const status=form.querySelector('[data-placement-feedback]');
+ const message=!p?'Invalid profile identifiers. Correct the exact selection or clear it.':!s?'Invalid destination identifiers. Correct the exact selection or clear it.':
+  p.size>=12?'Maximum 12 profiles selected. Deselect a profile to add another.':s.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
+ status.textContent=message;status.hidden=!message;
  document.getElementById('batch-function-hint').textContent=changed?'Load destinations for the selected function.':'Changing function resets destinations.';}
- boxes.forEach(b=>b.addEventListener('change',()=>{const p=readProfiles();if(b.checked){if(p.size>=12){b.checked=false;return;}p.add(b.dataset.batchProfile);}else p.delete(b.dataset.batchProfile);profiles.value=JSON.stringify(Array.from(p,JSON.parse));sync();}));
- scopes.forEach(b=>b.addEventListener('change',()=>{const s=readTargets();if(b.checked){if(s.size>=100){b.checked=false;return;}s.add(b.dataset.batchTarget);}else s.delete(b.dataset.batchTarget);targets.value=Array.from(s).join(',');sync();}));
+ boxes.forEach(b=>b.addEventListener('change',()=>{const p=readProfiles()||new Set();if(b.checked){if(p.size>=12){b.checked=false;return;}p.add(b.dataset.batchProfile);}else p.delete(b.dataset.batchProfile);profiles.value=JSON.stringify(Array.from(p,JSON.parse));sync();}));
+ scopes.forEach(b=>b.addEventListener('change',()=>{const s=readTargets()||new Set();if(b.checked){if(s.size>=100){b.checked=false;return;}s.add(b.dataset.batchTarget);}else s.delete(b.dataset.batchTarget);targets.value=Array.from(s).join(',');sync();}));
  profiles.addEventListener('input',sync);targets.addEventListener('input',sync);
  form.elements.namedItem('persona').addEventListener('change',()=>{targets.value='';const stale=form.elements.namedItem('persona').value!==original;scopes.forEach(b=>b.disabled=stale);targets.readOnly=stale;sync();});
  sync();
@@ -111,7 +125,7 @@ def assignment_batch_view(workspace, query):
         kind="multi-profile-assignment-review",title="Multi-profile assignment planning")
     if exported:
         return content
-    body += content
+    body += '<div data-placement-results><section class="placement-result-heading"><h2>Submitted review</h2><span class="muted">Exact submitted selection · review only</span></section>' + content
     body += metrics([("Selected profiles",len(selected),"Distinct exact Library identities"),
                      ("Known recipients",result["known_recipient_count"],"Common observed target union"),
                      ("Profile / recipient pairs",result["profile_recipient_pairs"],"Separate single-profile reviews"),
@@ -141,4 +155,4 @@ def assignment_batch_view(workspace, query):
     body += '<section><h2>Individual profile reviews</h2><p>Every profile retains its original destination, recipient, committed and dependency evidence. No combined deployment is simulated.</p>'+table(
         ("Profile","Known devices","Unknown membership","Different effective bodies","Unqualified effective evidence","Reference gaps","Truncated devices","Review"),
         [summary(plan) for plan in result["plans"]],search=True)+'</section>'
-    return page("Library assignments",body,workspace.nav(name), context_title="Multi-profile placement")
+    return page("Library assignments",body+"</div>",workspace.nav(name), context_title="Multi-profile placement")

@@ -663,6 +663,10 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 .choice-row:hover{background:var(--soft)}
 .choice-name{overflow-wrap:anywhere}.choice-row small{font-size:11px;color:var(--muted);text-align:right;max-width:150px;overflow-wrap:anywhere}
 .choice-empty,.choice-list>p{padding:10px 12px;margin:0}
+.choice-row:has(input:disabled){cursor:default;opacity:.66}
+.placement-feedback{border-left:3px solid var(--line);color:var(--muted);font-size:12px;padding:8px 10px;margin:6px 0}
+.placement-result-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.placement-result-heading h2{margin:0}
+[data-placement-results][hidden],.placement-feedback[hidden]{display:none!important}
 @media(max-width:450px){.choice-row{grid-template-columns:16px minmax(0,1fr);gap:4px 9px}.choice-row small{grid-column:2;text-align:left;max-width:none}.choice-scroll{max-height:330px}}
 
 th { font-size: 11px; font-weight: 650; color: var(--muted); background: var(--bg); white-space: normal; }
@@ -1252,6 +1256,27 @@ for(const list of document.querySelectorAll('[data-choice-list]')){
  update();
 }
 const main=document.getElementById('main-content');
+for(const form of document.querySelectorAll('[data-placement-form]')){
+ const results=main.querySelector('[data-placement-results]');
+ if(!results)continue;
+ function selection(){
+  const data=new FormData(form);
+  const normalize=(name,parse)=>{try{return JSON.stringify(parse(data.get(name)||''));}catch{return String(data.get(name)||'');}};
+  return JSON.stringify([data.get('persona'),data.get('module'),data.get('identity'),
+   normalize('profiles',value=>JSON.parse(value||'[]').map(row=>JSON.stringify(row)).sort()),
+   normalize('scope_ids',value=>value.split(',').map(x=>x.trim()).filter(Boolean).sort())]);
+ }
+ const original=selection(),notice=document.createElement('p');
+ notice.className='placement-feedback';notice.setAttribute('role','status');notice.hidden=true;
+ notice.textContent='Selection changed. Review the current selection to show updated evidence.';
+ form.after(notice);
+ function update(){
+  const changed=selection()!==original;
+  if(results.hidden===changed)return;
+  results.hidden=changed;notice.hidden=!changed;initSectionIndex();
+ }
+ form.addEventListener('input',update);form.addEventListener('change',update);
+}
 function initSectionIndex(){
  const previous=main.querySelector(':scope > .section-index');
  const wasOpen=previous?previous.open:false;
