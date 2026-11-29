@@ -19,3 +19,11 @@ class VLANLifecycleTests(unittest.TestCase):
         self.assertTrue(report["rows"])
         self.assertTrue(all(row["status"]=="protected_default_vlan" for row in report["rows"]))
         self.assertFalse(report["retirement_verified"])
+
+    def test_scope_cohort_excludes_uncertain_membership(self):
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        report=vlan_lifecycle(data,[],"ACCESS_SWITCH","20",cohort="2")
+        self.assertEqual([r["scope"] for r in report["rows"]],["3"])
+        self.assertEqual(report["uncertain_membership"],2)
+        self.assertFalse(report["retirement_verified"])
