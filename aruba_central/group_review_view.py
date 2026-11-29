@@ -15,7 +15,7 @@ def group_review_view(workspace, query):
     body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Return to scope inventory</a></p>'
     personas = sorted(bundle["results"])
     if not personas:
-        return page("Device groups", body, workspace.nav(name))
+        return page("Device groups", body, workspace.nav(name), context_title="Device groups")
     persona = query.get("persona", personas[0])
     if persona not in personas:
         raise ValueError("Unknown device function")
@@ -140,4 +140,4 @@ def group_review_view(workspace, query):
                 [tr(e(module_label(row["module"])), e(row["identity"]), e(pretty(row["state"])),
                     f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=row["module"], identity=row["identity"])}">Review assignments</a>')
                  for row in result["assignments"]], search=True) + '</section>'
-    return page("Device groups", body, workspace.nav(name))
+    return page("Device groups", body, workspace.nav(name), context_title="Device groups")

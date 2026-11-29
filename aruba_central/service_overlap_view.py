@@ -28,7 +28,7 @@ def service_overlap_view(workspace, query):
              + '<script>document.getElementById("persona").addEventListener("change",()=>{document.getElementById("scope").value="";});</script>'
              + '<p>Submit a changed device function to load its scopes. Missing operators, ALG and proxy settings remain unqualified. Equal explicit port sets do not establish equivalent service behavior or safe replacement.</p></section>')
     if persona != "Library" and not scope:
-        return page("Library", body, workspace.nav(name))
+        return page("Library", body, workspace.nav(name), context_title="Service definition review")
     result = service_overlap_review(bundle, persona, scope)
     counts = Counter(row["status"] for row in result["definitions"])
     body += metrics([("Observed definitions", len(result["definitions"]), pretty(result["collection_status"])),
@@ -56,4 +56,4 @@ def service_overlap_view(workspace, query):
            property_table(row.get("literal") or row.get("protocol") or row["components"]),
            f'<a href="{url(root,"impact",snapshot=name,module="net-services",identity=row["identity"],persona=persona,scope=scope)}">Trace consumers</a>')
         for row in sorted(result["definitions"],key=lambda row:(row["status"]=="literal_ports",row["identity"]))],search=True)+'</section>'
-    return page("Library",body,workspace.nav(name))
+    return page("Library",body,workspace.nav(name), context_title="Service definition review")

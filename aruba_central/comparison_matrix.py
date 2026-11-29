@@ -77,7 +77,7 @@ def matrix_view(workspace, query):
     body = intro("Multi-scope comparison", "Compare the same captured profile across two to five devices or configuration scopes.", picker)
     body += f'<p><a href="{url(root, "compare", snapshot=name)}">Return to two-device comparison</a></p>'
     if not personas:
-        return page("Compare devices", body, workspace.nav(name))
+        return page("Compare devices", body, workspace.nav(name), context_title="Multi-scope comparison")
     persona = query.get("persona", personas[0])
     if persona not in personas:
         raise ValueError("Unknown device function")
@@ -170,4 +170,4 @@ def matrix_view(workspace, query):
                     if column["collection_conflict"]:
                         body += raw(column["collection_conflict"], "Exact contradiction evidence")
                 body += '</section>'
-    return page("Compare devices", body, workspace.nav(name))
+    return page("Compare devices", body, workspace.nav(name), context_title="Multi-scope comparison")

@@ -87,4 +87,4 @@ def membership_review_view(workspace, query):
                    " · ".join(f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=p,device=sid)}">Review {e(persona_label(p))}</a>' for p in captured.get(sid,[])))
                 for sid in row["observed_members"]],search=True)
         body += '</section>'
-    return page("Scopes", body, workspace.nav(name))
+    return page("Scopes", body, workspace.nav(name), context_title="Scope membership")

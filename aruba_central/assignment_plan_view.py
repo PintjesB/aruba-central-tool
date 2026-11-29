@@ -15,7 +15,7 @@ def assignment_plan_view(workspace, query):
     body += f'<p><a href="{url(root, "assignments", snapshot=name)}">Return to observed assignments</a></p>'
     personas = sorted(bundle["results"])
     if not personas:
-        return page("Bulk assignment planning", body, workspace.nav(name))
+        return page("Bulk assignment planning", body, workspace.nav(name), context_title="Bulk assignment planning")
     persona = query.get("persona") or personas[0]
     if persona not in personas:
         raise ValueError("Unknown device function")
@@ -77,7 +77,7 @@ field.addEventListener('input',sync);sync();
     if not (module and identity and targets):
         if query.get("export"):
             raise ValueError("Select a complete assignment review before exporting")
-        return page("Bulk assignment planning", body, workspace.nav(name))
+        return page("Bulk assignment planning", body, workspace.nav(name), context_title="Bulk assignment planning")
     result = assignment_plan_preview(bundle, persona, module, identity, targets)
     from .management_review_export import management_export
     selection = {"mode": "plan", "persona": persona, "module": module, "identity": identity, "scope_ids": ",".join(sorted(targets))}
@@ -149,4 +149,4 @@ field.addEventListener('input',sync);sync();
             tr(e(names[sid]), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
             for sid in result["unknown_members"]], search=True) + '</section>'
     body += '<section><h2>Capture limitations</h2><p>Unresolved relevant existing assignment scopes: ' + str(len(result["unresolved_existing_placements"])) + '. Invalid assignment records in capture: ' + str(result["invalid_assignment_records"]) + '. Existing same-profile assignments with unknown device membership: ' + str(len(result["existing_same_profile_unknown"])) + ' distinct devices. These observations do not establish assignment completeness.</p><p>No operations generated. Review supported scope and module semantics, exact membership, current assignments and deployment before any change.</p></section>'
-    return page("Bulk assignment planning", body, workspace.nav(name))
+    return page("Bulk assignment planning", body, workspace.nav(name), context_title="Bulk assignment planning")

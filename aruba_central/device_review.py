@@ -142,7 +142,7 @@ def device_view(workspace, query):
         body += table(("Request selector", "Unqualified", "Different", "Not compared", "Exact matches", "Collection-only", ""), rows) + '</section>'
     body += '<p class="note">Structured module counts only. Unknown membership and unqualified reads are not evidence of absence. Device-only modules are not assessed for reusable profile cleanup. No live changes.</p>'
     body += '<details><summary>Captured device inventory metadata</summary>' + property_table(report["device"].get("metadata") or {}) + '</details>'
-    return page("Scopes", body, workspace.nav(name), extra_css=DEVICE_CSS)
+    return page("Scopes", body, workspace.nav(name), extra_css=DEVICE_CSS, context_title="Device review")
 
 
 DEVICE_CSS = """

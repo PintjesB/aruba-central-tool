@@ -15,7 +15,7 @@ def switch_security_view(workspace, query):
     body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Return to inventory</a></p>'
     functions = {p: v for p, v in bundle["results"].items() if p in PERSONAS}
     if not functions:
-        return page("Switch security evidence", body + '<section class="empty">No switch functions captured.</section>', workspace.nav(name))
+        return page("Switch security evidence", body + '<section class="empty">No switch functions captured.</section>', workspace.nav(name), context_title="Switch security")
     persona = query.get("persona") or sorted(functions)[0]
     if persona not in functions:
         raise ValueError("Unknown switch function")
@@ -35,7 +35,7 @@ def switch_security_view(workspace, query):
         'class="button reset-link" href="' + url(root, "scopes", snapshot=name, mode="security") + '"')
     body += '<section>' + controls + '<p class="note">A returned object does not establish enabled protection. Missing fields, empty objects and null values remain distinct. Saved and effective collections and direct individual responses are independent observations. No operational or security compliance verdict is made.</p></section>'
     if not device:
-        return page("Switch security evidence", body, workspace.nav(name))
+        return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")
     result = switch_security_review(bundle, persona, device)
     body += f'<p><a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=device)}">Review selected switch</a></p>'
     body += '<section><h2>Captured profile families</h2>' + table(("Module", "Observed profile identities", "Saved collection", "Effective collection"), [
@@ -62,4 +62,4 @@ def switch_security_view(workspace, query):
            ("<strong>Individual read conflict</strong><small>Review both sources</small>" if row["conflict"] else "")
            + f'<a href="{url(root, "report", snapshot=name, persona=persona, module=row["module"], scope=device, identity=row["identity"], view="all")}">Open profile</a>')
         for row in sorted(rows, key=lambda r: (not r["conflict"], not observed(r), r["module"], r["identity"], r["field"]))], search=True) + '</section>'
-    return page("Switch security evidence", body, workspace.nav(name))
+    return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")

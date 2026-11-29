@@ -17,7 +17,7 @@ def wireless_review_view(workspace, query):
     body += f'<p><a href="{url(root,"scopes",snapshot=name)}">Return to inventory</a></p>'
     functions = {p: entry for p, entry in bundle["results"].items() if p in AP_PERSONAS}
     if not functions:
-        return page("Scopes",body+'<section class="empty">No AP functions captured.</section>',workspace.nav(name))
+        return page("Scopes",body+'<section class="empty">No AP functions captured.</section>',workspace.nav(name), context_title="Wireless access")
     persona = query.get("persona") or sorted(functions)[0]
     if persona not in functions:
         raise ValueError("Unknown AP function")
@@ -32,7 +32,7 @@ def wireless_review_view(workspace, query):
         from .wireless_fleet_review_view import ssid_fleet_view
         body += ssid_fleet_view(root,name,bundle,persona,query.get("fleet_identity",""),query.get("fleet_cohort",""),
                                 query.get("variant_a",""),query.get("variant_b",""))
-        return page("Scopes",body,workspace.nav(name))
+        return page("Scopes",body,workspace.nav(name), context_title="Wireless access")
     result = wireless_review(bundle,persona,device,workspace.advanced_snapshot(bundle)["references"])
     all_rows = result["rows"]
     rows = matching_rows(all_rows, query)
@@ -76,4 +76,4 @@ def wireless_review_view(workspace, query):
         ("Module","Effective collection","Observed identities","Count evidence"),[
         tr(e(module_label(row["module"])),e(pretty(row["state"])),str(row["observed_identities"]) if row["observed_identities"] is not None else "Unavailable",
            "Confirmed" if row["count_confirmed"] else "Unverified") for row in result["access_coverage"]])+'</section>'
-    return page("Scopes",body,workspace.nav(name))
+    return page("Scopes",body,workspace.nav(name), context_title="Wireless access")
