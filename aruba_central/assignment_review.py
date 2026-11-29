@@ -1,5 +1,5 @@
 """Review captured Library assignment recipients and conflicting scope definitions."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from .central_tool import canonical, profile_body, field_differences, NETWORK_PERSONAS
 from .consolidation import scope_memberships
 from .inheritance_review import ATOMIC
@@ -63,10 +63,12 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
         if persona in scopes or persona not in entries:
             return
         entry = entries[persona]
-        scopes[persona] = {s["id"]: s for s in entry["scopes"]}
+        counts = Counter(s["id"] for s in entry["scopes"])
+        scopes[persona] = {s["id"]: s if counts[s["id"]] == 1 else {"id":s["id"], "kind":"ambiguous_scope"} for s in entry["scopes"]}
         known, unknown = defaultdict(list), defaultdict(list)
         for device, membership in scope_memberships(entry["scopes"]).items():
-            known["device", device].append(device)
+            if scopes[persona][device]["kind"] == "device":
+                known["device", device].append(device)
             for kind, ancestor in membership.items():
                 if ancestor is None:
                     unknown[kind].append(device)
@@ -105,7 +107,8 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
         # Other-function scope evidence is diagnostic only. Do not convert
         # a matching ID into a verified assignment or infer membership.
         other_contexts = [c for c in scope_contexts[sid] if c["persona"] != persona]
-        scope_state = ("resolved" if source else
+        ambiguous = bool(source and source["kind"] == "ambiguous_scope")
+        scope_state = ("scope_identity_ambiguous" if ambiguous else "resolved" if source else
                        "function_not_collected" if persona not in entries else
                        "scope_observed_other_function" if other_contexts else
                        "scope_not_observed")
@@ -115,8 +118,12 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
         if source:
             kind = source["kind"]
             by_scope, by_unknown = memberships[persona]
-            known = by_scope.get((kind, sid), [])
-            unknown = by_unknown.get(kind, [])
+            if ambiguous:
+                unknown = sorted({device for devices in by_unknown.values() for device in devices} |
+                                 {device for (k,_), devices in by_scope.items() if k == "device" for device in devices})
+            else:
+                known = by_scope.get((kind, sid), [])
+                unknown = by_unknown.get(kind, [])
         view_key = (persona, module)
         if view_key not in views:
             data = entries.get(persona, {}).get("modules", {}).get(module, {})
@@ -177,7 +184,7 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
                 overlaps.setdefault(overlap_key, []).append({"scope": sid, "identity": identity})
         row = {"module": module, "identity": identity, "persona": persona, "scope": sid,
                      "scope_name": source.get("name") or sid if source else sid, "scope_kind": source["kind"] if source else "unknown",
-                     "library_present": expected is not None, "scope_resolved": source is not None,
+                     "library_present": expected is not None, "scope_resolved": source is not None and not ambiguous,
                      "scope_resolution":scope_state,"other_scope_contexts":other_contexts,
                      "function_context": function_context(persona),
                      "assignment_evidence_state": assignment_state, "individual_assignment_observations": individual_records,
@@ -197,6 +204,7 @@ ASSIGNMENT_FILTERS = {
     "function_not_collected": "Assignment function not collected",
     "scope_observed_other_function": "Scope observed in another function",
     "scope_not_observed": "Scope not observed",
+    "scope_identity_ambiguous": "Duplicate scope identity",
     "overlap": "Overlapping assignments",
     "assignment_identity_observed": "Individual assignment identity observed",
     "assignment_body_difference": "Individual assignment body differs",
@@ -260,7 +268,7 @@ def filter_assignment_review(report, module="", persona="", identity="", state="
             return conflict
         if state == "scope_unresolved":
             return unresolved
-        if state in ("function_not_collected", "scope_observed_other_function", "scope_not_observed"):
+        if state in ("function_not_collected", "scope_observed_other_function", "scope_not_observed", "scope_identity_ambiguous"):
             return unresolved and row["scope_resolution"] == state
         if state == "overlap":
             return overlap
