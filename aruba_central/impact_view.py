@@ -44,7 +44,7 @@ def impact_view(workspace, query):
         from .review_dispositions import digest
         evidence_key=digest([binding,module,identity,persona,scope])
         records={"path":result["paths"],"direct":result["direct"],"boundary":result["unqualified_boundaries"],
-                 "tenant":result["conditional_tenant_observations"],"unresolved":result["unresolved_target_observations"]}
+                 "cycle":result["cycles"],"tenant":result["conditional_tenant_observations"],"unresolved":result["unresolved_target_observations"]}
         if query.get("detail"):
             if query.get("binding")!=evidence_key:
                 raise ValueError("Dependency selection changed; reopen impact review")
@@ -111,6 +111,16 @@ def impact_view(workspace, query):
         if result["boundary_truncated"] or result["truncated"]:
             body += '<p class="note">Traversal or boundary limit reached; additional unresolved observations may exist.</p>'
         body += '</section>'
+        if result["cycles"] or result["cycle_truncated"]:
+            selected,controls=batch("cycle",("persona","scope","view","direction","nodes"),lambda item:not direction or item["direction"]==direction)
+            body += '<section><h2>Observed dependency cycles</h2><p>Resolved back-edge witnesses within one captured context. These are not necessarily invalid configurations or proof of a migration dependency cycle.</p>'+controls+table(
+                ("Direction","Scope","Function","View","Cycle witness",""),[
+                    tr(e(pretty(item["direction"])),e(item["scope"]),e(persona_label(item["persona"])),e(pretty(item["view"])),
+                       e(" → ".join(module_label(node[0])+" / "+node[1] for node in item["nodes"])),control("cycle",index))
+                    for index,item in selected],search=True)
+            if result["cycle_truncated"]:
+                body += '<p class="note">Cycle traversal limit reached; additional witnesses may exist.</p>'
+            body += '</section>'
         body += '<section><h2>Direct references</h2><p>Compact VLAN sets are exact configured membership evidence, not unknown identities or proof of deployment.</p>' + reference_rows("direct") + '</section>'
         body += '<section><h2>Conditional tenant enforcement observations</h2><p>These NAC policy observations are independent of the selected device function or scope. They may refer to this profile or an unresolved identity in its module. No device recipient or client authorization is inferred.</p>'
         tenant,controls=batch("tenant",("device","target_module","target","attribute_status","status"))

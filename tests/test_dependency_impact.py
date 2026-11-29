@@ -124,3 +124,22 @@ class ImpactTests(unittest.TestCase):
         self.assertTrue(all(not b["resolved_prefix"] for b in result["unqualified_boundaries"]))
         self.assertEqual(len(dependency_impact(refs,*root,scope="2")["unqualified_boundaries"]),1)
         self.assertFalse(result["safe_to_apply"])
+
+
+class CycleEvidenceTests(unittest.TestCase):
+    def test_cycles_remain_exact_and_context_bound(self):
+        a=("roles","A")
+        b=("policies","B")
+        c=("net-services","C")
+        refs=[edge(a,b),edge(b,c),edge(c,b),edge(c,a,scope="2"),edge(b,a,state="unresolved")]
+        result=dependency_impact(refs,*a)
+        self.assertEqual(len(result["cycles"]),1)
+        self.assertEqual(result["cycles"][0]["nodes"],[list(b),list(c),list(b)])
+        self.assertEqual(result["cycles"][0]["scope"],"1")
+        self.assertEqual(len(result["cycles"][0]["edges"]),2)
+        self.assertFalse(result["safe_to_apply"])
+    def test_self_reference_and_limit(self):
+        a=("net-groups","A")
+        result=dependency_impact([edge(a,a)],*a)
+        self.assertEqual(result["cycles"][0]["nodes"],[list(a),list(a)])
+        self.assertTrue(dependency_impact([edge(a,a)],*a,limit=0)["cycle_truncated"])
