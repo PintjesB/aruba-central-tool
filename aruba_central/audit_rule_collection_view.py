@@ -1,0 +1,24 @@
+"""Reusable JSON rule collection editor and bounded evaluation."""
+import json
+from .audit_rule_collections import evaluate_collection
+from .workspace_views import load,url
+from .workspace_ui import e,page,intro,table,tr,pretty,metrics
+from .history_view import private_export
+
+EXAMPLE={"schema":1,"kind":"configuration_audit_rules","name":"Example review","rules":[{"name":"Explicit VLAN ID","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":20}]}
+
+def collection_view(workspace,query,document=None):
+    loaded,empty=load(workspace,query,"Configuration assessment","assessment")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Audit rule collections","Reuse declarative JSON checks across captures. Missing or contradictory evidence never becomes a compliance verdict.",picker)
+    payload=json.dumps(document if document is not None else EXAMPLE,indent=2,ensure_ascii=False)
+    body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button>Evaluate collection</button></form></section>'
+    if document is not None:
+        report=evaluate_collection(bundle,document)
+        body+=metrics([(pretty(k),v,"Rules") for k,v in report["rule_states"].items()])
+        body+='<section><h2>Rule results</h2>'+table(("Rule","Evaluation","Matches","Differences","Other evidence"),[
+            tr(e(r["name"]),e(pretty(r["state"])),str(r["counts"].get("matches_rule",0)+r["counts"].get("matches_literal_absence",0)),
+               str(r["counts"].get("does_not_match_rule",0)),str(sum(v for k,v in r["counts"].items() if k not in ("matches_rule","matches_literal_absence","does_not_match_rule")))) for r in report["rules"]],search=True)
+        body+=private_export("private-audit-collection-result",{"snapshot":name,"collection":document,"report":report})+'</section>'
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Audit rule collections")

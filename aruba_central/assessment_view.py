@@ -5,6 +5,9 @@ from .history_view import private_export
 
 
 def assessment_view(workspace, query):
+    if query.get("mode") == "audit-collections":
+        from .audit_rule_collection_view import collection_view
+        return collection_view(workspace,query)
     if query.get("mode") == "optimizer":
         from .placement_optimizer_view import optimizer_view
         return optimizer_view(workspace,query)
@@ -46,7 +49,7 @@ def assessment_view(workspace, query):
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("health", "Scope health"), ("keyed", "Individual API evidence"),
                             ("history", "Workload history"), ("customer-report", "Customer report"),
-                            ("optimizer", "Placement optimizer"), ("audit-rules", "Custom audit"), ("architecture", "Architecture documentation"))) + '</nav>'
+                            ("optimizer", "Placement optimizer"), ("audit-rules", "Custom audit"), ("audit-collections", "Audit collections"), ("architecture", "Architecture documentation"))) + '</nav>'
     body += metrics([("Device/function pairs", report["device_function_pairs"], "Captured inventory"),
                      ("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
                      ("Count-confirmed views", f"{confirmed}/{expected}", "Not complete API coverage"),
