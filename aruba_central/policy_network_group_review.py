@@ -83,3 +83,100 @@ def grouped_network_group_evidence(evidence):
         group = groups.setdefault(key, {"references": row["references"], "locations": []})
         group["locations"].append(row["location"])
     return sorted(groups.values(), key=lambda group: -len(group["locations"]))
+
+
+# The published collection documents type HOST/address and NETWORK/prefix.
+# https://www.postman.com/hpe-aruba-networking/new-hpe-aruba-networking-central/documentation/32717089-1d8b9f9e-2137-4a7d-b735-1b3c06f87e70?entity=request-32717089-95d190d5-edef-4414-ad62-f54e3bf9097c
+def literal_ip_components(body, *, limit=2000):
+    """Parse only literal address components, never the effective group set.
+
+    Do not supply an omitted family, interpret default-host, VLAN overrides,
+    mixed families, inversion, exclusion or unrecognized fields. Ordered
+    occurrences and original values are retained. A partial component list
+    cannot establish absence or containment of the effective match set.
+    """
+    import ipaddress
+    from collections import Counter
+    items=body.get("items")
+    family_value=body.get("netdestination-type")
+    family={"IPV4_ONLY":4,"IPV6_ONLY":6}.get(family_value) if isinstance(family_value,str) else None
+    result={"items":[],"unqualified":0,"truncated":False,"match_set_verified":False}
+    if not isinstance(items,list):
+        result["item_list_unqualified"]=True
+        return result
+    if family is None:
+        result["unqualified"]=len(items)
+        return result
+    counts=Counter(item["index"] for item in items if isinstance(item,dict) and type(item.get("index")) is int)
+    for occurrence,item in enumerate(items):
+        if occurrence>=limit:
+            result["truncated"]=True
+            break
+        if not isinstance(item,dict) or type(item.get("index")) is not int or item["index"]<0 or counts[item["index"]]!=1:
+            result["unqualified"]+=1
+            continue
+        kind=item.get("type")
+        field="address" if kind=="HOST" else "prefix" if kind=="NETWORK" else None
+        if field is None or set(item)-{"index","type",field} or not isinstance(item.get(field),str) or "%" in item[field]:
+            result["unqualified"]+=1
+            continue
+        try:
+            value=ipaddress.ip_address(item[field]) if kind=="HOST" else ipaddress.ip_network(item[field],strict=True)
+            if kind=="NETWORK" and "/" not in item[field]:
+                raise ValueError("Explicit prefix required")
+            if value.version!=family:
+                raise ValueError("Address family mismatch")
+        except ValueError:
+            result["unqualified"]+=1
+            continue
+        low=high=int(value) if kind=="HOST" else None
+        if kind=="NETWORK":
+            low,high=int(value.network_address),int(value.broadcast_address)
+        result["items"].append({"occurrence":occurrence,"index":item["index"],"kind":kind,
+            "value":item[field],"version":family,"low":low,"high":high})
+    return result
+
+
+def literal_group_relationships(references, *, limit=1000, comparison_limit=50000):
+    """Intersect literal components of distinct referenced definitions only.
+
+    No expansion of exclusions or inversion, no policy equivalence claim.
+    Conflicting/unresolved chain definitions are not substituted from Library.
+    """
+    import ipaddress
+    definitions={}
+    ambiguous=set()
+    for ref in references:
+        if not ref.get("chain"):
+            continue
+        node=ref["chain"][0]
+        identity=node["identity"]
+        signature=canonical(node["definition"])
+        if identity in definitions and definitions[identity][0]!=signature:
+            ambiguous.add(identity)
+        definitions[identity]=(signature,node["definition"])
+    parsed=[(identity,literal_ip_components(body)) for identity,(_,body) in sorted(definitions.items()) if identity not in ambiguous]
+    pairs=[]
+    comparisons=0
+    truncated=any(report["truncated"] for _,report in parsed)
+    for i,(left,a) in enumerate(parsed):
+        for right,b in parsed[i+1:]:
+            for x in a["items"]:
+                for y in b["items"]:
+                    if comparisons>=comparison_limit:
+                        return {"pairs":pairs,"truncated":True,"match_set_verified":False}
+                    comparisons+=1
+                    if x["version"]!=y["version"]:
+                        continue
+                    low,high=max(x["low"],y["low"]),min(x["high"],y["high"])
+                    if low>high:
+                        continue
+                    if len(pairs)>=limit:
+                        return {"pairs":pairs,"truncated":True,"match_set_verified":False}
+                    ip=ipaddress.IPv4Address if x["version"]==4 else ipaddress.IPv6Address
+                    relation=("equal_component" if (x["low"],x["high"])==(y["low"],y["high"]) else
+                              "left_contains_component" if (low,high)==(y["low"],y["high"]) else
+                              "right_contains_component" if (low,high)==(x["low"],x["high"]) else "partial_overlap")
+                    pairs.append({"left":left,"right":right,"left_item":x,"right_item":y,
+                                  "intersection":[str(ip(low)),str(ip(high))],"relationship":relation})
+    return {"pairs":pairs,"truncated":truncated,"match_set_verified":False}
