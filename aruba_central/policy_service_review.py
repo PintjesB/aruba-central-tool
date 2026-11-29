@@ -216,3 +216,48 @@ def service_evidence(bundle,persona,scope,body,view):
         row["context"]="library_definition" if library else "same_effective_scope"
         row["safe_to_apply"]=False
     return refs
+
+
+def service_component_relationships(references, *, limit=1000, comparison_limit=50000):
+    """Compare qualified named service components, not entire rule predicates.
+
+    Compare references from one captured policy/location only. Positions are
+    labels, and captured rule indices remain distinct even if order is unknown.
+    Unknown operators, proxies, ALG, contradictory bodies and protocol-only
+    services never participate in port-set comparison.
+    """
+    from .service_overlap_review import port_intersection
+    qualified = [r for r in references if r.get("status")=="literal_service_observed"
+                 and r.get("literal_service") is not None]
+    pairs=[]
+    comparisons=0
+    truncated=False
+    for i,left in enumerate(qualified):
+        a=left["literal_service"]
+        for right in qualified[i+1:]:
+            if comparisons>=comparison_limit:
+                truncated=True
+                break
+            comparisons+=1
+            b=right["literal_service"]
+            if a["protocol"]!=b["protocol"]:
+                continue
+            common=port_intersection(a["port_ranges"],b["port_ranges"])
+            if not common:
+                continue
+            if len(pairs)>=limit:
+                truncated=True
+                break
+            relation=("equal_ports" if a["port_ranges"]==b["port_ranges"] else
+                      "left_contains_right" if common==b["port_ranges"] else
+                      "right_contains_left" if common==a["port_ranges"] else "partial_overlap")
+            pairs.append({"left_index":left["rule_index"],"left_position":left["position"],
+                          "left_service":left["service"],"right_index":right["rule_index"],
+                          "right_position":right["position"],"right_service":right["service"],
+                          "protocol":a["protocol"],"left_ports":a["port_ranges"],
+                          "right_ports":b["port_ranges"],"intersection":common,
+                          "relationship":relation,"complete_rule_match_verified":False})
+        if truncated:
+            break
+    return {"pairs":pairs,"qualified_references":len(qualified),"comparisons":comparisons,
+            "truncated":truncated,"safe_to_apply":False}

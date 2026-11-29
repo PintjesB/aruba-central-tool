@@ -1242,6 +1242,23 @@ def policy_rule_detail(finding):
                (property_table(ref["literal_service"]) if ref.get("literal_service") else property_table(ref.get("protocol_only",ref.get("captured_components",{}))) if ref.get("captured_components") else e("Unknown"))
                + ('<small>Conditional exact port if omitted operator means EQ (unverified)</small>'+property_table(ref["conditional_single_port"]) if ref.get("conditional_single_port") else ""))
             for group in evidence for ref in group["references"]])
+        from .policy_service_review import service_component_relationships
+        detail += '<h3>Referenced service port relationships</h3><p>Compare only explicit TCP/UDP port sets in the same captured context. Source, destination, rule order, other conditions and action behavior are not established by these comparisons.</p>'
+        pairs=[]
+        limited=False
+        for group in evidence:
+            report=service_component_relationships(group["references"],limit=max(0,1000-len(pairs)))
+            limited |= report["truncated"]
+            pairs.extend((group,item) for item in report["pairs"])
+        def ports(ranges):
+            return ", ".join(str(a) if a==b else str(a)+"-"+str(b) for a,b in ranges)
+        detail += table(("Contexts","Rule / service A","Rule / service B","Protocol","Shared ports","Relationship"),[
+            tr(str(len(group["locations"])),e(str(item["left_position"])+" / "+item["left_service"])+'<small>Captured index '+str(item["left_index"])+'</small>',
+               e(str(item["right_position"])+" / "+item["right_service"])+'<small>Captured index '+str(item["right_index"])+'</small>',
+               e(item["protocol"].upper()),e(ports(item["intersection"])),e(pretty(item["relationship"])))
+            for group,item in pairs],search=len(pairs)>30)
+        if limited:
+            detail += '<p class="note">Component comparison limit reached; additional relationships may exist.</p>'
         detail += raw(evidence,"Full private grouped service evidence (all locations)")
     if finding.get("network_group_evidence"):
         from .policy_network_group_review import grouped_network_group_evidence
