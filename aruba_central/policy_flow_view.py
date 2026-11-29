@@ -8,6 +8,7 @@ def policy_flow_view(workspace,query):
     if empty:return empty
     root,name,bundle,picker=loaded
     body=intro("Policy flow analyzer","Inspect literal criteria for a hypothetical role-to-role TCP/UDP flow. This is not an enforcement or reachability simulation.",picker)
+    body+=f'<p><a class="button" href="{url(root,"advanced",snapshot=name,workflow="acl-flow")}">Review role ACL destination prefixes</a></p>'
     persona=query.get("persona","Library")
     scope=query.get("scope","")
     identity=query.get("identity","")
