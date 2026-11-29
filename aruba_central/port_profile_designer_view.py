@@ -19,11 +19,13 @@ def port_designer_view(workspace,query):
     from .local_port_templates import list_templates,read_template
     saved=query.get("template_id","")
     template=query.get("template","")
-    if saved:template=json.dumps(read_template(workspace.directory,saved)["fields"],ensure_ascii=False)
+    saved_document=read_template(workspace.directory,saved) if saved else None
+    if saved_document:template=json.dumps(saved_document["fields"],ensure_ascii=False)
     records=list_templates(workspace.directory)
     if records:
         body+='<section><h2>Saved port templates</h2>'+table(("Template","Fields","Review"),[tr(e(row["name"]),str(row["fields"]),f'<a href="{url(root,"advanced",snapshot=name,workflow="port-designer",persona=persona,template_id=row["id"])}">Load template</a>') for row in records])+'</section>'
     if saved:
+        body+=private_export("private-literal-port-template",{"template":saved_document})
         body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template_id" value="{e(saved)}"><input type="hidden" name="operation" value="delete"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved template</span></label><button>Delete template</button></form>'
     if len(template.encode("utf-8"))>4096:raise ValueError("Template too large")
     body+=f'<section><form method="get" id="port-design-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
@@ -54,7 +56,14 @@ def port_designer_view(workspace,query):
         result=design_port_profile(bundle,persona,pairs,[v.strip() for v in fields.split(",") if v.strip()])
         body+=metrics([("Selected ports",len(result["ports"]),"Exact contexts"),("Common candidate fields",len(result["candidate_fields"]),"Literal equality only")])
         body+='<section><h2>Proposed shared field candidates</h2>'+property_table(result["candidate_fields"])
-        body+=table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])+'</section>'
+        body+=table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])
+        if result["candidate_fields"]:
+            from .local_port_templates import validate_template
+            try:validate_template({"schema":1,"kind":"literal_port_template","name":"Candidate","fields":result["candidate_fields"]})
+            except ValueError:body+='<p class="note">These common fields exceed the reusable template limits.</p>'
+            else:
+                body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(result["candidate_fields"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save common fields as template</button></form>'
+        body+='</section>'
         body+='<section><h2>Selected ports and retained fields</h2>'+table(("Device / port","Evidence","Retain locally"),[
             tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(r["scope"]+" / "+r["port"])}</a>',e(pretty(r["state"])),property_table(r["retained_fields"])) for r in result["ports"]],search=True)+'</section>'
         body+='<section><h2>Candidate dependency review</h2>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in result["dependencies"]["counts"].items()])
