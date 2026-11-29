@@ -261,3 +261,30 @@ def service_component_relationships(references, *, limit=1000, comparison_limit=
             break
     return {"pairs":pairs,"qualified_references":len(qualified),"comparisons":comparisons,
             "truncated":truncated,"safe_to_apply":False}
+
+
+def protocol_reference_relationships(references,*,limit=1000,comparison_limit=50000):
+    """Compare only explicit protocol-only references within a captured policy context."""
+    qualified=[r for r in references if r.get("status")=="protocol_only_observed" and
+               isinstance(r.get("protocol_only"),dict) and
+               type(r["protocol_only"].get("ip_protocol_number")) is int]
+    pairs=[]
+    comparisons=0
+    def result(truncated):
+        return {"pairs":pairs,"qualified_references":len(qualified),"comparisons":comparisons,
+                "truncated":truncated,"safe_to_apply":False}
+    for i,left in enumerate(qualified):
+        for right in qualified[i+1:]:
+            if comparisons>=comparison_limit:
+                return result(True)
+            comparisons+=1
+            if left["protocol_only"]!=right["protocol_only"]:
+                continue
+            if len(pairs)>=limit:
+                return result(True)
+            pairs.append({"left_index":left["rule_index"],"right_index":right["rule_index"],
+                          "left_position":left["position"],"right_position":right["position"],
+                          "left_service":left["service"],"right_service":right["service"],
+                          "ip_protocol_number":left["protocol_only"]["ip_protocol_number"],
+                          "relationship":"equal_explicit_protocol","complete_rule_match_verified":False})
+    return result(False)

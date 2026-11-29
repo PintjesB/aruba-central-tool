@@ -102,3 +102,16 @@ class ServiceComponentRelationshipTests(unittest.TestCase):
         self.assertTrue(all(not row["complete_rule_match_verified"] for row in report["pairs"]))
         self.assertTrue(service_component_relationships(references,limit=1)["truncated"])
         self.assertFalse(report["safe_to_apply"])
+
+
+    def test_protocol_only_reference_equality_retains_rule_occurrences(self):
+        from aruba_central.policy_service_review import protocol_reference_relationships
+        def ref(i,number,status="protocol_only_observed"):
+            return {"rule_index":i,"position":10,"service":str(i),"status":status,
+                    "protocol_only":{"ip_protocol_number":number}}
+        refs=[ref(0,47),ref(1,47),ref(2,50),ref(3,47,"service_individual_conflict")]
+        result=protocol_reference_relationships(refs)
+        self.assertEqual([(r["left_index"],r["right_index"],r["ip_protocol_number"]) for r in result["pairs"]],[(0,1,47)])
+        self.assertFalse(result["pairs"][0]["complete_rule_match_verified"])
+        self.assertTrue(protocol_reference_relationships(refs,limit=0)["truncated"])
+        self.assertFalse(result["safe_to_apply"])
