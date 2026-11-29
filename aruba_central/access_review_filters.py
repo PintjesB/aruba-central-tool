@@ -2,7 +2,7 @@
 from .workspace_ui import e, pretty
 
 EFFECTIVE_STATES = ("observed", "count_confirmed_absent", "unqualified",
-                    "individual_conflict", "individual_only", "ambiguous_collection")
+                    "individual_conflict", "individual_only", "ambiguous_collection", "ambiguous_scope")
 COMPARISONS = ("matching_body", "different_body", "effective_only_count_confirmed", "unqualified")
 
 
