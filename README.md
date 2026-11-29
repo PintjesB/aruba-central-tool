@@ -100,6 +100,8 @@ When the observed assignment or scope-map inventories identify a module without 
 
 ## Development roadmap
 
+See [functional capability audit](FEATURE_AUDIT.md) for implemented workflows, limitations and remaining acceptance gates. Quick navigation also exposes secondary policy, precedence, reference, single-profile placement, identity, health, workload history and customer-report workbenches without adding more default dashboard cards.
+
 See [ROADMAP.md](ROADMAP.md) for the configuration consolidation workflows, Library selection criteria, safety gates and delivery order.
 
 ### Audit progress and performance
