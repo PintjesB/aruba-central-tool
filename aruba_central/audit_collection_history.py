@@ -12,15 +12,18 @@ def compare_collection(before,after,document,*,confirmed=False,row_limit=10000):
     for rule,old,new in zip(document["rules"],a["rules"],b["rules"]):
         left={(r["scope"],r["identity"]):r for r in old["rows"]}
         right={(r["scope"],r["identity"]):r for r in new["rows"]}
-        counts=Counter()
+        counts=Counter();rows=[]
         for key in sorted(left.keys()|right.keys()):
             x,y=left.get(key),right.get(key)
-            if not x or not y or not same_device(before,after,rule["persona"],key[0]) or x["status"] not in QUALIFIED or y["status"] not in QUALIFIED:
-                counts["comparison_unqualified"]+=1
-            elif x["status"]==y["status"]:counts["same_literal_outcome"]+=1
-            else:counts["literal_outcome_changed"]+=1
+            if not x or not y:reason="unpaired_observation"
+            elif not same_device(before,after,rule["persona"],key[0]):reason="device_identity_unverified"
+            elif x["status"] not in QUALIFIED or y["status"] not in QUALIFIED:reason="literal_outcome_unqualified"
+            else:reason=None
+            state="comparison_unqualified" if reason else "same_literal_outcome" if x["status"]==y["status"] else "literal_outcome_changed"
+            counts[state]+=1
+            rows.append({"scope":key[0],"identity":key[1],"state":state,"reason":reason,"before":x,"after":y})
         rules.append({"name":rule["name"],"before_state":old["state"],"after_state":new["state"],
-                      "before_counts":old["counts"],"after_counts":new["counts"],"transitions":dict(counts),
+                      "before_counts":old["counts"],"after_counts":new["counts"],"transitions":dict(counts),"rows":rows,
                       "before_coverage":old.get("coverage",{}),"after_coverage":new.get("coverage",{}),
                       "before_uncertain":old.get("uncertain_membership"),"after_uncertain":new.get("uncertain_membership")})
     return {"rules":rules,"complete":False,"safe_to_apply":False}
