@@ -76,7 +76,21 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     const main=document.querySelector('main');
                                     const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
                                     const prose=[...main.querySelectorAll('p')].filter(e=>visible(e)&&!e.closest('template'));
+                                    const grids=[...main.querySelectorAll('.data-grid')].filter(visible);
+                                    const direct=(grid,selector)=>grid.querySelector(':scope > '+selector);
+                                    const summaries=grids.map(grid=>{
+                                        const body=direct(grid,'.table-scroll > table > tbody');
+                                        const scroll=direct(grid,'.table-scroll');
+                                        const toolbar=direct(grid,'.table-toolbar');
+                                        const size=toolbar?.querySelector('[data-page-size]');
+                                        return {rows:body?.rows.length??0,columns:direct(grid,'.table-scroll > table > thead > tr')?.cells.length??0,
+                                            width:Math.round(grid.getBoundingClientRect().width),narrow:grid.hasAttribute('data-narrow-grid'),
+                                            empty:grid.hasAttribute('data-empty-grid'),table_visible:!!scroll&&visible(scroll),
+                                            toolbar_visible:!!toolbar&&visible(toolbar),page_size_visible:!!size&&visible(size)};
+                                    });
+                                    const pickers=[...main.querySelectorAll('[data-choice-list]')].filter(visible);
                                     return {width:document.documentElement.scrollWidth,
+                                        worklists:summaries,pickers:pickers.length,
                                         headings:[...main.querySelectorAll('h2')].filter(visible).length,
                                         visible_words:main.innerText.trim().split(/\s+/).filter(Boolean).length,
                                         prose_words:prose.reduce((n,e)=>n+e.innerText.trim().split(/\s+/).filter(Boolean).length,0),
@@ -87,6 +101,18 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if output:
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
+                                for grid in metrics["worklists"]:
+                                    if grid["narrow"]:
+                                        self.assertLessEqual(grid["width"],min(width,760) + 2, grid)
+                                    if grid["rows"] <= 30:
+                                        self.assertFalse(grid["page_size_visible"],grid)
+                                    if grid["empty"]:
+                                        self.assertFalse(grid["table_visible"],grid)
+                                        self.assertFalse(grid["toolbar_visible"],grid)
+                                if label == "Multi-profile placement":
+                                    self.assertEqual(metrics["pickers"],2)
+                                if label == "Multi-profile placement" and width == 1440:
+                                    self.assertLessEqual(tab.locator("#batch-review").bounding_box()["y"],height-60)
                             self.assertEqual(errors,[])
                             results.append(entry)
                 finally:
