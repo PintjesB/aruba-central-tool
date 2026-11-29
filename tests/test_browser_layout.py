@@ -470,5 +470,47 @@ class BrowserLayoutTests(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_long_worklist_header_search_and_keyboard_scroll(self):
+        from playwright.sync_api import sync_playwright
+        content=table(("Device","Status","Review"),[tr("Switch "+str(i),"Observed",inspect("Evidence "+str(i),"<p>Captured data</p>")) for i in range(65)],search=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                for width in (1440,390):
+                    tab=browser.new_page(viewport={"width":width,"height":844})
+                    tab.set_content(page("Long worklist",content))
+                    grid=tab.locator("[data-paginated]")
+                    scroll=grid.locator(".table-scroll")
+                    head=grid.locator("thead th").first
+                    self.assertTrue(grid.evaluate("el=>el.hasAttribute('data-long-grid')"))
+                    self.assertEqual(scroll.get_attribute("tabindex"),"0")
+                    self.assertGreater(scroll.evaluate("el=>el.scrollHeight"),scroll.evaluate("el=>el.clientHeight"))
+                    scroll.evaluate("el=>el.scrollTop=200")
+                    self.assertGreater(scroll.evaluate("el=>el.scrollTop"),0)
+                    self.assertAlmostEqual(head.bounding_box()["y"],scroll.bounding_box()["y"]+1,delta=3)
+                    grid.locator("[data-next]").click()
+                    self.assertEqual(scroll.evaluate("el=>el.scrollTop"),0)
+                    search=grid.locator("[data-table-search]")
+                    search.fill("Switch 64")
+                    self.assertEqual(grid.locator("tbody tr:visible").count(),1)
+                    self.assertFalse(grid.locator("[data-page-size]").is_visible())
+                    self.assertFalse(grid.evaluate("el=>el.hasAttribute('data-long-grid')"))
+                    search.fill("not present")
+                    self.assertFalse(scroll.is_visible())
+                    self.assertTrue(grid.get_by_text("No matching records.").is_visible())
+                    grid.get_by_role("button",name="Clear table search").click()
+                    self.assertEqual(search.input_value(),"")
+                    self.assertTrue(scroll.is_visible())
+                    self.assertEqual(grid.locator("tbody tr:visible").count(),30)
+                    search.fill("Switch 64")
+                    search.press("Escape")
+                    self.assertEqual(search.input_value(),"")
+                    self.assertEqual(grid.locator("tbody tr:visible").count(),30)
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    tab.close()
+            finally:
+                browser.close()
+
 if __name__ == "__main__":
     unittest.main()
