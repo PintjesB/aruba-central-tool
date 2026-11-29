@@ -2,7 +2,7 @@
 import json
 from collections import Counter
 from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty
-from .workspace_views import url
+from .workspace_views import url, select
 from .history_view import private_export
 
 
@@ -44,6 +44,32 @@ form.addEventListener('submit',async event=>{
 </script></section>""")
 
 
+def continue_review(workspace, report, current, *, operation):
+    """Reuse the independently reconstructed manifest; never reuse approval."""
+    from .config_app import audit_files
+    manifest=report["selection_manifest"]
+    original=manifest["snapshot"]
+    root="/"+workspace.token+"/"
+    candidates=[(p.name,p.name) for p in audit_files(workspace.directory) if p.name!=original]
+    if not candidates:
+        return '<section><h2>Continue review</h2><p>No other saved capture available.</p></section>'
+    payload=json.dumps(manifest,ensure_ascii=True,separators=(",",":"))
+    # The existing POST handler independently validates size, manifest,
+    # tenant continuity, snapshot binding and capture chronology.
+    if len(payload)>18000:
+        return '<section><h2>Continue review</h2><p>Manifest is too large for the browser form. Use the offline CLI.</p></section>'
+    label="Verify observed outcome" if operation=="verify" else "Revalidate captured plan"
+    return ('<section><h2>Continue the same review</h2><p>Original capture: '+e(original)+'</p>'
+            +f'<form method="post" class="filter-bar" action="{e(root+"verify-plan")}" data-plan-continuation>'
+            +f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}">'
+            +f'<input type="hidden" name="manifest" value="{e(payload)}">'
+            +f'<input type="hidden" name="operation" value="{e(operation)}">'
+            +select("snapshot",candidates,current,"Comparison capture")
+            +'<label><span><input type="checkbox" name="confirmed" value="yes" required> Confirm same tenant</span></label>'
+            +f'<button type="submit">{e(label)}</button></form>'
+            +'<small>Choose a strictly newer capture than the original. Evidence is reconstructed again; no file re-upload or change authorization.</small></section>')
+
+
 def plan_result(workspace, report):
     root = "/" + workspace.token + "/"
     name = report["after_snapshot"]
@@ -78,6 +104,7 @@ def plan_result(workspace, report):
     body += '<p>Full combined collateral observations are in the private export.</p>'
     body += '<p class="note">Original and newer captures were bound during verification. Reopening a proposal recalculates evidence from the currently saved snapshots.</p>'
     body += private_export("private_plan_verification", report) + '</section>'
+    body += continue_review(workspace,report,name,operation="revalidate")
     body += f'<p><a href="{url(root,"remediation",snapshot=name)}">Return to remediation verification</a></p>'
     return page("Remediation verification",body,workspace.nav(name))
 
@@ -99,5 +126,6 @@ def preflight_result(workspace, report):
     if report["combined_reasons"]:
         body += '<h3>Combined review blockers</h3><p>' + e(", ".join(pretty(r) for r in report["combined_reasons"])) + '</p>'
     body += private_export("private_plan_preflight",report) + '</section>'
+    body += continue_review(workspace,report,name,operation="verify")
     body += f'<p><a href="{url(root,"remediation",snapshot=name)}">Return to remediation verification</a></p>'
     return page("Remediation verification",body,workspace.nav(name))
