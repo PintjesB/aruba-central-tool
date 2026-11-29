@@ -93,4 +93,16 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
         rows.append(tr("Role",e(target["role_identity"]),badge(pretty(target["status"])),
                        str(counts["observed"]),str(counts["absent"]),str(counts["other"])))
     body += table(("Target","Configured value","Evidence","Observed","Count-confirmed absent","Other evidence"),rows,search=True)
+    joint=[r for r in bindings.get("joint_target_visibility",[]) if r["policy_id"]==identity and
+           r["captured_rule_index"]==(rule["captured_index"] if rule is not None else None)]
+    if joint:
+        body+='<h3>Joint VLAN and role visibility</h3><p>Both targets are compared in the same captured device context. This is not a client authorization or deployment decision.</p>'
+        for row in joint:
+            if row["status"]!="conditional_joint_candidate":
+                body+='<p>Multiple configured target candidates require review.</p>'
+                continue
+            body+=table(("Outcome","Device/function observations"),[tr(e(pretty(k)),str(n)) for k,n in sorted(row["counts"].items())])
+            body+='<details><summary>Inspect device evidence</summary>'+table(("Function / scope","VLAN evidence","Role evidence","Joint state"),[
+                tr(e(r["persona"]+" / "+r["scope"]),e(pretty(r["vlan_state"])),e(pretty(r["role_state"])),e(pretty(r["status"])))
+                for r in row["devices"]],search=True)+'</details>'
     return page("NAC identities", body + '</section>', nav, context_title="NAC policy evidence")

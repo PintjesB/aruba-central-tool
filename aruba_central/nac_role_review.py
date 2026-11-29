@@ -27,9 +27,8 @@ def role_enforcement_review(bundle, attribute_rows):
         keyed=(bundle.get("keyed_profile_details") or {}).get("profiles",{}).get(persona,{})
         if not views and not any("roles" in modules for modules in keyed.values()):
             continue
-        for scope in entry["scopes"]:
-            if scope["kind"]!="device":
-                continue
+        from .fleet_cohorts import cohort_selection
+        for scope in cohort_selection(entry["scopes"])["devices"]:
             sid=scope["id"]
             for record in views[sid]:
                 view=record.get("effective_view",{})

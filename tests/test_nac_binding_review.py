@@ -109,3 +109,17 @@ class NACBindingTests(unittest.TestCase):
         rows = [{"status":s} for s in ("observed","count_confirmed_absence","unverified",
                 "individual_evidence_conflict","individual_only","ambiguous_collection")]
         self.assertEqual(visibility_summary(rows),{"observed":1,"absent":1,"other":4})
+
+
+    def test_joint_targets_require_same_occurrence_and_device_context(self):
+        from aruba_central.nac_binding_review import joint_target_visibility
+        key={"policy_id":"p","rule_index":0,"captured_rule_index":2}
+        vlan={**key,"vlan_id":"20","status":"conditional_vlan_candidate"}
+        role={**key,"role_identity":"Guest","status":"explicit_role_attribute","enforcement_qualified":True}
+        def obs(sid,state):
+            return {"persona":"ACCESS_SWITCH","scope":sid,"status":state}
+        result=joint_target_visibility([vlan],{"20":[obs("1","observed"),obs("2","count_confirmed_absence")]},
+            {"targets":[role],"visibility":{"Guest":{"devices":[obs("1","observed"),obs("2","observed"),obs("3","observed")]}}})
+        self.assertEqual(result[0]["counts"],{"both_observed":1,"vlan_not_observed":1,"unqualified":1})
+        self.assertFalse(result[0]["authorization_verified"])
+        self.assertFalse(joint_target_visibility([vlan],{},{"targets":[{**role,"captured_rule_index":3}],"visibility":{}}))
