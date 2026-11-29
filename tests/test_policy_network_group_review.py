@@ -110,3 +110,38 @@ class LiteralGroupComponentTests(unittest.TestCase):
         self.assertEqual(literal_group_relationships([ref, conflict])["pairs"], [])
         contradictory = node("inner", {"index": 1, "type": "HOST", "address": "192.0.2.10"})
         self.assertEqual(literal_group_relationships([ref, {"chain": [contradictory]}])["pairs"], [])
+
+
+    def test_complete_literal_unions_match_multiple_components_and_reject_partial_lists(self):
+        from aruba_central.policy_network_group_review import literal_group_unions
+        def ref(name, prefixes, **fields):
+            return {"chain":[{"identity":name,"definition":{
+                "netdestination-type":"IPV4_ONLY","items":[{"index":i,"type":"NETWORK","prefix":prefix}
+                    for i,prefix in enumerate(prefixes,1)],**fields}}]}
+        a=ref("a",["192.0.2.0/25","192.0.2.128/25"],invert=True,exclude="b")
+        b=ref("b",["192.0.2.0/24"])
+        c=ref("c",["192.0.2.0/26","198.51.100.0/24"])
+        result=literal_group_unions([a,b,c])
+        pair=next(r for r in result["pairs"] if (r["left"],r["right"])==("a","b"))
+        self.assertEqual(pair["relationship"],"equal_literal_unions")
+        self.assertEqual(pair["intersection_address_count"],"256")
+        self.assertEqual(pair["intersection"],[["192.0.2.0","192.0.2.255"]])
+        self.assertFalse(pair["match_set_verified"])
+        self.assertFalse(result["safe_to_apply"])
+        self.assertEqual(result["qualified_component_lists"],3)
+        self.assertEqual(next(r for r in result["pairs"] if r["right"]=="c")["relationship"],"partial_overlap")
+        c["chain"][0]["definition"]["items"].append({"index":3,"type":"UNKNOWN"})
+        result=literal_group_unions([a,b,c])
+        self.assertEqual(result["unqualified_component_lists"],1)
+        self.assertEqual(len(result["pairs"]),1)
+        self.assertFalse(literal_group_unions([a,b,ref("a",["192.0.2.0/26"])])["pairs"])
+        self.assertTrue(literal_group_unions([a,b],limit=0)["truncated"])
+
+    def test_ipv6_union_cardinality_is_exact(self):
+        from aruba_central.policy_network_group_review import literal_group_unions
+        def ref(name):
+            return {"chain":[{"identity":name,"definition":{
+                "netdestination-type":"IPV6_ONLY","items":[{"index":1,"type":"NETWORK","prefix":"::/0"}]}}]}
+        row=literal_group_unions([ref("a"),ref("b")])["pairs"][0]
+        self.assertEqual(row["intersection_address_count"],str(2**128))
+        self.assertEqual(row["intersection"],[["::","ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"]])

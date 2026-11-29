@@ -1303,6 +1303,24 @@ def policy_rule_detail(finding):
             for group,item in pairs],search=len(pairs)>30)
         if limited:
             detail += '<p class="note">Literal component comparison limit reached.</p>'
+        detail += '</details>'
+        from .policy_network_group_review import literal_group_unions
+        union_rows=[]
+        union_limited=False
+        excluded_lists=0
+        for group in evidence:
+            report=literal_group_unions(group["references"],limit=max(0,1000-len(union_rows)))
+            union_limited |= report["truncated"]
+            excluded_lists += report["unqualified_component_lists"]
+            union_rows.extend((group,row) for row in report["pairs"])
+        detail += '<details class="evidence-disclosure"><summary>Aggregate literal address component relationships</summary><p>Compare the unions of fully parsed literal address lists, not effective group match sets. Exclusion, inversion, failover and rule context are not evaluated. '+str(excluded_lists)+' incomplete or ambiguous component lists excluded across captured contexts.</p>'
+        detail += table(("Contexts","Group A","Group B","Shared address count","Literal union relationship"),[
+            tr(str(len(group["locations"])),e(row["left"])+'<small>'+str(row["left_items"])+' items</small>',
+               e(row["right"])+'<small>'+str(row["right_items"])+' items</small>',
+               e(row["intersection_address_count"]),e(pretty(row["relationship"])))
+            for group,row in union_rows],search=len(union_rows)>30)
+        if union_limited:
+            detail += '<p class="note">Aggregate component comparison limit reached.</p>'
         detail += '</details>'+raw(evidence,"Full private network group definitions and locations")
     if finding.get("unsupported_predicate_shapes"):
         detail += '<h3>Unsupported predicate structure</h3><p>These fixed categories describe captured shapes, not matching semantics.</p>'+table(("Reason","Condition type","Rule type","Source","Destination","Additional sections","Rules"),[
