@@ -18,3 +18,12 @@ class ProjectTests(unittest.TestCase):
             delete_project(d,record["id"])
             self.assertEqual(list_projects(d),[])
             with self.assertRaises(ValueError):delete_project(d,"../other")
+
+    def test_invalid_manifest_rejected_before_validation_or_write(self):
+        with tempfile.TemporaryDirectory() as d:
+            workspace=Mock(directory=Path(d))
+            with patch("aruba_central.engineering_projects.validate_selection") as validate:
+                for manifest in ({"value":float("nan")},{"value":"😀"*4000}):
+                    with self.assertRaises(ValueError):create_project(workspace,"Plan","",manifest)
+                validate.assert_not_called()
+            self.assertEqual(list(Path(d).iterdir()),[])

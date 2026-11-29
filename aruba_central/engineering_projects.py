@@ -2,7 +2,6 @@
 import json,os,re,uuid
 from pathlib import Path
 from .review_manifest import validate_selection
-from .review_dispositions import snapshot_binding
 
 ID=re.compile(r"[0-9a-f]{32}")
 def project_path(directory,identity):
@@ -13,9 +12,16 @@ def validate_metadata(name,note):
     if not isinstance(name,str) or not name.strip() or len(name)>100 or any(ord(c)<32 for c in name):raise ValueError("Invalid project name")
     if not isinstance(note,str) or len(note)>2000 or any(ord(c)<32 and c not in "\r\n\t" for c in note):raise ValueError("Invalid project notes")
 
+def validate_manifest_size(manifest):
+    if not isinstance(manifest,dict):raise ValueError("Invalid selection")
+    try:payload=json.dumps(manifest,ensure_ascii=False,allow_nan=False).encode("utf-8")
+    except (TypeError,ValueError):raise ValueError("Invalid selection JSON") from None
+    if len(payload)>14000:raise ValueError("Oversized selection")
+
+
 def create_project(workspace,name,note,manifest):
     validate_metadata(name,note)
-    if not isinstance(manifest,dict) or len(json.dumps(manifest,ensure_ascii=False))>14000:raise ValueError("Invalid or oversized selection")
+    validate_manifest_size(manifest)
     validation=validate_selection(workspace,manifest)
     if not validation["review_export_gates_passed"]:raise ValueError("Resolve review export blockers before saving")
     identity=uuid.uuid4().hex
@@ -39,7 +45,7 @@ def list_projects(directory):
             data=json.loads(path.read_text(encoding="utf-8"))
             if data.get("schema")!=1 or data.get("id")!=identity or data.get("safe_to_apply") is not False:continue
             validate_metadata(data["name"],data["note"])
-            if not isinstance(data["manifest"],dict):continue
+            validate_manifest_size(data["manifest"])
             rows.append(data)
         except (ValueError,OSError,KeyError,TypeError,AttributeError):continue
     return sorted(rows,key=lambda r:(r["name"].casefold(),r["id"]))
