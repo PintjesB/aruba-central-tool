@@ -1862,7 +1862,7 @@ def engineering_view(workspace, query):
         for k, label, n, _ in panels) + '</nav>'
     launchers='<nav class="assessment-nav" aria-label="Engineering workbenches">'+" ".join(
         f'<a class="button" href="{url(root,"advanced",snapshot=name,workflow=workflow)}">{e(label)}</a>'
-        for workflow,label in (("flow","Policy flow analyzer"),("port-designer","Port profile designer")))+'</nav>'
+        for workflow,label in (("flow","Policy flow analyzer"),("acl-flow","Role ACL destination analyzer"),("port-designer","Port profile designer")))+'</nav>'
     return page("Engineering review", intro("Engineering review", "Review reusable ports, scope precedence, Library duplication and references.", picker)
                 + launchers + tabs + next(p[3] for p in panels if p[0] == selected) + '<script>' + DUPLICATE_JS + '</script>', workspace.nav(name))
 

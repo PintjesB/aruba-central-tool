@@ -79,7 +79,7 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
     body = intro("Inventory", "Explore captured scopes, device membership and configuration read coverage.", picker)
     body += '<nav class="assessment-nav" aria-label="Inventory workbenches">' + " ".join(
         f'<a class="button" href="{url(root,"scopes",snapshot=name,mode=mode,**({"persona":persona} if persona else {}))}">{e(label)}</a>'
-        for mode,label in (("topology","Configuration topology"),("vlan-lifecycle","VLAN lifecycle")))+'</nav>'
+        for mode,label in (("topology","Configuration topology"),("vlan-lifecycle","VLAN lifecycle"),("prospective","Prospective inheritance")))+'</nav>'
     body += metrics([("Matching scope / function pairs",len(rows),f"{len(all_rows)} captured pairs before filters"),
                      ("Device entries",counts["device"],"Within selected device functions"),
                      ("Pairs requiring evidence review",sum(row["evidence"]!="complete_observed_pairs" for row in rows),
