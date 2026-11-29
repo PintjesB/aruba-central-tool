@@ -339,7 +339,7 @@ def advisor_view(workspace, query):
              "unassigned_library": "No assignment observed"}
     counts = Counter(f["action"] for f in findings)
     recommendation_options = [
-        ("opportunities", f"Opportunities ({sum(counts[k] for k in OPPORTUNITIES)})"),
+        ("opportunities", f"Consolidation opportunities ({sum(counts[k] for k in OPPORTUNITIES)})"),
         ("review", f"Settings to review ({counts['conflict'] + counts['default_review']})"),
         ("optional", f"Optional Library review ({counts['create_library'] + counts['unassigned_library']})"),
         ("", f"All findings ({len(findings)})")] + [(k, f"{v[0]} ({counts[k]})") for k, v in ACTION_GUIDE.items()]

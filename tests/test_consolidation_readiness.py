@@ -34,6 +34,7 @@ class ConsolidationReadinessTests(unittest.TestCase):
             try:
                 tab = browser.new_page()
                 tab.set_content(self.html())
+                tab.locator("#advisor-filter-toggle").click()
                 tab.locator("#readiness").select_option("preview")
                 self.assertEqual(tab.locator('#advisor-table tr[data-readiness="blocked"]:visible').count(), 0)
                 row = tab.locator('#advisor-table tr[data-readiness="selectable"]:visible').first
