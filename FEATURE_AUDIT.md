@@ -170,3 +170,19 @@ All listed changes merged after CI. Live tenant acceptance, applicability, opera
 - #621: private printable architecture inventory and JSON export.
 
 All listed PRs merged after CI. The workbenches use captured evidence, not live operations. They are first implementations of the larger feature packages; full inheritance simulation, globally combined optimization, reusable audit rule collections, project persistence, complete physical topology, operational validation and executable changes are not established.
+
+
+### Integrated engineering workflow sprint
+
+- #625/#633/#637: validated reusable audit collections, local persistence and bounded UTF-8 storage with symlink protection.
+- #626: multi-level directed dependency graph with explicit context, hop bounds and selectable nodes.
+- #627/#639: combined consolidation scenarios using existing review gates, conditional definition reduction and explicit additional-recipient review.
+- #628: conditional prospective existing-ancestor source review with higher-precedence boundaries.
+- #629/#634: snapshot-bound engineering projects and direct plan revalidation/manual outcome comparison.
+- #630: native private architecture XLSX workbook with literal strings, filters and frozen headers.
+- #631: captured IPv4/IPv6 role ACL destination review.
+- #632: exact structural NAC condition and conditional enforcement candidate comparisons.
+- #636/#640: exact cohort and profile selectors for single audits and reusable audit collections.
+- #638: integrated task navigation.
+
+All listed changes merged after successful PR CI. #635 was superseded by #633 and its distinct safeguards were incorporated in #637. These are bounded review capabilities; live module behavior, customer-snapshot usability, full prospective simulation, globally optimal placement, operational authorization and safe writes remain unverified.
