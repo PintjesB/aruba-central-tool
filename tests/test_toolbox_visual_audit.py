@@ -80,12 +80,13 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         headings:[...main.querySelectorAll('h2')].filter(visible).length,
                                         visible_words:main.innerText.trim().split(/\s+/).filter(Boolean).length,
                                         prose_words:prose.reduce((n,e)=>n+e.innerText.trim().split(/\s+/).filter(Boolean).length,0),
-                                        first_table_y:main.querySelector('table')?.getBoundingClientRect().top??null};
+                                        first_table_y:main.querySelector('table')?.getBoundingClientRect().top??null,
+                                        overflow_candidates:[...main.querySelectorAll('*')].filter(e=>visible(e)&&!e.closest('.table-scroll,template')&&e.getBoundingClientRect().right>window.innerWidth+2).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,width:Math.round(e.getBoundingClientRect().width)}))};
                                 }""")
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics})
-                                self.assertLessEqual(metrics["width"],width+2)
                                 if output:
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
+                                self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
                             self.assertEqual(errors,[])
                             results.append(entry)
                 finally:

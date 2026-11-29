@@ -49,5 +49,5 @@ WORKBENCHES = (
     ("library", "Service overlap", "compare", "Compare captured service definitions and explicit port sets.", "acl services overlap", {"mode":"services"}),
     ("assignments", "Multi-profile placement", "assignments", "Review several Library profiles at common destination scopes.", "library batch assignment", {"mode":"batch"}),
     ("report", "Configuration field search", "search", "Search captured field paths and exact values.", "search configuration settings", {"mode":"search"}),
-    ("report", "Individual profile evidence", "coverage", "Investigate keyed collection and individual read evidence.", "keyed evidence diagnostics", {"mode":"evidence"}),
+    ("assessment", "Individual profile evidence", "coverage", "Investigate keyed collection and individual read evidence.", "keyed evidence diagnostics", {"mode":"keyed"}),
 )

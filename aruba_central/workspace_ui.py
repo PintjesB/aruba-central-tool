@@ -543,11 +543,12 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .collection-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; flex-wrap: wrap; }
 .collection-nav select { max-width: 250px; }
 .overview-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 12px; margin: 0 0 18px; }
-.metric-card { padding: 18px 20px; background: var(--surface); border: 1px solid var(--line);
+.metric-card { padding: 18px 20px; min-width:0; overflow-wrap:anywhere; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); display: grid; gap: 5px; box-shadow: var(--shadow); }
 .metric-card span { color: var(--muted); font-weight: 600; font-size: 12px; }
-.metric-card strong { font-size: 32px; font-variant-numeric: tabular-nums; line-height: 1.15; letter-spacing: -1.3px; font-weight: 680; }
+.metric-card strong { font-size: clamp(22px,2.3vw,32px); font-variant-numeric: tabular-nums; line-height: 1.15; letter-spacing: -1.3px; font-weight: 680; }
 .metric-card small { font-size: 11px; }
+@media(max-width:600px) { .metric-card { padding:12px; } .metric-card.metric-link { padding-right:30px; } .metric-card strong { letter-spacing:-.7px; } }
 .metric-link { position:relative; color:var(--text); text-decoration:none; padding-right:36px; }
 .metric-link:hover { text-decoration:none; border-color:var(--accent); background:var(--soft); }
 .metric-link > .ui-icon { position:absolute; top:18px; right:15px; width:15px; color:var(--accent); }
