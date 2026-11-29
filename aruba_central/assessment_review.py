@@ -271,6 +271,8 @@ def explicit_predicate_counts(rules,sequences):
         result[name]={"captures":len(groups),
             "qualified_rule_occurrences":sum(ref.get("explicit_predicate_count",0) for r in groups for ref in r["references"]),
             "truncated_captures":sum(r.get("explicit_predicate_truncated") is True for r in groups),
+            "combined_coverage_candidates":sum(len(r.get("combined_cross_policy_coverage",{}).get("findings",[])) for r in groups),
+            "combined_coverage_truncated_captures":sum(r.get("combined_cross_policy_coverage",{}).get("truncated") is True for r in groups),
             "relationships":summary(p for r in groups for p in r.get("explicit_predicate_pairs",[]))}
     return result
 
