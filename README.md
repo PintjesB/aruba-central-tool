@@ -368,3 +368,14 @@ The workspace includes the following captured-evidence tools:
 | Network architecture documentation | Print or export a private inventory of captured scope membership, profile identities and assignment evidence. |
 
 These are offline engineering review tools. They do not establish complete topology, behavioral simulation, client authorization, device applicability, globally optimal placement, actual deployment or safe changes. Architecture export includes private names and identities, not captured profile bodies or registration records.
+
+
+### Reusable engineering workflows
+
+The multi-level dependency graph shows bounded resolved paths in a single captured context. Combined consolidation scenarios rank alternatives and admit proposals through existing manifest review gates; overlapping or unqualified candidates remain excluded. Prospective inheritance review compares an explicitly selected observed ancestor definition while preserving unknown precedence and routing protection boundaries.
+
+Save validated snapshot-bound engineering projects with private notes and reopen them for plan revalidation or manual change verification against another capture. Save validated declarative audit collections locally, evaluate them across captures, and use exact cohort/profile selectors in the individual audit workbench. Unknown membership and unavailable profile evidence remain distinct from literal rule mismatches.
+
+The role ACL destination analyzer investigates captured IPv4/IPv6 prefixes, source roles and VRFs. NAC policy inspection compares exact captured condition occurrences and candidate enforcement attributes without claiming policy selection. The private architecture report also provides a native Excel workbook containing inventory, membership, qualified profile identities, coverage and assignment observations rather than profile bodies or client registrations. Use Ctrl+K to open these engineering workbenches.
+
+These workflows are review-only. They do not establish actual authorization, complete inheritance simulation, globally optimal consolidation, safe writes or verified rollback.
