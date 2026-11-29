@@ -67,6 +67,7 @@ def compare_catalogs(previous,current):
             changed.append({"path":path,"previous_query_variants":a,"current_query_variants":b})
     return {"added_paths":sorted(after-before),"no_longer_listed_paths":sorted(before-after),
             "changed_query_variants":changed,"previous_paths":len(before),"current_paths":len(after),
+            "selector_change_candidates":selector_change_candidates(old,new),
             "previous_input_quality":previous_quality,"current_input_quality":current_quality,
             "diff_input_qualified":previous_quality["qualified_input"] and current_quality["qualified_input"],
             "complete":False,"safe_to_collect":False}
@@ -101,6 +102,84 @@ def version_candidates(catalog):
     return rows
 
 
+def route_shape(path, *, include_version=True):
+    """Keep literal resource segments and selector equality relationships.
+
+    Placeholder spelling alone cannot establish route equivalence. Do not
+    match a repeated selector to independently named selectors.
+    """
+    parts=path.split("/")
+    start=3
+    seen={}
+    shape=[]
+    names=[]
+    for part in parts[start:]:
+        if part.startswith("{") and part.endswith("}"):
+            name=part[1:-1]
+            if name not in seen:
+                seen[name]=len(seen)+1
+            shape.append("{"+str(seen[name])+"}")
+            names.append(name)
+        else:
+            shape.append(part)
+    resource="/"+"/".join(shape)
+    return (parts[2] if include_version else "",resource),tuple(names)
+
+
+def _route_families(signatures, *, include_version=True):
+    from collections import defaultdict
+    grouped=defaultdict(lambda:defaultdict(set))
+    for path,query in signatures:
+        shape,_=route_shape(path,include_version=include_version)
+        grouped[shape][path].add(query)
+    return grouped
+
+
+def _candidate_details(path, variants):
+    return {"path":path,"selectors":list(route_shape(path)[1]),
+            "query_variants":[list(keys) for keys in sorted(variants)]}
+
+
+def selector_change_candidates(old,new):
+    """Identify removed/added same-version route shapes without claiming rename."""
+    a,b=_route_families(old),_route_families(new)
+    result=[]
+    for shape in sorted(a.keys() & b.keys()):
+        removed=sorted(a[shape].keys()-b[shape].keys())
+        added=sorted(b[shape].keys()-a[shape].keys())
+        if not removed or not added:
+            continue
+        exact=len(removed)==len(added)==1 and len(a[shape])==len(b[shape])==1
+        left=set().union(*(a[shape][path] for path in removed))
+        right=set().union(*(b[shape][path] for path in added))
+        result.append({"version":shape[0],"route_shape":shape[1],
+                       "previous":[_candidate_details(path,a[shape][path]) for path in removed],
+                       "current":[_candidate_details(path,b[shape][path]) for path in added],
+                       "relationship":"one_to_one_selector_candidate" if exact else "ambiguous_selector_candidates",
+                       "shared_query_variants":[list(keys) for keys in sorted(left & right)],
+                       "selector_equivalence_verified":False,"response_equivalence_verified":False,
+                       "safe_to_collect":False})
+    return result
+
+
+def selector_version_candidates(catalog):
+    """Find cross-version route shapes that differ in selector spelling."""
+    grouped=_route_families(get_signatures(catalog),include_version=False)
+    result=[]
+    for (_,shape),paths in sorted(grouped.items()):
+        versions={path.split("/")[2] for path in paths}
+        selectors={route_shape(path)[1] for path in paths}
+        if len(versions)<2 or len(selectors)<2:
+            continue
+        per_version={v:[path for path in paths if path.split("/")[2]==v] for v in versions}
+        result.append({"route_shape":shape,"versions":sorted(versions),
+                       "alternatives":[_candidate_details(path,paths[path]) for path in sorted(paths)],
+                       "relationship":"one_path_per_version" if all(len(v)==1 for v in per_version.values()) else "ambiguous_within_version",
+                       "selector_equivalence_verified":False,"response_equivalence_verified":False,
+                       "safe_to_collect":False})
+    return result
+
+
 def release_review(catalog=None):
     catalog=json.loads(PINNED.read_text(encoding="utf-8")) if catalog is None else catalog
     notes=json.loads(NOTES.read_text(encoding="utf-8"))
@@ -112,6 +191,7 @@ def release_review(catalog=None):
         result.append({**row,"catalog_state":"pinned" if path in pinned else "supplemental" if path in supplements else "not_listed"})
     return {"reviewed_through":notes["reviewed_through"],"paths":result,"contract_notes":notes["contract_notes"],
             "version_candidates":version_candidates(catalog),
+            "selector_version_candidates":selector_version_candidates(catalog),
             "complete":False,"safe_to_collect":False}
 
 
