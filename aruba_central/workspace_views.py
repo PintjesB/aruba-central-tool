@@ -52,12 +52,18 @@ def scope_filter_form(root, route, snapshot, bundle, persona, fields, submit="Ap
     controls = select("persona", [(p, persona_label(p)) for p in options_by_persona], persona, "Device function")
     for name, label, selected, _ in fields:
         controls += select(name, options_by_persona[persona][name], selected, label)
+    fixed = {}
     for name, label, selected, choices in extra_fields:
-        controls += select(name, choices, selected, label)
+        # A workbench's fixed mode is navigation context, not an editable filter.
+        if name == "mode" and len(choices) == 1 and str(choices[0][0]) == str(selected):
+            fixed[name] = selected
+            controls += f'<input type="hidden" name="{e(name)}" value="{e(selected)}">'
+        else:
+            controls += select(name, choices, selected, label)
     return (f'<form class="filter-bar" method="get" action="{e(root + route)}" data-scope-filters="{e(json.dumps(options_by_persona))}">'
             f'<input type="hidden" name="snapshot" value="{e(snapshot)}">' + controls
             + f'<button type="submit">{e(submit)}</button>'
-            + f'<a class="button reset-link" href="{url(root, route, snapshot=snapshot)}">Reset</a></form>')
+            + f'<a class="button reset-link" href="{url(root, route, snapshot=snapshot, **fixed)}">Reset</a></form>')
 
 
 def device_options(entry, placeholder="All devices"):
@@ -1025,12 +1031,18 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
         raise ValueError("Invalid reference page") from None
     if offset < 0 or offset % 50 or (offset and offset >= len(selected)):
         raise ValueError("Invalid reference page")
-    controls = (f'<form method="get" class="filter-bar" action="{e(root+"advanced")}">'
+    advanced_count = sum(bool(value) for value in (source, field_filter, reason, set_group, conflict_side, conflict_kind, role_state, target_kind, exact_target, semantics, context))
+    controls = (f'<form method="get" class="reference-filter-form" action="{e(root+"advanced")}">'
                 + "".join(f'<input type="hidden" name="{e(k)}" value="{e(v)}">' for k,v in params.items())
+                + '<div class="filter-bar">'
                 + select("ref_state", [("", "All states")] + [(v, pretty(v)) for v in states], state, "State")
                 + select("ref_persona", [("", "All functions")] + [(v, persona_label(v)) for v in personas], persona, "Function")
-                + select("ref_source", [("", "All source modules")] + [(v, module_label(v)) for v in sources], source, "Source module")
                 + select("ref_module", [("", "All target modules")] + [(v, module_label(v)) for v in modules], module, "Target module")
+                + f'<label>Search all observations<input name="ref_q" maxlength="200" value="{e(keyword)}"></label>'
+                + '<button type="submit">Filter</button>'
+                + f'<a class="button reset-link" href="{url(root,"advanced",**params)}">Reset</a></div>'
+                + f'<details class="reference-extra-filters"{" open" if advanced_count else ""}><summary>Advanced filters{" ("+str(advanced_count)+")" if advanced_count else ""}</summary><div class="filter-bar">'
+                + select("ref_source", [("", "All source modules")] + [(v, module_label(v)) for v in sources], source, "Source module")
                 + (f'<input type="hidden" name="ref_field" value="{e(field_filter)}">' if field_filter else "")
                 + select("ref_evidence", [("", "All target evidence")] + [(v, pretty(v)) for v in evidence_reasons], reason, "Target evidence")
                 + (f'<input type="hidden" name="ref_set_group" value="{e(set_group)}">' if set_group else "")
@@ -1041,8 +1053,8 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 + f'<label>Exact target name or VLAN ID<input name="ref_target" maxlength="512" value="{e(exact_target)}"></label>'
                 + select("ref_semantics",[("", "All reference kinds")]+[(v,pretty(v)) for v in REFERENCE_SEMANTICS],semantics,"Reference kind")
                 + select("ref_context", [("", "All alternative contexts"),("no_positive_context","Named unresolved without positive context")] + [(v, pretty(v)) for v in contexts], context, "Alternative evidence")
-                + f'<label>Search all observations<input name="ref_q" maxlength="200" value="{e(keyword)}"></label>'
-                + '<button type="submit">Filter</button></form>')
+                + '<button type="submit">Apply advanced filters</button></div></details></form>')
+    controls += '<style>.reference-filter-form{display:block!important}.reference-extra-filters{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.reference-extra-filters>summary{font-size:12px;margin:0}.reference-extra-filters[open]>summary{margin-bottom:10px}</style>'
     controls += f'<p>Showing {offset+1 if selected else 0}–{min(len(selected),offset+50)} of {len(selected)} matching observations ({len(records)} in this workflow). '
     for label, position in (("Previous", offset-50), ("Next", offset+50)):
         if 0 <= position < len(selected):
