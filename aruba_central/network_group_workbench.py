@@ -35,11 +35,37 @@ def network_group_workbench(bundle,persona="Library",scope="",*,limit=1000):
         rows.append({"identity":identity,"state":"definition_observed","components":group_components(body),
                      "qualified_items":len(parsed["items"]),"unqualified_items":parsed["unqualified"],
                      "literal_list_complete":not (parsed["unqualified"] or parsed.get("item_list_unqualified") or parsed["truncated"])})
-        target=body.get("exclude")
-        chain=[{"identity":identity,"definition":body}]
-        if isinstance(target,str) and target in definitions and target!=identity:
-            chain.append({"identity":target,"definition":definitions[target]})
-        refs.append({"chain":chain})
+        chain=[]
+        seen=set()
+        current=identity
+        status="chain_limit"
+        for _ in range(100):
+            if current in seen:
+                status="exclusion_cycle"
+                break
+            if current in conflicts:
+                status="individual_evidence_conflict"
+                break
+            if current not in definitions:
+                status="target_not_observed" if collection_count_qualified(view) and current not in profiles else "target_unqualified"
+                break
+            seen.add(current)
+            definition=definitions[current]
+            chain.append({"identity":current,"definition":definition})
+            if "exclude" not in definition:
+                status="chain_observed"
+                break
+            target=definition["exclude"]
+            if not isinstance(target,str) or not target.strip():
+                status="exclusion_unqualified"
+                break
+            current=target
+        rows[-1]["exclusion_chain"]={"status":status,"identities":[node["identity"] for node in chain],
+                                    "boundary":current if status!="chain_observed" else None}
+        ref={"chain":chain,"status":status}
+        if status=="individual_evidence_conflict":
+            ref["conflicting_identity"]=current
+        refs.append(ref)
     return {"definitions":rows,"unions":literal_group_unions(refs,limit=limit),
             "exclusions":explicit_exclusion_review(refs,limit=limit),
             "collection_status":view.get("status","not_collected"),
