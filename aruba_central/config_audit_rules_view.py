@@ -30,6 +30,17 @@ def audit_rules_view(workspace,query):
         if len(value)>4096:raise ValueError("Expected value too large")
         expected=json.loads(value) if operator not in ("present","absent") else None
         result=audit_rule(bundle,persona,module,path,operator,expected,scope=scope,identity=identity)
+        rule={"name":"Captured field check","persona":persona,"module":module,"field":path,"operator":operator,"expected":expected}
+        if scope:rule["scope"]=scope
+        if identity:rule["identity"]=identity
+        document={"schema":1,"kind":"configuration_audit_rules","name":"Audit: "+module[:80],"rules":[rule]}
+        from .audit_rule_collections import validate_collection
+        try:
+            validate_collection(document)
+        except ValueError:
+            body+='<p class="note">This rule exceeds the reusable collection limits. Refine the selectors before saving.</p>'
+        else:
+            body+=f'<section><h2>Reuse this check</h2><p>Save this exact rule as a local collection. Edit or combine it with other checks in Audit rule collections.</p><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection" value="{e(json.dumps(document,ensure_ascii=False))}"><button name="operation" value="save">Save reusable audit check</button></form></section>'
         body+=metrics([("Selected devices",result["selected_devices"],"Observed cohort members"),("Uncertain membership",result["uncertain_membership"],"Excluded from literal checks")])
         body+=metrics([(pretty(k),v,"Captured observations") for k,v in sorted(result["counts"].items())])
         body+='<section><h2>Audit rule results</h2>'+table(("Device scope","Profile","Result","Literal value","Review"),[

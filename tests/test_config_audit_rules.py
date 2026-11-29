@@ -44,3 +44,14 @@ class ConfigAuditRuleTests(unittest.TestCase):
                 self.assertEqual(result["counts"][state],2)
         for invalid in ([],20,[float("inf")]):
             with self.assertRaises(ValueError):audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","one_of",invalid)
+
+    def test_custom_rule_can_be_saved_as_reusable_collection(self):
+        import json,tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            html=Workspace(directory).assessment({"snapshot":name,"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"20"})
+            self.assertIn("Save reusable audit check",html)
+            self.assertIn("audit-collection",html)
