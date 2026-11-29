@@ -3,9 +3,10 @@ from collections import Counter
 from .wireless_fleet_review import ssid_fleet
 from .workspace_ui import e, metrics, pretty, property_table, table, tr
 from .workspace_views import url, select
+from .fleet_variant_diff import variant_difference_view
 
 
-def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort=""):
+def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", left="", right=""):
     report = ssid_fleet(bundle, persona, identity, cohort)
     selection = report["cohort"]
     body = '<section><h2>SSID consistency across access points</h2><p>Compare one exact SSID profile identity across captured APs. Different literal bodies may be intentional. This does not establish broadcast or client behavior.</p>'
@@ -32,6 +33,8 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort=""):
                   [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
                       str(r["group"]) if r["group"] is not None else "Not established", link(r))
                    for r in rows], search=True)
+    body += variant_difference_view(root, {"snapshot":snapshot,"mode":"wireless","persona":persona,
+                                          "fleet_identity":identity,"fleet_cohort":cohort}, groups, left, right)
     for group in groups:
         body += f'<details><summary>Variant {group["number"]} · {group["devices"]} APs</summary>' + property_table(group["body"]) + '</details>'
     return body + '</section>'

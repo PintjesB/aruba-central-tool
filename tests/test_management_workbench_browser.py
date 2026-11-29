@@ -153,3 +153,31 @@ class ManagementWorkbenchBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
+
+
+    def test_wireless_fleet_variant_comparison_interaction(self):
+        from test_wireless_review import fixture
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(fixture()))
+            with served(Workspace(directory)) as address, sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"), args=["--no-sandbox"])
+                try:
+                    tab = browser.new_page(viewport={"width": 1440, "height": 900})
+                    tab.set_default_timeout(5000)
+                    response = tab.goto(address + "scopes?" + urlencode({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"}))
+                    self.assertEqual(response.status,200)
+                    tab.locator('select[name="variant_a"]').select_option("1")
+                    tab.locator('select[name="variant_b"]').select_option("2")
+                    tab.get_by_role("button",name="Compare variants",exact=True).click()
+                    self.assertTrue(tab.get_by_text("1 literal field differences.",exact=True).is_visible())
+                    self.assertEqual(tab.locator('select[name="variant_a"]').input_value(),"1")
+                    self.assertEqual(tab.locator('select[name="variant_b"]').input_value(),"2")
+                    self.assertTrue(tab.get_by_role("heading",name="Compare two effective variants").is_visible())
+                    for width in (1440,390):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        for theme in ("light","dark"):
+                            tab.evaluate("(theme) => document.documentElement.setAttribute('data-theme', theme)",theme)
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                finally:
+                    browser.close()

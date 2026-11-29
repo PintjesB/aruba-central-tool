@@ -3,9 +3,10 @@ from collections import Counter
 from .routing_fleet_review import FLEET_ROUTING_MODULES, routing_fleet
 from .workspace_ui import e, metrics, module_label, pretty, property_table, table, tr
 from .workspace_views import select, url
+from .fleet_variant_diff import variant_difference_view
 
 
-def routing_fleet_view(root, snapshot, bundle, persona, module="", identity=""):
+def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", left="", right=""):
     if not module:
         module = "vlan-interfaces"
     report = routing_fleet(bundle, persona, module, identity)
@@ -41,6 +42,8 @@ def routing_fleet_view(root, snapshot, bundle, persona, module="", identity=""):
                   [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
                       str(r["variant"]) if r["variant"] is not None else "Not established", link(r))
                    for r in rows], search=True)
+    body += variant_difference_view(root, {"snapshot":snapshot,"mode":"routing","persona":persona,
+                                          "fleet_module":module,"fleet_identity":identity}, variants, left, right)
     for variant in variants:
         body += f'<details><summary>Variant {variant["number"]} · {variant["devices"]} devices</summary>' + property_table(variant["body"]) + '</details>'
     return body + '</section>'
