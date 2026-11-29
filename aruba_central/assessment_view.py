@@ -17,6 +17,9 @@ def assessment_view(workspace, query):
     if query.get("mode") == "history":
         from .optimization_history import history_view
         return history_view(workspace, query)
+    if query.get("mode") == "architecture":
+        from .architecture_report_view import architecture_report_view
+        return architecture_report_view(workspace,query)
     if query.get("mode") == "customer-report":
         from .customer_assessment import report_view
         return report_view(workspace, query)
