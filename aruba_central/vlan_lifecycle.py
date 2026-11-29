@@ -40,3 +40,21 @@ def vlan_lifecycle(bundle,references,persona,identity,*,cohort=""):
     return {"rows":rows,"library":idx.target("Library","","layer2-vlan",identity),
             "effective_variants":len(variants),"uncertain_membership":len(uncertain),"counts":dict(Counter(r["status"] for r in rows)),
             "retirement_verified":False,"complete":False,"safe_to_apply":False}
+
+
+def vlan_target_review(lifecycle,identity,expected_name):
+    """Literal name and identity availability review, never a create decision."""
+    if not isinstance(expected_name,str) or not expected_name.strip() or len(expected_name)>128 or any(ord(c)<32 for c in expected_name):
+        raise ValueError("Choose a nonempty literal VLAN name")
+    def state(observation,protected=False):
+        if protected or identity=="1":return "protected_vlan_review"
+        if observation["state"]=="count_confirmed_absence":return "definition_not_observed"
+        if observation["state"]!="definition_observed":return "definition_unqualified"
+        name=observation.get("body",{}).get("name")
+        if not isinstance(name,str):return "name_unqualified"
+        return "literal_name_match" if name==expected_name else "literal_name_difference"
+    rows=[]
+    for row in lifecycle["rows"]:
+        observation=row["definition"]
+        rows.append({"scope":row["scope"],"name":observation.get("body",{}).get("name"),"state":state(observation,row["status"] in ("protected_svi","protected_default_vlan"))})
+    return {"rows":rows,"counts":dict(Counter(r["state"] for r in rows)),"library_state":state(lifecycle["library"],lifecycle["library"].get("body",{}).get("is-l3-vlan") is True),"expected_name":expected_name,"uncertain_membership":lifecycle["uncertain_membership"],"complete":False,"safe_to_apply":False}
