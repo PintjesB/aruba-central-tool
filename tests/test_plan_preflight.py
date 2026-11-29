@@ -170,3 +170,51 @@ class PlanPreflightTests(unittest.TestCase):
                          assignment_evidence(after,"layer2-vlan","20"))
         self.assertNotEqual(assignment_evidence(before,"layer2-vlan","20",contexts={("ACCESS_SWITCH","4")}),
                             assignment_evidence(after,"layer2-vlan","20",contexts={("ACCESS_SWITCH","4")}))
+
+
+    def test_transitive_prerequisites_detect_target_body_and_graph_changes(self):
+        from copy import deepcopy
+        from aruba_central.preflight_evidence import prerequisite_index, compare_transitive_prerequisites
+        before=fixture()
+        entry=before["results"]["ACCESS_SWITCH"]
+        def ref(source_module, source, target_module,target,scope="3",status="observed"):
+            return {"persona":"ACCESS_SWITCH","scope":scope,"source_view":"effective",
+                "source_module":source_module,"source":source,"target_module":target_module,
+                "target":target,"status":status,"path":["reference"]}
+        refs=[ref("roles","Guest","policies","Internet"),ref("policies","Internet","layer2-vlan","20"),
+              ref("layer2-vlan","20","roles","Guest"),ref("policies","Internet","layer2-vlan","10",scope="4")]
+        after=deepcopy(before)
+        after["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][2]["effective_view"]["profiles"]["20"]["name"]="Changed"
+        proposal={"module":"roles","identity":"Guest","persona":"ACCESS_SWITCH"}
+        report=compare_transitive_prerequisites(before,after,proposal,False,prerequisite_index(refs),prerequisite_index(refs))
+        self.assertEqual(report["before_edges"],3)
+        self.assertEqual(report["after_edges"],3)
+        self.assertEqual(report["target_contexts_checked"],2)
+        self.assertEqual([r["identity"] for r in report["changes"]],["20"])
+        self.assertFalse(report["removed_or_changed_edges"])
+        self.assertFalse(report["safe_to_apply"])
+        changed=deepcopy(refs)
+        changed[1]["status"]="conflicting_observation"
+        report=compare_transitive_prerequisites(before,after,proposal,False,prerequisite_index(refs),prerequisite_index(changed))
+        self.assertEqual(report["after_edges"],2)
+        self.assertTrue(report["removed_or_changed_edges"])
+        self.assertTrue(report["added_or_changed_edges"])
+        self.assertFalse(report["added_or_changed_edges"][0]["resolved"])
+        report=compare_transitive_prerequisites(before,after,proposal,False,prerequisite_index(refs),prerequisite_index(refs),limit=1)
+        self.assertTrue(report["truncated"])
+
+    def test_scope_membership_and_duplicate_inventory_changes_are_preserved(self):
+        from copy import deepcopy
+        from aruba_central.preflight_evidence import compare_profile_evidence
+        a=fixture()
+        b=deepcopy(a)
+        scope=b["results"]["ACCESS_SWITCH"]["scopes"][2]
+        scope["metadata"]={"siteId":200}
+        changes=compare_profile_evidence(a,b,"ACCESS_SWITCH","layer2-vlan","20",False)
+        self.assertEqual(len(changes),1)
+        self.assertEqual(changes[0]["view"],"scope")
+        b["results"]["ACCESS_SWITCH"]["scopes"].append({**scope,"metadata":{"siteId":300}})
+        changes=compare_profile_evidence(a,b,"ACCESS_SWITCH","layer2-vlan","20",False)
+        self.assertEqual(changes[0]["after"]["kind"],"ambiguous_scope")
+        b["results"]["ACCESS_SWITCH"]["scopes"].reverse()
+        self.assertEqual(compare_profile_evidence(a,b,"ACCESS_SWITCH","layer2-vlan","20",False),changes)
