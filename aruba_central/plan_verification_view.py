@@ -105,7 +105,11 @@ def prerequisite_change_detail(diff):
         detail+='<h4>Destination and recipient context changes</h4>'+table(("Context","Before","After"),[
             tr(e(r["persona"]+" / "+(r["scope"] or "Library")),context(r["before"]),context(r["after"]))
             for r in diff["context_changes"]])
-    if diff["truncated"] or diff.get("context_truncated"):
+    if diff.get("downstream_total"):
+        detail+='<h4>Downstream prerequisite changes</h4><p>'+str(diff["downstream_total"])+' changed dependency observations.</p>'+table(("Context","Source profile","Target / configured field","Before","After"),[
+            tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["source_module"]+" / "+r["source"]),target(r),e(pretty(r["before_status"])),e(pretty(r["after_status"])))
+            for r in diff["downstream_changes"]])
+    if diff["truncated"] or diff.get("context_truncated") or diff.get("downstream_truncated"):
         detail+='<p class="note">Review limit reached; see private evidence.</p>'
     return detail
 
