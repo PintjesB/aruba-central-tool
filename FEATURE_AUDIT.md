@@ -66,4 +66,11 @@ The read-only toolbox is feature-rich and regression-tested. Production configur
 - #539: literal IPv4/IPv6 HOST and NETWORK group-component comparisons, preserving unsupported and ambiguous items as unresolved.
 - Public Postman Configuration APIs collection metadata checked 2026-11-29: revision remains 2026-04-14T09:49:57Z (collection UID `32717089-1d8b9f9e-2137-4a7d-b735-1b3c06f87e70`). Metadata equality does not prove complete contract coverage; the release-note register is not an executable catalog.
 
+### Further offline qualification
+
+- #541: compare literal address components across observed exclusion chains and retain direct exclusion references; suppress contradictory definitions. Exclusion and inversion set evaluation remains unqualified.
+- #542: retain the exact root-to-cycle witness path within the same captured dependency context.
+- #543: validate the encoded continuation form size against the unchanged request limit; preserve manifest validation and fresh confirmation.
+- #544: report sanitized catalog input quality, rejected row categories and duplicate signatures; malformed or empty input remains unqualified.
+
 P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
