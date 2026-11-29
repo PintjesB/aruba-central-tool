@@ -1429,7 +1429,7 @@ def handler_for(workspace):
             # form pages or privacy settings may send an opaque/null Origin;
             # permit that only with same-origin fetch metadata and a CSRF token.
             origin_ok = origin == expected or (origin in (None, "null") and fetch_site == "same-origin")
-            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan")
+            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection")
                     or not origin_ok or fetch_site not in (None, "same-origin")):
                 self.reply("Forbidden: local session or origin check failed. Reopen the application.", 403)
                 return
@@ -1447,6 +1447,13 @@ def handler_for(workspace):
                 token = values.pop("csrf", [""])[0]
                 if not secrets.compare_digest(token.encode("utf-8"), workspace.csrf.encode("utf-8")):
                     self.reply("Forbidden: stale or invalid form token. Reopen the application.", 403)
+                    return
+                if self.path == root + "audit-collection":
+                    form={key:value[0] for key,value in values.items()}
+                    if set(form)!={"snapshot","collection"} or len(form["collection"])>16000:
+                        raise ValueError("Invalid audit collection form")
+                    from .audit_rule_collection_view import collection_view
+                    self.reply(collection_view(workspace,{"snapshot":form["snapshot"]},json.loads(form["collection"])))
                     return
                 if self.path == root + "verify-plan":
                     form = {key: value[0] for key, value in values.items()}
