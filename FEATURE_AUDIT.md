@@ -150,5 +150,7 @@ All listed PRs merged after CI. Tenant acceptance and operational behavior remai
 - #606: display recipient context changes and exact prerequisite paths, including compact VLAN ranges.
 - #607: trace downstream dependencies of the proposed profile within exact observed destination contexts.
 - #608: preserve observed assignment inventory while withholding destination qualification over contradictory independent reads.
+- #609: expose possible recipient overlap pairs in browser previews and private exports.
+- #610: show exact downstream prerequisite changes independently of direct rows and context counts.
 
 All listed changes merged after CI. Live tenant acceptance, applicability, operational verification and write/rollback qualification remain open.
