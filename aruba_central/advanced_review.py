@@ -1,5 +1,5 @@
 """Additional read-only engineering analyses. Never infer reference completeness."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from .central_tool import CONFIG_MODULES, canonical, profile_body, reference_candidates
 from .consolidation import scope_memberships
 
