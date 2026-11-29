@@ -1,7 +1,7 @@
 """Reusable JSON rule collection editor and bounded evaluation."""
 import json
 from .audit_rule_collections import evaluate_collection
-from .workspace_views import load,url
+from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,metrics
 from .history_view import private_export
 
@@ -23,6 +23,20 @@ def collection_view(workspace,query,document=None):
     if saved:
         body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="operation" value="delete"><input type="hidden" name="collection_id" value="{e(saved)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved collection</span></label><button>Delete collection</button></form></section>'
     body+='<p class="muted">Optional rule fields: scope (exact captured scope ID) and identity (exact profile name or ID). Unmatched scopes remain unavailable; review selectors before reuse on another customer.</p>'
+    if saved and document is not None:
+        from .config_app import audit_files,Workspace
+        previous=query.get("previous","")
+        choices=[(p.name,p.name) for p in audit_files(workspace.directory) if p.name!=name]
+        if choices:
+            body+=f'<section><h2>Compare audit history</h2><form method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="collection_id" value="{e(saved)}">'
+            body+=select("previous",[("","Choose earlier capture")]+choices,previous,"Earlier capture")+'<label><span><input type="checkbox" name="confirmed" value="yes" required> Same tenant</span></label><button>Compare audit results</button></form>'
+            if previous and query.get("confirmed")=="yes":
+                if previous not in dict(choices):raise ValueError("Unknown comparison capture")
+                from .audit_collection_history import compare_collection
+                report=compare_collection(Workspace(workspace.directory).reviewed_snapshot(previous),bundle,document,confirmed=True)
+                body+='<p>Literal outcome changes only; unpaired, missing and unqualified observations remain separate.</p>'+table(("Rule","Earlier state","Current state","Same outcome","Changed outcome","Unqualified"),[tr(e(r["name"]),e(pretty(r["before_state"])),e(pretty(r["after_state"])),str(r["transitions"].get("same_literal_outcome",0)),str(r["transitions"].get("literal_outcome_changed",0)),str(r["transitions"].get("comparison_unqualified",0))) for r in report["rules"]])
+                body+=private_export("private-audit-history",{"before":previous,"after":name,"report":report})
+            body+='</section>'
     if document is not None:
         report=evaluate_collection(bundle,document)
         body+=metrics([(pretty(k),v,"Rules") for k,v in report["rule_states"].items()])
