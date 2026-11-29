@@ -14,16 +14,18 @@ def combined_optimizer_view(workspace,query):
     comparison=query.get("compare","")
     if comparison not in ("","yes"):raise ValueError("Invalid comparison choice")
     if objective not in OBJECTIVES:raise ValueError("Unknown objective")
+    persona=query.get("persona","");module=query.get("module","")
+    modules=sorted({m for entry in bundle["results"].values() for m in entry["modules"]})
     propagation=query.get("propagation","exclude")
     if propagation not in ("exclude","review"):raise ValueError("Invalid propagation choice")
     body=intro("Combined consolidation scenario","Build a bounded greedy scenario using existing proposal validation. This is not globally optimal and does not authorize changes.",picker)
-    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="combined-optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+select("propagation",[("exclude","Exclude additional recipients"),("review","Include for explicit review")],propagation,"Propagation")+'<label><span><input type="checkbox" name="compare" value="yes" '+('checked' if comparison=='yes' else '')+'> Compare all three objectives</span></label><button>Build scenario</button></form></section>'
+    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="combined-optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+select("propagation",[("exclude","Exclude additional recipients"),("review","Include for explicit review")],propagation,"Propagation")+select("persona",[("","All functions")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")+select("module",[("","All families")]+[(m,m) for m in modules],module,"Family")+'<label><span><input type="checkbox" name="compare" value="yes" '+('checked' if comparison=='yes' else '')+'> Compare all three objectives</span></label><button>Build scenario</button></form></section>'
     if comparison=="yes":
-        scenarios=compare_objectives(workspace,name,bundle,allow_additional=propagation=="review")
+        scenarios=compare_objectives(workspace,name,bundle,allow_additional=propagation=="review",persona=persona,module=module)
         result=scenarios[objective]
         body+='<section><h2>Objective comparison</h2><p>Each scenario is separately bounded and validated. Additional recipient counts are proposal-device pairs, not distinct devices. No global optimum is established.</p>'+table(("Objective","Selected","Excluded","Conditional reduction","Additional pairs","Review"),[
-            tr(e(pretty(key)),str(len(s["selected"])),str(len(s["skipped"])),str(s["conditional_reduction"]),str(sum(row["additional"] for row in s["selected"])),f'<a href="{url(root,"assessment",snapshot=name,mode="combined-optimizer",objective=key,propagation=propagation)}">Open scenario</a>') for key,s in scenarios.items()])+'</section>'
-    else:result=combined_optimization(workspace,name,bundle,objective=objective,allow_additional=propagation=="review")
+            tr(e(pretty(key)),str(len(s["selected"])),str(len(s["skipped"])),str(s["conditional_reduction"]),str(sum(row["additional"] for row in s["selected"])),f'<a href="{url(root,"assessment",snapshot=name,mode="combined-optimizer",objective=key,propagation=propagation,persona=persona,module=module)}">Open scenario</a>') for key,s in scenarios.items()])+'</section>'
+    else:result=combined_optimization(workspace,name,bundle,objective=objective,allow_additional=propagation=="review",persona=persona,module=module)
     body+=metrics([("Selected proposals",len(result["selected"]),"Non-overlapping review gates"),("Conditional reduction",result["conditional_reduction"],"Definitions, excludes assignment objects"),("Alternatives checked",result["attempts"],"Bounded greedy search")])
     body+='<section><h2>Selected review scenario</h2>'+table(("Profile","Function","Placement","Additional recipients","Not confirmed matching","Conditional reduction"),[
         tr(e(r["module"]+" / "+r["identity"]),e(r["persona"]),e(r["placement"]),str(r["additional"]),str(r["additional_not_confirmed_matching"]),str(r["conditional_reduction"])) for r in result["selected"]],search=True)
