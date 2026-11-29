@@ -22,3 +22,11 @@ class AssignmentMatrixTests(unittest.TestCase):
         self.assertEqual([r["identity"] for r in report["rows"]],["30"])
         self.assertEqual([d["id"] for d in report["devices"]],["3"])
         self.assertGreater(report["all_devices"],report["device_total"])
+
+    def test_cohort_keeps_unknown_membership_separate(self):
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        report=assignment_matrix(data,"ACCESS_SWITCH","layer2-vlan",cohort="2")
+        self.assertEqual([d["id"] for d in report["devices"]],["3"])
+        self.assertEqual(report["uncertain_membership"],2)
+        with self.assertRaises(ValueError):assignment_matrix(data,"ACCESS_SWITCH","layer2-vlan",cohort="unknown")
