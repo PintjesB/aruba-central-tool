@@ -45,3 +45,11 @@ class CombinedOptimizerTests(unittest.TestCase):
             self.assertTrue(all(call.kwargs["allow_additional"] for call in run.call_args_list))
         with patch("aruba_central.combined_optimizer.snapshot_binding",side_effect=["same","changed"]),patch("aruba_central.combined_optimizer.combined_optimization",return_value=result):
             with self.assertRaises(ValueError):compare_objectives(Mock(),"capture",{})
+
+    def test_scenario_filters_exact_function_and_family(self):
+        from aruba_central.combined_optimizer import scenario_findings
+        bundle={"results":{"ACCESS_SWITCH":{"modules":{"roles":{},"layer2-vlan":{}}},"CAMPUS_AP":{"modules":{"roles":{}}}}}
+        rows=[{"persona":"ACCESS_SWITCH","module":"roles"},{"persona":"ACCESS_SWITCH","module":"layer2-vlan"},{"persona":"CAMPUS_AP","module":"roles"}]
+        self.assertEqual(scenario_findings(bundle,rows,"ACCESS_SWITCH","roles"),rows[:1])
+        self.assertEqual(scenario_findings(bundle,rows,module="roles"),[rows[0],rows[2]])
+        with self.assertRaises(ValueError):scenario_findings(bundle,rows,"CAMPUS_AP","layer2-vlan")
