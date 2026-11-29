@@ -661,7 +661,7 @@ function dependencyOrder(chosen){
  return {order:[...order,...blocked],blocked,relationships,complete:false};
 }
 function bulkReview(chosen){
- const known=new Map(),unknown=new Map(),touches=new Map(),library=new Map(),recipientTouches=new Map(),fallbacks=[];
+ const known=new Map(),unknown=new Map(),touches=new Map(),library=new Map(),recipientTouches=new Map(),uncertainTouches=new Map(),fallbacks=[];
  const collisions=[],seen=new Set(),stages={prepare:[],verify:[],cleanup:[]};
  const missing=[];
  const key=(...parts)=>JSON.stringify(parts);
@@ -684,7 +684,9 @@ function bulkReview(chosen){
  function recipients(f,items,map){
   for(const d of items||[]){
    map.set(key(f.persona,d.scope),{persona:f.persona,...d});
-   if(map===known)addTouch(recipientTouches,key(f.persona,f.module,touchIdentity(f),d.scope),f,'Selected proposals affect the same profile or atomic module at an observed device recipient');
+   const touchKey=key(f.persona,f.module,touchIdentity(f),d.scope);
+   if(map===known)addTouch(recipientTouches,touchKey,f,'Selected proposals affect the same profile or atomic module at an observed device recipient');
+   else{if(!uncertainTouches.has(touchKey))uncertainTouches.set(touchKey,new Set());uncertainTouches.get(touchKey).add(f.id);}
   }
  }
  for(const f of chosen){
@@ -724,11 +726,21 @@ function bulkReview(chosen){
   if(library.has(k))for(const id of library.get(k))collision(id,f.id,'Selected Library reuse overlaps a proposed Library promotion');
  }
  for(const f of fallbacks)if(touches.has(f.key))for(const id of touches.get(f.key))collision(id,f.id,'A selected proposal touches another proposal’s expected inherited definition');
+ const possible=new Map(),confirmed=new Set(collisions.map(c=>key(...[c.first,c.second].sort())));
+ for(const [touchKey,ids] of uncertainTouches){
+  const candidates=new Set([...ids,...(recipientTouches.get(touchKey)||[])]);
+  for(const a of ids)for(const b of candidates){
+   if(a===b)continue;
+   const pair=[a,b].sort(),pairKey=key(...pair);
+   if(!confirmed.has(pairKey))possible.set(pairKey,pair);
+  }
+ }
+ const possible_recipient_overlap_pairs=[...possible.values()].sort((a,b)=>key(...a).localeCompare(key(...b)));
  const dependency_order=dependencyOrder(chosen);
  const rank=new Map(dependency_order.order.map((id,i)=>[id,i]));
  for(const phase of ['prepare','verify'])stages[phase].sort((a,b)=>rank.get(a.id)-rank.get(b.id));
  stages.cleanup.sort((a,b)=>rank.get(b.id)-rank.get(a.id));
- return {known_recipients:[...known.values()],unknown_recipients:[...unknown.values()],collisions,missing_destinations:missing,stages,dependency_order,safe_to_apply:false};
+ return {known_recipients:[...known.values()],unknown_recipients:[...unknown.values()],collisions,possible_recipient_overlap_pairs,missing_destinations:missing,stages,dependency_order,safe_to_apply:false};
 }
 function selection(){
  const chosen=checks.filter(c=>c.checked&&!c.disabled).map(c=>{
@@ -787,6 +799,14 @@ function preview(){
  }
  const dep=review.dependency_order;
  const labels=new Map(chosen.map(f=>[f.id,f.module+' / '+f.identity+' ('+f.persona+')']));
+ if(review.possible_recipient_overlap_pairs.length){
+  const possible=el('details','');
+  possible.append(el('summary',review.possible_recipient_overlap_pairs.length+' possible recipient overlap pairs'),
+   el('p','Membership is unresolved for at least one proposal. Review these possible overlaps before manual changes; they are not confirmed export blockers.'));
+  const list=el('ul','');
+  for(const pair of review.possible_recipient_overlap_pairs)list.append(el('li',labels.get(pair[0])+' ↔ '+labels.get(pair[1])));
+  possible.append(list);summary.append(possible);
+ }
  summary.append(el('h3','Dependency-aware review order'),
   el('p',dep.relationships.length+' observed relationship(s) between selected profile identities. Prepare prerequisites before consumers; review cleanup in reverse order. Same-name evidence does not establish exact source identity.'));
  if(dep.relationships.length){
