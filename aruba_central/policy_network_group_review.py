@@ -91,7 +91,8 @@ def literal_ip_components(body, *, limit=2000):
     """Parse only literal address components, never the effective group set.
 
     Do not supply an omitted family, interpret default-host, VLAN overrides,
-    mixed families, inversion, exclusion or unrecognized fields. Ordered
+    inversion, exclusion or unrecognized fields. Explicit mixed-family lists
+    retain the address family of each literal item separately. Ordered
     occurrences and original values are retained. A partial component list
     cannot establish absence or containment of the effective match set.
     """
@@ -99,7 +100,7 @@ def literal_ip_components(body, *, limit=2000):
     from collections import Counter
     items=body.get("items")
     family_value=body.get("netdestination-type")
-    family={"IPV4_ONLY":4,"IPV6_ONLY":6}.get(family_value) if isinstance(family_value,str) else None
+    family={"IPV4_ONLY":4,"IPV6_ONLY":6,"IPV4_IPV6_MIXED":0}.get(family_value) if isinstance(family_value,str) else None
     result={"items":[],"unqualified":0,"truncated":False,"match_set_verified":False}
     if not isinstance(items,list):
         result["item_list_unqualified"]=True
@@ -124,7 +125,7 @@ def literal_ip_components(body, *, limit=2000):
             value=ipaddress.ip_address(item[field]) if kind=="HOST" else ipaddress.ip_network(item[field],strict=True)
             if kind=="NETWORK" and "/" not in item[field]:
                 raise ValueError("Explicit prefix required")
-            if value.version!=family:
+            if family and value.version!=family:
                 raise ValueError("Address family mismatch")
         except ValueError:
             result["unqualified"]+=1
@@ -133,7 +134,7 @@ def literal_ip_components(body, *, limit=2000):
         if kind=="NETWORK":
             low,high=int(value.network_address),int(value.broadcast_address)
         result["items"].append({"occurrence":occurrence,"index":item["index"],"kind":kind,
-            "value":item[field],"version":family,"low":low,"high":high})
+            "value":item[field],"version":value.version,"low":low,"high":high})
     return result
 
 
@@ -220,7 +221,13 @@ def literal_group_unions(references, *, limit=1000, comparison_limit=50000):
         if report["unqualified"] or report.get("item_list_unqualified") or report["truncated"] or not report["items"]:
             incomplete += 1
             continue
-        family = report["items"][0]["version"]
+        families={r["version"] for r in report["items"]}
+        # Mixed lists are not compared as a single numeric address space.
+        # Keep whole-list comparisons restricted to one explicitly declared family.
+        if len(families)!=1 or body.get("netdestination-type")=="IPV4_IPV6_MIXED":
+            incomplete+=1
+            continue
+        family=next(iter(families))
         merged = []
         for low, high in sorted((r["low"],r["high"]) for r in report["items"]):
             if merged and low <= merged[-1][1] + 1:
@@ -297,7 +304,8 @@ def explicit_exclusion_review(references,*,limit=1000):
             "match_set_verified":False,"safe_to_apply":False}
     def intervals(body):
         if (set(body)-{"name","description","netdestination-type","items","invert","preemptive-failover","exclude"}
-                or body.get("invert") is not False or body.get("preemptive-failover") is not False):
+                or body.get("invert") is not False or body.get("preemptive-failover") is not False
+                or body.get("netdestination-type") not in ("IPV4_ONLY","IPV6_ONLY")):
             return None
         parsed=literal_ip_components(body)
         if parsed["unqualified"] or parsed["truncated"] or parsed.get("item_list_unqualified") or not parsed["items"]:

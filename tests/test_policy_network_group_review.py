@@ -70,7 +70,7 @@ class LiteralGroupComponentTests(unittest.TestCase):
         self.assertEqual([item["index"] for item in result["items"]],[1,2])
         self.assertEqual(result["unqualified"],5)
         self.assertFalse(result["match_set_verified"])
-        self.assertEqual(literal_ip_components({**body,"netdestination-type":"IPV4_IPV6_MIXED"})["items"],[])
+        self.assertEqual([item["version"] for item in literal_ip_components({**body,"netdestination-type":"IPV4_IPV6_MIXED"})["items"]],[4,4,6])
         self.assertTrue(literal_ip_components(body,limit=1)["truncated"])
         self.assertEqual(literal_ip_components({**body,"netdestination-type":[]})["items"],[])
 
@@ -172,4 +172,18 @@ class LiteralGroupComponentTests(unittest.TestCase):
         self.assertFalse(explicit_exclusion_review(refs)["rows"])
         outer["definition"]["preemptive-failover"]=False
         inner["definition"]["exclude"]="outer"
+        self.assertFalse(explicit_exclusion_review(refs)["rows"])
+
+
+    def test_mixed_family_components_do_not_share_numeric_address_space(self):
+        from aruba_central.policy_network_group_review import literal_group_relationships,literal_group_unions,explicit_exclusion_review
+        def node(name,address):
+            return {"identity":name,"definition":{"netdestination-type":"IPV4_IPV6_MIXED","invert":False,
+                    "preemptive-failover":False,"items":[{"index":1,"type":"HOST","address":address}]}}
+        a,b,c=node("a","0.0.0.1"),node("b","::1"),node("c","0.0.0.1")
+        a["definition"]["exclude"]="c"
+        refs=[{"chain":[a,c]},{"chain":[b]}]
+        result=literal_group_relationships(refs)
+        self.assertEqual([(r["left"],r["right"]) for r in result["pairs"]],[("a","c")])
+        self.assertFalse(literal_group_unions(refs)["pairs"])
         self.assertFalse(explicit_exclusion_review(refs)["rows"])
