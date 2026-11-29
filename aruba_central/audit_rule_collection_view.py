@@ -12,8 +12,16 @@ def collection_view(workspace,query,document=None):
     if empty:return empty
     root,name,bundle,picker=loaded
     body=intro("Audit rule collections","Reuse declarative JSON checks across captures. Missing or contradictory evidence never becomes a compliance verdict.",picker)
+    from .local_audit_collections import list_collections,read_collection
+    saved=query.get("collection_id","")
+    if saved and document is None:
+        document=read_collection(workspace.directory,saved)
     payload=json.dumps(document if document is not None else EXAMPLE,indent=2,ensure_ascii=False)
-    body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button>Evaluate collection</button></form></section>'
+    body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
+        tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in list_collections(workspace.directory)],search=True)+'</section>'
+    body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button name="operation" value="evaluate">Evaluate collection</button><button name="operation" value="save">Save local copy</button></form></section>'
+    if saved:
+        body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="operation" value="delete"><input type="hidden" name="collection_id" value="{e(saved)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved collection</span></label><button>Delete collection</button></form></section>'
     if document is not None:
         report=evaluate_collection(bundle,document)
         body+=metrics([(pretty(k),v,"Rules") for k,v in report["rule_states"].items()])
