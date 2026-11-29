@@ -11,7 +11,8 @@ def private_export(kind, data):
     return ('<button type="button" data-private-report="' + e(json.dumps(payload, ensure_ascii=False))
             + '" data-filename="' + e(kind) + '.json">Export private report JSON</button>'
             + """<script>
-document.querySelectorAll('[data-private-report]').forEach(button=>{
+document.querySelectorAll('[data-private-report]:not([data-export-bound])').forEach(button=>{
+ button.setAttribute('data-export-bound','yes');
  button.addEventListener('click',()=>{
   const url=URL.createObjectURL(new Blob([button.dataset.privateReport],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download=button.dataset.filename;a.click();
