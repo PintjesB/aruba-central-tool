@@ -1288,6 +1288,23 @@ def policy_rule_detail(finding):
             for group,item in pairs],search=len(pairs)>30)
         if limited:
             detail += '<p class="note">Component comparison limit reached; additional relationships may exist.</p>'
+        from .policy_service_review import protocol_reference_relationships
+        protocols=[]
+        protocol_limited=False
+        for group in evidence:
+            report=protocol_reference_relationships(group["references"],limit=max(0,1000-len(protocols)))
+            protocols.extend((group,item) for item in report["pairs"])
+            protocol_limited|=report["truncated"]
+        if protocols or protocol_limited:
+            detail += '<h3>Referenced protocol-only service relationships</h3><p>Equal captured numeric protocol identifiers do not establish complete rule matching or equivalent service behavior.</p>'+table(
+                ("Contexts","Rule / service A","Rule / service B","IP protocol"),[
+                tr(str(len(group["locations"])),e(str(item["left_position"])+" / "+item["left_service"])+
+                   '<small>Captured index '+str(item["left_index"])+'</small>',
+                   e(str(item["right_position"])+" / "+item["right_service"])+
+                   '<small>Captured index '+str(item["right_index"])+'</small>',str(item["ip_protocol_number"]))
+                for group,item in protocols],search=len(protocols)>30)
+            if protocol_limited:
+                detail += '<p class="note">Protocol reference comparison limit reached.</p>'
         detail += raw(evidence,"Full private grouped service evidence (all locations)")
     if finding.get("network_group_evidence"):
         from .policy_network_group_review import grouped_network_group_evidence
