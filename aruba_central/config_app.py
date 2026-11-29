@@ -349,38 +349,59 @@ def compare_devices(bundle, persona, left, right, module=None):
         # Port IDs are device-specific. Expose them only on explicit selection.
         if not module and name in {"ethernet-interfaces", "vlan-interfaces", "portchannels"}:
             continue
-        by_scope = {s["scope"]: s["effective_view"] for s in data["scope_results"]}
-        a, b = by_scope.get(left, {}), by_scope.get(right, {})
-        if a.get("status") != "list_parsed" or b.get("status") != "list_parsed":
-            results.append({"module": name, "status": "unqualified", "differences": []})
-            continue
-        pa, pb = a["profiles"], b["profiles"]
+        from .standard_evidence import conflicting_profiles
+        records = [[row.get("effective_view", {}) for row in data["scope_results"] if row["scope"] == sid]
+                   for sid in (left, right)]
+        views = [items[0] if len(items) == 1 else {} for items in records]
+        views = [v if v.get("pagination_status") in (None, "complete", "pagination_exhausted")
+                 else {**v, "count_confirmed": False} for v in views]
+        profiles = [v.get("profiles", {}) if v.get("status") == "list_parsed" else {} for v in views]
+        counts = [v.get("status") == "list_parsed" and v.get("count_confirmed") is True for v in views]
+        direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {})
+        positives = [{identity for identity, sides in direct.get(sid, {}).get(name, {}).items()
+                      if sides.get("effective", {}).get("status") == "identity_observed"
+                      and isinstance(sides["effective"].get("profile"), dict)} for sid in (left, right)]
+        conflicts = [conflicting_profiles(bundle, persona, name, sid, v) for sid, v in zip((left, right), views)]
         diffs = []
-        for identity in sorted(pa.keys() | pb.keys()):
-            if identity not in pa or identity not in pb:
-                diffs.append({"identity": identity, "status": "left_only" if identity in pa else "right_only",
-                              "left": profile_body(pa[identity]) if identity in pa else None,
-                              "right": profile_body(pb[identity]) if identity in pb else None})
-                continue
-            fields = field_differences(profile_body(pa[identity]), profile_body(pb[identity]))
+        qualified_differences = 0
+        unqualified = not all(counts) or any(v.get("status") != "list_parsed" for v in views)
+        for identity in sorted(set(profiles[0]) | set(profiles[1]) | positives[0] | positives[1]):
+            raw_a, raw_b = [p.get(identity) for p in profiles]
+            bodies = [profile_body(v) if isinstance(v, dict) else None for v in (raw_a, raw_b)]
             detail = individual_effective_comparison(bundle, persona, left, right, name, identity)
-            if fields or detail["fields"]:
-                result = {"identity": identity, "status": "different" if fields else "individual_detail_difference",
-                          "fields": fields}
-                if detail["left_status"] != "not_collected" or detail["right_status"] != "not_collected":
-                    result["individual"] = detail
-                diffs.append(result)
-            elif (detail["fields"] is None
-                  and (detail["left_status"] == "identity_observed" or detail["right_status"] == "identity_observed")):
-                # Show one-sided detail only when it adds evidence not already
-                # present in that scope's collection. Do not call it a difference.
-                if ((detail["left"] is not None and field_differences(profile_body(pa[identity]), detail["left"]))
-                        or (detail["right"] is not None and field_differences(profile_body(pb[identity]), detail["right"]))):
-                    diffs.append({"identity": identity, "status": "individual_comparison_unavailable",
-                                  "fields": fields, "individual": detail})
-        comparison_status = ("different" if any(d["status"] != "individual_comparison_unavailable" for d in diffs)
-                             else "unqualified" if diffs else "exact_match")
-        results.append({"module": name, "status": comparison_status, "differences": diffs})
+            states = ["individual_conflict" if identity in conflict else "ambiguous_collection" if len(items) > 1
+                      else "observed" if body is not None else "individual_only" if identity in positive
+                      else "count_confirmed_absent" if counted else "unqualified"
+                      for conflict, items, body, positive, counted in zip(conflicts, records, bodies, positives, counts)]
+            evidence = {"left_state": states[0], "right_state": states[1],
+                        "left_conflict": conflicts[0].get(identity), "right_conflict": conflicts[1].get(identity)}
+            row = {"identity": identity, "left": bodies[0], "right": bodies[1], "presence": evidence}
+            if any(state in ("individual_conflict", "ambiguous_collection", "individual_only", "unqualified") for state in states):
+                row["status"] = "individual_evidence_conflict" if "individual_conflict" in states else "presence_unqualified"
+                unqualified = True
+                if detail["left"] is not None or detail["right"] is not None:
+                    row["individual"] = detail
+                diffs.append(row)
+                continue
+            if states[0] != states[1]:
+                row["status"] = "left_only" if states[0] == "observed" else "right_only"
+                qualified_differences += 1
+                diffs.append(row)
+            elif states[0] == "observed":
+                fields = field_differences(*bodies)
+                if fields:
+                    row.update(status="different", fields=fields)
+                    qualified_differences += 1
+                    if detail["left_status"] != "not_collected" or detail["right_status"] != "not_collected":
+                        row["individual"] = detail
+                    diffs.append(row)
+        comparison_status = "different" if qualified_differences else "unqualified" if unqualified else "exact_match"
+        results.append({"module": name, "status": comparison_status, "differences": diffs,
+                        "left_collection_status": views[0].get("status", "not_collected"),
+                        "right_collection_status": views[1].get("status", "not_collected"),
+                        "left_count_confirmed": counts[0], "right_count_confirmed": counts[1],
+                        "left_collection_records": len(records[0]), "right_collection_records": len(records[1]),
+                        "unqualified_evidence": unqualified})
     return results
 
 

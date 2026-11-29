@@ -1873,13 +1873,19 @@ def comparison_view(workspace, query):
             counts = Counter(r["status"] for r in result)
             labels = dict(devices)
             body += metrics([("Different modules", counts["different"], "Exact captured differences"),
-                             ("Identical modules", counts["exact_match"], "No captured differences"),
-                             ("Not comparable", counts["unqualified"], "Incomplete evidence")])
+                             ("Matching counted modules", counts["exact_match"], "Count-confirmed collections without contradictions"),
+                             ("Not comparable", counts["unqualified"], "Incomplete evidence"),
+                             ("Modules with evidence gaps", sum(r["unqualified_evidence"] for r in result), "Includes modules with observed differences")])
             rows = []
             for r in result:
                 for d in r["differences"]:
                     detail = diff_table(d["fields"], labels[left], labels[right]) if "fields" in d else (
                         '<h3>' + e(labels[left]) + '</h3>' + property_table(d.get("left")) + '<h3>' + e(labels[right]) + '</h3>' + property_table(d.get("right")))
+                    if "presence" in d:
+                        presence = d["presence"]
+                        detail = table(("Device", "Collection / individual evidence"), [
+                            tr(e(labels[left]), e(pretty(presence["left_state"]))),
+                            tr(e(labels[right]), e(pretty(presence["right_state"])))]) + detail
                     if "individual" in d:
                         evidence = d["individual"]
                         detail = '<h3>Collection comparison</h3>' + detail
@@ -1893,7 +1899,11 @@ def comparison_view(workspace, query):
                             if evidence[side] is not None:
                                 detail += property_table(evidence[side])
                     rows.append(tr(e(module_label(r["module"])), e(d["identity"]), status(d["status"]), inspect(d["identity"], detail + raw(d))))
-            body += '<section><h2>Differences</h2>' + table(("Module", "Profile", "Result", ""), rows, search=True) + '</section>'
+            body += '<section><h2>Module evidence</h2>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
+                tr(e(module_label(r["module"])), status(r["status"]), e(pretty(r["left_collection_status"])), e(pretty(r["right_collection_status"])),
+                   e(("Confirmed" if r["left_count_confirmed"] else "Unverified") + " / " + ("Confirmed" if r["right_count_confirmed"] else "Unverified")))
+                for r in result], search=True) + '</section>'
+            body += '<section><h2>Differences and evidence gaps</h2>' + table(("Module", "Profile", "Result", ""), rows, search=True) + '</section>'
             body += raw([{k: v for k, v in r.items() if k != "differences"} for r in result], "All module comparison states")
     return page("Compare devices", body, workspace.nav(name))
 
