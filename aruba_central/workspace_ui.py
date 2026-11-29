@@ -655,7 +655,7 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .data-grid { min-width: 0; }
 .table-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; font-size: 13px; }
-.data-grid[data-narrow-grid]:not([data-paginated]) {width:fit-content;max-width:100%;min-width:min(100%,280px)}
+.data-grid[data-narrow-grid]:not([data-paginated]) {width:fit-content;max-width:min(100%,760px);min-width:min(100%,280px)}
 .data-grid[data-narrow-grid][data-paginated] {max-width:760px}
 .data-grid[data-narrow-grid] > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td) {padding:7px 12px}
 .data-grid[data-narrow-grid] > .table-scroll > table {table-layout:auto}
