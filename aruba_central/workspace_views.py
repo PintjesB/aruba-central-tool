@@ -2076,6 +2076,9 @@ def inventory_view(workspace, query):
     if query.get("mode") == "topology":
         from .scope_topology_view import scope_topology_view
         return scope_topology_view(workspace,query)
+    if query.get("mode") == "vlan-lifecycle":
+        from .vlan_lifecycle_view import vlan_lifecycle_view
+        return vlan_lifecycle_view(workspace,query)
     if query.get("mode") == "routing":
         from .routing_review_view import routing_review_view
         return routing_review_view(workspace, query)
