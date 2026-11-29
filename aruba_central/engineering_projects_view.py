@@ -10,7 +10,26 @@ def projects_view(workspace,query):
     root,name,bundle,picker=loaded
     body=intro("Engineering projects","Save validated review selections and notes locally. Reopen against their original snapshot binding; no execution state is stored.",picker)
     hidden=f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
-    body+=f'<section><h2>Create project</h2><form method="post" action="{e(root+"save-project")}">{hidden}<label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000" rows="3"></textarea></label><label>Selection manifest JSON<textarea name="manifest" maxlength="14000" rows="6" required></textarea></label><button>Save engineering project</button></form><p>Use a downloaded consolidation selection manifest, including one from the combined optimizer.</p></section>'
+    body+=f'<section><h2>Create project</h2><form method="post" id="create-project-form" action="{e(root+"save-project")}">{hidden}<label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000" rows="3"></textarea></label><label>Import private selection JSON (optional)<input id="project-selection-file" type="file" accept=".json,application/json"></label><p id="project-import-status" role="status"></p><label>Selection manifest JSON<textarea name="manifest" maxlength="14000" rows="6" required></textarea></label><button>Save engineering project</button></form><p>Use a downloaded consolidation selection manifest, including one from the combined optimizer.</p></section>'
+    body+="""<script>
+    (()=>{
+      const input=document.getElementById('project-selection-file'),form=document.getElementById('create-project-form'),status=document.getElementById('project-import-status');
+      input.addEventListener('change',async()=>{
+        status.textContent='';
+        try{
+          const file=input.files[0];
+          if(!file||file.size>32*1024*1024)throw Error();
+          const data=JSON.parse(await file.text());
+          const selection=data&&data.kind==='consolidation_selection'?data:data&&data.selection_manifest;
+          if(!selection||selection.kind!=='consolidation_selection')throw Error();
+          const payload=JSON.stringify(selection);
+          if(new TextEncoder().encode(payload).length>14000)throw Error();
+          form.elements.manifest.value=payload;
+          status.textContent='Selection loaded. Save to validate against the exact original capture.';
+        }catch(error){status.textContent='Invalid or oversized selection file. Existing form contents were retained.';}
+      });
+    })();
+    </script>"""
     rows=[]
     records=list_projects(workspace.directory)
     for r in records:
@@ -48,6 +67,8 @@ def projects_view(workspace,query):
                         return e(finding.get("module","")+" / "+finding.get("identity",row["id"]))
                     body+=table(("Proposal","Change","Baseline destination","Current destination"),[tr(label(row),e(pretty(row["state"])),e(row["before"] or "None"),e(row["after"] or "None")) for row in comparison["rows"]],search=True)
         if report["state"]=="review_gates_passed":
+            from .history_view import private_export
+            body+=private_export("private-project-selection",{"selection_manifest":selected["manifest"]})
             body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=selected["manifest"]["snapshot"],mode="projects",project=identity)}">Open original capture</a></p>'
             body+=f'<p><a class="button" href="{url(root,"project-review-xlsx",project=identity)}">Export reconstructed project to Excel</a></p>'
             from .config_app import audit_files
