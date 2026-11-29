@@ -51,8 +51,8 @@ def qualify_reference_edges(bundle, references, effective):
     library = (bundle.get("library") or {}).get("modules", {})
     # Index committed views as well as effective views. A committed direct
     # read does not qualify an effective observation, or the reverse.
-    local = {persona: {module: {r["scope"]: r.get("local_view", {})
-                               for r in data["scope_results"]}
+    from .advanced_review import unique_scope_views
+    local = {persona: {module: unique_scope_views(data["scope_results"], "local_view")
                        for module, data in entry["modules"].items()}
              for persona, entry in bundle["results"].items()}
     cache = {}
@@ -221,7 +221,20 @@ def qualify_reference_edges(bundle, references, effective):
                 target_status = "schema_unresolved"
             ref["target_individual_status"] = target_status or "unqualified"
         target_conflict = contradiction(persona, sid, ref["target_module"], ref["target"], target_side)
-        if source_conflict or target_conflict:
+        source_collection = (library.get(ref["source_module"], {}) if persona == "Library" else
+            (local if side == "local" else effective).get(persona, {}).get(ref["source_module"], {}).get(sid, {}))
+        target_collection = (library.get(ref["target_module"], {}) if persona == "Library" else
+            effective.get(persona, {}).get(ref["target_module"], {}).get(sid, {}))
+        source_ambiguous = source_collection.get("status") == "ambiguous_collection"
+        target_ambiguous = target_collection.get("status") == "ambiguous_collection"
+        if source_ambiguous or target_ambiguous:
+            ref["previous_status"] = ref["status"]
+            ref["status"] = "conflicting_observation"
+            ref["collection_conflict"] = True
+            ref["source_collection_ambiguous"] = source_ambiguous
+            ref["target_collection_ambiguous"] = target_ambiguous
+            ref["target_evidence"] = "ambiguous_collection"
+        elif source_conflict or target_conflict:
             ref["previous_status"] = ref["status"]
             ref["status"] = "conflicting_observation"
             ref["collection_conflict"] = True
