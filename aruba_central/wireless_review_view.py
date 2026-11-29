@@ -28,7 +28,7 @@ def wireless_review_view(workspace, query):
     body += '<section>'+controls+'<p class="note">Captured SSID and reference evidence does not establish client authentication, authorization, broadcast availability or actual traffic forwarding.</p></section>'
     if not device:
         from .access_fleet_view import fleet_view
-        body += fleet_view(root,name,bundle,persona,"wireless")
+        body += fleet_view(root,name,bundle,persona,"wireless",query=query)
         return page("Scopes",body,workspace.nav(name))
     result = wireless_review(bundle,persona,device,workspace.advanced_snapshot(bundle)["references"])
     all_rows = result["rows"]
