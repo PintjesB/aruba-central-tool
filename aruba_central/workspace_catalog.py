@@ -54,6 +54,16 @@ WORKBENCHES = (
 
 # Secondary workflows searchable without expanding default dashboard cards.
 QUICK_WORKBENCHES = (
+    ("scopes", "Configuration topology", "scopes", "Explore captured scope membership and assignment observations.", "topology inheritance site group", {"mode":"topology"}),
+    ("library", "Library assignment matrix", "assignments", "Compare Library profile bodies across captured device contexts.", "heatmap device profile visibility matrix", {"mode":"assignment-matrix"}),
+    ("assessment", "Configuration placement optimizer", "advisor", "Rank candidate placements against explicit review objectives.", "optimization consolidation architecture", {"mode":"optimizer"}),
+    ("assessment", "Custom configuration audit", "shield", "Evaluate typed literal field expectations in captured profiles.", "security audit rule compliance", {"mode":"audit-rules"}),
+    ("advanced", "Policy flow analyzer", "shield", "Investigate hypothetical role and transport predicates.", "traffic flow tcp udp acl policy", {"workflow":"flow"}),
+    ("scopes", "VLAN lifecycle review", "routing", "Review VLAN definitions, references, SVI protection and monitoring.", "vlan usage retirement lifecycle", {"mode":"vlan-lifecycle"}),
+    ("advanced", "Port profile designer", "advanced", "Compare chosen shared fields across exact selected interfaces.", "port template reusable interface profile", {"workflow":"port-designer"}),
+    ("drift", "Profile history timeline", "drift", "Track exact captured profile evidence through multiple snapshots.", "profile history changes timeline", {"mode":"timeline"}),
+    ("assessment", "Network architecture documentation", "report", "Generate private printable captured configuration inventory.", "documentation architecture report pdf", {"mode":"architecture"}),
+    ("library", "Network group definitions", "library", "Inspect address group definitions, exclusion chains and literal relationships.", "address object network group exclusions", {"mode":"network-groups"}),
     ("advanced", "Scope precedence review", "sources", "Inspect observed higher-scope shadowing and conflicts.", "shadow inheritance override precedence", {"workflow":"shadow"}),
     ("advanced", "Policy variants", "compare", "Compare same-identity effective policy variants.", "policy differences cross function", {"workflow":"variants"}),
     ("advanced", "Policy rule review", "shield", "Investigate ordered rule conditions, overlaps and policy groups.", "acl rules security predicates", {"workflow":"rules"}),
