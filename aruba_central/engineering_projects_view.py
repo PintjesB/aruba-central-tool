@@ -1,6 +1,6 @@
 """Private saved engineering project worklist."""
 import json
-from .engineering_projects import list_projects,project_review
+from .engineering_projects import list_projects,project_review,compare_projects
 from .workspace_views import load,url
 from .workspace_ui import e,page,intro,table,tr,pretty,property_table
 
@@ -30,6 +30,23 @@ def projects_view(workspace,query):
                 tr("Parent" if r["id"]==selected.get("parent") else "Revision",f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project=r["id"])}">{e(r["name"])}</a>',e(r["manifest"].get("snapshot","Unknown"))) for r in related])
         body+=f'<details><summary>Create independent revision</summary><p>Save a new independently validated selection. The original project is not modified; lineage is not proof of equivalent configuration.</p><form method="post" action="{e(root+"save-project")}">{hidden}<input type="hidden" name="parent" value="{e(identity)}"><label>Revision name<input name="name" maxlength="100" value="{e(selected["name"])}" required></label><label>Review notes<textarea name="note" rows="3" maxlength="2000"></textarea></label><label>Selection manifest JSON<textarea name="manifest" rows="6" maxlength="14000" required>{e(json.dumps(selected["manifest"],ensure_ascii=False))}</textarea></label><button>Save revision</button></form></details>'
         body+='<label>Original selection manifest<textarea readonly rows="8">'+e(json.dumps(selected["manifest"],indent=2,ensure_ascii=False))+'</textarea></label>'
+        choices=[(r["id"],r["name"]+" / "+r["manifest"].get("snapshot","Unknown")) for r in records if r["id"]!=identity]
+        if choices:
+            from .workspace_views import select
+            other=query.get("compare","")
+            body+=f'<h3>Compare saved selections</h3><form method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="projects"><input type="hidden" name="project" value="{e(identity)}">'
+            body+=select("compare",[("","Choose project")]+choices,other,"Baseline project")+'<button>Compare selections</button></form>'
+            if other:
+                baseline=next((r for r in records if r["id"]==other and r["id"]!=identity),None)
+                if baseline is None:raise ValueError("Unknown comparison project")
+                comparison=compare_projects(workspace,baseline,selected)
+                body+='<p>'+e(pretty(comparison["state"]))+' · Both selections must independently validate against the same exact snapshot before comparing proposal IDs.</p>'
+                if comparison["rows"]:
+                    definitions={f["id"]:f for f in workspace.consolidation_snapshot(workspace.reviewed_snapshot(selected["manifest"]["snapshot"]))}
+                    def label(row):
+                        finding=definitions.get(row["id"],{})
+                        return e(finding.get("module","")+" / "+finding.get("identity",row["id"]))
+                    body+=table(("Proposal","Change","Baseline destination","Current destination"),[tr(label(row),e(pretty(row["state"])),e(row["before"] or "None"),e(row["after"] or "None")) for row in comparison["rows"]],search=True)
         if report["state"]=="review_gates_passed":
             body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=selected["manifest"]["snapshot"],mode="projects",project=identity)}">Open original capture</a></p>'
             from .config_app import audit_files

@@ -67,3 +67,24 @@ def delete_project(directory,identity):
     path=project_path(directory,identity)
     if path.is_symlink() or not path.is_file():raise ValueError("Unknown project")
     path.unlink()
+
+
+def compare_projects(workspace,baseline,candidate):
+    before=project_review(workspace,baseline)
+    after=project_review(workspace,candidate)
+    a,b=baseline["manifest"],candidate["manifest"]
+    same_binding=a.get("snapshot")==b.get("snapshot") and a.get("snapshot_binding")==b.get("snapshot_binding")
+    result={"baseline_state":before["state"],"candidate_state":after["state"],"same_snapshot_binding":same_binding,"rows":[],"counts":{},"safe_to_apply":False}
+    if before["state"]!="review_gates_passed" or after["state"]!="review_gates_passed":
+        result["state"]="selection_unverified";return result
+    if not same_binding:
+        result["state"]="different_snapshot_bindings";return result
+    from collections import Counter
+    old={s["id"]:s["destination"] for s in a["selections"]}
+    new={s["id"]:s["destination"] for s in b["selections"]}
+    for identity in sorted(old.keys()|new.keys()):
+        state="added" if identity not in old else "removed" if identity not in new else "destination_changed" if old[identity]!=new[identity] else "unchanged"
+        result["rows"].append({"id":identity,"state":state,"before":old.get(identity),"after":new.get(identity)})
+    result["counts"]=dict(Counter(row["state"] for row in result["rows"]))
+    result["state"]="literal_selection_comparison"
+    return result
