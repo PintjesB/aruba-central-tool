@@ -2079,6 +2079,9 @@ def library_view(workspace, query):
 
 
 def inventory_view(workspace, query):
+    if query.get("mode") == "prospective":
+        from .prospective_inheritance_view import prospective_view
+        return prospective_view(workspace,query)
     if query.get("mode") == "topology":
         from .scope_topology_view import scope_topology_view
         return scope_topology_view(workspace,query)
