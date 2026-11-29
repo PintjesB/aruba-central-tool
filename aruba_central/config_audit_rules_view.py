@@ -28,7 +28,7 @@ def audit_rules_view(workspace,query):
     body+=f'<label>Expected JSON value<input name="expected" value="{e(value)}" maxlength="4096"></label><button>Evaluate rule</button></form><p><small>Examples: true, 20, "Guest". Use / to select nested fields or a numeric array index. No scripts or regex are evaluated.</small></p></section>'
     if path and module:
         if len(value)>4096:raise ValueError("Expected value too large")
-        expected=json.loads(value) if operator in ("equals","not_equals") else None
+        expected=json.loads(value) if operator not in ("present","absent") else None
         result=audit_rule(bundle,persona,module,path,operator,expected,scope=scope,identity=identity)
         body+=metrics([("Selected devices",result["selected_devices"],"Observed cohort members"),("Uncertain membership",result["uncertain_membership"],"Excluded from literal checks")])
         body+=metrics([(pretty(k),v,"Captured observations") for k,v in sorted(result["counts"].items())])

@@ -1,11 +1,16 @@
 """Evaluate explicit customer-defined rules against captured effective bodies."""
 import json
+import math
 from collections import Counter
 from .destination_review import DestinationEvidence
 from .central_tool import canonical
 
 MISSING=object()
-OPERATORS=("equals","not_equals","present","absent")
+NUMERIC_OPERATORS=("less_than","at_most","greater_than","at_least")
+OPERATORS=("equals","not_equals","present","absent",*NUMERIC_OPERATORS)
+
+def finite_number(value):
+    return type(value) is int or type(value) is float and math.isfinite(value)
 def parse_path(value):
     if not isinstance(value,str) or len(value)>512:raise ValueError("Invalid path")
     parts=value.split("/")
@@ -22,6 +27,7 @@ def read_path(body,path):
 def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope="",identity=""):
     if persona not in bundle["results"] or operator not in OPERATORS:raise ValueError("Unknown rule selection")
     if not 1<=limit<=10000:raise ValueError("Invalid limit")
+    if operator in NUMERIC_OPERATORS and not finite_number(value):raise ValueError("Expected a finite numeric threshold")
     parts=parse_path(path)
     index=DestinationEvidence(bundle)
     entry=bundle["results"][persona]
@@ -57,6 +63,11 @@ def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope
             if operator=="present":state="matches_rule" if actual is not MISSING else "literal_field_not_present"
             elif operator=="absent":state="matches_literal_absence" if actual is MISSING else "does_not_match_rule"
             elif actual is MISSING:state="field_unavailable"
+            elif operator in NUMERIC_OPERATORS:
+                if not finite_number(actual):state="numeric_value_unqualified"
+                else:
+                    matches={"less_than":actual<value,"at_most":actual<=value,"greater_than":actual>value,"at_least":actual>=value}[operator]
+                    state="matches_rule" if matches else "does_not_match_rule"
             else:
                 equal=canonical(actual)==canonical(value)
                 state="matches_rule" if equal==(operator=="equals") else "does_not_match_rule"

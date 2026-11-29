@@ -1,7 +1,7 @@
 """Portable, declarative rule collections; no executable expressions."""
 import json
 from collections import Counter
-from .config_audit_rules import audit_rule,parse_path,OPERATORS
+from .config_audit_rules import audit_rule,parse_path,OPERATORS,NUMERIC_OPERATORS,finite_number
 
 def validate_collection(document):
     if not isinstance(document,dict) or set(document)!={"schema","kind","name","rules"} or type(document["schema"]) is not int or document["schema"]!=1 or document["kind"]!="configuration_audit_rules":
@@ -24,6 +24,7 @@ def validate_collection(document):
         try:encoded=json.dumps(rule["expected"],allow_nan=False)
         except (TypeError,ValueError):raise ValueError("Expected value must be finite JSON") from None
         if len(encoded)>4096:raise ValueError("Expected value too large")
+        if rule["operator"] in NUMERIC_OPERATORS and not finite_number(rule["expected"]):raise ValueError("Expected a finite numeric threshold")
         if rule["operator"] in ("present","absent") and rule["expected"] is not None:
             raise ValueError("Presence checks require null expected value")
     return document

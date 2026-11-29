@@ -26,3 +26,12 @@ class ConfigAuditRuleTests(unittest.TestCase):
         data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][2]["effective_view"]["count_confirmed"]=True
         result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",99,scope="3",identity="99")
         self.assertEqual(result["rows"][0]["status"],"profile_count_confirmed_absent")
+
+    def test_numeric_thresholds_do_not_coerce_values(self):
+        data=fixture()
+        result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","at_least",20,identity="20")
+        self.assertEqual(result["counts"]["matches_rule"],2)
+        result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","less_than",20,identity="20")
+        self.assertEqual(result["counts"]["does_not_match_rule"],2)
+        with self.assertRaises(ValueError):audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","at_least",True)
+        with self.assertRaises(ValueError):audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","at_least",float("nan"))
