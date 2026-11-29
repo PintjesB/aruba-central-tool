@@ -136,3 +136,28 @@ def destination_prerequisite_review(bundle,finding,destination,recipients,*,inde
     return {"references":rows,"counts":dict(counts),"contexts":len(contexts),
             "proposed_body_observed":isinstance(body,dict),"truncated":truncated,
             "complete":False,"safe_to_apply":False}
+
+
+def destination_options_review(bundle,finding,*,option_limit=12,reference_limit=1000):
+    """Bounded, lazy inspector summaries for available review destinations."""
+    if not finding.get("preview_selectable"):
+        return {"options":[],"truncated":False}
+    action=finding["action"]
+    candidates=[]
+    if action in ("promote_local","reuse_library") and not any(
+            row.get("destination")=="library" for row in finding.get("blocked_destinations",[])):
+        candidates.append(("Library",{"kind":"library"}))
+    if action=="promote_local":
+        candidates.extend((row.get("name") or row["scope"],row) for row in finding.get("placement_options",[]))
+    if action=="remove_override":
+        candidates.append(("Retained effective configuration",None))
+    index=DestinationEvidence(bundle)
+    options=[]
+    for label,destination in candidates[:option_limit]:
+        review=destination_prerequisite_review(bundle,finding,destination,finding["recipient_evidence"],
+                                               index=index,limit=reference_limit)
+        problems=[row for row in review["references"] if row["status"]!="definition_observed"]
+        options.append({"label":label,"destination":destination,"contexts":review["contexts"],
+                        "counts":review["counts"],"examples":problems[:10],
+                        "truncated":review["truncated"],"additional_examples":max(0,len(problems)-10)})
+    return {"options":options,"truncated":len(candidates)>option_limit}
