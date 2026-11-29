@@ -87,3 +87,28 @@ class ExplicitPredicateTests(unittest.TestCase):
         self.assertIn("Cross-policy explicit transport predicates",policy_sequence_detail(result))
         self.assertFalse(compare_sequence(parsed,view,conflicts={"a":{}})["explicit_predicate_pairs"])
         self.assertTrue(compare_sequence(parsed,view,limit=0)["explicit_predicate_truncated"])
+
+
+    def test_combined_two_axis_port_coverage_preserves_holes_and_action_differences(self):
+        a=rule(10,source=(1,5),destination=(10,20))
+        b=rule(20,source=(6,10),destination=(10,15),action="ACTION_DENY")
+        c=rule(30,source=(6,10),destination=(16,20))
+        later=rule(40,source=(1,10),destination=(10,20),role="Guest")
+        result=explicit_predicate_review([later,c,b,a])["combined_port_coverage"]
+        self.assertEqual(len(result["findings"]),1)
+        self.assertEqual(result["findings"][0]["earlier_positions"],[10,20,30])
+        self.assertFalse(result["findings"][0]["all_witness_actions_match_later"])
+        self.assertFalse(result["safe_to_apply"])
+        c["condition"]["transport-fields"]["destination-port"]["min"]=17
+        self.assertFalse(explicit_predicate_review([a,b,c,later])["combined_port_coverage"]["findings"])
+        c["condition"]["transport-fields"]["destination-port"]["min"]=16
+        c["condition"]["source"]={"type":"ADDRESS_ROLE","role":"Other"}
+        self.assertFalse(explicit_predicate_review([a,b,c,later])["combined_port_coverage"]["findings"])
+        self.assertTrue(explicit_predicate_review([a,b,c,later],comparison_limit=1)["combined_port_coverage"]["truncated"])
+        self.assertFalse(explicit_predicate_review([rule(1),later])["combined_port_coverage"]["findings"])
+
+    def test_combined_coverage_is_rendered_in_policy_inspector(self):
+        rules=[rule(1,source=(0,9)),rule(2,source=(10,19)),rule(3,source=(0,19))]
+        html=policy_rule_detail({**rule_review("policies",policy(rules)),"locations":[]})
+        self.assertIn("Combined earlier port coverage",html)
+        self.assertIn("All match later action",html)
