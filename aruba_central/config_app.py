@@ -1489,7 +1489,7 @@ def handler_for(workspace):
                         delete_collection(workspace.directory,form["collection_id"])
                         query={"snapshot":form["snapshot"],"mode":"audit-collections"}
                     else:
-                        if operation not in ("evaluate","save") or set(form)!={"snapshot","collection"} or len(form["collection"])>16000:
+                        if operation not in ("evaluate","save") or set(form)!={"snapshot","collection"} or len(form["collection"].encode("utf-8"))>16000:
                             raise ValueError("Invalid audit collection form")
                         document=json.loads(form["collection"])
                         if operation=="evaluate":

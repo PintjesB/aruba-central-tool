@@ -16,3 +16,19 @@ class LocalAuditCollectionsTests(unittest.TestCase):
             with self.assertRaises(ValueError):save_collection(d,doc)
             delete_collection(d,identity)
             self.assertEqual(list_collections(d),[])
+
+
+    def test_symlinks_and_oversized_utf8_documents_are_rejected(self):
+        from aruba_central.local_audit_collections import path_for
+        with tempfile.TemporaryDirectory() as d:
+            identity="a"*32
+            target=Path(d)/"outside"
+            target.write_text("{}")
+            try:path_for(d,identity).symlink_to(target)
+            except OSError:self.skipTest("Symlinks unavailable")
+            with self.assertRaises(ValueError):read_collection(d,identity)
+            with self.assertRaises(ValueError):delete_collection(d,identity)
+            self.assertTrue(target.exists())
+            doc=deepcopy(EXAMPLE)
+            doc["rules"]=[{**doc["rules"][0],"name":"Rule"+str(i),"expected":"é"*600} for i in range(20)]
+            with self.assertRaises(ValueError):save_collection(d,doc)
