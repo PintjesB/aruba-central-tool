@@ -16,3 +16,15 @@ class LocalPortTemplateTests(unittest.TestCase):
             delete_template(directory,identity)
             self.assertEqual(list_templates(directory),[])
             self.assertEqual(list(Path(directory).iterdir()),[])
+
+    def test_loaded_template_is_exportable_and_independent_of_selected_ports(self):
+        import json
+        from test_consolidation import fixture
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-test.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            identity=save_template(directory,{"schema":1,"kind":"literal_port_template","name":"Reusable MTU","fields":{"mtu":1500}})
+            html=Workspace(directory).advanced({"snapshot":name,"workflow":"port-designer","persona":"ACCESS_SWITCH","template_id":identity})
+            self.assertIn("private-literal-port-template",html)
+            self.assertIn("Reusable MTU",html)
