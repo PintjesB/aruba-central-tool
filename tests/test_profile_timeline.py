@@ -15,3 +15,11 @@ class ProfileTimelineTests(unittest.TestCase):
         report=profile_timeline("c",c,[("a",a),("b",b),("c",c)],"Library","","roles","r",confirmed=True)
         self.assertEqual(report["rows"][2]["transition"],"no_previous_qualified_observation")
         self.assertFalse(report["safe_to_apply"])
+
+    def test_equal_timestamps_do_not_establish_change_order(self):
+        a={"captured_at":"2026-01-01T00:00:00+00:00","region":"https://example.invalid",
+           "inventory":[{"inventory":{"serial":"S"}}],"results":{"ACCESS_SWITCH":{"scopes":[{"id":"1","kind":"global"}],"modules":{}}},
+           "library":{"modules":{"roles":{"status":"list_parsed","count_confirmed":True,"profiles":{"r":{"name":"r","value":1}}}}}}
+        b=deepcopy(a);b["library"]["modules"]["roles"]["profiles"]["r"]["value"]=2
+        report=profile_timeline("b",b,[("a",a),("b",b)],"Library","","roles","r",confirmed=True)
+        self.assertEqual([row["transition"] for row in report["rows"]],["capture_order_unverified"]*2)

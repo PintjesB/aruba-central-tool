@@ -1,5 +1,6 @@
 """Track one exact captured profile through a bounded history."""
 from datetime import datetime
+from collections import Counter
 from .central_tool import canonical,field_differences
 from .remediation_review import comparable,same_device,scope_meta,captured_observation
 
@@ -37,10 +38,16 @@ def profile_timeline(anchor_name,anchor,captures,persona,scope,module,identity,*
         result.append((t,row))
     result.sort(key=lambda pair:(pair[0] is not None,pair[0] or latest,pair[1]["snapshot"]))
     rows=[];previous=None
-    for _,row in result:
+    timestamps=Counter(t for t,_ in result if t is not None)
+    for t,row in result:
         observation=row["observation"]
         row["transition"]="no_previous_qualified_observation"
         row["differences"]=[]
+        if t is not None and timestamps[t]>1:
+            row["transition"]="capture_order_unverified"
+            previous=None
+            rows.append(row)
+            continue
         if previous is not None and observation is not None and previous["state"] in ("present","absent") and observation["state"] in ("present","absent"):
             if previous["state"]!=observation["state"]:
                 row["transition"]="observed_presence_change"
