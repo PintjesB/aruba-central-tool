@@ -1479,10 +1479,30 @@ def handler_for(workspace):
                     return
                 if self.path == root + "audit-collection":
                     form={key:value[0] for key,value in values.items()}
-                    if set(form)!={"snapshot","collection"} or len(form["collection"])>16000:
-                        raise ValueError("Invalid audit collection form")
+                    operation=form.pop("operation","evaluate")
                     from .audit_rule_collection_view import collection_view
-                    self.reply(collection_view(workspace,{"snapshot":form["snapshot"]},json.loads(form["collection"])))
+                    from .local_audit_collections import save_collection,delete_collection
+                    if operation=="delete":
+                        if set(form)!={"snapshot","collection_id","confirmed"} or form["confirmed"]!="yes":
+                            raise ValueError("Invalid audit collection deletion")
+                        workspace.reviewed_snapshot(form["snapshot"])
+                        delete_collection(workspace.directory,form["collection_id"])
+                        query={"snapshot":form["snapshot"],"mode":"audit-collections"}
+                    else:
+                        if operation not in ("evaluate","save") or set(form)!={"snapshot","collection"} or len(form["collection"])>16000:
+                            raise ValueError("Invalid audit collection form")
+                        document=json.loads(form["collection"])
+                        if operation=="evaluate":
+                            self.reply(collection_view(workspace,{"snapshot":form["snapshot"]},document))
+                            return
+                        workspace.reviewed_snapshot(form["snapshot"])
+                        identity=save_collection(workspace.directory,document)
+                        query={"snapshot":form["snapshot"],"mode":"audit-collections","collection_id":identity}
+                    self.send_response(303)
+                    self.send_header("Location",root+"assessment?"+urlencode(query))
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("Content-Length","0")
+                    self.end_headers()
                     return
                 if self.path == root + "verify-plan":
                     form = {key: value[0] for key, value in values.items()}
