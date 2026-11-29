@@ -828,7 +828,10 @@ class Workspace:
         return vlan_evidence_summary(bundle)
 
     def nav(self, snapshot=None):
-        return navigation("/" + self.token + "/", snapshot)
+        nav = navigation("/" + self.token + "/", snapshot)
+        if getattr(self, "customer_hub", None):
+            nav = f'<div class="nav-group"><span>Customer: {e(self.directory.name)}</span><a data-nav="Customer workspaces" href="{e(self.customer_hub)}">Switch customer workspace</a></div>' + nav
+        return nav
 
     def snapshot_overview(self, name):
         """Share one reviewed capture and a small saved-evidence dashboard summary."""
@@ -1589,10 +1592,19 @@ def handler_for(workspace):
     return Handler
 
 
-def serve(directory, refresh=None, port=0, open_browser=True):
-    workspace = Workspace(directory, refresh)
-    with ThreadingHTTPServer(("127.0.0.1", port), handler_for(workspace)) as server:
-        url = f"http://127.0.0.1:{server.server_port}/{workspace.token}/"
+def serve(directory, refresh=None, port=0, open_browser=True, *, customer_directories=()):
+    if customer_directories:
+        if refresh is not None:
+            raise ValueError("Multi-customer mode requires separate transient credentials for each collection")
+        from .customer_workspaces import customer_workspaces, customer_handler
+        root, workspaces = customer_workspaces([directory, *customer_directories])
+        handler = customer_handler(root, workspaces)
+    else:
+        workspace = Workspace(directory, refresh)
+        root = "/" + workspace.token + "/"
+        handler = handler_for(workspace)
+    with ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}{root}"
         print("Local configuration workspace started on loopback. Press Ctrl+C to stop.", flush=True)
         if open_browser:
             webbrowser.open(url)
