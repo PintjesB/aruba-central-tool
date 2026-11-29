@@ -30,4 +30,11 @@ class PlanVerificationCacheTests(unittest.TestCase):
             with patch("aruba_central.promotion_verification.profile_recommendations",side_effect=AssertionError("Repeated recommendation analysis")):
                 report=verify_plan(workspace,manifest,names[1],confirmed=True)
             self.assertEqual({item["id"]:item["report"] for item in report["reports"]},expected)
+            for item in report["reports"]:
+                review=item["prerequisite_review"]
+                self.assertEqual(review["context"],"original_proposed_body_and_recipient_set")
+                self.assertEqual(review["changes"]["total"],0)
+                self.assertFalse(review["safe_to_apply"])
+            from aruba_central.plan_verification_view import plan_result
+            self.assertIn("Prerequisite evidence after manual changes",plan_result(workspace,report))
             self.assertFalse(report["safe_to_apply"])

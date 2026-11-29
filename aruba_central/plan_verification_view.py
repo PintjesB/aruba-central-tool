@@ -108,6 +108,19 @@ def plan_result(workspace, report):
                           summary, cleanup, e(destination), str(len(detail["collateral"]["records"])),
                           f'<a href="{href}">Reopen individual verification</a>'))
     body += table(("Action","Module","Profile","Function","Recipient outcomes","Source cleanup","Destination evidence","Collateral observations","Evidence"),listing,search=True)
+    body += '<h3>Prerequisite evidence after manual changes</h3><p>Compare the original proposed profile’s prerequisites at the original destination and recipient contexts. This is not a claim about current membership, deployment or resultant policy.</p>'
+    body += table(("Profile","Before reference observations","After reference observations","Changed observations","Review"),[
+        tr(e(item["report"]["candidate"]["module"]+" / "+item["report"]["candidate"]["identity"]),
+           str(len(item["prerequisite_review"]["before"]["references"])),
+           str(len(item["prerequisite_review"]["after"]["references"])),
+           str(item["prerequisite_review"]["changes"]["total"]),
+           '<details><summary>Inspect changes</summary>'+table(("Context","Target","Before","After"),[
+               tr(e(r["persona"]+" / "+(r["scope"] or "Library")),
+                  e(r["target_module"]+" / "+str(r["target"] or "Unqualified")),
+                  e(pretty(r["before_status"])),e(pretty(r["after_status"])))
+               for r in item["prerequisite_review"]["changes"]["rows"]])
+           +('<p class="note">Review limit reached; see private evidence.</p>' if item["prerequisite_review"]["changes"]["truncated"] else "")
+           +'</details>') for item in report["reports"]],search=True)
     body += '</section><section><h2>Combined collateral review</h2><p>Each affected module is compared outside all exact profile/device pairs already covered by the selected proposals. These counts are not the sum of the individual collateral reports.</p>'
     body += table(("Module","Proposals","Device/function pairs","Count-confirmed unchanged","Unverified views","Unverified device identities","Other observations"),[
         tr(e(item["module"]),str(item["proposal_count"]),str(item["counts"].get("device_function_pairs",0)),
