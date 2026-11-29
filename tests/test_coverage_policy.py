@@ -117,3 +117,18 @@ class CoveragePolicyTests(unittest.TestCase):
             for rows in ([evidence, evidence], [{**evidence, "received": True}], [{**evidence, "received": 3}]):
                 self.assertEqual(endpoint_disposition(row, keyed_gap_context(
                     {"api_read_coverage": {"operations": rows}})), "alternate_unqualified")
+
+
+    def test_release_lifecycle_dispositions_preserve_historical_read_evidence(self):
+        from aruba_central.coverage_policy import endpoint_disposition, keyed_gap_context, gap_handling
+        context=keyed_gap_context({})
+        for suffix in ("device-certificates","device-certificates/:name","certificate-rcp","certificate-rcp/{name}"):
+            row={"path":ALPHA+"/"+suffix,"attempted":2,"received":2,"status":"response_received"}
+            self.assertEqual(endpoint_disposition(row,context),"vendor_removed")
+            self.assertIn("historical responses are not current support",gap_handling(row,context))
+            self.assertEqual(row["received"],2)
+        row={"path":"/network-config/v1/cnac-owned-mpsk-reg/{id}","attempted":0}
+        self.assertEqual(endpoint_disposition(row,context),"privacy_excluded")
+        self.assertIn("Privacy excluded pending schema review",gap_handling(row,context))
+        row={"path":ALPHA+"/roles/:name","attempted":1,"received":1}
+        self.assertEqual(endpoint_disposition(row,context),"response_observed")
