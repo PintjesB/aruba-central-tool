@@ -1,0 +1,46 @@
+"""Read-only network group definition comparisons."""
+from .network_group_workbench import network_group_workbench
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, property_table
+from .workspace_views import load, select, url
+
+def network_group_workbench_view(workspace,query):
+    loaded,empty=load(workspace,query,"Library","library")
+    if empty:
+        return empty
+    root,name,bundle,picker=loaded
+    persona,scope=query.get("persona","Library"),query.get("scope","")
+    if persona not in ("Library",*bundle["results"]):
+        raise ValueError("Unknown network group function")
+    scopes=[] if persona=="Library" else bundle["results"][persona]["scopes"]
+    body=intro("Network group definitions","Review literal address components independently of observed policy references.",picker)
+    body+=f'<p><a href="{url(root,"library",snapshot=name,module="net-groups")}">Return to Library network groups</a></p>'
+    body+=(f'<form class="filter-bar" method="get" action="{e(root+"library")}">'
+           f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="network-groups">'
+           +select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
+           +select("scope",[("","Select scope")]+[(s["id"],s.get("name") or s["id"]) for s in scopes],scope,"Scope")
+           +'<button type="submit">Review groups</button></form>'
+           +'<script>document.getElementById("persona").addEventListener("change",()=>{document.getElementById("scope").value="";});</script>')
+    if persona!="Library" and not scope:
+        return page("Library",body,workspace.nav(name))
+    result=network_group_workbench(bundle,persona,scope)
+    body+=metrics([("Observed definitions",len(result["definitions"]),pretty(result["collection_status"])),
+                   ("Literal union candidates",len(result["unions"]["pairs"]),"Not effective match sets"),
+                   ("Qualified literal exclusions",result["exclusions"]["qualified"],"Single-level arithmetic")])
+    def link(identity):
+        href=(url(root,"library",snapshot=name,module="net-groups",profile=identity) if persona=="Library"
+              else url(root,"report",snapshot=name,persona=persona,scope=scope,module="net-groups",identity=identity,view="all"))
+        return f'<a href="{href}">{e(identity)}</a>'
+    body+='<section><h2>Literal address union relationships</h2><p>Compare captured HOST/NETWORK components only; no group equivalence or safe replacement is established.</p>'+table(
+        ("Group A","Group B","Shared addresses","Relationship"),[
+        tr(link(r["left"]),link(r["right"]),e(r["intersection_address_count"]),e(pretty(r["relationship"]))) for r in result["unions"]["pairs"]],search=True)+'</section>'
+    body+='<section><h2>Explicit single-level address subtraction</h2>'+table(
+        ("Group","Excluded group","Removed addresses","Remaining addresses"),[
+        tr(link(r["group"]),link(r["excluded_group"]),e(r["removed_address_count"]),e(r["remaining_address_count"])) for r in result["exclusions"]["rows"]],search=True)+'</section>'
+    if result["unions"]["truncated"] or result["exclusions"]["truncated"]:
+        body+='<p class="note">Comparison limit reached.</p>'
+    body+='<section><h2>Captured definitions</h2>'+table(("Group","Evidence","Qualified items","Unqualified items","Components","Dependencies"),[
+        tr(link(r["identity"]),e(pretty(r["state"])),str(r.get("qualified_items","Unavailable")),
+           str(r.get("unqualified_items","Unavailable")),property_table(r.get("components",{})),
+           f'<a href="{url(root,"impact",snapshot=name,module="net-groups",identity=r["identity"],persona=persona,scope=scope)}">Trace consumers</a>')
+        for r in result["definitions"]],search=True)+'</section>'
+    return page("Library",body,workspace.nav(name),context_title="Network group definitions")

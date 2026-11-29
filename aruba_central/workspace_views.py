@@ -1918,6 +1918,9 @@ def library_profile_detail(bundle, root, name, module, identity, profile, review
 
 
 def library_view(workspace, query):
+    if query.get("mode") == "network-groups":
+        from .network_group_workbench_view import network_group_workbench_view
+        return network_group_workbench_view(workspace,query)
     if query.get("mode") == "services":
         from .service_overlap_view import service_overlap_view
         return service_overlap_view(workspace, query)
@@ -1949,6 +1952,8 @@ def library_view(workspace, query):
     actions = []
     if "net-services" in modules and module in ("", "net-services"):
         actions.append(f'<a class="button" href="{url(root, "library", snapshot=name, mode="services")}">Review service port relationships</a>')
+    if "net-groups" in modules and module in ("","net-groups"):
+        actions.append(f'<a class="button" href="{url(root,"library",snapshot=name,mode="network-groups")}">Review address group relationships</a>')
     actions.append(f'<a class="button" href="{url(root, "assignments", snapshot=name, module=module)}">Review Library assignments</a>')
     if not module:
         actions.append(f'<a class="button" href="{url(root, "advanced", snapshot=name, workflow="duplicates")}">Review duplicate Library profiles</a>')
