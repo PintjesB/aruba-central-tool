@@ -45,8 +45,22 @@ ADDITIVE = {"layer2-vlan", "roles", "wlan-ssids", "auth-servers"}
 PRECEDENCE = ("group", "site", "collection", "global")
 
 
+def unique_scope_views(rows, side):
+    """Never select one of several records for an exact scope and module."""
+    result = {}
+    counts = defaultdict(int)
+    for row in rows:
+        sid = row["scope"]
+        counts[sid] += 1
+        if counts[sid] == 1:
+            result[sid] = row.get(side, {})
+        else:
+            result[sid] = {"status": "ambiguous_collection", "collection_records": counts[sid]}
+    return result
+
+
 def effective_views(entry):
-    return {module: {s["scope"]: s.get("effective_view", {}) for s in data["scope_results"]}
+    return {module: unique_scope_views(data["scope_results"], "effective_view")
             for module, data in entry["modules"].items()}
 
 
@@ -496,7 +510,7 @@ def advanced_analysis(bundle):
         names = {s["id"]: s.get("name") or s["id"] for s in entry["scopes"]}
         scope_kinds = {s["kind"] for s in entry["scopes"]}
         precedence_conflicts = {}
-        precedence_local = {module: {row["scope"]: row.get("local_view", {}) for row in entry["modules"][module]["scope_results"]}
+        precedence_local = {module: unique_scope_views(entry["modules"][module]["scope_results"], "local_view")
                             for module in ADDITIVE & views.keys()}
         def scope_contradiction(module, scope, identity):
             key = (module, scope)
@@ -506,7 +520,8 @@ def advanced_analysis(bundle):
                     "local": conflicting_profiles(bundle, persona, module, scope, precedence_local[module].get(scope, {}), side="local")}
             return {side: conflicts[identity] for side, conflicts in precedence_conflicts[key].items() if identity in conflicts}
         port_groups = defaultdict(list)
-        port_saved_views = {v["scope"]: v for v in entry["modules"].get("ethernet-interfaces", {}).get("scope_results", [])}
+        port_saved_views = {sid: {"local_view": v} for sid, v in unique_scope_views(
+            entry["modules"].get("ethernet-interfaces", {}).get("scope_results", []), "local_view").items()}
         port_conflicts, profile_conflicts = {}, {}
         for device in (s for s in entry["scopes"] if s["kind"] == "device"):
             sid = device["id"]
@@ -710,6 +725,32 @@ def advanced_analysis(bundle):
     for module, view in sorted(library_modules.items()):
         if view.get("status") == "list_parsed":
             definition_refs("Library", "Library", "Library", "library", module, view["profiles"], library_modules)
+
+    # Keep the actual reference observations from duplicate effective collections
+    # as contradictory evidence, never as traversable edges or port candidates.
+    for persona, entry in sorted(bundle["results"].items()):
+        scopes = {scope["id"]: scope for scope in entry["scopes"]}
+        for module, data in sorted(entry["modules"].items()):
+            for row in data["scope_results"]:
+                sid = row["scope"]
+                meta = scopes.get(sid, {})
+                if meta.get("kind") != "device" or persona_views[persona][module][sid].get("status") != "ambiguous_collection":
+                    continue
+                actual = row.get("effective_view", {})
+                if actual.get("status") != "list_parsed":
+                    continue
+                vlan_view = persona_views[persona].get("layer2-vlan", {}).get(sid, {})
+                vlans = vlan_view.get("profiles", {}) if vlan_view.get("status") == "list_parsed" else {}
+                for identity, raw in actual["profiles"].items():
+                    body = profile_body(raw)
+                    for target, target_id, path in profile_reference_observations(module, identity, body, vlans, known_ids=known_ids):
+                        target_view = persona_views[persona].get(target, {}).get(sid, {})
+                        result["references"].append({"persona": persona, "scope": sid, "device": meta.get("name") or sid,
+                            "source_scope_kind": "device", "source_view": "effective", "source_module": module, "source": identity,
+                            "target_module": target, **target_fields(target_view,target_id), "path": list(path),
+                            "status": "conflicting_observation", "target_evidence": "source_collection_ambiguous",
+                            "collection_conflict": True,
+                            **({"source_value_shape": reference_value_shape(body,path)} if target_id is None else {})})
 
     # Direct individual responses can reveal dependencies absent from the
     # collection. Preserve the observed source separately, deduplicate exact
