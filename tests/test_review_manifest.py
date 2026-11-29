@@ -129,6 +129,8 @@ class SelectionManifestTests(unittest.TestCase):
             self.assertEqual(plan["cleanup_review_order"], list(reversed(plan["review_order"])))
             reconstructed = next(f for f in plan["recommendations"] if f["id"] == promote["id"])
             self.assertEqual(reconstructed["local"], promote["local"])
+            self.assertIn("destination_prerequisites",reconstructed)
+            self.assertFalse(reconstructed["destination_prerequisites"]["safe_to_apply"])
             self.assertEqual(reconstructed["selected_destination"]["kind"], "library")
             self.assertEqual(reconstructed["selected_destination"]["assignment_scopes"], [r["scope"] for r in promote["sources"]])
             reused = next(f for f in plan["recommendations"] if f["id"] == reuse["id"])
