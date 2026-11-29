@@ -120,3 +120,22 @@ P1 tracks remain active. Full semantic policy/address analysis, live contracts, 
 - #579: explicit single-level same-family literal address subtraction; missing flags, nested exclusions, unsupported entries and actual enforcement remain unqualified.
 
 All of the above are merged and passed PR CI. No fresh tenant acceptance or production changes were performed. Full policy enforcement, live API contract coverage and isolated write/rollback qualification remain open.
+
+
+### Standalone object and access review continuation
+
+- #582: anonymous combined policy and single-level exclusion counts.
+- #583–585: duplicate scope evidence cannot qualify fleet/group membership, migration visibility or Library usage and retention preference.
+- #586: combined cross-policy literal transport coverage with exact policy/rule occurrence witnesses.
+- #587: standalone address-group workbench for all captured definitions, including names without observed policy references.
+- #588: joint explicit NAC VLAN/role candidates by exact policy occurrence and device/function evidence.
+- #589: nested exclusion-chain observations, cycles and unqualified boundaries.
+- #590: retain independent-only service definitions, excluding them from relationship comparisons.
+- #591: independent traversal budget for the selected dependency direction.
+- #592: parse explicit mixed-family HOST/NETWORK components without combining address spaces.
+- #593: identity-store consumer counts across authentication and authorization; pairing not inferred.
+- #594: anonymous configuration-only NAC qualification; no registration records examined.
+- #595: per-device routing association review workload, separate from profile counts.
+- #596: literal mixed-family union partition relationships and exact counts, not whole-group equivalence.
+
+All listed PRs merged after CI. Tenant acceptance and operational behavior remain unverified.
