@@ -666,7 +666,13 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 .choice-empty,.choice-list>p{padding:10px 12px;margin:0}
 .choice-row:has(input:disabled){cursor:default;opacity:.66}
 .placement-feedback{border-left:3px solid var(--line);color:var(--muted);font-size:12px;padding:8px 10px;margin:6px 0}
-.placement-result-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.placement-result-heading h2{margin:0}
+.placement-result-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}.placement-result-heading h2,.placement-result-heading p{margin:0}.placement-result-heading span{font-size:12px}
+.placement-editor>summary{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:0;flex-wrap:wrap;color:var(--accent)}
+.placement-editor>summary::before{content:"›";font-size:16px}.placement-editor[open]>summary::before{transform:rotate(90deg)}
+.placement-editor>summary span{margin-left:auto;max-width:100%;overflow-wrap:anywhere;color:var(--muted);font-size:12px;font-weight:500}
+.placement-editor[open]>summary{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.app-shell .placement-selection:has(.placement-editor:not([open])){padding:12px 16px}
+
 [data-placement-results][hidden],.placement-feedback[hidden]{display:none!important}
 @media(max-width:450px){.choice-row{grid-template-columns:16px minmax(0,1fr);gap:4px 9px}.choice-row small{grid-column:2;text-align:left;max-width:none}.choice-scroll{max-height:330px}}
 
@@ -1298,7 +1304,7 @@ for(const form of document.querySelectorAll('[data-placement-form]')){
  const original=selection(),notice=document.createElement('p');
  notice.className='placement-feedback';notice.setAttribute('role','status');notice.hidden=true;
  notice.textContent='Selection changed. Review the current selection to show updated evidence.';
- form.after(notice);
+ (form.closest('[data-placement-editor]')||form).after(notice);
  function update(){
   const changed=selection()!==original;
   if(results.hidden===changed)return;

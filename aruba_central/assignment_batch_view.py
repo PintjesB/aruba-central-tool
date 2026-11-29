@@ -53,7 +53,10 @@ def assignment_batch_view(workspace, query):
             display += " (" + sid + ")"
         scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", display,
             f"{len(known)} known · {len(unknown)} unknown", sid in targets))
-    body += (f'<section><form class="batch-placement-form" data-placement-form method="get" action="{e(root+"assignments")}">'
+    submitted = bool(selected and targets)
+    editor = (f'<details class="placement-editor" data-placement-editor><summary>Edit selection <span>{len(selected)} profiles · {len(targets)} destinations</span></summary>'
+              if submitted else "")
+    body += ('<section class="placement-selection">' + editor + f'<form class="batch-placement-form" data-placement-form method="get" action="{e(root+"assignments")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="batch">'
              + '<div class="batch-placement-top" style="max-width:1120px">'
              + select("persona",[(p,persona_label(p)) for p in personas],persona,"Device function")
@@ -70,7 +73,8 @@ def assignment_batch_view(workspace, query):
              + '</div><details class="context-help"><summary>Exact selection identifiers</summary>'
              + f'<label>Selected profiles (JSON pairs)<input id="batch-profiles" name="profiles" value="{e(selection["profiles"])}" maxlength="16000"></label>'
              + f'<label>Selected scope IDs<input id="batch-targets" name="scope_ids" value="{e(selection["scope_ids"])}" maxlength="4096"></label></details>'
-             + '<p class="placement-feedback" role="status" data-placement-feedback hidden></p></form></section>')
+             + '<p class="placement-feedback" role="status" data-placement-feedback hidden></p></form>'
+             + ('</details>' if submitted else '') + '</section>')
     body += """<style>
 .batch-placement-form{display:grid!important;grid-template-columns:minmax(0,1fr);gap:18px;align-items:stretch}
 .batch-placement-top,.batch-step-head,.batch-placement-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -125,7 +129,7 @@ def assignment_batch_view(workspace, query):
         kind="multi-profile-assignment-review",title="Multi-profile assignment planning")
     if exported:
         return content
-    body += '<div data-placement-results><section class="placement-result-heading"><h2>Submitted review</h2><span class="muted">Exact submitted selection · review only</span></section>' + content
+    body += '<div data-placement-results><div class="placement-result-heading"><div><h2>Submitted review</h2><span class="muted">Exact submitted selection · review only</span></div>' + content + '</div>'
     body += metrics([("Selected profiles",len(selected),"Distinct exact Library identities"),
                      ("Known recipients",result["known_recipient_count"],"Common observed target union"),
                      ("Profile / recipient pairs",result["profile_recipient_pairs"],"Separate single-profile reviews"),
