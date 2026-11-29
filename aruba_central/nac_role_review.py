@@ -16,6 +16,10 @@ def role_enforcement_review(bundle, attribute_rows):
     lib_profiles=library.get("profiles",{}) if library.get("status")=="list_parsed" else {}
     devices=[]
     identities=set(lib_profiles)
+    library_reads=(bundle.get("keyed_profile_details") or {}).get("profiles",{}).get("Library",{}).get("",{}).get("roles",{})
+    identities.update(identity for identity,sides in library_reads.items()
+                      if sides.get("library",{}).get("status")=="identity_observed"
+                      and isinstance(sides["library"].get("profile"),dict))
     for persona,entry in sorted(bundle.get("results",{}).items()):
         views=defaultdict(list)
         for row in entry.get("modules",{}).get("roles",{}).get("scope_results",[]):
@@ -51,7 +55,7 @@ def role_enforcement_review(bundle, attribute_rows):
     for identity in sorted({row["role_identity"] for row in candidates}):
         raw=lib_profiles.get(identity)
         lib_body=profile_body(raw) if isinstance(raw,dict) else None
-        read=(bundle.get("keyed_profile_details") or {}).get("profiles",{}).get("Library",{}).get("",{}).get("roles",{}).get(identity,{}).get("library",{})
+        read=library_reads.get(identity,{}).get("library",{})
         individual=read.get("profile")
         conflict=(library.get("status")=="list_parsed" and read.get("status")=="identity_observed" and isinstance(individual,dict) and
                   ((lib_body is not None and canonical(lib_body)!=canonical(profile_body(individual))) or

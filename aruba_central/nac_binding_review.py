@@ -115,3 +115,10 @@ def context_label(row, policy_label="Policy precondition"):
         return policy_label
     position = row.get("rule")
     return f"Rule {position} (captured #{index+1})" if position is not None else f"Rule position unknown (captured #{index+1})"
+
+
+def visibility_summary(rows):
+    """All device observations are accounted for, including disputed and individual-only evidence."""
+    observed = sum(r["status"] == "observed" for r in rows)
+    absent = sum(r["status"] == "count_confirmed_absence" for r in rows)
+    return {"observed": observed, "absent": absent, "other": len(rows) - observed - absent}
