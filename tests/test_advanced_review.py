@@ -701,3 +701,34 @@ class AmbiguousMigrationRecipientTests(unittest.TestCase):
             self.assertTrue(all(r["uncertain_membership"] for r in result["recipient_review"]))
             self.assertEqual({r["target_visibility"] for r in result["recipient_review"]},{"unverified"})
             scopes.reverse()
+
+
+class ServiceVRFReferenceTests(unittest.TestCase):
+    def test_service_vrf_paths_are_schema_specific(self):
+        from aruba_central.advanced_review import explicit_references
+        self.assertEqual(list(explicit_references({"vrf":"Time","other":{"vrf":"unrelated"}},module="ntp")),
+                         [("vrfs","Time",("vrf",))])
+        self.assertEqual(list(explicit_references({"resolver":[{"vrf":"Mgmt"},{"vrf":None}],
+                         "vrf":"unrelated"},module="dns")),
+                         [("vrfs","Mgmt",("resolver",0,"vrf")),("vrfs",None,("resolver",1,"vrf"))])
+        self.assertEqual(list(explicit_references({"vrf":["Mgmt","Data",False]},module="snmp")),
+                         [("vrfs","Mgmt",("vrf",0)),("vrfs","Data",("vrf",1)),("vrfs",None,("vrf",2))])
+        self.assertEqual(list(explicit_references({"vrf":"Mgmt"},module="snmp")),
+                         [("vrfs",None,("vrf",))])
+        self.assertFalse(list(explicit_references({"vrf":"Mgmt"},module="unqualified")))
+        self.assertFalse(list(explicit_references({},module="ntp")))
+
+    def test_vrf_impact_preserves_service_context(self):
+        from aruba_central.dependency_impact import dependency_impact
+        persona="ACCESS_SWITCH"
+        bodies={"dns":{"resolver":[{"vrf":"Mgmt"}]},"ntp":{"vrf":"Mgmt"},"snmp":{"vrf":["Mgmt"]}}
+        def captured(profiles):
+            return {"scope":"1","effective_view":view(profiles)}
+        bundle={"results":{persona:{"scopes":[{"id":"1","kind":"device"}],
+            "modules":{**{module:{"scope_results":[captured({"profile":body})]}
+                           for module,body in bodies.items()},
+                       "vrfs":{"scope_results":[captured({"Mgmt":{"name":"Mgmt"}})]}}}}}
+        report=advanced_analysis(bundle)
+        paths=dependency_impact(report["references"],"vrfs","Mgmt")["paths"]
+        self.assertEqual({r["module"] for r in paths if r["direction"]=="consumers"},set(bodies))
+        self.assertTrue(all(r["status"]=="observed" for r in report["references"] if r["target_module"]=="vrfs"))
