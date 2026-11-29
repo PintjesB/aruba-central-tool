@@ -33,7 +33,10 @@ def cycle_witnesses(root, adjacency, limit):
             if len(cycles) >= limit:
                 return cycles, True
             cycles.append({"nodes": [list(node) for node in nodes[start:]]+[list(end)],
-                           "edges": edges[start:]+[ref]})
+                           "edges": edges[start:]+[ref],
+                           "entry_nodes": [list(node) for node in nodes[:start+1]],
+                           "entry_edges": edges[:start],
+                           "entry_depth": start})
         elif end not in finished:
             active[end] = len(nodes)
             nodes.append(end)
