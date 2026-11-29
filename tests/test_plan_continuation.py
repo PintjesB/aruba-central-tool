@@ -32,3 +32,23 @@ class PlanContinuationTests(unittest.TestCase):
             self.assertNotIn("checked",parser.fields["confirmed"])
             self.assertEqual(parser.options,[after])
             self.assertNotIn("not sent",html)
+
+
+    def test_continuation_respects_encoded_form_size_not_raw_json_length(self):
+        with tempfile.TemporaryDirectory() as directory:
+            original = "config-audit-original.json"
+            after = "config-audit-after.json"
+            for name in (original, after):
+                (Path(directory)/name).write_text("{}")
+            w = Workspace(directory)
+            manifest = {"kind": "consolidation_selection", "snapshot": original,
+                        "selections": [{"id": "%" * 9000}]}
+            html = continue_review(w, {"selection_manifest": manifest}, after, operation="verify")
+            self.assertIn("Encoded selection exceeds the browser form limit", html)
+            self.assertNotIn("data-plan-continuation", html)
+            manifest["selections"][0]["id"] = "a" * 19000
+            html = continue_review(w, {"selection_manifest": manifest}, after, operation="verify")
+            self.assertIn("data-plan-continuation", html)
+            parser = FormParser()
+            parser.feed(html)
+            self.assertEqual(json.loads(parser.fields["manifest"]["value"]), manifest)
