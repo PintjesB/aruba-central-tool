@@ -92,3 +92,13 @@ def audit_collection_xlsx(snapshot,document,report):
                      ("Rules",["Rule","Function","Family","Scope","Identity","Field","Operator","Expected JSON","Evaluation","Rows","Selected devices","Uncertain membership"],summaries),
                      ("Coverage",["Rule","Collection evidence","Device scopes"],coverage),
                      ("Observations",["Rule","Device scope","Identity","Evidence","Captured JSON"],observations)])
+
+
+def assignment_matrix_xlsx(snapshot,persona,module,report,*,profile_filter="",device_filter="",cohort=""):
+    rows=[]
+    names={d["id"]:d["name"] for d in report["devices"]}
+    for profile in report["rows"]:
+        for cell in profile["cells"]:
+            rows.append([profile["identity"],cell["scope"],names[cell["scope"]],cell["state"],len(cell["assignments"])])
+    return workbook([("Overview",["Field","Value"],[["Capture",snapshot],["Function",persona],["Profile family",module],["Profile filter",profile_filter],["Device filter",device_filter],["Cohort",cohort],["Uncertain membership",report["uncertain_membership"]],["Matching profiles",report["profile_total"]],["Matching devices",report["device_total"]],["Profile offset",report["offset"]],["Device offset",report["device_offset"]],["Scope","Current bounded matrix window only; body visibility does not establish deployment"]]),
+                     ("Visibility",["Library profile","Device scope","Device name","Captured visibility","Assignment observations"],rows)])

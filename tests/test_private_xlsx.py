@@ -36,3 +36,14 @@ class PrivateXlsxTests(unittest.TestCase):
             self.assertIn("Observations",z.read("xl/workbook.xml").decode())
             self.assertIn("matches_rule",z.read("xl/worksheets/sheet4.xml").decode())
             self.assertIn("empty_object",z.read("xl/worksheets/sheet3.xml").decode())
+
+    def test_assignment_matrix_excel_preserves_window_and_unknowns(self):
+        from aruba_central.assignment_matrix import assignment_matrix
+        from aruba_central.private_xlsx import assignment_matrix_xlsx
+        report=assignment_matrix(fixture(),"ACCESS_SWITCH","layer2-vlan",profile_filter="30")
+        with zipfile.ZipFile(io.BytesIO(assignment_matrix_xlsx("capture.json","ACCESS_SWITCH","layer2-vlan",report,profile_filter="30"))) as z:
+            for name in z.namelist():ET.fromstring(z.read(name))
+            sheet=z.read("xl/worksheets/sheet2.xml").decode()
+            self.assertIn("matching_body",sheet)
+            self.assertIn("unqualified",sheet)
+            self.assertIn("Current bounded matrix window",z.read("xl/worksheets/sheet1.xml").decode())

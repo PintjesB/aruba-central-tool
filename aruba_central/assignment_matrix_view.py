@@ -40,6 +40,7 @@ def assignment_matrix_view(workspace,query):
     for a,b,label,condition in ((max(0,offset-20),device_offset,"Previous profiles",offset>0),(offset+20,device_offset,"Next profiles",offset+20<report["profile_total"]),
          (offset,max(0,device_offset-20),"Previous devices",device_offset>0),(offset,device_offset+20,"Next devices",device_offset+20<report["device_total"])):
         if condition:body+=link(a,b,label)
+    body+=f'<a class="button" href="{url(root,"assignment-matrix-xlsx",snapshot=name,persona=persona,module=module,offset=offset,device_offset=device_offset,profile_filter=profile_filter,device_filter=device_filter,cohort=cohort)}">Export current window to Excel</a>'
     body+='</div>'
     def cell(identity,c):
         return f'<a class="matrix-cell" data-state="{e(c["state"])}" href="{url(root,"report",snapshot=name,persona=persona,module=module,scope=c["scope"],identity=identity,view="all")}">{e(pretty(c["state"]))}<small>{len(c["assignments"])} assignment observations</small></a>'
