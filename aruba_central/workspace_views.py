@@ -1791,11 +1791,13 @@ def library_view(workspace, query):
                        str(len(view["profiles"])) if view["status"] == "list_parsed" else "Unavailable",
                        status(view["status"])))
     body = intro("Library", "Shared profiles and their observed assignments.", picker)
+    actions = []
     if "net-services" in modules and module in ("", "net-services"):
-        body += f'<p><a class="button" href="{url(root, "library", snapshot=name, mode="services")}">Review service port relationships</a></p>'
-    body += f'<p><a class="button" href="{url(root, "assignments", snapshot=name, module=module)}">Review Library assignments</a></p>'
+        actions.append(f'<a class="button" href="{url(root, "library", snapshot=name, mode="services")}">Review service port relationships</a>')
+    actions.append(f'<a class="button" href="{url(root, "assignments", snapshot=name, module=module)}">Review Library assignments</a>')
     if not module:
-        body += f'<p><a class="button" href="{url(root, "advanced", snapshot=name, workflow="duplicates")}">Review duplicate Library profiles</a></p>'
+        actions.append(f'<a class="button" href="{url(root, "advanced", snapshot=name, workflow="duplicates")}">Review duplicate Library profiles</a>')
+    body += '<nav class="workspace-actions" aria-label="Library tools">' + "".join(actions) + '</nav>'
     if not module:
         for key, evidence in sorted(additional.items()):
             if key in modules:

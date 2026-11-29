@@ -101,10 +101,10 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
         params={"snapshot":name,"persona":row["persona"]}
         links=[]
         if row["kind"]=="device":
-            links.append(f'<a href="{url(root,"scopes",**params,mode="device",device=row["scope"])}">Review device</a>')
-            links.append(f'<a href="{url(root,"overrides",**params,device=row["scope"])}">Compare overrides</a>')
-        links.append(f'<a href="{url(root,"report",**params,scope=row["scope"])}">Open configuration</a>')
-        return " · ".join(links)
+            links.append(f'<a href="{url(root,"scopes",**params,mode="device",device=row["scope"])}" aria-label="Review device">Device</a>')
+            links.append(f'<a href="{url(root,"overrides",**params,device=row["scope"])}" aria-label="Compare overrides">Overrides</a>')
+        links.append(f'<a href="{url(root,"report",**params,scope=row["scope"])}" aria-label="Open configuration">Configuration</a>')
+        return '<div class="inventory-row-actions">' + "".join(links) + '</div>'
     listing=[]
     for row in rows:
         total=row["observed_pairs"]

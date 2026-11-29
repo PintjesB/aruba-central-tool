@@ -2,6 +2,7 @@
 
 All captured data is escaped. No third-party assets or network calls.\nOnly UI preferences are stored in browser session storage.
 """
+import re
 import json
 from html import escape
 from urllib.parse import urlencode
@@ -247,7 +248,12 @@ def metrics(items):
     cards = []
     for item in items:
         label, value, note = item[:3]
-        content = f'<span>{e(label)}</span><strong>{e(value)}</strong><small>{e(note)}</small>'
+        # Counts and ratios deserve prominent typography; status text does not.
+        numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if isinstance(value, str):
+            numeric = bool(re.fullmatch(r"[0-9][0-9., /%+-]*", value))
+        value_class = "metric-value" if numeric else "metric-value metric-status"
+        content = f'<span>{e(label)}</span><strong class="{value_class}">{e(value)}</strong><small>{e(note)}</small>'
         if len(item) == 4:
             cards.append(f'<a class="metric-card metric-link" href="{e(item[3])}">' + content + icon("arrow") + '</a>')
         else:
@@ -573,11 +579,19 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .collection-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; flex-wrap: wrap; }
 .collection-nav select { max-width: 250px; }
 .overview-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 12px; margin: 0 0 18px; }
-.metric-card { padding: 18px 20px; min-width:0; overflow-wrap:anywhere; background: var(--surface); border: 1px solid var(--line);
-  border-radius: var(--radius); display: grid; gap: 5px; box-shadow: var(--shadow); }
+.metric-card { padding: 14px 16px; min-width:0; overflow-wrap:anywhere; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); display: grid; grid-template-rows:auto minmax(28px,1fr) auto; gap: 5px; box-shadow: var(--shadow); }
 .metric-card span { color: var(--muted); font-weight: 600; font-size: 12px; }
-.metric-card strong { font-size: clamp(22px,2.3vw,32px); font-variant-numeric: tabular-nums; line-height: 1.15; letter-spacing: -1.3px; font-weight: 680; }
+.metric-card strong { font-size: clamp(22px,2.3vw,30px); font-variant-numeric: tabular-nums; line-height: 1.15; letter-spacing: -1px; font-weight: 680; align-self:center; }
+.metric-card strong.metric-status { font-size: 15px; line-height:1.3; letter-spacing:0; overflow-wrap:normal; word-break:normal; }
 .metric-card small { font-size: 11px; }
+@media(max-width:420px){.metric-card strong.metric-status{font-size:13px}}
+.workspace-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.workspace-actions .button{font-size:12px}
+.inventory-row-actions{display:flex;gap:5px 10px;flex-wrap:wrap;align-items:center}
+.inventory-row-actions a{font-size:12px;white-space:nowrap}
+.inventory-row-actions a:first-child{font-weight:650}
+
 @media(max-width:600px) { .metric-card { padding:12px; } .metric-card.metric-link { padding-right:30px; } .metric-card strong { letter-spacing:-.7px; } }
 .metric-link { position:relative; color:var(--text); text-decoration:none; padding-right:36px; }
 .metric-link:hover { text-decoration:none; border-color:var(--accent); background:var(--soft); }
