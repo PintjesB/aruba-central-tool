@@ -19,24 +19,39 @@ def read_path(body,path):
         else:return MISSING
     return body
 
-def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000):
+def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope="",identity=""):
     if persona not in bundle["results"] or operator not in OPERATORS:raise ValueError("Unknown rule selection")
     if not 1<=limit<=10000:raise ValueError("Invalid limit")
     parts=parse_path(path)
     index=DestinationEvidence(bundle)
     entry=bundle["results"][persona]
+    devices={s["id"] for s in entry["scopes"] if s["kind"]=="device"}
+    uncertain=set()
+    if scope:
+        from .consolidation import placement_index
+        _,scopes,_,recipients=placement_index(entry["scopes"])
+        if scope not in scopes:raise ValueError("Unknown audit cohort")
+        known,unknown=recipients[scope]
+        devices=set(known)
+        uncertain=set(unknown)-devices
     rows=[];coverage=Counter();truncated=False
-    for sid in sorted({s["id"] for s in entry["scopes"] if s["kind"]=="device"}):
+    for sid in sorted(devices):
         view=index.view(persona,sid,module)
         coverage[view.get("status","not_collected")]+=1
         if view.get("status")!="list_parsed":continue
-        for identity in sorted(view.get("profiles",{})):
+        if identity and identity not in view.get("profiles",{}):
+            if len(rows)>=limit:
+                truncated=True;break
+            target=index.target(persona,sid,module,identity)
+            rows.append({"scope":sid,"identity":identity,"status":"profile_count_confirmed_absent" if target["state"]=="count_confirmed_absence" else "unqualified"})
+            continue
+        for profile_id in ([identity] if identity else sorted(view.get("profiles",{}))):
             if len(rows)>=limit:
                 truncated=True
                 break
-            target=index.target(persona,sid,module,identity)
+            target=index.target(persona,sid,module,profile_id)
             if target["state"]!="definition_observed":
-                rows.append({"scope":sid,"identity":identity,"status":"unqualified"})
+                rows.append({"scope":sid,"identity":profile_id,"status":"unqualified"})
                 continue
             actual=read_path(target["body"],parts)
             if operator=="present":state="matches_rule" if actual is not MISSING else "literal_field_not_present"
@@ -45,9 +60,9 @@ def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000):
             else:
                 equal=canonical(actual)==canonical(value)
                 state="matches_rule" if equal==(operator=="equals") else "does_not_match_rule"
-            row={"scope":sid,"identity":identity,"status":state}
+            row={"scope":sid,"identity":profile_id,"status":state}
             if actual is not MISSING:row["value"]=actual
             rows.append(row)
         if truncated:break
     return {"rows":rows,"coverage":dict(coverage),"counts":dict(Counter(r["status"] for r in rows)),
-            "truncated":truncated,"complete":False,"safe_to_apply":False}
+            "truncated":truncated,"selected_devices":len(devices),"uncertain_membership":len(uncertain),"complete":False,"safe_to_apply":False}
