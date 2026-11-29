@@ -205,3 +205,19 @@ All listed changes merged after CI. They do not establish global optimization, p
 - #653: timeline capture names and navigation with fresh confirmation.
 
 All listed PRs passed CI and merged. These changes do not qualify live tenant behavior or production deployment.
+
+### Project revision and cohort sprint
+
+- #655: immutable project revisions and lineage navigation.
+- #656: typed allowed/excluded value audit checks.
+- #657: native audit collection Excel export.
+- #658: scope membership filtering for assignment matrices, with uncertainty separate.
+- #659: topology recipient lists and cohort navigation.
+- #660: focused NAC condition comparison budget.
+- #661: literal role ACL destination CIDR comparisons.
+- #662: exact snapshot-bound project selection comparison.
+- #663: optional comparison of three bounded optimization objectives.
+
+- #664: private Excel export of the filtered assignment matrix window.
+
+All ten listed changes passed PR CI and merged. The customer-specific acceptance, complete behavioral semantics and deployment qualification gates remain open.
