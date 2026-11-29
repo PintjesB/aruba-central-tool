@@ -24,6 +24,17 @@ def membership_review_view(workspace, query):
              + select("kind", [("", "All scope kinds")] + [(k, pretty(k)) for k in kinds], kind, "Scope kind")
              + select("membership_state", [("", "All states")] + [(s, pretty(s)) for s in states], state, "Evidence")
              + '<button type="submit">Filter membership</button></form></section>')
+    from .coverage_evidence import evidence_link
+    from .review_dispositions import snapshot_binding
+    binding = snapshot_binding(workspace, name, bundle)
+    def hierarchy_cell(row):
+        read = row["hierarchy_read"]
+        detail = e(pretty(read["state"]))
+        if read["endpoint_version"]:
+            detail += "<small>" + e(read["endpoint_version"]) + (" / HTTP " + str(read["http_error"]) if read["http_error"] else "") + "</small>"
+        if read["indices"]:
+            detail += "<small>" + " · ".join(evidence_link(root, name, binding, "hierarchy", index, "Read " + str(n)) for n, index in enumerate(read["indices"], 1)) + "</small>"
+        return detail
     counts = Counter(row["state"] for row in report["rows"])
     body += metrics([("Qualified inventory identities", report["qualified_inventory_identities"] if report["inventory_available"] else "Unavailable", "Exact scope and serial identity"),
                      ("Unqualified inventory records", report["unqualified_inventory_records"] if report["inventory_available"] else "Unavailable", "Excluded from positive membership"),
@@ -37,11 +48,11 @@ def membership_review_view(workspace, query):
     def number(value):
         return str(value) if value is not None else "Unavailable"
     rows = [row for row in report["rows"] if (not kind or row["kind"] == kind) and (not state or row["state"] == state)]
-    body += '<section><h2>Scope count comparisons</h2><p>Inventory members include all qualified observed device identities; captured configuration members are the subset represented in a device-function capture. Neither count proves current or complete membership.</p>'+table(
-        ("Scope","Kind","Inventory members","Configuration members","Central count","Evidence","Review"),[
+    body += '<section><h2>Scope count comparisons</h2><p>Inventory members include all qualified observed device identities; captured configuration members are the subset represented in a device-function capture. Neither count proves current or complete membership. Independent hierarchy reads are linked by exact scope kind and ID; response receipt does not establish parent relationships.</p>'+table(
+        ("Scope","Kind","Inventory members","Configuration members","Central count","Evidence","Hierarchy read","Review"),[
             tr(e(row["name"]), e(pretty(row["kind"])), number(row["observed"]),
                number(row["captured_configuration_members"]) if row["observed"] is not None else "Unavailable",
-               number(row["reported"]),e(pretty(row["state"])),
+               number(row["reported"]),e(pretty(row["state"])),hierarchy_cell(row),
                f'<a href="{url(root,"scopes",snapshot=name,mode="membership",kind=row["kind"],scope=row["scope"])}#membership-detail">Inspect members</a>')
             for row in rows],search=True)+'</section>'
     if scope:
