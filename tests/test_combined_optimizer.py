@@ -1,0 +1,20 @@
+import unittest
+from unittest.mock import patch
+from aruba_central.combined_optimizer import combined_optimization
+
+class CombinedOptimizerTests(unittest.TestCase):
+    def test_rejects_overlap_and_preserves_valid_manifest(self):
+        from unittest.mock import Mock
+        w=Mock()
+        def row(identity):
+            return {"id":identity,"module":"roles","identity":identity,"persona":"ACCESS_SWITCH","action":"promote_local",
+                    "options":[{"kind":"library","scope":None,"label":"Library","unknown":0,"reference_gaps":0,"truncated":False,"conditional_reduction":2}]}
+        ranked={"rows":[row("a"),row("b")],"eligible":2,"truncated":False}
+        def validate(w,manifest):
+            return {"review_export_gates_passed":len(manifest["selections"])==1,"possible_recipient_overlap_pairs":0}
+        with patch("aruba_central.combined_optimizer.placement_optimizer",return_value=ranked),patch("aruba_central.combined_optimizer.snapshot_binding",return_value="binding"),patch("aruba_central.combined_optimizer.validate_selection",side_effect=validate),patch("aruba_central.combined_optimizer.reconstruct_selection",return_value={"validation":{"review_export_gates_passed":True}}):
+            result=combined_optimization(w,"capture",{})
+        self.assertEqual(result["manifest"]["selections"],[{"id":"a","destination":"library"}])
+        self.assertEqual(result["conditional_reduction"],2)
+        self.assertEqual(result["skipped"][0]["reason"],"combined_review_overlap_or_order")
+        self.assertFalse(result["safe_to_apply"])
