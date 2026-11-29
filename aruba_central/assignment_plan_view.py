@@ -102,13 +102,15 @@ field.addEventListener('input',sync);sync();
     dependencies = result["dependencies"]
     dep_counts = Counter(row["status"] for row in dependencies["rows"])
     from .vlan_membership import target_label
-    body += '<section><h2>Destination dependency evidence</h2><p>Reference candidates extracted from the selected Library body are evaluated separately against each known destination device. Named VLAN mappings can differ by device. A matching identity or body is not proof of usable configuration; unresolved identities, set membership and conflicting evidence need review. No transitive completeness or deployment claim.</p>'
+    body += '<section><h2>Destination dependency evidence</h2><p>Reference candidates extracted from the selected Library body are evaluated separately against each known destination device. Named VLAN mappings can differ by device. A matching identity or body is not proof of usable configuration; unresolved identities, set membership and conflicting evidence need review. Follow qualified downstream bodies in the same device effective capture. A downstream body can differ from the Library definition. Unqualified targets, sets and repeated nodes stop traversal. This is not a prospective effective configuration or a completeness claim.</p>'
     body += metrics([("Observed reference candidates", len(dependencies["rows"]), "Device / field observations"),
                      ("Target observed", dep_counts["observed"], "Current collection identity"),
                      ("Unresolved or not observed", dep_counts["unresolved"] + dep_counts["not_observed"] + dep_counts["individual_only"], "Includes incomplete collection evidence"),
                      ("Evidence conflicts", dep_counts["evidence_conflict"], "Library or recipient collection disagrees with individual read")])
-    body += table(("Device", "Source field", "Target module", "Target", "Evidence", "Library comparison", "Reference semantics", "Review"), [
-        tr(e(row["name"]), e(" / ".join(map(str, row["path"]))), e(module_label(row["target_module"])), e(target_label(row)),
+    if dependencies["truncated_devices"]:
+        body += '<p class="note">Traversal limit reached for ' + str(len(dependencies["truncated_devices"])) + ' devices. Review these devices separately; additional dependencies may exist.</p>'
+    body += table(("Device", "Reference chain", "Source field", "Target module", "Target", "Evidence", "Library comparison", "Reference semantics", "Review"), [
+        tr(e(row["name"]), e(" → ".join(module_label(m) + " / " + i for m, i in row["chain"])) + "<small>" + e(pretty(row["source_context"])) + " · " + e(pretty(row["traversal"])) + "</small>", e(" / ".join(map(str, row["path"]))), e(module_label(row["target_module"])), e(target_label(row)),
            e(pretty(row["status"])) + "<small>" + e(pretty(row["target_evidence"])) + "</small>",
            e(pretty(row["library_comparison"])), e(pretty(row["semantics"])),
            (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=row["target_module"], scope=row["device"], identity=row["target"], view="all")}">Open target</a>'
