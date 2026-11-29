@@ -8,7 +8,7 @@ from .history_view import private_export
 
 def plan_form(workspace, root, snapshot):
     return (f'<section><h2>Verify an exported consolidation plan</h2>'
-            '<p>Choose the original preview or reconstructed plan. Only its selection manifest is sent to the local workspace. The original capture must still match exactly; no deployment or rollback is executed.</p>'
+            '<p>Choose a standalone selection manifest, original preview or reconstructed plan. Only its selection manifest is sent to the local workspace. The original capture must still match exactly; no deployment or rollback is executed.</p>'
             f'<form method="post" id="verify-exported-plan" action="{e(root + "verify-plan")}">'
             f'<input type="hidden" name="snapshot" value="{e(snapshot)}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}">'
             '<input type="hidden" name="manifest"><div class="filter-bar">'
@@ -30,7 +30,7 @@ form.addEventListener('submit',async event=>{
   const file=input.files[0];
   if(!file||file.size>32*1024*1024)throw Error('Choose a private plan JSON no larger than 32 MB.');
   const data=JSON.parse(await file.text());
-  const manifest=data&&data.selection_manifest;
+  const manifest=data&&data.kind==='consolidation_selection'?data:data&&data.selection_manifest;
   if(!manifest||manifest.kind!=='consolidation_selection')throw Error('The file has no original selection manifest.');
   form.elements.manifest.value=JSON.stringify(manifest);
   if(new URLSearchParams(new FormData(form)).toString().length>24576)throw Error('Selection exceeds the local form limit; use the offline CLI.');
