@@ -22,3 +22,15 @@ class AuditCollectionTests(unittest.TestCase):
         self.assertGreater(evaluate_collection(fixture(),doc)["rules"][0]["counts"]["matches_rule"],0)
         doc["rules"][0]["expected"]=[]
         with self.assertRaises(ValueError):validate_collection(doc)
+
+    def test_audit_history_requires_continuity_and_preserves_unknown(self):
+        from aruba_central.audit_collection_history import compare_collection
+        before,after=fixture(),fixture()
+        for capture,time in ((before,"2026-01-01T00:00:00+00:00"),(after,"2026-01-02T00:00:00+00:00")):
+            capture.update(captured_at=time,region="https://de1.example",inventory=[{"inventory":{"serial":"A"}}])
+            for scope in capture["results"]["ACCESS_SWITCH"]["scopes"]:
+                if scope["kind"]=="device":scope["metadata"]={"serial":scope["id"]}
+        with self.assertRaises(ValueError):compare_collection(before,after,EXAMPLE)
+        result=compare_collection(before,after,EXAMPLE,confirmed=True)
+        self.assertGreater(result["rules"][0]["transitions"]["same_literal_outcome"],0)
+        self.assertFalse(result["safe_to_apply"])
