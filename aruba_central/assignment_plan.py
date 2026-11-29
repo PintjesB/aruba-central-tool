@@ -6,6 +6,56 @@ from .inheritance_review import ATOMIC
 from .scope_evidence import assignment_identity
 
 
+def destination_definition_review(bundle, persona, module, identity, expected, sid, records):
+    """Check committed destination definitions, independently of effective recipients.
+
+    A matching local body does not prove an assignment can coexist with it.
+    Existing alternate atomic identities are retained for engineering review.
+    """
+    from .standard_evidence import conflicting_profiles
+    view = records[0].get("local_view", {}) if len(records) == 1 else {}
+    if view.get("pagination_status") not in (None, "complete", "pagination_exhausted"):
+        view = {**view, "count_confirmed": False}
+    profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
+    counted = view.get("status") == "list_parsed" and view.get("count_confirmed") is True
+    direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {}).get(sid, {}).get(module, {})
+    positives = {name for name, sides in direct.items()
+                 if sides.get("local", {}).get("status") == "identity_observed"
+                 and isinstance(sides["local"].get("profile"), dict)}
+    relevant = {identity}
+    if module in ATOMIC:
+        relevant.update(profiles)
+        relevant.update(positives)
+    conflicts = conflicting_profiles(bundle, persona, module, sid, view, relevant, side="local")
+    observations = []
+    for name in sorted(relevant):
+        raw = profiles.get(name)
+        body = profile_body(raw) if isinstance(raw, dict) else None
+        individual = direct.get(name, {}).get("local", {})
+        direct_body = profile_body(individual["profile"]) if name in positives else None
+        if name in conflicts:
+            state = "individual_evidence_conflict"
+        elif len(records) > 1:
+            state = "ambiguous_collection"
+        elif body is not None:
+            if name != identity:
+                state = "other_atomic_identity_observed"
+            else:
+                state = "matching_local_body" if canonical(body) == canonical(expected) else "different_local_body"
+        elif name in positives:
+            state = "individual_only"
+        elif name in profiles:
+            state = "unqualified"
+        else:
+            state = "count_confirmed_absent" if counted else "unqualified"
+        observations.append({"identity": name, "state": state, "collection_body": body,
+                             "individual_body": direct_body, "conflict": conflicts.get(name)})
+    return {"collection_status": view.get("status", "not_collected"), "count_confirmed": counted,
+            "collection_records": len(records), "observations": observations,
+            "atomic_cardinality_unverified": module in ATOMIC and not counted,
+            "coexistence_verified": False, "safe_to_apply": False}
+
+
 def assignment_plan_preview(bundle, persona, module, identity, targets):
     if persona not in bundle["results"]:
         raise ValueError("Unknown device function")
@@ -70,6 +120,9 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
     scope_rows = defaultdict(list)
     for row in module_data.get("scope_results", []):
         scope_rows[row["scope"]].append(row)
+    for target in target_rows:
+        target["local_definition_review"] = destination_definition_review(
+            bundle, persona, module, identity, expected, target["scope"], scope_rows[target["scope"]])
     recipients = []
     signature = canonical(expected)
     for device, proposed in sorted(recipient_targets.items()):
@@ -87,6 +140,10 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
             state = "individual_evidence_conflict"
         elif isinstance(actual, dict):
             state = "matching_body" if canonical(profile_body(actual)) == signature else "different_body"
+        elif len(rows) > 1:
+            state = "ambiguous_collection"
+        elif isinstance(individual, dict):
+            state = "individual_only"
         elif counted:
             state = "count_confirmed_absent"
         else:
@@ -95,7 +152,9 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
         recipients.append({"device": device, "name": names[device], "targets": proposed, "status": state,
                            "existing_placements": placements, "existing_same_profile_recipient": device in existing_devices,
                            "multiple_proposed_targets": len(proposed) > 1,
-                           "other_atomic_profile_observed": any(p["identity"] != identity for p in placements)})
+                           "other_atomic_profile_observed": any(p["identity"] != identity for p in placements),
+                           "local_definition_review": destination_definition_review(
+                               bundle, persona, module, identity, expected, device, rows)})
     from .assignment_dependencies import assignment_dependency_review
     dependencies = assignment_dependency_review(bundle, persona, module, identity, recipients)
     return {"persona": persona, "module": module, "identity": identity, "targets": target_rows,
