@@ -11,6 +11,13 @@ COLLECTION_STATES = {"list_parsed", "empty_object", "request_rejected", "read_fa
 COMPARISONS = {"matching_body", "different_body", "effective_only_count_confirmed", "unqualified"}
 
 
+VRF_STATES = {"same_view_definition_observed", "effective_vrf_not_observed",
+              "source_unqualified", "target_unqualified", "reference_unqualified"}
+SVI_POLICY_STATES = {"explicit_interface_association", "explicit_role_association_review",
+                     "association_unqualified", "effective_policy_not_observed",
+                     "source_unqualified", "target_unqualified", "reference_unqualified"}
+
+
 def allowed(value, choices):
     return value if isinstance(value, str) and value in choices else "other"
 
@@ -20,6 +27,7 @@ def aggregate_access_routing(bundle, references=()):
     results = {}
     for workflow, functions in (("routing", ROUTING_FUNCTIONS), ("wireless", AP_PERSONAS)):
         coverage, profiles, comparisons, associations, access_references = (Counter() for _ in range(5))
+        vrf_states, policy_states = Counter(), Counter()
         devices = 0
         for persona, entry in bundle.get("results", {}).items():
             if persona not in functions:
@@ -30,6 +38,11 @@ def aggregate_access_routing(bundle, references=()):
                 devices += 1
                 if workflow == "routing":
                     report = routing_review(bundle, persona, scope["id"])
+                    for field, counter, states in (("vrf_review", vrf_states, VRF_STATES), ("policy_review", policy_states, SVI_POLICY_STATES)):
+                        for state, count in report.get(field, {}).get("effective_counts", {}).items():
+                            if type(count) is not int or count < 0:
+                                raise ValueError("Invalid routing evidence count")
+                            counter[allowed(state, states)] += count
                     for row in report["coverage"]:
                         for side, view in row["views"].items():
                             coverage[row["module"], side, allowed(view["state"], COLLECTION_STATES), view["count_confirmed"]] += 1
@@ -61,5 +74,7 @@ def aggregate_access_routing(bundle, references=()):
                                   for (v,s,d),n in sorted(associations.items())],
             "reference_observations": [{"view": v, "state": s, "count": n}
                                        for (v,s),n in sorted(access_references.items())],
+            **({"vrf_reference_states": dict(sorted(vrf_states.items())),
+                "svi_policy_reference_states": dict(sorted(policy_states.items()))} if workflow == "routing" else {}),
             "complete": False, "operational_behavior_verified": False, "safe_to_apply": False}
     return results

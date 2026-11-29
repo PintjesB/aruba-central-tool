@@ -24,3 +24,15 @@ class AccessRoutingQualificationTests(unittest.TestCase):
         self.assertNotIn("employee", json.dumps(result))
         self.assertFalse(result["routing"]["operational_behavior_verified"])
         self.assertFalse(result["wireless"]["safe_to_apply"])
+
+
+    def test_new_routing_counts_do_not_expose_private_names(self):
+        bundle=routing_fixture()
+        modules=bundle["results"]["ACCESS_SWITCH"]["modules"]
+        row=modules["vlan-interfaces"]["scope_results"][0]["effective_view"]["profiles"]["vlan10"]
+        row.update({"vrf-forwarding":"PRIVATE-VRF","ip-access-group-in":"PRIVATE-POLICY"})
+        modules["policies"]={"scope_results":[{"scope":"1","effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":{}}}]}
+        result=aggregate_access_routing(bundle)["routing"]
+        self.assertEqual(result["vrf_reference_states"],{"effective_vrf_not_observed":1})
+        self.assertEqual(result["svi_policy_reference_states"],{"effective_policy_not_observed":1})
+        self.assertNotIn("PRIVATE",json.dumps(result))
