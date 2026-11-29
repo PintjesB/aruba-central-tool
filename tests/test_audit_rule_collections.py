@@ -34,3 +34,19 @@ class AuditCollectionTests(unittest.TestCase):
         result=compare_collection(before,after,EXAMPLE,confirmed=True)
         self.assertGreater(result["rules"][0]["transitions"]["same_literal_outcome"],0)
         self.assertFalse(result["safe_to_apply"])
+
+    def test_history_retains_changed_and_identity_unverified_rows(self):
+        from aruba_central.audit_collection_history import compare_collection
+        before,after=fixture(),fixture()
+        for capture,time in ((before,"2026-01-01T00:00:00+00:00"),(after,"2026-01-02T00:00:00+00:00")):
+            capture.update(captured_at=time,region="https://de1.example",inventory=[{"inventory":{"serial":"A"}}])
+            for scope in capture["results"]["ACCESS_SWITCH"]["scopes"]:
+                if scope["kind"]=="device":scope["metadata"]={"serial":scope["id"]}
+        entry=after["results"]["ACCESS_SWITCH"]
+        entry["modules"]["layer2-vlan"]["scope_results"][2]["effective_view"]["profiles"]["20"]["vlan"]=21
+        entry["scopes"][3]["metadata"]["serial"]="replacement"
+        result=compare_collection(before,after,EXAMPLE,confirmed=True)["rules"][0]
+        rows={(r["scope"],r["identity"]):r for r in result["rows"]}
+        self.assertEqual(rows["3","20"]["state"],"literal_outcome_changed")
+        self.assertEqual(rows["3","20"]["after"]["value"],21)
+        self.assertEqual(rows["4","20"]["reason"],"device_identity_unverified")
