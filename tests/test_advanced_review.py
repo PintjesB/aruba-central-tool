@@ -749,3 +749,16 @@ class AmbiguousReferenceScopeTests(unittest.TestCase):
         bundle["results"][persona]["scopes"].reverse()
         refs=advanced_analysis(bundle)["references"]
         self.assertTrue(all(r["status"]=="conflicting_observation" for r in refs if r["target_module"]=="vrfs"))
+
+
+class MigrationVisibilityConflictTests(unittest.TestCase):
+    def test_contradictory_target_visibility_is_not_last_wins(self):
+        from aruba_central.migration_review import migration_recipient_review
+        persona="ACCESS_SWITCH"
+        bundle={"results":{persona:{"scopes":[{"id":"1","kind":"device","name":"Actual"}]}}}
+        row={"persona":persona,"scope":"1","name":"Stale"}
+        usage={"old":{"shared_devices":[row]},"keep":{"shared_devices":[row],"absent_devices":[row]}}
+        result=migration_recipient_review(bundle,usage,"keep",[],[],[])["recipient_review"][0]
+        self.assertEqual(result["target_visibility"],"individual_evidence_conflict")
+        self.assertEqual(result["target_visibility_observations"],["count_confirmed_absence","matching_shared"])
+        self.assertEqual(result["name"],"Actual")

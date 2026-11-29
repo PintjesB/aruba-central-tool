@@ -18,7 +18,7 @@ def migration_recipient_review(bundle, usage, keep, assignments, definitions, im
         if meta.get("kind") != "device":
             uncertain = True
         record = recipients.setdefault((persona, sid), {"persona": persona, "scope": sid,
-            "name": name or inventory.get(persona, {}).get(sid, {}).get("name") or sid,
+            "name": meta.get("name") or sid,
             "observations": [], "uncertain_membership": False})
         evidence = {"from": identity, "reason": reason}
         if evidence not in record["observations"]:
@@ -69,13 +69,16 @@ def migration_recipient_review(bundle, usage, keep, assignments, definitions, im
             if type(row.get("scope-id")) not in (str, int) or not row.get("device-function"):
                 unresolved.append({"persona": row.get("device-function"), "scope": row.get("scope-id"),
                                    "from": identity, "reason": "Assignment identity incomplete"})
-    visibility = {}
+    visibility = defaultdict(set)
     for field, status in (("shared_devices", "matching_shared"), ("matching_other_devices", "matching_source_unverified"),
                           ("different_devices", "different_definition"), ("absent_devices", "count_confirmed_absence"),
                           ("unknown_devices", "unverified"), ("individual_conflict_devices", "individual_evidence_conflict")):
         for record in usage[keep].get(field, []):
-            visibility[(record["persona"], record["scope"])] = status
+            visibility[(record["persona"], record["scope"])].add(status)
     for key, record in recipients.items():
-        record["target_visibility"] = (visibility.get(key, "unverified") if inventory.get(key[0], {}).get(key[1], {}).get("kind") == "device" else "unverified")
+        states=sorted(visibility[key])
+        record["target_visibility_observations"]=states
+        record["target_visibility"] = ("unverified" if inventory.get(key[0], {}).get(key[1], {}).get("kind") != "device" or not states else "individual_evidence_conflict" if len(states)>1 else states[0])
+        record["observations"].sort(key=lambda r:(r["from"],r["reason"]))
     return {"recipient_review": sorted(recipients.values(), key=lambda x: (x["persona"], x["scope"])),
             "unresolved_recipient_observations": unresolved}
