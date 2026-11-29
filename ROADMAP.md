@@ -29,9 +29,10 @@ Reduce configuration duplication and unnecessary scope overrides in New Central 
 - [x] Attempt Library collection for every named adapter, including functions with no devices and profiles without observed assignments. Survey ARC, policy groups and USB collections separately as raw evidence.
 - [x] Recover explicitly truncated additional profile collections, retain original pages and reject inconsistent counts/offsets. Count verification is not semantic completeness.
 - [x] Import the HPE published Configuration APIs Postman catalog (all 25 categories, 427 GET definitions, 399 distinct paths; source revision 2026-04-14) into `central_api_catalog.json`. Keep only method, path, query keys and source identity; never execute collection scripts or mutation requests. Supplement it with verified release-note collection paths.
-- [x] Drive additional Library surveys from the pinned catalog rather than requiring existing profile assignments. Independently survey Global with the documented all-function selector where supported; expand explicit device-function observations into scoped reads. Pace API requests at 8/s per client against HPE's shared 10/s account limit.
+- [x] Drive additional Library surveys from the pinned catalog rather than requiring existing profile assignments. Independently survey Global with the documented all-function selector where supported; expand explicit device-function observations into scoped reads. Use the current shared 9 GET/s pacing budget with adaptive cooldown against HPE's account limit.
 - [x] Add deep catalog surveys for documented unadapted modules at every discovered scope, independent of assignments and Global data. Default to deep in the browser; keep standard collection available.
-- [ ] Make deep collection resumable/budget-aware and reconcile known-adapter applicability gaps. A missing Global result does not establish absence at lower scopes.
+- [x] Make deep collection resumable with identity checks and mixed-time disclosure.
+- [ ] Reconcile remaining known-adapter applicability and collection-budget gaps. A missing Global result does not establish absence at lower scopes.
 - [x] Collect Central configuration health device summaries and active issue responses, retain original pages, distinguish unknown health from verified status and display deployment issues in Coverage. Live response qualification remains pending.
 - [x] Deep collection retrieves individual documented single-key profiles for observed Library definitions and committed local identities, paired with effective reads. Expose differences without overwriting collection values or qualifying a source. Inherited-only, unadapted and specialized keyed resources remain outstanding.
 - [ ] Reconcile the remaining documented keyed and specialized GET operations, including singleton/non-name-keyed resources, configuration health, firmware policy, scope metadata, NAC configuration and operational context. Do not collect credential exports, private keys or unrelated client records merely because an endpoint exists. Qualify response semantics and individual-object completeness.
@@ -109,7 +110,8 @@ No live write may be authorized by profile similarity, inferred identity, or a s
 
 ## Priority 3: adjacent engineering workflows
 
-- [ ] Bulk profile and scope assignment editor, device-group rename and membership change preview.
+- [x] Read-only single- and multi-profile assignment planning, group rename and membership impact previews.
+- [ ] Qualify Central mutation contracts, approval and rollback before enabling editing.
 - [x] Read-only NAC MAC registrations, tag evidence, authentication and authorization configuration, conditional RADIUS attributes and switch VLAN visibility. Dedicated tenant-default and keyed reads plus qualified recovery implemented.
 - [ ] Qualify actual client authorization results and resultant role/VLAN behavior in a live tenant. Controlled bulk administration requires separate write qualification.
 - [x] Configuration drift worklist compares saved and effective profile bodies, source annotations, Library definitions, observed assignments and scope metadata across explicitly confirmed same-tenant snapshots. Require region/Global agreement and common device serial evidence; keep missing reads and unverified absence distinct.
@@ -120,12 +122,17 @@ No live write may be authorized by profile similarity, inferred identity, or a s
 - [x] Before/after remediation review for prior override and duplicate Library candidates, with strictly newer captures and private rollback evidence (not executable rollback).
 - [x] Profile source tracing, bulk observed Library assignment and overlap analysis, saved/effective port conversion evidence, and grouped same-name effective policy variants.
 - [x] Private CLI/browser recovery of qualified structured scope, Library, raw catalog and keyed reads, with bounded age, identity checks, live discovery and mixed-time disclosure.
+- [x] Wireless and routing fleet comparison by captured membership cohort, exact observed variants, typed differences and bidirectional device drilldowns.
+- [x] Snapshot-bound NAC policy/default and original rule occurrence investigation with tag, VLAN, role and identity-store evidence.
+- [x] Independently reconstructed offline plan revalidation, combined collateral verification and explicit exported VLAN selection qualification; live read-only and laboratory gates remain open.
+- [x] Fail closed on duplicate collections, partial pagination and conflicting individual committed destination bodies in consolidation/remediation reviews.
 - [x] Dependency-aware bulk review ordering and cycle detection, consolidated customer assessment, indexed usage analysis and selected-workflow detail rendering.
 - [x] Review documented default security-policy rule subsets and captured policy-group order; retain unsupported predicates and unresolved policy targets as evidence gaps.
 - [x] Literal IPv4/IPv6 role ACL destination overlap with explicit source-role, VRF, order, action and counter evidence.
 - [ ] Extend semantic ACL and policy analysis to services, address objects, rule side effects and resultant role-specific policies. Extend reference schemas and inheritance qualification; validate against live customer coverage.
 - [x] Separate private customer directories, transient credential entry, region/Global/common-serial continuity guard before scoped collection and publication.
-- [ ] Authoritative tenant identity and multi-customer workspace switching; validate continuity in live environments.
+- [x] Local multi-customer workspace switching with separate private directories and credentials.
+- [ ] Authoritative tenant identity; validate continuity in live environments.
 
 ## Vendor references
 
