@@ -1,0 +1,26 @@
+"""Review ranked placement alternatives without constructing deployment changes."""
+from .placement_optimizer import placement_optimizer,OBJECTIVES
+from .workspace_views import load,url,select
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+
+def optimizer_view(workspace,query):
+    loaded,empty=load(workspace,query,"Configuration assessment","assessment")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    objective=query.get("objective","minimize_propagation")
+    report=placement_optimizer(bundle,workspace.consolidation_snapshot(bundle),objective=objective)
+    body=intro("Configuration placement optimizer","Rank existing review candidates, not a simulated target architecture. Unknown membership, missing references and truncation rank before the selected objective.",picker)
+    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+'<button>Rank alternatives</button></form></section>'
+    body+=metrics([("Eligible proposals",report["eligible"],"Review-only"),("Compared",len(report["rows"]),"Bounded proposals")])
+    rows=[]
+    for row in report["rows"]:
+        options=row["options"]
+        detail=table(("Placement","Additional recipients","Uncertain membership","Reference gaps","Conditional reduction"),[
+            tr(e(o["label"]),str(o["additional"]),str(o["unknown"]),str(o["reference_gaps"]),str(o["conditional_reduction"])) for o in options])
+        rows.append(tr(e(row["module"]+" / "+row["identity"]),e(row["persona"]),str(row["sources"]),
+                       e(options[0]["label"] if options else "No option"),
+                       '<details><summary>Compare alternatives</summary>'+detail+'</details>',
+                       f'<a href="{url(root,"advisor",snapshot=name,finding=row["action"],group=row["id"])}">Review proposal</a>'))
+    body+='<section><h2>Ranked placement alternatives</h2><p>Reduction is conditional per proposal. Do not sum overlapping proposals; assignments, module applicability and behavioral equivalence remain unverified.</p>'+table(("Profile","Function","Sources","First review option","Alternatives","Review"),rows,search=True)+'</section>'
+    if report["truncated"]:body+='<p class="note">Only the largest 100 eligible proposals were compared.</p>'
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Configuration placement optimizer")
