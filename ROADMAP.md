@@ -215,6 +215,7 @@ These items establish offline review capabilities only. Reusable cross-customer 
 
 ### Reusable template and consistency acceptance
 
+- [x] Import and export snapshot-bound project selection JSON files and accept standalone selections for verification.
 - [x] Persist named literal port field templates locally, with validation and separate review of selected devices.
 - [x] Compare observed effective configuration bodies for exact profile identities in a selected captured cohort, including typed field differences between qualified variants.
 - [x] Save common observed port fields as named templates and export private template definitions.
