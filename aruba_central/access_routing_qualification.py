@@ -5,9 +5,9 @@ from .routing_review import ROUTING_FUNCTIONS, routing_review
 from .wireless_review import wireless_review
 
 PROFILE_STATES = {"observed", "count_confirmed_absent", "unqualified", "individual_conflict",
-                  "individual_only", "ambiguous_collection"}
+                  "individual_only", "ambiguous_collection", "ambiguous_scope"}
 COLLECTION_STATES = {"list_parsed", "empty_object", "request_rejected", "read_failed",
-                     "schema_unresolved", "not_collected", "ambiguous_collection"}
+                     "schema_unresolved", "not_collected", "ambiguous_collection", "ambiguous_scope"}
 COMPARISONS = {"matching_body", "different_body", "effective_only_count_confirmed", "unqualified"}
 
 
@@ -32,9 +32,8 @@ def aggregate_access_routing(bundle, references=()):
         for persona, entry in bundle.get("results", {}).items():
             if persona not in functions:
                 continue
-            for scope in entry.get("scopes", []):
-                if scope["kind"] != "device":
-                    continue
+            from .fleet_cohorts import cohort_selection
+            for scope in cohort_selection(entry.get("scopes", []))["devices"]:
                 devices += 1
                 if workflow == "routing":
                     report = routing_review(bundle, persona, scope["id"])
