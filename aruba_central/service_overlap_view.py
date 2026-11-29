@@ -34,7 +34,7 @@ def service_overlap_view(workspace, query):
     body += metrics([("Observed definitions", len(result["definitions"]), pretty(result["collection_status"])),
                      ("Explicit TCP/UDP definitions", counts["literal_ports"], "Literal protocol and port clauses"),
                      ("Protocol only", counts["protocol_only"], "No port matching inferred"),
-                     ("Unqualified or conflicting", counts["unqualified"] + counts["individual_conflict"], "Do not normalize"),
+                     ("Unqualified or conflicting", counts["unqualified"] + counts["individual_conflict"] + counts["individual_only"], "Do not normalize"),
                      ("Port-set relationships", len(result["pairs"]), "Same protocol, nonempty intersection")])
     if result["truncated"]:
         body += '<p class="note">Comparison limit reached. More relationships may exist.</p>'
@@ -60,8 +60,8 @@ def service_overlap_view(workspace, query):
             body += '<p class="note">Protocol comparison limit reached.</p>'
         body += '</section>'
     body += '<section><h2>Captured service definitions</h2>'+table(("Service","Evidence","Shape","Explicit components","Dependencies"),[
-        tr(link(row["identity"]),e(pretty(row["status"])),e(pretty(row["shape"])),
-           property_table(row.get("literal") or row.get("protocol") or row["components"]),
+        tr(e(row["identity"]) if row["status"]=="individual_only" or row.get("conflict",{}).get("collection_state")=="count_confirmed_absent" else link(row["identity"]),e(pretty(row["status"])),e(pretty(row["shape"])),
+           property_table(row.get("literal") or row.get("protocol") or row.get("individual_definition") or row["components"]),
            f'<a href="{url(root,"impact",snapshot=name,module="net-services",identity=row["identity"],persona=persona,scope=scope)}">Trace consumers</a>')
         for row in sorted(result["definitions"],key=lambda row:(row["status"]=="literal_ports",row["identity"]))],search=True)+'</section>'
     return page("Library",body,workspace.nav(name), context_title="Service definition review")
