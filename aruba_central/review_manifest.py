@@ -57,6 +57,7 @@ def _selection_review(workspace, manifest, *, reconstruct):
     indexes = {}
     known, unknown = set(), set()
     touched, promotions, recipient_touches = defaultdict(set), defaultdict(set), defaultdict(set)
+    uncertain_touches=defaultdict(set)
     reuses, fallbacks = [], []
     reconstructed = {}
     from .destination_review import DestinationEvidence, destination_prerequisite_review
@@ -74,9 +75,9 @@ def _selection_review(workspace, manifest, *, reconstruct):
         recipients = source_recipient_evidence(entry, f["sources"], index=indexes[persona])
         def add_recipient(target, rows):
             target.update((persona, d["scope"]) for d in rows)
-            if target is known:
-                for d in rows:
-                    recipient_touches[persona, module, touch_identity, d["scope"]].add(fid)
+            index=recipient_touches if target is known else uncertain_touches
+            for d in rows:
+                index[persona,module,touch_identity,d["scope"]].add(fid)
         add_recipient(known, recipients["known"])
         add_recipient(unknown, recipients["unknown"])
         def key(sid):
@@ -129,6 +130,14 @@ def _selection_review(workspace, manifest, *, reconstruct):
     for group in recipient_touches.values():
         for a, b in combinations(group, 2):
             collision(a, b, "recipient_overlap")
+    possible_pairs=set()
+    for key, uncertain in uncertain_touches.items():
+        for a in uncertain:
+            for b in uncertain | recipient_touches.get(key,set()):
+                if a!=b:
+                    possible_pairs.add(tuple(sorted((a,b))))
+    confirmed_pairs={(a,b) for a,b,_ in collision_pairs}
+    possible_pairs-=confirmed_pairs
     for group in promotions.values():
         for a, b in combinations(group, 2):
             collision(a, b, "library_promotion_overlap")
@@ -138,6 +147,7 @@ def _selection_review(workspace, manifest, *, reconstruct):
     for key, fid in fallbacks:
         for other in touched.get(key, ()):
             collision(fid, other, "fallback_overlap")
+    possible_pairs-={(a,b) for a,b,_ in collision_pairs}
     outgoing = {i: set() for i in ids}
     incoming = {i: 0 for i in ids}
     for consumer in chosen:
@@ -169,6 +179,7 @@ def _selection_review(workspace, manifest, *, reconstruct):
             "proposal_count": len(ids), "observed_recipient_pairs": len(known),
             "uncertain_recipient_pairs": len(unknown), "missing_destinations": missing,
             "overlapping_proposal_conflicts": len(collision_pairs),
+            "possible_recipient_overlap_pairs":len(possible_pairs),
             "conflicts_by_reason": {reason: sum(pair[2] == reason for pair in collision_pairs)
                                     for reason in sorted({pair[2] for pair in collision_pairs})},
             "dependency_order_blocked": blocked,
@@ -186,6 +197,7 @@ def _selection_review(workspace, manifest, *, reconstruct):
                 "recommendations": [reconstructed[fid] for fid in ordered],
                 "review_order": ordered,
                 "cleanup_review_order": list(reversed(ordered)),
+                "possible_recipient_overlap_pairs":[list(pair) for pair in sorted(possible_pairs)],
                 "complete": False, "safe_to_apply": False}
     return report, plan
 
