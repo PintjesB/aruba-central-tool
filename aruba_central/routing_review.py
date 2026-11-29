@@ -77,5 +77,76 @@ def routing_review(bundle, persona, device):
             observation = vlan_evidence[association["vlan"]][association["view"]]
             association["vlan_state"] = observation["state"]
             association["duplicate_effective_svi"] = len(effective_svis[association["vlan"]]) > 1
-    return {"rows": rows, "coverage": coverage, "complete": False,
+    vrf_review = vrf_compatibility_review(bundle, persona, device, rows)
+    return {"rows": rows, "coverage": coverage, "vrf_review": vrf_review, "complete": False,
             "forwarding_verified": False, "adjacencies_verified": False, "safe_to_apply": False}
+
+
+# The reference extractor owns the schema-qualified paths. Service and
+# policy consumers are included without adding them to routed interface counts.
+VRF_CONSUMER_MODULES = ("ethernet-interfaces", "portchannels", "vlan-interfaces",
+                        "loopback-interfaces", "dns", "ntp", "snmp", "role-acls")
+
+
+def vrf_compatibility_review(bundle, persona, device, routing_rows):
+    """Review observed VRF references against same-device, same-view evidence.
+
+    Saved reference observations do not imply local VRF definitions are
+    required. An inherited effective VRF is a separate observation. No
+    default VRF, route installation, or supported hardware is inferred.
+    """
+    from .advanced_review import explicit_references
+    from collections import Counter
+    entry = bundle["results"][persona]
+    consumers = [row for row in routing_rows if row["module"] in VRF_CONSUMER_MODULES]
+    extra = set(VRF_CONSUMER_MODULES) - set(ROUTING_MODULES)
+    keyed = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {}).get(device, {})
+    for module in sorted(extra):
+        records = [r for r in entry["modules"].get(module, {}).get("scope_results", []) if r["scope"] == device]
+        identities = {identity for record in records for side in ("local", "effective")
+                      for identity in record.get(side+"_view", {}).get("profiles", {})
+                      if record.get(side+"_view", {}).get("status") == "list_parsed"}
+        identities.update(identity for identity,sides in keyed.get(module, {}).items()
+                          if any(sides.get(side, {}).get("status") == "identity_observed" for side in ("local","effective")))
+        for identity, evidence in device_profile_evidence(bundle,persona,module,device,records,identities).items():
+            consumers.append({"module":module,"identity":identity,"evidence":evidence})
+    refs = []
+    target_ids = set()
+    for row in consumers:
+        row["vrf_associations"] = []
+        for side, evidence in row["evidence"].items():
+            # Ambiguous collection observations have no selected body.
+            # Conflicting individual bodies are retained but cannot qualify.
+            for field in ("collection_body", "individual_body"):
+                body = evidence[field]
+                if not isinstance(body,dict):
+                    continue
+                for module,target,path in explicit_references(body,module=row["module"]):
+                    if module != "vrfs":
+                        continue
+                    association={"module":row["module"],"identity":row["identity"],
+                        "view":side,"source":field,"path":list(path),"vrf":target,
+                        "source_state":evidence["state"]}
+                    row["vrf_associations"].append(association)
+                    refs.append(association)
+                    if target is not None:
+                        target_ids.add(target)
+    vrf_records = [r for r in entry["modules"].get("vrfs", {}).get("scope_results", []) if r["scope"] == device]
+    targets = device_profile_evidence(bundle,persona,"vrfs",device,vrf_records,target_ids)
+    for ref in refs:
+        if ref["vrf"] is None:
+            ref.update(target_state="identity_unqualified",status="reference_unqualified")
+            continue
+        target=targets[ref["vrf"]][ref["view"]]
+        ref["target_state"]=target["state"]
+        ref["status"]=("source_unqualified" if ref["source_state"] != "observed" else
+                       "same_view_definition_observed" if target["state"] == "observed" else
+                       "saved_definition_not_observed" if ref["view"] == "local" and target["state"] == "count_confirmed_absent" else
+                       "effective_vrf_not_observed" if ref["view"] == "effective" and target["state"] == "count_confirmed_absent" else
+                       "target_unqualified")
+    # Count distinct effective configured references; a matching keyed read
+    # must not inflate the reported number of discrepancies.
+    effective = {(r["module"],r["identity"],tuple(r["path"]),r["vrf"],r["status"])
+                 for r in refs if r["view"]=="effective" and r["source"]=="collection_body"}
+    return {"references":refs,"effective_counts":dict(Counter(key[-1] for key in effective)),
+            "complete":False,"forwarding_verified":False,"safe_to_apply":False}
