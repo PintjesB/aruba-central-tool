@@ -1,0 +1,55 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from aruba_central.config_app import Workspace
+from aruba_central.routing_fleet_review import routing_fleet
+from test_routing_review import fixture
+
+
+class RoutingFleetReviewTests(unittest.TestCase):
+    def test_distinct_variants_and_absence_qualification(self):
+        bundle = fixture()
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        for sid in ("2", "3", "4", "5"):
+            entry["scopes"].append({"id":sid,"kind":"device","name":"Switch"+sid})
+        records = entry["modules"]["vrfs"]["scope_results"]
+        def view(profiles, **extra):
+            return {"status":"list_parsed","count_confirmed":True,"profiles":profiles,**extra}
+        records.extend([
+            {"scope":"2","effective_view":view({"default":{"name":"default","description":"Other"}})},
+            {"scope":"3","effective_view":view({})},
+            {"scope":"4","effective_view":view({},pagination_status="request_failed")},
+        ])
+        result = routing_fleet(bundle,"ACCESS_SWITCH","vrfs","default")
+        self.assertEqual(len(result["variants"]),2)
+        rows = {r["device"]:r for r in result["rows"]}
+        self.assertEqual(rows["3"]["effective"],"count_confirmed_absent")
+        self.assertEqual(rows["4"]["effective"],"unqualified")
+        self.assertEqual(rows["5"]["effective"],"unqualified")
+        self.assertFalse(rows["3"]["detail_observed"])
+        self.assertFalse(result["safe_to_apply"])
+
+    def test_duplicate_collection_and_keyed_only_do_not_create_variants(self):
+        bundle = fixture()
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        entry["modules"]["vrfs"]["scope_results"].append(entry["modules"]["vrfs"]["scope_results"][0])
+        bundle["keyed_profile_details"]={"profiles":{"ACCESS_SWITCH":{"1":{"vrfs":{"Guest":{"effective":{
+            "status":"identity_observed","profile":{"name":"Guest"}}}}}}}}
+        self.assertIn("Guest",routing_fleet(bundle,"ACCESS_SWITCH","vrfs")["identities"])
+        result = routing_fleet(bundle,"ACCESS_SWITCH","vrfs","default")
+        self.assertEqual(result["rows"][0]["effective"],"ambiguous_collection")
+        self.assertEqual(result["variants"],[])
+
+    def test_view_and_exact_drilldown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            html=Workspace(directory).scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH",
+                                              "fleet_module":"vrfs","fleet_identity":"default"})
+            self.assertIn("Routing profile comparison across devices",html)
+            self.assertIn("Literal effective variants",html)
+            self.assertIn("identity=default",html)
+            self.assertIn("Variant 1",html)
+        with self.assertRaises(ValueError):
+            routing_fleet(fixture(),"ACCESS_SWITCH","ethernet-interfaces")
