@@ -22,6 +22,7 @@ def collection_view(workspace,query,document=None):
     body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button name="operation" value="evaluate">Evaluate collection</button><button name="operation" value="save">Save local copy</button></form></section>'
     if saved:
         body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="operation" value="delete"><input type="hidden" name="collection_id" value="{e(saved)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved collection</span></label><button>Delete collection</button></form></section>'
+    body+='<p class="muted">Optional rule fields: scope (exact captured scope ID) and identity (exact profile name or ID). Unmatched scopes remain unavailable; review selectors before reuse on another customer.</p>'
     if document is not None:
         report=evaluate_collection(bundle,document)
         body+=metrics([(pretty(k),v,"Rules") for k,v in report["rule_states"].items()])
