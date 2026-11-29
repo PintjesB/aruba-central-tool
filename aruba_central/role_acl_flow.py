@@ -1,5 +1,5 @@
 """Hypothetical source-role/VRF/destination prefix review for captured role ACLs."""
-from ipaddress import ip_address,ip_network
+from ipaddress import ip_address,ip_network,collapse_addresses
 from collections import Counter
 from .role_acl_review import acl_qualification
 from .destination_review import DestinationEvidence
@@ -13,7 +13,7 @@ def role_acl_flow(bundle,persona,scope,identity,*,source_role,vrf,destination):
     rules=body.get("rules")
     family={"ACL_IPV4":4,"ACL_IPV6":6}.get(body.get("acl-type")) if isinstance(body.get("acl-type"),str) else None
     result={"definition_state":evidence["state"],"family":family,"destination":str(address),"destination_kind":"network" if network_query else "address","rows":[],"counts":{},"order_verified":False,
-            "resultant_action_verified":False,"complete":False,"safe_to_apply":False}
+            "literal_coverage":{},"resultant_action_verified":False,"complete":False,"safe_to_apply":False}
     if evidence["state"]!="definition_observed" or not isinstance(rules,list) or family is None:return result
     positions=[r.get("position") if isinstance(r,dict) else None for r in rules]
     result["order_verified"]=all(type(p) is int and 0<=p<=4294967295 for p in positions) and len(set(positions))==len(positions)
@@ -34,4 +34,21 @@ def role_acl_flow(bundle,persona,scope,identity,*,source_role,vrf,destination):
         result["rows"].append({"index":i,"position":positions[i],"status":state,"reason":reason,"network":network,
                                "action":rule.get("action") if isinstance(rule,dict) else None})
     result["counts"]=dict(Counter(r["status"] for r in result["rows"]))
+    query=address if network_query else ip_network(f"{address}/{address.max_prefixlen}")
+    covered={"PERMIT":[],"DENY":[]}
+    for row in result["rows"]:
+        if row["status"] not in ("literal_candidate_match","literal_partial_destination_overlap"):continue
+        prefix=ip_network(row["network"])
+        covered[row["action"]].append(query if query.subnet_of(prefix) else prefix)
+    collapsed={action:list(collapse_addresses(prefixes)) for action,prefixes in covered.items()}
+    result["literal_coverage"]={action:{"addresses":sum(p.num_addresses for p in prefixes),"prefixes":[str(p) for p in prefixes]} for action,prefixes in collapsed.items()}
+    a,b=collapsed["PERMIT"],collapsed["DENY"]
+    i=j=overlap=0
+    while i<len(a) and j<len(b):
+        left,right=a[i],b[j]
+        if left.overlaps(right):overlap+=min(left.num_addresses,right.num_addresses)
+        if left.broadcast_address<=right.broadcast_address:i+=1
+        else:j+=1
+    result["literal_coverage"]["overlap_addresses"]=overlap
+    result["literal_coverage"]["query_addresses"]=query.num_addresses
     return result
