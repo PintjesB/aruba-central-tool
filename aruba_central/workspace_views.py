@@ -1955,6 +1955,9 @@ def library_profile_detail(bundle, root, name, module, identity, profile, review
 
 
 def library_view(workspace, query):
+    if query.get("mode") == "assignment-matrix":
+        from .assignment_matrix_view import assignment_matrix_view
+        return assignment_matrix_view(workspace,query)
     if query.get("mode") == "network-groups":
         from .network_group_workbench_view import network_group_workbench_view
         return network_group_workbench_view(workspace,query)
