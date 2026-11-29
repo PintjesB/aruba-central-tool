@@ -185,5 +185,7 @@ All listed PRs merged after CI. The workbenches use captured evidence, not live 
 - #636: exact cohort/profile selection for individual audit rules.
 - #637: audit collection byte bounds and symlink protection regression.
 - #638: quick navigation and contextual workbench entry points.
+- #639: exclude additional propagation by default in combined optimization.
+- #640: exact optional cohort and profile selectors in reusable audit collections.
 
 All listed changes merged after CI. They do not establish global optimization, physical topology, client authorization, live operational acceptance or deployment safety.
