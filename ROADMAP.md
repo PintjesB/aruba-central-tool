@@ -136,6 +136,8 @@ No live write may be authorized by profile similarity, inferred identity, or a s
 - [x] Compare strictly explicit multidimensional TCP/UDP predicates within and across ordered policy groups; identify combined earlier coverage without claiming resultant enforcement.
 - [x] Review same-view VRF and SVI policy associations, selected SSID downstream paths and unqualified boundaries, and proposed destination prerequisites before and after manual changes.
 - [x] Offline public vendor collection import and selector-change review; anonymous engineering and planner qualification for the new features.
+- [x] Standalone network-group workbench including nested exclusion chains and separate mixed-family literal address partitions; retain independent-only service evidence.
+- [x] Review joint explicit NAC VLAN/role candidates and identity-store consumers, including anonymous configuration-only qualification. Expose routing association review workload across captured devices.
 - [ ] Extend semantic ACL and policy analysis to services, address objects, rule side effects and resultant role-specific policies. Extend reference schemas and inheritance qualification; validate against live customer coverage.
 - [x] Separate private customer directories, transient credential entry, region/Global/common-serial continuity guard before scoped collection and publication.
 - [x] Local multi-customer workspace switching with separate private directories and credentials.
