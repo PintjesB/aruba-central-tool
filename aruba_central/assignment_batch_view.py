@@ -1,9 +1,9 @@
 """Private multi-profile review using the existing assignment planner."""
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from .assignment_batch import assignment_batch_review, MAX_PROFILES
 from .consolidation import placement_index
-from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, persona_label
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, persona_label, choice_list
 from .workspace_views import load, select, url
 
 
@@ -41,20 +41,26 @@ def assignment_batch_view(workspace, query):
         raise ValueError("Unknown, duplicate or excessive destinations")
     selection = {"mode":"batch","persona":persona,"profiles":json.dumps(sorted(selected),ensure_ascii=False,separators=(",",":")),
                  "scope_ids":",".join(sorted(targets))}
+    profile_groups = defaultdict(list)
+    for m, i in sorted(profiles, key=lambda pair: (module_label(pair[0]).casefold(), pair[1].casefold(), pair)):
+        profile_groups[module_label(m)].append((json.dumps([m,i],ensure_ascii=False,separators=(",",":")), m+" / "+i, i, "", (m,i) in selected))
+    scope_groups = defaultdict(list)
+    for sid in sorted(allowed,key=lambda sid:(scopes[sid]["kind"]=="device",scopes[sid]["kind"],names[sid].casefold(),sid)):
+        known, unknown = recipient_sets[sid]
+        scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid], names[sid],
+            f"{len(known)} known · {len(unknown)} unknown", sid in targets))
     body += (f'<section><form class="batch-placement-form" method="get" action="{e(root+"assignments")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="batch">'
-             + '<div class="batch-placement-top">'
+             + '<div class="batch-placement-top" style="max-width:1120px">'
              + select("persona",[(p,persona_label(p)) for p in personas],persona,"Device function")
              + '<p class="muted" id="batch-function-hint">Changing function resets destinations.</p></div>'
-             + '<div class="batch-placement-step"><div class="batch-step-head"><h2>1. Library profiles</h2>'
-             + f'<span id="batch-selection-count" aria-live="polite">Up to {MAX_PROFILES} profiles</span></div>' + table(("Select","Collection","Identity"),[
-                 tr(f'<input type="checkbox" data-batch-profile="{e(json.dumps([m,i],ensure_ascii=False,separators=(",",":")))}" aria-label="{e(m+" / "+i)}"{" checked" if (m,i) in selected else ""}>',
-                    e(module_label(m)),e(i)) for m,i in sorted(profiles)],search=True)
+             + '<div class="batch-placement-pickers"><div class="batch-placement-step"><div class="batch-step-head"><h2>1. Library profiles</h2>'
+             + f'<span id="batch-selection-count" aria-live="polite">Up to {MAX_PROFILES} profiles</span></div>'
+             + choice_list(list(profile_groups.items()),label="Library profiles",attribute="data-batch-profile",placeholder="Find a profile")
              + '</div><div class="batch-placement-step"><div class="batch-step-head"><h2>2. Common destinations</h2>'
-             + '<span id="batch-target-count" aria-live="polite"></span></div>' + table(("Select","Scope","Kind","Known devices","Unknown membership"),[
-                 tr(f'<input type="checkbox" data-batch-target="{e(sid)}" aria-label="{e("Select "+names[sid])}"{" checked" if sid in targets else ""}>',
-                    e(names[sid]),e(pretty(scopes[sid]["kind"])),str(len(recipient_sets[sid][0])),str(len(recipient_sets[sid][1])))
-                 for sid in sorted(allowed,key=lambda sid:(scopes[sid]["kind"]=="device",scopes[sid]["kind"],names[sid].casefold(),sid))],search=True)
+             + '<span id="batch-target-count" aria-live="polite"></span></div>'
+             + choice_list(list(scope_groups.items()),label="Common destinations",attribute="data-batch-target",placeholder="Find a scope")
+             + '</div>'
              + '</div><details class="context-help"><summary>Exact selection identifiers</summary>'
              + f'<label>Selected profiles (JSON pairs)<input id="batch-profiles" name="profiles" value="{e(selection["profiles"])}" maxlength="16000"></label>'
              + f'<label>Selected scope IDs<input id="batch-targets" name="scope_ids" value="{e(selection["scope_ids"])}" maxlength="4096"></label></details>'
@@ -64,7 +70,9 @@ def assignment_batch_view(workspace, query):
 .batch-placement-form{display:grid!important;grid-template-columns:minmax(0,1fr);gap:18px;align-items:stretch}
 .batch-placement-top,.batch-step-head,.batch-placement-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .batch-placement-top label{min-width:200px}.batch-placement-top p,.batch-step-head h2{margin:0}
-.batch-placement-step{min-width:0;border-top:1px solid var(--line);padding-top:16px}
+.batch-placement-pickers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;max-width:1120px}
+.batch-placement-step{min-width:0}
+@media(max-width:1050px){.batch-placement-pickers{grid-template-columns:1fr;max-width:660px}}
 .batch-step-head{margin-bottom:12px}.batch-step-head span{font-size:12px;color:var(--muted)}
 .batch-placement-actions{border-top:1px solid var(--line);padding-top:14px}.batch-placement-actions>div{display:flex;gap:8px;flex-wrap:wrap}
 .batch-placement-form .context-help label{display:block;margin:8px 0}.batch-placement-form .context-help input{width:100%;min-width:0}

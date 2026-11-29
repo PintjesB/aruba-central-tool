@@ -1,8 +1,8 @@
 """Private, review-only Library assignment planning in the existing workspace."""
-from collections import Counter
+from collections import Counter, defaultdict
 from .assignment_plan import assignment_plan_preview
 from .consolidation import placement_index
-from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, persona_label
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, persona_label, choice_list
 from .workspace_views import load, select, url
 
 
@@ -32,22 +32,21 @@ def assignment_plan_view(workspace, query):
     if any(sid not in allowed for sid in targets) or len(targets) > 100 or len(set(targets)) != len(targets):
         raise ValueError("Unknown, duplicate or excessive assignment destinations")
     common = {"snapshot": name, "mode": "plan", "persona": persona, "module": module, "identity": identity}
-    controls = (f'<form method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
+    controls = (f'<form class="single-placement-form" style="display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
                 '<div class="filter-bar">' + select("persona", [(p, persona_label(p)) for p in personas], persona, "Device function")
                 + select("module", [("", "Select Library collection")] + [(m, module_label(m)) for m in sorted(modules)], module, "Library collection")
                 + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
                 + '<datalist id="assignment-plan-identities">' + "".join(f'<option value="{e(i)}"></option>' for i in sorted(modules.get(module, {}))) + '</datalist>'
                 + '<button type="submit">Review selection</button></div>'
-                + '<p class="filter-hint">Submit a changed device function to load its destination scopes. Submit a changed collection to load its profile suggestions.</p>'
-                + f'<label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label>')
-    scope_rows = []
+                + '<p class="filter-hint">Apply a changed function or collection before selecting destinations.</p>'
+                + f'<details class="context-help"><summary>Exact destination IDs</summary><label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label></details>')
+    scope_groups = defaultdict(list)
     for sid in sorted(allowed, key=lambda sid: (scopes[sid]["kind"] == "device", scopes[sid]["kind"], names[sid].casefold(), sid)):
         known, unknown = recipient_sets[sid]
-        checked = " checked" if sid in targets else ""
-        scope_rows.append(tr(f'<input type="checkbox" data-assignment-target="{e(sid)}" aria-label="{e("Select " + names[sid] + " (" + sid + ")")}"{checked}>',
-                             e(names[sid]), e(pretty(scopes[sid]["kind"])), e(sid), str(len(known)), str(len(unknown))))
-    body += '<section><h2>Proposed destinations</h2>' + controls + table(
-        ("Select", "Scope", "Type", "Scope ID", "Known devices", "Unknown membership"), scope_rows, search=True)
+        scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", names[sid],
+            f"{len(known)} known · {len(unknown)} unknown", sid in targets))
+    body += '<section><h2>Proposed destinations</h2>' + controls + '<div style="width:min(100%,660px)">' + choice_list(
+        list(scope_groups.items()), label="Proposed destinations", attribute="data-assignment-target", placeholder="Find a scope") + '</div>'
     body += '<p><button type="submit">Preview selected scopes</button> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></p></form>'
     body += """<script>
 (function(){
@@ -69,7 +68,7 @@ form.elements.namedItem('module').addEventListener('change',()=>{
   document.getElementById('assignment-plan-identities').replaceChildren();
  }
 });
-boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read();if(b.checked)ids.add(b.dataset.assignmentTarget);else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');}));
+boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read();if(b.checked){if(ids.size>=100){b.checked=false;return;}ids.add(b.dataset.assignmentTarget);}else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');}));
 field.addEventListener('input',sync);sync();
 })();
 </script>"""
