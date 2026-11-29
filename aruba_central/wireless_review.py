@@ -15,6 +15,7 @@ def wireless_review(bundle, persona, device, references):
     entry = bundle["results"][persona]
     if not any(s["kind"] == "device" and s["id"] == device for s in entry["scopes"]):
         raise ValueError("Select a captured access point")
+    ambiguous=sum(s["id"]==device for s in entry["scopes"])!=1
     module = "wlan-ssids"
     records = [row for row in entry["modules"].get(module, {}).get("scope_results", []) if row["scope"] == device]
     views = {side: records[0].get(side + "_view", {}) if len(records) == 1 else {}
@@ -50,12 +51,12 @@ def wireless_review(bundle, persona, device, references):
     for family in ACCESS_MODULES:
         matches = [row.get("effective_view", {}) for row in entry["modules"].get(family, {}).get("scope_results", []) if row["scope"] == device]
         captured = matches[0] if len(matches) == 1 else {}
-        coverage.append({"module": family, "state": "ambiguous_collection" if len(matches) > 1 else captured.get("status", "not_collected"),
-                         "count_confirmed": collection_count_qualified(captured),
+        coverage.append({"module": family, "state": "ambiguous_scope" if ambiguous else "ambiguous_collection" if len(matches) > 1 else captured.get("status", "not_collected"),
+                         "count_confirmed": not ambiguous and collection_count_qualified(captured),
                          "observed_identities": len(captured.get("profiles", {})) if captured.get("status") == "list_parsed" else None})
     return {"rows": rows, "collection_records": len(records), "views": {
-                side: {"state": "ambiguous_collection" if len(records) > 1 else view.get("status", "not_collected"),
-                       "count_confirmed": len(records) == 1 and collection_count_qualified(view)}
+                side: {"state": "ambiguous_scope" if ambiguous else "ambiguous_collection" if len(records) > 1 else view.get("status", "not_collected"),
+                       "count_confirmed": not ambiguous and len(records) == 1 and collection_count_qualified(view)}
                 for side, view in views.items()}, "access_coverage": coverage,
             "complete": False, "client_authorization_verified": False, "safe_to_apply": False}
 
