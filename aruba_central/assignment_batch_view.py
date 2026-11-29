@@ -53,7 +53,9 @@ def assignment_batch_view(workspace, query):
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="batch">'
              + '<div class="batch-placement-top" style="max-width:1120px">'
              + select("persona",[(p,persona_label(p)) for p in personas],persona,"Device function")
-             + '<p class="muted" id="batch-function-hint">Changing function resets destinations.</p></div>'
+             + '<div class="batch-placement-actions"><span class="muted">Review only</span><button id="batch-review" type="submit">Review selected profiles and scopes</button>'
+             + f'<a class="button" href="{url(root,"assignments",snapshot=name,mode="batch",persona=persona)}">Clear selection</a></div>'
+             + '</div><p class="muted" id="batch-function-hint">Changing function resets destinations.</p>'
              + '<div class="batch-placement-pickers"><div class="batch-placement-step"><div class="batch-step-head"><h2>1. Library profiles</h2>'
              + f'<span id="batch-selection-count" aria-live="polite">Up to {MAX_PROFILES} profiles</span></div>'
              + choice_list(list(profile_groups.items()),label="Library profiles",attribute="data-batch-profile",placeholder="Find a profile")
@@ -64,17 +66,18 @@ def assignment_batch_view(workspace, query):
              + '</div><details class="context-help"><summary>Exact selection identifiers</summary>'
              + f'<label>Selected profiles (JSON pairs)<input id="batch-profiles" name="profiles" value="{e(selection["profiles"])}" maxlength="16000"></label>'
              + f'<label>Selected scope IDs<input id="batch-targets" name="scope_ids" value="{e(selection["scope_ids"])}" maxlength="4096"></label></details>'
-             + '<div class="batch-placement-actions"><span class="muted">Review only</span><div><button id="batch-review" type="submit">Review selected profiles and scopes</button> '
-             + f'<a class="button" href="{url(root,"assignments",snapshot=name,mode="batch",persona=persona)}">Clear selection</a></div></div></form></section>')
+             + '</form></section>')
     body += """<style>
 .batch-placement-form{display:grid!important;grid-template-columns:minmax(0,1fr);gap:18px;align-items:stretch}
 .batch-placement-top,.batch-step-head,.batch-placement-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.batch-placement-top label{min-width:200px}.batch-placement-top p,.batch-step-head h2{margin:0}
+.batch-placement-top label{min-width:200px}.batch-step-head h2{margin:0}
+#batch-function-hint{font-size:12px;margin:-9px 0 0}
 .batch-placement-pickers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;max-width:1120px}
 .batch-placement-step{min-width:0}
 @media(max-width:1050px){.batch-placement-pickers{grid-template-columns:1fr;max-width:660px}}
 .batch-step-head{margin-bottom:12px}.batch-step-head span{font-size:12px;color:var(--muted)}
-.batch-placement-actions{border-top:1px solid var(--line);padding-top:14px}.batch-placement-actions>div{display:flex;gap:8px;flex-wrap:wrap}
+.batch-placement-actions{justify-content:flex-end;align-self:flex-end;gap:8px}.batch-placement-actions>span{font-size:12px}
+@media(max-width:760px){.batch-placement-actions{justify-content:flex-start;align-self:flex-start}.batch-placement-actions>span{flex-basis:100%}}
 .batch-placement-form .context-help label{display:block;margin:8px 0}.batch-placement-form .context-help input{width:100%;min-width:0}
 </style><script>
 (function(){
@@ -87,7 +90,9 @@ def assignment_batch_view(workspace, query):
  document.getElementById('batch-selection-count').textContent=p.size+' / 12 selected';
  document.getElementById('batch-target-count').textContent=s.size+' selected';
  const changed=form.elements.namedItem('persona').value!==original;
- document.getElementById('batch-review').textContent=changed?'Load destinations':'Review selected profiles and scopes';
+ const review=document.getElementById('batch-review');
+ review.textContent=changed?'Load destinations':'Review selected profiles and scopes';
+ review.disabled=!changed&&(!p.size||!s.size);
  document.getElementById('batch-function-hint').textContent=changed?'Load destinations for the selected function.':'Changing function resets destinations.';}
  boxes.forEach(b=>b.addEventListener('change',()=>{const p=readProfiles();if(b.checked){if(p.size>=12){b.checked=false;return;}p.add(b.dataset.batchProfile);}else p.delete(b.dataset.batchProfile);profiles.value=JSON.stringify(Array.from(p,JSON.parse));sync();}));
  scopes.forEach(b=>b.addEventListener('change',()=>{const s=readTargets();if(b.checked){if(s.size>=100){b.checked=false;return;}s.add(b.dataset.batchTarget);}else s.delete(b.dataset.batchTarget);targets.value=Array.from(s).join(',');sync();}));

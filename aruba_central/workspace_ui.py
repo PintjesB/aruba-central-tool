@@ -90,6 +90,8 @@ def status(value):
 
 
 def table(headers, rows, *, search=False, label="Search", style=""):
+    rows = list(rows)
+    no_records = not rows and not style
     header = "".join(
         f'<th scope="col"><button type="button" class="table-sort" data-sort-column="{index}">{e(h)}<span aria-hidden="true" class="sort-indicator"></span></button></th>'
         if search and h else f'<th scope="col">{e(h)}</th>'
@@ -110,9 +112,12 @@ def table(headers, rows, *, search=False, label="Search", style=""):
                     '<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button></div></div>')
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
              '<span data-page class="muted"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
-    empty = '<p data-table-empty class="empty" hidden>No matching records.</p>' if search else ""
+    empty = ('<p data-table-empty class="empty-grid-message">No records in this view.</p>' if no_records else
+             '<p data-table-empty class="empty" hidden>No matching records.</p>' if search else "")
     narrow = not style and len(headers) <= 3
-    return ('<div class="data-grid"' + (' data-paginated' if search else '') + (' data-narrow-grid' if narrow else '') + '>' + controls
+    select_column = bool(headers and headers[0].casefold() == "select")
+    return ('<div class="data-grid"' + (' data-paginated' if search else '') + (' data-narrow-grid' if narrow else '')
+            + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '') + '>' + controls
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
             + "".join(rows) + '</tbody></table></div>' + empty + pager + '</div>')
 
@@ -639,13 +644,18 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 .data-grid[data-narrow-grid][data-paginated] {max-width:760px}
 .data-grid[data-narrow-grid] > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td) {padding:7px 12px}
 .data-grid[data-narrow-grid] > .table-scroll > table {table-layout:auto}
+.data-grid[data-empty-grid] > :is(.table-scroll,.table-toolbar){display:none!important}
+.empty-grid-message{margin:4px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:7px;color:var(--muted);font-size:12px;max-width:fit-content}
+.data-grid[data-selection-grid] > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td):first-child {width:46px;min-width:36px;max-width:46px;white-space:nowrap;text-align:center;padding-left:6px;padding-right:6px}
+.data-grid[data-selection-grid] > .table-scroll > table > thead > tr > th:first-child .sort-indicator{display:none}
+
 .choice-list{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .choice-toolbar{display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .choice-search{position:relative;flex:1;min-width:120px}
 .choice-search .ui-icon{position:absolute;top:9px;left:9px;color:var(--muted);width:15px;height:15px}
-.choice-search input{width:100%;padding-left:32px;font-size:12px;min-width:0}
+.choice-search input[type=search]{width:100%;padding-left:32px!important;font-size:12px;min-width:0}
 .choice-selected{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px}
-.choice-scroll{max-height:380px;overflow:auto;overscroll-behavior:contain}
+.choice-scroll{max-height:320px;overflow:auto;overscroll-behavior:contain}
 .choice-group h3{position:sticky;top:0;z-index:1;background:var(--bg);font-size:11px;font-weight:650;color:var(--muted);margin:0;padding:7px 12px;border-bottom:1px solid var(--line)}
 .choice-row{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:9px;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);color:var(--text);font-size:13px;font-weight:500;min-height:36px}
 .choice-group:last-child .choice-row:last-child{border-bottom:0}
