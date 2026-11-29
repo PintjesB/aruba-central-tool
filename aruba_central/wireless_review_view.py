@@ -4,6 +4,7 @@ from .central_tool import AP_PERSONAS
 from .wireless_review import wireless_review
 from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, property_table
 from .workspace_views import load, scope_filter_form, device_options, url
+from .access_review_filters import review_filter_fields, matching_rows, result_count
 from .vlan_membership import target_label
 
 
@@ -23,21 +24,23 @@ def wireless_review_view(workspace, query):
     device, identity = query.get("device",""), query.get("identity","")
     controls = scope_filter_form(root,"scopes",name,{"results":functions},persona,
         (("device","Access point",device,lambda entry:device_options(entry,"Select AP")),),
-        submit="Review wireless access",extra_fields=(("mode","Workspace","wireless",[("wireless","Wireless access")]),))
+        submit="Review wireless access",extra_fields=(("mode","Workspace","wireless",[("wireless","Wireless access")]),) + review_filter_fields(query))
     body += '<section>'+controls+'<p class="note">Captured SSID and reference evidence does not establish client authentication, authorization, broadcast availability or actual traffic forwarding.</p></section>'
     if not device:
         return page("Scopes",body,workspace.nav(name))
     result = wireless_review(bundle,persona,device,workspace.advanced_snapshot(bundle)["references"])
-    rows = result["rows"]
+    all_rows = result["rows"]
+    rows = matching_rows(all_rows, query)
     counts = Counter(row["evidence"]["effective"]["state"] for row in rows)
     body += f'<p><a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=device)}">Review selected AP</a></p>'
     body += metrics([("Observed SSID identities",len(rows),"Saved, effective and individual observations"),
                      ("Effective collection bodies",counts["observed"],"Positive, non-conflicting observations"),
                      ("Effective evidence gaps",sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent")),"Unqualified or contradictory evidence"),
                      ("Different saved/effective bodies",sum(row["comparison"]=="different_body" for row in rows),"Literal comparison")])
+    body += result_count(all_rows, rows)
     body += '<section><h2>SSID configuration evidence</h2><p>Saved collection: '+e(pretty(result["views"]["local"]["state"]))+'; effective collection: '+e(pretty(result["views"]["effective"]["state"]))+'. Count evidence: '+("confirmed" if result["views"]["local"]["count_confirmed"] else "unverified")+' / '+("confirmed" if result["views"]["effective"]["count_confirmed"] else "unverified")+'.</p>'
     def link(row):
-        return url(root,"scopes",snapshot=name,mode="wireless",persona=persona,device=device,identity=row["identity"])+"#wireless-detail"
+        return url(root,"scopes",snapshot=name,mode="wireless",persona=persona,device=device,identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""))+"#wireless-detail"
     body += table(("SSID identity","Saved","Effective","Body comparison","Direct reference observations","Review"),[
         tr(e(row["identity"]),e(pretty(row["evidence"]["local"]["state"])),e(pretty(row["evidence"]["effective"]["state"])),
            e(pretty(row["comparison"])),str(len(row["references"])),f'<a href="{link(row)}">Inspect SSID</a>')

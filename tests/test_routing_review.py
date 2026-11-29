@@ -58,3 +58,17 @@ class RoutingReviewTests(unittest.TestCase):
             self.assertIn("Explicit VLAN interface associations",html)
             self.assertIn("Routing collection coverage",html)
             self.assertIn("Trace observed dependencies",html)
+
+    def test_routing_evidence_filters_keep_unfiltered_collection_coverage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            w=Workspace(directory)
+            query={"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH","device":"1",
+                   "body_comparison":"different_body","evidence_state":"observed"}
+            html=w.scopes(query)
+            self.assertIn("Showing 1 of 5 profile observations.",html)
+            self.assertIn("Routing collection coverage",html)
+            self.assertEqual(html.count("Inspect routing profile"),1)
+            with self.assertRaises(ValueError):
+                w.scopes({**query,"evidence_state":"invalid"})

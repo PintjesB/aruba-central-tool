@@ -3,6 +3,7 @@ from collections import Counter
 from .routing_review import ROUTING_FUNCTIONS, ROUTING_MODULES, routing_review
 from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, property_table
 from .workspace_views import load, scope_filter_form, device_options, url
+from .access_review_filters import review_filter_fields, matching_rows, result_count
 
 
 def routing_review_view(workspace, query):
@@ -24,12 +25,14 @@ def routing_review_view(workspace, query):
     controls = scope_filter_form(root,"scopes",name,{"results":functions},persona,
         (("device","Device",device,lambda entry:device_options(entry,"Select device")),),
         submit="Review routing",extra_fields=(("mode","Workspace","routing",[("routing","Routing configuration")]),
-        ("module","Profile family",module,[("","All routing families")]+[(m,module_label(m)) for m in ROUTING_MODULES])))
+        ("module","Profile family",module,[("","All routing families")]+[(m,module_label(m)) for m in ROUTING_MODULES])) + review_filter_fields(query))
     body += '<section>'+controls+'<p class="note">Captured configuration is not a routing table, adjacency observation or forwarding verification. Routed interfaces and unique addressing require engineering review before consolidation.</p></section>'
     if not device:
         return page("Scopes",body,workspace.nav(name))
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
+    all_rows = rows
+    rows = matching_rows(all_rows, query)
     counts = Counter(r["evidence"]["effective"]["state"] for r in rows)
     body += f'<p><a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=device)}">Review selected device</a></p>'
     body += metrics([("Routing profile observations",len(rows),"Explicit captured identities"),
@@ -42,7 +45,8 @@ def routing_review_view(workspace, query):
                ("Confirmed" if row["views"]["local"]["count_confirmed"] else "Unverified")+" / "+("Confirmed" if row["views"]["effective"]["count_confirmed"] else "Unverified"))
             for row in result["coverage"]])+'</section>'
     def link(row):
-        return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"])+"#routing-detail"
+        return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""))+"#routing-detail"
+    body += result_count(all_rows, rows)
     body += '<section><h2>Routing profile evidence</h2><p>Ethernet and LAG profiles are included only with a positive routed setting. No omitted defaults are inferred.</p>'+table(
         ("Module","Identity","Saved","Effective","Comparison","VLAN associations","Review"),[
             tr(e(module_label(r["module"])),e(r["identity"]),e(pretty(r["evidence"]["local"]["state"])),e(pretty(r["evidence"]["effective"]["state"])),
