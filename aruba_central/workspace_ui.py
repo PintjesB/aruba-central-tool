@@ -352,7 +352,7 @@ def dashboard_tasks(root, snapshot):
 
 
 def navigation(root, snapshot=None):
-    from .workspace_catalog import NAVIGATION, WORKBENCHES
+    from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
     links = []
     for group, items in NAVIGATION:
         links.append(f'<div class="nav-group" data-nav-group="{e(group)}"><button class="nav-group-toggle" type="button" aria-expanded="true" aria-label="{e(group)}">'
@@ -363,7 +363,7 @@ def navigation(root, snapshot=None):
                          f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
         links.append('</div></div>')
     links.append('<template id="workspace-tool-commands">')
-    for entry in WORKBENCHES:
+    for entry in (*WORKBENCHES, *QUICK_WORKBENCHES):
         _, label, glyph, description, aliases, _ = entry
         links.append(f'<a data-nav="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="Workbenches" href="{e(tool_target(root,snapshot,entry))}">'
                      f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
@@ -655,7 +655,7 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .data-grid { min-width: 0; }
 .table-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; font-size: 13px; }
-.data-grid[data-narrow-grid]:not([data-paginated]) {width:fit-content;max-width:100%;min-width:min(100%,280px)}
+.data-grid[data-narrow-grid]:not([data-paginated]) {width:fit-content;max-width:min(100%,760px);min-width:min(100%,280px)}
 .data-grid[data-narrow-grid][data-paginated] {max-width:760px}
 .data-grid[data-narrow-grid] > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td) {padding:7px 12px}
 .data-grid[data-narrow-grid] > .table-scroll > table {table-layout:auto}

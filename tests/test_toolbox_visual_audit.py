@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from aruba_central.config_app import Workspace
-from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES
+from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
 from test_group_review import group_fixture
 from test_wireless_review import fixture as wireless_fixture
 from test_routing_review import fixture as routing_fixture
@@ -45,6 +45,12 @@ class ToolboxVisualAudit(unittest.TestCase):
             for _, group in NAVIGATION:
                 entries.extend(group)
             entries.extend(WORKBENCHES)
+            entries.extend(QUICK_WORKBENCHES)
+            self.assertEqual(len({entry[1] for entry in entries}),len(entries))
+            from aruba_central.workspace_ui import navigation
+            nav = navigation('/local/',name)
+            for _, label, _, _, _, _ in entries:
+                self.assertIn('data-nav="'+label+'"',nav)
             preview = os.environ.get("CENTRAL_UI_PREVIEW_DIR")
             output = Path(preview)/"toolbox-audit" if preview else None
             if output:

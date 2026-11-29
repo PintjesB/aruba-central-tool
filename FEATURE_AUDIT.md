@@ -1,0 +1,54 @@
+# Functional capability audit
+
+Baseline: main 4c30bad9b660e184ee9912ad909899e03c0ab79c, 2026-11-29. PR #530 CI run 46297098370 passed 749 tests, including 33 catalog entries at three viewport/theme combinations and larger synthetic picker/worklist coverage.
+
+Based on repository routes, implementation, README, ROADMAP and open issues #2, #216, #461 and #170. This is a functional audit, not an exhaustive security code review, live Central contract certification or new customer capture.
+
+## Capability matrix
+
+| Capability | Implemented | Remaining limitation |
+|---|---|---|
+| Central connection and collection | EU region discovery, transient credentials, standard/deep/targeted reads, recovery, progress and private snapshots | Live authority and API response qualification; browser credential flow is EU-only |
+| Customer workspaces | Separate private directories, switching and continuity checks | Authoritative tenant ID; region, Global and serial agreement is not definitive |
+| Inventory and scopes | Devices, site/group/collection membership, device review, group move/rename previews | Membership/authority qualification, no group writes |
+| Explorer | Saved/effective, raw-only and individual reads, source tracing, object/typed-field search | Full schema coverage, actual precedence/defaults, unresolved individual reads |
+| Library | Shared profiles, observed assignments/usage, duplicate names, retention and migration candidates | Complete reverse references, identity semantics and safe deletion |
+| Comparison | Multi-scope and device typed differences, nested fields, ordered lists | Behavioral equivalence and cross-function applicability |
+| Device overrides | Global/nearest-scope matches, separate readiness and blockers | Prospective inheritance and assignment restoration |
+| Consolidation | Grouped candidates, destination impact, review-only exports, dependency order | Qualified executable operations; no production apply |
+| Assignment planning | Single/multi-profile placement, recipients, committed/effective conflicts, unknowns, cycles and atomic collisions | Actual scope/module support, permissions, precedence and deployment |
+| Port reuse | Repeated settings, exact mappings, shared/local fields, existing profile matches | Safe conversion and preservation of topology and operational behavior |
+| Policy/ACL | Effective variants, supported ordered predicate subsets, literal IP overlaps, captured policy-group order | Complete service/address semantics and resultant enforcement |
+| Switch security | Access security, AAA, port/VLAN dependencies | Client enforcement and full reference coverage |
+| Wireless | SSID and access dependencies, AP cohort variants | RF, roaming and operational client behavior |
+| Routing | SVI, VRF, interface/protocol evidence and fleet variants | Operational routes, adjacencies and forwarding |
+| NAC | MAC registrations, tags, authentication/stores, policy/default/rule context and role/VLAN visibility | Actual authorization; no bulk NAC mutations; secret collection excluded |
+| Dependencies | Observed consumers/prerequisites, compact VLAN sets, qualified gaps | Full reference semantics and operational usage |
+| Assurance | Scope health, optimization, dispositions, identity checks, keyed gaps and customer report | Not a verified health score; dispositions are not change approval |
+| Standards/drift | Immutable standards, field selection, exact exceptions with expiry/revocation, trends, snapshot comparison | Verified tenant identity and complete observations |
+| Remediation | Independent plan reconstruction, newer-capture revalidation, collateral review and rollback evidence | Manual changes; no guaranteed rollback |
+| Laboratory VLAN engine | Restricted CLI plan, fresh preflight, approval digest, journal, guarded compensation and simulated tests | Isolated live write and rollback qualification; no production use |
+| UI and exports | Responsive workbenches, navigation, search, filters, presets, CSV/JSON, printable reports | Customer acceptance and timings; CSV is not native XLSX |
+
+## Consolidation scenario coverage
+
+All C01–C18 have some read-only review coverage in ROADMAP.md. None authorizes a mutation. C03 (defaults), C09 (identity semantics), C11 (port conversion), C14/C16 (operational visibility/usage), C15 (complete dependencies) and C17 (cross-function applicability) remain materially partial. C01/C02/C05/C06/C07/C13 require verified prospective inheritance, membership, assignment restoration and change behavior. C04/C08/C10 are investigation queues. C12/C18 compare chosen baselines and captures; tenant/intent qualification remains open.
+
+## Remaining work, in priority order
+
+| Priority | Work package | Acceptance criteria |
+|---|---|---|
+| P0 | Authoritative scope and tenant model | Verify tenant identity, authority and actual scope membership; retain ambiguous records |
+| P0 | API capability backlog (#461) | Refresh/diff catalog; qualify relevant safe selectors, schemas and applicability; document unavailable or excluded paths |
+| P0 | First operational VLAN workflow (#2) | Independently qualify non-protected candidate; fresh preflight; isolated lab create/assign/remove/verify and recovery; explicit approval |
+| P1 | Reference and policy semantics | Documented service/address/ACL and port/LAG/SVI/WLAN/AAA/NAC references; unknowns fail closed; no simulated enforcement claim |
+| P1 | Cross-workbench engineering | Direct navigation and exact dependency investigation; coherent review, revalidation and verification workflows |
+| P1 | Tenant UI acceptance (#216) | Existing customer capture, realistic worklists, actual journeys and browser timings; no new Deep run |
+| P2 | Operational evidence | Qualify Central monitoring for intended configuration, authorization and use; no inference from absent observations |
+| Gated | Broader mutation adapters | Per-module operation and rollback qualification, least privilege, exact preflight and approval |
+
+The latest anonymous ledger documented in #461 reported 280 attempted of 407 catalog paths, with 127 unattempted (117 selector-required, 10 without a path selector). This is historical endpoint attempt coverage, not configuration completeness. The coverage backlog represents every path in that ledger. Layer 2 IGMP/MLD snooping, omitted server-group fields and authority remain unresolved vendor-contract matters. Performance remains maintenance-only (#170).
+
+## Release interpretation
+
+The read-only toolbox is feature-rich and regression-tested. Production configuration management is not release-qualified. Do not present API attempt percentage, offline test coverage or recommendation count as an overall product completion percentage. Continue offline development where evidence permits. Separate live read-only qualification from isolated write/rollback testing. No direct-device access, production writes, credential exports or unnecessary collection to increase coverage counts.
