@@ -1,5 +1,5 @@
 """Additional read-only engineering analyses. Never infer reference completeness."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from .central_tool import CONFIG_MODULES, canonical, profile_body, reference_candidates
 from .consolidation import scope_memberships
 
@@ -221,7 +221,9 @@ def library_usage(bundle, module, identities, references):
         views = defaultdict(list)
         for row in entry["modules"][module]["scope_results"]:
             views[row["scope"]].append(row.get("effective_view", {}))
-        for device in (s for s in entry["scopes"] if s["kind"] == "device"):
+        from .fleet_cohorts import cohort_selection
+        scope_counts = Counter(s["id"] for s in entry["scopes"])
+        for device in cohort_selection(entry["scopes"])["devices"]:
             sid = device["id"]
             records = views[sid]
             actual = records[0] if len(records) == 1 else {}
@@ -231,6 +233,9 @@ def library_usage(bundle, module, identities, references):
                 record = {"persona": persona, "scope": sid, "name": device.get("name") or sid,
                           "collection_records": len(records), "collection_status": actual.get("status", "not_collected"),
                           "count_confirmed": collection_count_qualified(actual), "individual_status": read.get("status", "not_collected")}
+                if scope_counts[sid]!=1:
+                    usage["unknown_devices"].append({**record,"visibility_reason":"ambiguous_scope","count_confirmed":False,"collection_status":"ambiguous_scope"})
+                    continue
                 positive = read.get("status") == "identity_observed" and isinstance(read.get("profile"), dict)
                 conflict = contradicts(actual, identity, read)
                 if usage.get("library_individual_conflict") or conflict:
@@ -284,7 +289,7 @@ def preferred_duplicate(usage):
     """Suggest the least observed reference/assignment migration, not safe deletion."""
     if not usage or any(u["assignment_status"] != "response_received" or u.get("conflicting_reference_count", 0)
                         or u.get("library_individual_conflict") or u.get("individual_conflict_devices") or u.get("conditional_nac_observations",0)
-                        or any(d.get("visibility_reason") == "ambiguous_collection" for d in u.get("unknown_devices", []))
+                        or any(d.get("visibility_reason") in ("ambiguous_collection","ambiguous_scope") for d in u.get("unknown_devices", []))
                         for u in usage.values()):
         return None
     # Do not add incomparable metrics together. Prefer more explicit consumers,
