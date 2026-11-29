@@ -1375,6 +1375,22 @@ def handler_for(workspace):
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if parsed.path == root+"project-review-xlsx":
+                    from .engineering_projects import list_projects
+                    from .review_manifest import reconstruct_selection
+                    from .private_xlsx import project_review_xlsx
+                    project=next((row for row in list_projects(workspace.directory) if row["id"]==query["project"]),None)
+                    if project is None:raise ValueError("Unknown project")
+                    data=project_review_xlsx(project,reconstruct_selection(workspace,project["manifest"]))
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    self.send_header("Content-Disposition",'attachment; filename="private-engineering-project.xlsx"')
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Content-Length",str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if parsed.path == root+"architecture-xlsx":
                     from .architecture_report import architecture_report
                     from .private_xlsx import architecture_xlsx
