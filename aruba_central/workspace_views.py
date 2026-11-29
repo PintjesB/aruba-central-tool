@@ -2271,6 +2271,15 @@ def coverage_view(workspace, query):
         tr(e(row["path"]),e(row["month"]),e(pretty(row["catalog_state"])),e(pretty(row["disposition"])),
            f'<a href="{e(row["source"])}" target="_blank" rel="noopener noreferrer">HPE notes</a>')
         for row in release["paths"]],search=True)
+    alternatives=release["version_candidates"]
+    opened=" open" if query.get("coverage_table") == "versions" else ""
+    body += '<details class="evidence-disclosure"'+opened+'><summary>Documented alternative API versions ('+str(len(alternatives))+')</summary><p>Exact resource and selector paths only. Shared query keys do not establish equivalent responses, availability or permission to collect.</p>'
+    selected,controls=coverage_batch(root,name,query,"versions",alternatives,
+        lambda row: row["resource"]+" "+row["query_relationship"]+" "+str(row["versions"]))
+    body += '<div id="coverage-versions">'+controls+table(("Resource / selector","Versions and documented query variants","Query relationship"),[
+        tr(e(row["resource"]),''.join('<div><strong>'+e(v["version"])+'</strong><small>'+
+            e("; ".join(", ".join(keys) or "No documented query keys" for keys in v["query_variants"]))+'</small></div>'
+            for v in row["versions"]),e(pretty(row["query_relationship"]))) for row in selected])+'</div></details>'
     body += '<details class="context-help"><summary>Other documented contract changes</summary>'+table(("Topic","Release","Review note","Source"),[
         tr(e(row["topic"]),e(row["month"]),e(row["note"]),f'<a href="{e(row["source"])}" target="_blank" rel="noopener noreferrer">HPE notes</a>')
         for row in release["contract_notes"]])+'</details></section>'
