@@ -202,3 +202,13 @@ Implementation CI passed for #644–653. Customer-snapshot usability, authoritat
 - [x] Extend captured ACL prefix investigation to CIDRs and focus NAC comparison on selected rule occurrences.
 
 Reusable cross-capture change-set templates, global optimality, behavioral semantics, actual client authorization and live deployment remain unqualified. No production writes are authorized.
+
+### Planning workflow acceptance
+
+- [x] Reuse selections after successful offline plan revalidation, with independent validation against the newer capture.
+- [x] Compare captured audit outcomes across confirmed same-tenant snapshots and save guided checks as reusable collections.
+- [x] Filter consolidation scenarios and VLAN lifecycle reviews by captured context.
+- [x] Select captured ports and compare literal target templates; inspect proposed VLAN name/identity evidence.
+- [x] Export independently reconstructed private project review workbooks.
+
+These items establish offline review capabilities only. Reusable cross-customer configuration templates, full prospective simulation, complete compliance, actual client authorization and operational/write qualification remain open.
