@@ -1,0 +1,34 @@
+"""Private port profile field design, without mutation payload generation."""
+from .port_profile_designer import design_port_profile
+from .advanced_review import PORT_FIELDS
+from .workspace_views import load,url,select
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
+from .history_view import private_export
+
+def port_designer_view(workspace,query):
+    loaded,empty=load(workspace,query,"Engineering review","advanced")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Port profile designer","Select exact captured ports and shared fields. Preserve topology-specific settings and differing or unavailable values.",picker)
+    functions=sorted(p for p,entry in bundle["results"].items() if "ethernet-interfaces" in entry["modules"])
+    if not functions:return page("Engineering review",body+"<section>No captured Ethernet port families.</section>",workspace.nav(name))
+    persona=query.get("persona") or functions[0]
+    if persona not in functions:raise ValueError("Unknown port function")
+    ports=query.get("ports","");fields=query.get("fields","switchport,poe,lldp")
+    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
+    body+=select("persona",[(p,p) for p in functions],persona,"Function")
+    body+=f'<label>Scope ID:port, one per line<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><button>Design candidate</button></form>'
+    body+='<p><small>Available field candidates: '+e(", ".join(sorted(PORT_FIELDS-{"routing"})))+'. This is an exact captured field comparison, not a validated API payload.</small></p></section>'
+    if ports:
+        if len(ports)>4096 or len(fields)>512:raise ValueError("Selection too large")
+        pairs=[tuple(line.strip().split(":",1)) for line in ports.splitlines() if line.strip()]
+        if any(len(pair)!=2 or not all(pair) for pair in pairs):raise ValueError("Use scope ID:port per line")
+        result=design_port_profile(bundle,persona,pairs,[v.strip() for v in fields.split(",") if v.strip()])
+        body+=metrics([("Selected ports",len(result["ports"]),"Exact contexts"),("Common candidate fields",len(result["candidate_fields"]),"Literal equality only")])
+        body+='<section><h2>Proposed shared field candidates</h2>'+property_table(result["candidate_fields"])
+        body+=table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])+'</section>'
+        body+='<section><h2>Selected ports and retained fields</h2>'+table(("Device / port","Evidence","Retain locally"),[
+            tr(e(r["scope"]+" / "+r["port"]),e(pretty(r["state"])),property_table(r["retained_fields"])) for r in result["ports"]],search=True)+'</section>'
+        body+='<section><h2>Candidate dependency review</h2>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in result["dependencies"]["counts"].items()])
+        body+=private_export("private-port-design",{"snapshot":name,"persona":persona,"design":result})+'</section>'
+    return page("Engineering review",body,workspace.nav(name),context_title="Port profile designer")
