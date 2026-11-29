@@ -55,3 +55,14 @@ class OptimizationWorklistTests(unittest.TestCase):
         self.assertEqual(estimate("duplicates")["count"], 3)
         self.assertEqual(estimate("duplicates")["unit"], "Library names")
         self.assertIsNone(estimate("ports")["count"])
+
+
+class PreviewBlockerGuidanceTests(unittest.TestCase):
+    def test_blocker_reasons_are_specific_and_do_not_override_eligibility(self):
+        from aruba_central.optimization_worklist import preview_blocker_reasons
+        self.assertEqual(preview_blocker_reasons({"preview_selectable":True,"individual_conflicts":[1]}),[])
+        self.assertEqual(preview_blocker_reasons({"preview_selectable":False,"action":"remove_override","fallbacks":[{"status":"different_fallback"},{"status":"candidate_unverified"}]}),
+                         ["different_fallback","unqualified_fallback"])
+        self.assertEqual(preview_blocker_reasons({"preview_selectable":False,"action":"promote_local","protected_svi_review":{"observed":True},"individual_conflicts":[{}],"blocked_destinations":[{}]}),
+                         ["protected_routing","contradictory_reads","destination_conflict"])
+        self.assertEqual(preview_blocker_reasons({"preview_selectable":False}),["other_evidence"])
