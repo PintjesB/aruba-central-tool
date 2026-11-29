@@ -83,6 +83,8 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
     old_index=prerequisite_index(workspace.advanced_snapshot(before)["references"])
     new_index=prerequisite_index(current_workspace.advanced_snapshot(after)["references"])
     target_cache={}
+    from .destination_review import DestinationEvidence, destination_prerequisite_review
+    current_destination_index=DestinationEvidence(after)
     for proposal in plan["recommendations"]:
         fid,persona,module,identity = (proposal[k] for k in ("id","persona","module","identity"))
         reasons = []
@@ -97,6 +99,13 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
             if proposal["selected_destination"] != rebuilt[fid]["selected_destination"]:
                 reasons.append("destination_evidence_changed")
         destination = proposal.get("selected_destination") or {}
+        before_compatibility = proposal["destination_prerequisites"]
+        after_compatibility = destination_prerequisite_review(after,proposal,destination,proposal["recipient_evidence"],index=current_destination_index)
+        compatibility_changed = canonical(before_compatibility) != canonical(after_compatibility)
+        if compatibility_changed:
+            reasons.append("destination_prerequisite_evidence_changed")
+        if before_compatibility["truncated"] or after_compatibility["truncated"]:
+            reasons.append("destination_prerequisite_review_truncated")
         # Check all device observations, including outside recipients; a
         # matching scope ID alone cannot establish device continuity.
         device_ids = {str(row["scope"]) for values in proposal.get("observed_devices",{}).values() for row in values}
@@ -141,7 +150,9 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
                      "status":"review_required" if reasons else "observed_evidence_unchanged",
                      "reasons":reasons,"device_pairs_checked":len(device_ids),"unverified_device_pairs":unverified,
                      "profile_evidence_changes":profile_changes,"prerequisite_evidence":prerequisites,
-                     "transitive_prerequisite_evidence":transitive,"assignment_evidence_changes":assignment_changes})
+                     "transitive_prerequisite_evidence":transitive,"assignment_evidence_changes":assignment_changes,
+                     "destination_prerequisite_changes": {"before":before_compatibility,"after":after_compatibility}
+                     if compatibility_changed else None})
     if current_plan is not None and (current_plan["review_order"] != plan["review_order"] or current_plan["validation"] != plan["validation"]):
         combined_reasons.append("combined_review_order_or_gate_evidence_changed")
     if (snapshot_binding(workspace,previous,before) != before_binding or
