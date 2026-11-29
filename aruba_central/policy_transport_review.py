@@ -116,3 +116,41 @@ def transport_review(body):
         row["status"]=state
         result.append(row)
     return result
+
+
+def transport_clause_relationships(rows, *, limit=1000, comparison_limit=50000):
+    """Compare explicit transport components only, within one policy.
+
+    Never substitute omitted ports, mix source/destination axes, infer
+    ordering from positions, or claim a complete packet predicate.
+    """
+    qualified = [row for row in rows if row.get("status") == "literal_clauses_observed"]
+    pairs = []
+    comparisons = 0
+    for index, left in enumerate(qualified):
+        for right in qualified[index+1:]:
+            if comparisons >= comparison_limit:
+                return {"pairs": pairs, "truncated": True, "safe_to_apply": False}
+            comparisons += 1
+            if left["protocol"] != right["protocol"]:
+                continue
+            for axis in ("source_port", "destination_port"):
+                a, b = left[axis], right[axis]
+                if a["state"] != "literal_observed" or b["state"] != "literal_observed":
+                    continue
+                x = (a["min"], a.get("max", a["min"]))
+                y = (b["min"], b.get("max", b["min"]))
+                low, high = max(x[0], y[0]), min(x[1], y[1])
+                if low > high:
+                    continue
+                if len(pairs) >= limit:
+                    return {"pairs": pairs, "truncated": True, "safe_to_apply": False}
+                relationship = ("equal_ports" if x == y else
+                    "left_contains_right" if (low, high) == y else
+                    "right_contains_left" if (low, high) == x else "partial_overlap")
+                pairs.append({"left_index": left["rule_index"], "left_position": left["position"],
+                              "right_index": right["rule_index"], "right_position": right["position"],
+                              "axis": axis, "protocol": left["protocol"], "left_ports": list(x),
+                              "right_ports": list(y), "intersection": [low, high],
+                              "relationship": relationship, "complete_rule_match_verified": False})
+    return {"pairs": pairs, "truncated": False, "safe_to_apply": False}

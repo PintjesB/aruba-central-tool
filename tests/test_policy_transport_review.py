@@ -51,3 +51,33 @@ class TransportReviewTests(unittest.TestCase):
         self.assertEqual(row["destination_port"]["conditional_single_port"]["port_ranges"],[[443,443]])
         self.assertFalse(row["source_port"]["conditional_single_port"]["qualified"])
         self.assertFalse(row["safe_to_apply"])
+
+
+    def test_literal_transport_relationships_keep_axes_and_protocols_separate(self):
+        from aruba_central.policy_transport_review import transport_clause_relationships
+        def eq(port):
+            return {"operator": "COMPARISON_EQ", "min": port}
+        def rule(source=None, destination=None, udp=False):
+            transport = {}
+            if source is not None:
+                transport["source-port"] = source
+            if destination is not None:
+                transport["destination-port"] = destination
+            fields = {"rule-type": "RULE_UDP", "ip-header": {"protocol": "IP_UDP"}} if udp else {}
+            return self.body(transport, **fields)["security-policy"]["policy-rule"][0]
+        rules = [rule(source=eq(443)), rule(source={"operator":"COMPARISON_RANGE","min":400,"max":500}),
+                 rule(destination=eq(443)), rule(source=eq(443),udp=True),
+                 rule(source={"min":443})]
+        body = {"security-policy": {"policy-rule": rules}}
+        rows = transport_review(body)
+        result = transport_clause_relationships(rows)
+        self.assertEqual(len(result["pairs"]),1)
+        pair = result["pairs"][0]
+        self.assertEqual(pair["axis"], "source_port")
+        self.assertEqual(pair["intersection"], [443,443])
+        self.assertEqual(pair["relationship"], "right_contains_left")
+        self.assertEqual((pair["left_index"],pair["right_index"]),(0,1))
+        self.assertFalse(pair["complete_rule_match_verified"])
+        self.assertFalse(result["safe_to_apply"])
+        self.assertTrue(transport_clause_relationships(rows,limit=0)["truncated"])
+        self.assertTrue(transport_clause_relationships(rows,comparison_limit=0)["truncated"])
