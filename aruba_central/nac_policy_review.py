@@ -57,6 +57,13 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
         body += table(("Store reference","Evidence"),[tr(e(r["identity"]),badge(pretty(r["status"]))) for r in stores["references"]])
     else:
         body += '<p>Identity store list not qualified.</p>'
+    shared=[row for row in authorization.get("identity_store_dependencies",[]) if
+            any(r["kind"]=="authorization_policy" and r["identity"]==identity for r in row["references"])]
+    if shared:
+        body+='<h3>Other captured identity-store consumers</h3><p>Shared references do not prove an authentication profile selects this policy.</p>'+table(
+            ("Store","Definition","Authorization policies","Authentication profiles"),[
+            tr(e(r["identity"]),e(pretty(r["state"])),str(r["authorization_policy_count"]),str(r["authentication_profile_count"]))
+            for r in shared],search=True)
     body += '</section><section><h2>Captured rule occurrences</h2><p>Rule positions may be missing or duplicated. Links select original captured occurrences, not inferred evaluation order.</p>'
     body += f'<p><a href="{url(root,"nac",snapshot=snapshot,policy=identity,binding=binding)}">Review policy default</a></p>'
     body += table(("Captured occurrence","Position","Enabled","Evidence","Review"),[
