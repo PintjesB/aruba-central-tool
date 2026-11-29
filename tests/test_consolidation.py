@@ -229,6 +229,26 @@ class ConsolidationTests(unittest.TestCase):
         ]
         self.assertIsNone(scope_memberships(scopes)["4"]["site"])
 
+    def test_duplicate_scope_ids_never_establish_exact_membership_or_recipients(self):
+        from aruba_central.consolidation import scope_memberships, placement_index
+        scopes = [
+            {"id": "1", "kind": "global"},
+            {"id": "2", "kind": "site", "metadata": {"id": 20}},
+            {"id": "2", "kind": "site", "metadata": {"id": 21}},
+            {"id": "3", "kind": "device", "metadata": {"siteId": 20}},
+            {"id": "4", "kind": "device", "metadata": {"siteId": 21}},
+            {"id": "4", "kind": "device", "metadata": {"siteId": 20}},
+        ]
+        for _ in range(2):
+            membership, _, _, recipients = placement_index(scopes)
+            self.assertIsNone(membership["3"]["site"])
+            self.assertEqual(membership["4"], dict.fromkeys(("global", "site", "group", "collection")))
+            self.assertEqual(recipients["2"], (set(), {"3", "4"}))
+            self.assertEqual(recipients["4"], (set(), {"3", "4"}))
+            self.assertEqual(recipients["1"], ({"3"}, {"4"}))
+            self.assertEqual(scope_memberships(scopes), membership)
+            scopes.reverse()
+
     def test_missing_assignment_evidence_does_not_report_unused(self):
         bundle = fixture()
         bundle["library"]["assignments"] = {"status": "request_rejected", "rows": []}
