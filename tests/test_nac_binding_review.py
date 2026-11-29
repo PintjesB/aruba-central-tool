@@ -67,3 +67,23 @@ class NACBindingTests(unittest.TestCase):
         self.assertEqual(next(r for r in rows if r["scope"]=="4")["status"],"individual_evidence_conflict")
         self.assertEqual(next(r for r in rows if r["scope"]=="3")["status"],"observed")
         self.assertEqual(context_label({"rule":1,"rule_index":0,"captured_rule_index":2}),"Rule 1 (captured #3)")
+
+
+    def test_nac_visibility_keeps_individual_only_and_duplicate_collection_states(self):
+        from aruba_central.nac_binding_review import vlan_coverage
+        from aruba_central.nac_role_review import role_enforcement_review
+        persona="ACCESS_SWITCH"
+        def partial():
+            return {"status":"list_parsed","profiles":{},"count_confirmed":True,"pagination_status":"request_failed"}
+        modules={m:{"scope_results":[{"scope":"1","effective_view":partial()}]} for m in ("layer2-vlan","roles")}
+        bundle={"results":{persona:{"scopes":[{"id":"1","kind":"device"}],"modules":modules}},
+                "keyed_profile_details":{"profiles":{persona:{"1":{
+                    "layer2-vlan":{"20":{"effective":{"status":"identity_observed","profile":{"vlan":20}}}},
+                    "roles":{"Employee":{"effective":{"status":"identity_observed","profile":{"name":"Employee"}}}}}}}}}}
+        attrs=[{"kind":"custom-attr","name":"Aruba-User-Role","value":"Employee"}]
+        self.assertEqual(vlan_coverage(bundle,{"20"})["20"][0]["status"],"individual_only")
+        self.assertEqual(role_enforcement_review(bundle,attrs)["visibility"]["Employee"]["devices"][0]["status"],"individual_only")
+        for module in modules.values():
+            module["scope_results"].append(module["scope_results"][0])
+        self.assertEqual(vlan_coverage(bundle,{"20"})["20"][0]["status"],"ambiguous_collection")
+        self.assertEqual(role_enforcement_review(bundle,attrs)["visibility"]["Employee"]["devices"][0]["status"],"ambiguous_collection")
