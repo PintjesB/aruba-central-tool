@@ -19,3 +19,14 @@ class RoleACLFlowTests(unittest.TestCase):
         self.assertEqual([r["status"] for r in result["rows"]],["literal_candidate_match","literal_partial_destination_overlap","literal_criteria_differ"])
         self.assertFalse(result["resultant_action_verified"])
         with self.assertRaises(ValueError):role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="192.0.2.1/24")
+
+    def test_literal_coverage_keeps_overlapping_actions_separate(self):
+        rule={"position":1,"src-role":"guest","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+        deny={**rule,"position":2,"action":"DENY","destination":{**rule["destination"],"ipv4-prefix":25}}
+        bundle={"results":{},"library":{"modules":{"role-acls":{"status":"list_parsed","profiles":{"acl":{"acl-type":"ACL_IPV4","rules":[rule,deny]}}}}}}
+        result=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="192.0.2.0/24")
+        coverage=result["literal_coverage"]
+        self.assertEqual(coverage["PERMIT"]["addresses"],256)
+        self.assertEqual(coverage["DENY"]["addresses"],128)
+        self.assertEqual(coverage["overlap_addresses"],128)
+        self.assertFalse(result["resultant_action_verified"])
