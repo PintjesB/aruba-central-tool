@@ -95,6 +95,8 @@ def table(headers, rows, *, search=False, label="Search", style=""):
         if search and h else f'<th scope="col">{e(h)}</th>'
         for index, h in enumerate(headers))
     table_class = f' class="{e(style)}"' if style else ""
+    if search and len(headers) >= 4 and headers[-1].lower() in ("", "action", "actions", "review", "evidence"):
+        table_class += ' data-sticky-action="true"'
     controls = ""
     if search:
         controls = (f'<div class="table-toolbar"><label class="searchbox table-search"><span class="sr-only">{e(label)}</span>'
@@ -503,10 +505,12 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .worklist-controls { padding: 0 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .worklist-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
 .worklist-summary h2,.worklist-summary .result-summary { margin: 0; }
-.worklist .filter-bar label { flex-basis: 135px; }
-.override-table th:first-child { width: 23%; }
-.override-table th:nth-child(2) { width: 30%; }
-.override-table th:nth-child(3) { width: 33%; }
+.worklist .filter-bar label { flex-basis: 175px; }
+.override-table th:first-child { width: 12%; }
+.override-table th:nth-child(2) { width: 21%; }
+.override-table th:nth-child(3) { width: 25%; }
+.override-table th:nth-child(4) { width: 16%; }
+.override-table th:nth-child(5) { width: 16%; }
 .override-table td:last-child { text-align: right; }
 .override-table td small { line-height: 1.4; }
 .setting-table th:first-child { width: 28%; }
@@ -531,7 +535,7 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 @media(max-width: 680px) { .override-table { min-width: 560px; } .worklist-summary { align-items: flex-start; flex-direction: column; } .value-object > div { grid-template-columns: 1fr; gap: 3px; } }
 .filter-section { padding: 15px 18px !important; }
 .filter-bar { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
-.filter-bar label { flex: 1 1 145px; min-width: 0; }
+.filter-bar label { flex: 1 1 165px; min-width: 0; }
 .filter-bar select,.filter-bar input { width: 100%; min-width: 0; }
 .filter-bar .searchbox { max-width: none; }
 .filter-bar button { min-height: 36px; }
@@ -610,6 +614,14 @@ th { font-size: 11px; font-weight: 650; color: var(--muted); background: var(--b
 td,th { padding: 12px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 td { overflow-wrap: anywhere; } tbody tr:hover { background: var(--soft); }
 tbody tr:last-child td { border-bottom: 0; } td strong { font-weight: 650; } td small { display: block; margin-top: 3px; }
+table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child {
+  position:sticky; right:0; z-index:1; min-width:105px; max-width:170px; border-left:1px solid var(--line);
+  box-shadow:-3px 0 6px #00000009; background:var(--surface);
+}
+table[data-sticky-action] > thead > tr > th:last-child { background:var(--bg); }
+table[data-sticky-action] > tbody > tr:hover > td:last-child { background:var(--soft); }
+table[data-sticky-action] > tbody > tr > td:last-child :is(a,button) { white-space:normal; overflow-wrap:anywhere; }
+table[data-sticky-action] > tbody > tr > td:last-child .inspect-trigger { text-align:left; max-width:100%; }
 .group-usage { font-size: 12px; min-width: 350px; }
 .group-usage th,.group-usage td { padding: 6px 9px; vertical-align: middle; }
 .group-usage th { font-size: 11px; background: transparent; } .group-usage tr:hover { background: transparent; }
