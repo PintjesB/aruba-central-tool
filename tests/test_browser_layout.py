@@ -512,5 +512,27 @@ class BrowserLayoutTests(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_metric_status_typography_and_compact_action_layout(self):
+        from playwright.sync_api import sync_playwright
+        from aruba_central.workspace_ui import metrics
+        content=metrics([("Qualified identities","Unavailable","No inventory saved"),("Qualified records","Unavailable","No count"),("Count matches",0,"Observed"),("Parsed scope views","45/48","Captured"),("Scope comparisons",3,"Review needed")])
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                for width in (1440,390):
+                    tab=browser.new_page(viewport={"width":width,"height":844})
+                    tab.set_content(page("Status metrics",content))
+                    status=tab.locator(".metric-status").first
+                    number=tab.locator(".metric-value:not(.metric-status)").first
+                    self.assertEqual(status.inner_text(),"Unavailable")
+                    self.assertLess(float(status.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")),float(number.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")))
+                    self.assertLess(status.bounding_box()["height"],24)
+                    self.assertEqual(tab.locator(".metric-status").count(),2)
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    tab.close()
+            finally:
+                browser.close()
+
 if __name__ == "__main__":
     unittest.main()
