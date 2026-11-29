@@ -1,0 +1,46 @@
+"""Private cross-device routing evidence, not a topology or forwarding test."""
+from collections import Counter
+from .routing_fleet_review import FLEET_ROUTING_MODULES, routing_fleet
+from .workspace_ui import e, metrics, module_label, pretty, property_table, table, tr
+from .workspace_views import select, url
+
+
+def routing_fleet_view(root, snapshot, bundle, persona, module="", identity=""):
+    if not module:
+        module = "vlan-interfaces"
+    report = routing_fleet(bundle, persona, module, identity)
+    body = '<section><h2>Routing profile comparison across devices</h2><p>Compare one captured identity in the selected device function. Addressing and topology-specific differences may be intentional. Identical bodies do not establish equivalent routing behavior.</p>'
+    body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
+             f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
+             f'<input type="hidden" name="mode" value="routing">'
+             f'<input type="hidden" name="persona" value="{e(persona)}">'
+             + select("fleet_module", [(m, module_label(m)) for m in FLEET_ROUTING_MODULES], module, "Profile family")
+             + '<button type="submit">Select family</button></form>')
+    body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
+             f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
+             f'<input type="hidden" name="mode" value="routing">'
+             f'<input type="hidden" name="persona" value="{e(persona)}">'
+             f'<input type="hidden" name="fleet_module" value="{e(module)}">'
+             + select("fleet_identity", [("", "Select observed identity")] + [(i, i) for i in report["identities"]], identity, "Profile identity")
+             + '<button type="submit">Compare across devices</button></form>')
+    if not identity:
+        return body + '</section>'
+    rows, variants = report["rows"], report["variants"]
+    counts = Counter(r["effective"] for r in rows)
+    body += metrics([("Devices compared", len(rows), "Selected captured function"),
+                     ("Literal effective variants", len(variants), "Non-conflicting collection bodies"),
+                     ("Count-confirmed absent", counts["count_confirmed_absent"], "Captured absence only"),
+                     ("Other evidence states", len(rows) - counts["observed"] - counts["count_confirmed_absent"], "Unknown or disputed")])
+    def link(row):
+        params = {"snapshot":snapshot, "mode":"routing", "persona":persona, "device":row["device"], "module":module}
+        if row["detail_observed"]:
+            params["identity"] = identity
+        target = url(root, "scopes", **params)
+        return f'<a href="{target}">Review device profile</a>'
+    body += table(("Device", "Saved evidence", "Effective evidence", "Literal variant", "Review"),
+                  [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
+                      str(r["variant"]) if r["variant"] is not None else "Not established", link(r))
+                   for r in rows], search=True)
+    for variant in variants:
+        body += f'<details><summary>Variant {variant["number"]} · {variant["devices"]} devices</summary>' + property_table(variant["body"]) + '</details>'
+    return body + '</section>'
