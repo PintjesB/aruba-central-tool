@@ -60,3 +60,13 @@ class WirelessReviewTests(unittest.TestCase):
             self.assertIn("radius",html)
             self.assertIn("Access dependency collection coverage",html)
             self.assertNotIn("other</",html)
+
+    def test_duplicate_collections_retain_all_identities_and_report_ambiguity(self):
+        bundle=fixture()
+        records=bundle["results"]["CAMPUS_AP"]["modules"]["wlan-ssids"]["scope_results"]
+        records.append({"scope":"1","effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":{"Guest":{"ssid":"Guest"}}}})
+        report=wireless_review(bundle,"CAMPUS_AP","1",[])
+        self.assertEqual({r["identity"] for r in report["rows"]},{"Office","Guest"})
+        self.assertEqual(report["views"]["effective"]["state"],"ambiguous_collection")
+        self.assertFalse(report["views"]["effective"]["count_confirmed"])
+        self.assertTrue(all(r["evidence"]["effective"]["state"]=="ambiguous_collection" for r in report["rows"]))
