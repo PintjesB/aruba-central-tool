@@ -82,4 +82,13 @@ The read-only toolbox is feature-rich and regression-tested. Production configur
 - #549: preflight details identify changed scope/view contexts and prerequisites, with direct original-proposal and current dependency investigation links.
 - #550: exact resource/selector API version alternatives and documented query variants are available in offline catalog review and Coverage; response equivalence remains unverified.
 
+### Policy, routing and migration evidence continuation
+
+- #551: suppress automatic Library retention preference on ambiguous collection visibility.
+- #553: ambiguous policy sequence target collections and incomplete pagination cannot establish qualified visibility or absence.
+- #554: identify combined literal destination prefix coverage in the same source-role/VRF context, without an enforcement or removal claim.
+- #555: explicit VRF dependencies from Ethernet, portchannel, VLAN and loopback interfaces; omitted VRF defaults are not inferred.
+- #556: plan revalidation compares assignment collection qualification, scoped read outcomes and relevant keyed identity evidence in addition to observed rows.
+- #557: apply documented removal and privacy exclusions to the endpoint backlog while preserving historical request outcomes.
+
 P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
