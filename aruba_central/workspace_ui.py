@@ -100,6 +100,10 @@ def table(headers, rows, *, search=False, label="Search", style=""):
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
                     '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
+                    '<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
+                    '<strong>Table appearance</strong><label><input type="checkbox" data-compact-table> Compact rows</label>'
+                    '<div data-column-options></div><small>Search and CSV still include all named columns.</small>'
+                    '<button type="button" data-reset-table-view>Restore default view</button></div></details>'
                     '<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button></div></div>')
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
              '<span data-page class="muted"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
@@ -570,6 +574,19 @@ tbody tr:last-child td { border-bottom: 0; } td strong { font-weight: 650; } td 
 .table-options { display:flex;align-items:center;gap:12px;flex-wrap:wrap; }
 .table-options label { display:flex;align-items:center;gap:6px;font-size:12px; }
 .table-options select { min-width:0;width:auto; }
+.table-view-control { position:relative; }
+.table-view-control > summary { color:var(--text); border:1px solid var(--line); border-radius:7px; font-weight:600; font-size:12px; margin:0; padding:7px 10px; background:var(--surface); }
+.table-view-control[open] > summary { border-color:var(--accent); color:var(--accent); }
+.table-view-panel { position:absolute; z-index:3; right:0; top:calc(100% + 6px); width:min(250px,calc(100vw - 55px)); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px; box-shadow:0 8px 24px #0002; display:grid; gap:9px; }
+.table-view-panel label { color:var(--text); font-weight:500; }
+.table-view-panel input[type=checkbox] { flex:none; }
+.table-view-panel [data-column-options] { display:grid; gap:5px; max-height:230px; overflow:auto; }
+.table-view-panel [data-column-options]:empty { display:none; }
+.table-view-panel small { color:var(--muted); font-size:11px; }
+.table-view-panel button { justify-content:center; font-size:12px; }
+.data-grid.compact-table > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td) { padding:6px 9px; }
+.inspector .table-view-panel { position:static; box-shadow:none; width:min(250px,100%); }
+@media(max-width: 600px) { .table-view-control { position:static; } .table-options { position:relative; } .table-view-panel { right:0; } }
 .table-sort { display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer; }
 .table-sort:hover { color:var(--accent);background:transparent; }
 .sort-indicator { opacity:.55; }
@@ -914,6 +931,37 @@ function initGrid(grid){
  const sizeControl=grid.querySelector('[data-page-size]');
  const headers=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > thead [data-sort-column]'));
  const indexed=rows.map((row,index)=>({row,index,search:row.textContent.toLowerCase(),values:Array.from(row.cells,c=>c.textContent.trim())}));
+ const viewControl=grid.querySelector(':scope > .table-toolbar [data-table-view]');
+ if(viewControl){
+  const compact=viewControl.querySelector('[data-compact-table]');
+  const options=viewControl.querySelector('[data-column-options]');
+  const optional=[];
+  const fixed=new Set(['action','actions','review','evidence','select']);
+  function visibility(column,show){
+   const heading=headers.find(button=>Number(button.dataset.sortColumn)===column);
+   if(heading)heading.closest('th').hidden=!show;
+   for(const row of rows)if(row.cells[column])row.cells[column].hidden=!show;
+  }
+  if(headers.length>=4){
+   for(const button of headers){
+    const column=Number(button.dataset.sortColumn),label=button.textContent.trim();
+    if(column===0||fixed.has(label.toLowerCase()))continue;
+    const field=document.createElement('label'),check=document.createElement('input');
+    check.type='checkbox';check.checked=true;check.dataset.columnVisibility=String(column);
+    field.append(check,document.createTextNode(label));
+    options.append(field);optional.push(check);
+    check.addEventListener('change',()=>visibility(column,check.checked));
+   }
+  }
+  compact.addEventListener('change',()=>grid.classList.toggle('compact-table',compact.checked));
+  viewControl.querySelector('[data-reset-table-view]').addEventListener('click',()=>{
+   compact.checked=false;grid.classList.remove('compact-table');
+   for(const check of optional){if(!check.checked){check.checked=true;visibility(Number(check.dataset.columnVisibility),true);}}
+  });
+  viewControl.hidden=false;
+  viewControl.addEventListener('keydown',event=>{if(event.key==='Escape'&&viewControl.open){event.stopPropagation();event.preventDefault();viewControl.open=false;viewControl.querySelector('summary').focus();}});
+  viewControl.addEventListener('focusout',event=>{if(event.relatedTarget&&!viewControl.contains(event.relatedTarget))viewControl.open=false;});
+ }
  const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
  let page=0,size=30,ordered=indexed,filtered=indexed,sortColumn=-1,direction=1;
  let lastTerms=null,lastVisible=new Set(rows.filter(row=>!row.hidden));

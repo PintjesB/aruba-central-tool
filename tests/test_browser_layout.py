@@ -317,3 +317,42 @@ class BrowserLayoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_table_view_controls_preserve_search_paging_and_inspector_actions(self):
+        from playwright.sync_api import sync_playwright
+        content = table(("Profile","Device","Module","Status","Action"), [
+            tr("Profile "+str(i),"Switch "+str(i),"VLAN","Observed",inspect("Details "+str(i),"<p>Private detail</p>"))
+            for i in range(45)],search=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                for width in (1440,390):
+                    tab=browser.new_page(viewport={"width":width,"height":900})
+                    tab.set_content(page("View controls",content))
+                    grid=tab.locator("[data-paginated]")
+                    grid.locator("[data-table-view] summary").click()
+                    grid.locator("[data-compact-table]").check()
+                    self.assertIn("compact-table",grid.get_attribute("class"))
+                    grid.get_by_label("Device",exact=True).uncheck()
+                    self.assertFalse(grid.locator("thead th").nth(1).is_visible())
+                    self.assertEqual(grid.locator("tbody tr:visible td:nth-child(2):visible").count(),0)
+                    self.assertEqual(grid.get_by_label("Action",exact=True).count(),0)
+                    grid.locator("[data-table-view] summary").click()
+                    grid.locator("[data-next]").click()
+                    self.assertEqual(grid.locator("tbody tr:visible").count(),15)
+                    self.assertEqual(grid.locator("tbody tr:visible td:nth-child(2):visible").count(),0)
+                    grid.locator("[data-table-search]").fill("Switch 44")
+                    self.assertEqual(grid.locator("tbody tr:visible").count(),1)
+                    grid.locator("tbody tr:visible [data-inspect]").click()
+                    self.assertEqual(tab.locator("#workspace-inspector-title").inner_text(),"Details 44")
+                    tab.locator("#workspace-close").click()
+                    grid.locator("[data-table-view] summary").click()
+                    grid.locator("[data-reset-table-view]").click()
+                    self.assertTrue(grid.locator("thead th").nth(1).is_visible())
+                    self.assertNotIn("compact-table",grid.get_attribute("class"))
+                    self.assertEqual(grid.locator("tbody tr:visible").count(),1)
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    tab.close()
+            finally:
+                browser.close()
