@@ -1479,8 +1479,29 @@ def handler_for(workspace):
                     return
                 if self.path == root + "audit-collection":
                     form={key:value[0] for key,value in values.items()}
-                    if set(form)!={"snapshot","collection"} or len(form["collection"])>16000:
-                        raise ValueError("Invalid audit collection form")
+                    operation=form.pop("operation","evaluate")
+                    if operation=="delete":
+                        if set(form)!={"snapshot","id","confirmed"} or form["confirmed"]!="yes":raise ValueError("Invalid collection deletion")
+                        workspace.reviewed_snapshot(form["snapshot"])
+                        from .local_audit_collections import delete_collection
+                        delete_collection(workspace.directory,form["id"])
+                        location={"snapshot":form["snapshot"],"mode":"audit-collections"}
+                    else:
+                        if set(form)!={"snapshot","collection"} or len(form["collection"].encode("utf-8"))>16000 or operation not in ("evaluate","save"):
+                            raise ValueError("Invalid audit collection form")
+                        location=None
+                        if operation=="save":
+                            workspace.reviewed_snapshot(form["snapshot"])
+                            from .local_audit_collections import save_collection
+                            identity=save_collection(workspace.directory,json.loads(form["collection"]))
+                            location={"snapshot":form["snapshot"],"mode":"audit-collections","collection_id":identity}
+                    if location is not None:
+                        self.send_response(303)
+                        self.send_header("Location",root+"assessment?"+urlencode(location))
+                        self.send_header("Cache-Control","no-store")
+                        self.send_header("Content-Length","0")
+                        self.end_headers()
+                        return
                     from .audit_rule_collection_view import collection_view
                     self.reply(collection_view(workspace,{"snapshot":form["snapshot"]},json.loads(form["collection"])))
                     return
