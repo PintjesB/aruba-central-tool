@@ -18,3 +18,17 @@ class CombinedOptimizerTests(unittest.TestCase):
         self.assertEqual(result["conditional_reduction"],2)
         self.assertEqual(result["skipped"][0]["reason"],"combined_review_overlap_or_order")
         self.assertFalse(result["safe_to_apply"])
+
+
+    def test_extra_recipients_require_explicit_review_choice(self):
+        from unittest.mock import Mock
+        row={"id":"a","module":"roles","identity":"a","persona":"ACCESS_SWITCH","action":"promote_local",
+             "options":[{"kind":"group","scope":"2","label":"Group","unknown":0,"reference_gaps":0,"truncated":False,
+                         "conditional_reduction":2,"additional":3,"additional_not_confirmed_matching":1}]}
+        with patch("aruba_central.combined_optimizer.placement_optimizer",return_value={"rows":[row],"eligible":1,"truncated":False}),patch("aruba_central.combined_optimizer.snapshot_binding",return_value="binding"),patch("aruba_central.combined_optimizer.validate_selection",return_value={"review_export_gates_passed":True,"possible_recipient_overlap_pairs":0}),patch("aruba_central.combined_optimizer.reconstruct_selection",return_value={"validation":{"review_export_gates_passed":True}}):
+            blocked=combined_optimization(Mock(),"capture",{})
+            self.assertEqual(blocked["skipped"][0]["reason"],"additional_recipients_excluded")
+            self.assertIsNone(blocked["manifest"])
+            allowed=combined_optimization(Mock(),"capture",{},allow_additional=True)
+            self.assertEqual(allowed["selected"][0]["additional_not_confirmed_matching"],1)
+            self.assertFalse(allowed["safe_to_apply"])

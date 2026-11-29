@@ -16,8 +16,8 @@ def optimizer_view(workspace,query):
     rows=[]
     for row in report["rows"]:
         options=row["options"]
-        detail=table(("Placement","Additional recipients","Uncertain membership","Reference gaps","Conditional reduction"),[
-            tr(e(o["label"]),str(o["additional"]),str(o["unknown"]),str(o["reference_gaps"]),str(o["conditional_reduction"])) for o in options])
+        detail=table(("Placement","Additional recipients","Additional not confirmed matching","Uncertain membership","Reference gaps","Conditional reduction"),[
+            tr(e(o["label"]),str(o["additional"]),str(o["additional_not_confirmed_matching"]),str(o["unknown"]),str(o["reference_gaps"]),str(o["conditional_reduction"])) for o in options])
         rows.append(tr(e(row["module"]+" / "+row["identity"]),e(row["persona"]),str(row["sources"]),
                        e(options[0]["label"] if options else "No option"),
                        '<details><summary>Compare alternatives</summary>'+detail+'</details>',

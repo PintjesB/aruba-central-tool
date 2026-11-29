@@ -29,11 +29,13 @@ def placement_optimizer(bundle,findings,*,objective="minimize_propagation",limit
             d=dest or {}
             review=destination_prerequisite_review(bundle,f,dest,recipients,index=index,limit=500)
             extra=len(d.get("additional_devices",[]))
+            extra_matching=len(d.get("additional_already_matching",[]))
+            extra_unverified=max(0,extra-extra_matching)
             unknown=len({r["scope"] for r in recipients["unknown"]+d.get("unknown_membership",[])})
             gaps=sum(v for k,v in review["counts"].items() if k!="definition_observed")+sum(v for k,v in review["transitive_prerequisites"]["counts"].items() if k!="definition_observed")
             reduction=len(f["sources"])-(1 if action=="promote_local" and not any(s["scope"]==d.get("scope") for s in f["sources"]) else 0)
             if action=="promote_local" and any(s["scope"]==d.get("scope") for s in f["sources"]):reduction-=1
-            options.append({"label":label,"kind":d.get("kind","inheritance"),"scope":d.get("scope"),"additional":extra,
+            options.append({"label":label,"kind":d.get("kind","inheritance"),"scope":d.get("scope"),"additional":extra,"additional_already_matching":extra_matching,"additional_not_confirmed_matching":extra_unverified,
                             "unknown":unknown,"reference_gaps":gaps,"truncated":review["truncated"],
                             "conditional_reduction":max(0,reduction)})
         def rank(o):
