@@ -1,5 +1,5 @@
 """Determine observed migration recipients and retained-profile visibility."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from .consolidation import scope_memberships
 
 
@@ -8,11 +8,15 @@ def migration_recipient_review(bundle, usage, keep, assignments, definitions, im
     inventory = {}
     membership = {}
     for persona, entry in entries.items():
-        inventory[persona] = {s["id"]: s for s in entry["scopes"]}
+        counts = Counter(s["id"] for s in entry["scopes"])
+        inventory[persona] = {s["id"]: s if counts[s["id"]] == 1 else {"id":s["id"], "kind":"ambiguous_scope"} for s in entry["scopes"]}
         membership[persona] = scope_memberships(entry["scopes"])
     recipients = {}
     unresolved = []
     def add(persona, sid, reason, identity, name=None, uncertain=False):
+        meta = inventory.get(persona, {}).get(sid, {})
+        if meta.get("kind") != "device":
+            uncertain = True
         record = recipients.setdefault((persona, sid), {"persona": persona, "scope": sid,
             "name": name or inventory.get(persona, {}).get(sid, {}).get("name") or sid,
             "observations": [], "uncertain_membership": False})
@@ -26,7 +30,11 @@ def migration_recipient_review(bundle, usage, keep, assignments, definitions, im
             unresolved.append({"persona": persona, "scope": sid, "from": identity, "reason": reason + ": scope unavailable"})
             return
         kind = meta["kind"]
-        if kind == "device":
+        if kind == "ambiguous_scope":
+            unresolved.append({"persona": persona, "scope": sid, "from": identity, "reason": reason + ": ambiguous scope identity"})
+            for device in membership[persona]:
+                add(persona, device, reason, identity, uncertain=True)
+        elif kind == "device":
             add(persona, sid, reason, identity)
         elif kind in ("global", "group", "site", "collection"):
             for device, memberships in membership[persona].items():
@@ -68,6 +76,6 @@ def migration_recipient_review(bundle, usage, keep, assignments, definitions, im
         for record in usage[keep].get(field, []):
             visibility[(record["persona"], record["scope"])] = status
     for key, record in recipients.items():
-        record["target_visibility"] = visibility.get(key, "unverified")
+        record["target_visibility"] = (visibility.get(key, "unverified") if inventory.get(key[0], {}).get(key[1], {}).get("kind") == "device" else "unverified")
     return {"recipient_review": sorted(recipients.values(), key=lambda x: (x["persona"], x["scope"])),
             "unresolved_recipient_observations": unresolved}
