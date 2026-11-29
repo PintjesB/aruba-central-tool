@@ -15,19 +15,22 @@ def audit_rules_view(workspace,query):
     modules=sorted(bundle["results"][persona]["modules"])
     module=query.get("module") or (modules[0] if modules else "")
     if module and module not in modules:raise ValueError("Unknown module")
+    scope=query.get("scope","");identity=query.get("identity","")
     path=query.get("field","")
     operator=query.get("operator","equals")
     value=query.get("expected","true")
     from .workspace_views import select
     body+=f'<section><form method="get" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">'
     body+=select("persona",[(p,p) for p in sorted(bundle["results"])],persona,"Function")+select("module",[(m,m) for m in modules],module,"Profile family")
+    body+=f'<label>Scope ID (optional)<input name="scope" value="{e(scope)}" maxlength="128"></label><label>Profile identity (optional)<input name="identity" value="{e(identity)}" maxlength="512"></label>'
     body+=f'<label>Exact field path<input name="field" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
     body+=select("operator",[(o,pretty(o)) for o in OPERATORS],operator,"Check")
     body+=f'<label>Expected JSON value<input name="expected" value="{e(value)}" maxlength="4096"></label><button>Evaluate rule</button></form><p><small>Examples: true, 20, "Guest". Use / to select nested fields or a numeric array index. No scripts or regex are evaluated.</small></p></section>'
     if path and module:
         if len(value)>4096:raise ValueError("Expected value too large")
         expected=json.loads(value) if operator in ("equals","not_equals") else None
-        result=audit_rule(bundle,persona,module,path,operator,expected)
+        result=audit_rule(bundle,persona,module,path,operator,expected,scope=scope,identity=identity)
+        body+=metrics([("Selected devices",result["selected_devices"],"Observed cohort members"),("Uncertain membership",result["uncertain_membership"],"Excluded from literal checks")])
         body+=metrics([(pretty(k),v,"Captured observations") for k,v in sorted(result["counts"].items())])
         body+='<section><h2>Audit rule results</h2>'+table(("Device scope","Profile","Result","Literal value","Review"),[
             tr(e(r["scope"]),e(r["identity"]),e(pretty(r["status"])),e(json.dumps(r["value"],ensure_ascii=False)) if "value" in r else "Unavailable",
