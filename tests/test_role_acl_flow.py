@@ -9,3 +9,13 @@ class RoleACLFlowTests(unittest.TestCase):
         result=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="192.0.2.10")
         self.assertEqual([r["status"] for r in result["rows"]],["literal_candidate_match","literal_criteria_differ","predicate_unqualified"])
         self.assertFalse(result["resultant_action_verified"])
+
+    def test_network_query_distinguishes_full_partial_and_disjoint_prefixes(self):
+        rule={"position":1,"src-role":"guest","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+        narrower={**rule,"position":2,"destination":{**rule["destination"],"ipv4-prefix":25}}
+        disjoint={**rule,"position":3,"destination":{**rule["destination"],"ipv4-subnet-address":"198.51.100.0"}}
+        bundle={"results":{},"library":{"modules":{"role-acls":{"status":"list_parsed","profiles":{"acl":{"acl-type":"ACL_IPV4","rules":[rule,narrower,disjoint]}}}}}}
+        result=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="192.0.2.0/24")
+        self.assertEqual([r["status"] for r in result["rows"]],["literal_candidate_match","literal_partial_destination_overlap","literal_criteria_differ"])
+        self.assertFalse(result["resultant_action_verified"])
+        with self.assertRaises(ValueError):role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="192.0.2.1/24")
