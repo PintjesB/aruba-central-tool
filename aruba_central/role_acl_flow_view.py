@@ -7,18 +7,18 @@ def role_acl_flow_view(workspace,query):
     loaded,empty=load(workspace,query,"Engineering review","advanced")
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Role ACL destination analyzer","Inspect captured explicit source-role, VRF and IPv4/IPv6 destination predicates. No resultant permission or reachability inference.",picker)
+    body=intro("Role ACL destination analyzer","Inspect captured explicit source-role, VRF and IPv4/IPv6 destination address or network predicates. No resultant permission or reachability inference.",picker)
     persona=query.get("persona","Library");scope=query.get("scope","")
     if persona not in ("Library",*bundle["results"]) or persona=="Library" and scope:raise ValueError("Unknown context")
     body+=f'<section><form class="filter-bar" method="get" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="acl-flow">'
     body+=select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
-    for key,label in (("scope","Scope ID"),("identity","Role ACL identity"),("source_role","Source role"),("vrf","VRF"),("destination","Destination IP")):
+    for key,label in (("scope","Scope ID"),("identity","Role ACL identity"),("source_role","Source role"),("vrf","VRF"),("destination","Destination IP or CIDR")):
         body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,""))}" maxlength="256" {"required" if key!="scope" else ""}></label>'
     body+='<button>Review destination</button></form></section>'
     if all(query.get(k) for k in ("identity","source_role","vrf","destination")):
         if persona!="Library" and not scope:raise ValueError("Choose exact scope")
         report=role_acl_flow(bundle,persona,scope,query["identity"],source_role=query["source_role"],vrf=query["vrf"],destination=query["destination"])
         body+=metrics([("Definition",pretty(report["definition_state"]),"Captured evidence"),("Order","Observed" if report["order_verified"] else "Unqualified","Literal rule positions"),("Resultant permission","Unverified","No enforcement simulation")])
-        body+='<section><h2>Captured rule occurrences</h2>'+table(("Position / index","Predicate","Destination prefix","Captured action","Unqualified reason"),[
+        body+='<section><h2>Captured rule occurrences</h2><p>Network input must be an exact CIDR. Partial overlap is not a match for every address, and no resulting action is inferred.</p>'+table(("Position / index","Predicate","Destination prefix","Captured action","Unqualified reason"),[
             tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),e(r["network"] or "Unavailable"),e(r["action"]),e(pretty(r["reason"]))) for r in report["rows"]],search=True)+'</section>'
     return page("Engineering review",body,workspace.nav(name),context_title="Role ACL destination analyzer")
