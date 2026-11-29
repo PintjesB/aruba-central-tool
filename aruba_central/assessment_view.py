@@ -8,6 +8,9 @@ def assessment_view(workspace, query):
     if query.get("mode") == "audit-collections":
         from .audit_rule_collection_view import collection_view
         return collection_view(workspace,query)
+    if query.get("mode") == "combined-optimizer":
+        from .combined_optimizer_view import combined_optimizer_view
+        return combined_optimizer_view(workspace,query)
     if query.get("mode") == "optimizer":
         from .placement_optimizer_view import optimizer_view
         return optimizer_view(workspace,query)
