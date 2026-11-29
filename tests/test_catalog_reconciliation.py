@@ -48,3 +48,23 @@ class CatalogReconciliationTests(unittest.TestCase):
                          {"get_requests": [good, dict(good)]})["diff_input_qualified"])
         self.assertFalse(compare_catalogs({"get_requests": [good]},
                          {"get_requests": []})["diff_input_qualified"])
+
+
+    def test_version_candidates_do_not_assume_response_equivalence(self):
+        from aruba_central.catalog_reconciliation import version_candidates
+        def row(version, resource, keys):
+            return {"method":"GET","path":"/network-config/"+version+"/"+resource,"query":keys}
+        catalog = {"get_requests": [
+            row("v1","dns/:name",["scope-id"]),
+            row("v1alpha1","dns/{name}",["scope-id"]),
+            row("v1alpha1","dns/{name}",["effective"]),
+            row("v1","roles",[]), row("v1alpha1","roles",[]),
+            row("v1","hierarchy",["id"]), row("v1alpha1","hierarchy",["type"]),
+            row("v1","dns/{id}",["scope-id"])]}
+        result = {r["resource"]:r for r in version_candidates(catalog)}
+        self.assertEqual(set(result),{"/dns/{name}","/roles","/hierarchy"})
+        self.assertEqual(result["/dns/{name}"]["query_relationship"],"shared_and_different_variants")
+        self.assertEqual(result["/dns/{name}"]["shared_query_variants"],[["scope-id"]])
+        self.assertEqual(result["/roles"]["query_relationship"],"identical_documented_keys")
+        self.assertEqual(result["/hierarchy"]["query_relationship"],"no_identical_variant")
+        self.assertTrue(all(not r["response_equivalence_verified"] and not r["safe_to_collect"] for r in result.values()))
