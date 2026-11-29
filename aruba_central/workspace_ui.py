@@ -751,6 +751,9 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .tool-launcher-head { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
 .tool-launcher-head h2 { margin-bottom:4px; }
 .tool-launcher-head p { color:var(--muted); margin:0; }
+.tool-launcher-head .searchbox { display:block; position:relative; min-width:min(230px,100%); }
+.tool-launcher-head .searchbox .ui-icon { position:absolute; left:10px; top:9px; color:var(--muted); width:16px; height:16px; }
+.tool-launcher-head .searchbox input { padding-left:34px; font-size:12px; }
 .tool-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:10px; }
 .tool-card { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface); transition:border-color .15s,background .15s; }
 .tool-card[hidden] { display:none; }
