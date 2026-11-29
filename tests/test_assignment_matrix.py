@@ -30,3 +30,20 @@ class AssignmentMatrixTests(unittest.TestCase):
         self.assertEqual([d["id"] for d in report["devices"]],["3"])
         self.assertEqual(report["uncertain_membership"],2)
         with self.assertRaises(ValueError):assignment_matrix(data,"ACCESS_SWITCH","layer2-vlan",cohort="unknown")
+
+    def test_matrix_pagination_retains_cohort_and_filters(self):
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(data))
+            html=Workspace(d).library({"snapshot":name,"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan","cohort":"2","profile_filter":"30","offset":"20"})
+            from html.parser import HTMLParser
+            from urllib.parse import urlsplit,parse_qs
+            class Links(HTMLParser):
+                def __init__(self):super().__init__();self.links=[]
+                def handle_starttag(self,tag,attrs):
+                    if tag=="a":self.links.append(dict(attrs).get("href",""))
+            parser=Links();parser.feed(html)
+            links=[parse_qs(urlsplit(href).query) for href in parser.links]
+            self.assertTrue(any(q.get("mode")==["assignment-matrix"] and q.get("offset")==["0"] and q.get("cohort")==["2"] and q.get("profile_filter")==["30"] for q in links))
