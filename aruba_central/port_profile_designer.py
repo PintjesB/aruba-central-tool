@@ -17,7 +17,7 @@ def design_port_profile(bundle,persona,ports,fields):
         body=target.get("body",{})
         protected=body.get("routing") is True or bool(set(body)&PORT_TOPOLOGY)
         rows.append({"scope":sid,"port":identity,"state":"topology_review_required" if protected else target["state"],
-                     "body":body,"retained_fields":{k:v for k,v in body.items() if k not in fields},
+                     "body":body,
                      "selected_fields":{k:body[k] for k in fields if k in body}})
     candidate={}
     reviews=[]
@@ -29,6 +29,8 @@ def design_port_profile(bundle,persona,ports,fields):
             state="identical_literal_field"
             candidate[field]=values[0]
         reviews.append({"field":field,"state":state,"observations":len(values)})
+    for row in rows:
+        row["retained_fields"]={k:v for k,v in row["body"].items() if k not in candidate}
     finding={"persona":persona,"module":"sw-port-profiles","identity":"review-candidate","local":candidate}
     recipient={"known":[{"scope":sid} for sid in sorted({p[0] for p in ports})],"unknown":[]}
     dependencies=destination_prerequisite_review(bundle,finding,{"kind":"library"},recipient,index=evidence,limit=500)

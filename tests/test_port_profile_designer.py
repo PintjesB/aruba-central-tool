@@ -11,6 +11,9 @@ class PortProfileDesignerTests(unittest.TestCase):
         result=design_port_profile(data,"ACCESS_SWITCH",[("1","1/1/1"),("2","1/1/1")],["switchport","mtu"])
         self.assertEqual(result["candidate_fields"],{"switchport":{"access-vlan":20}})
         self.assertEqual(result["ports"][0]["retained_fields"]["description"],"A")
+        self.assertEqual(result["ports"][0]["retained_fields"]["mtu"],1500)
+        self.assertEqual(result["ports"][1]["retained_fields"]["mtu"],9000)
+        self.assertNotIn("switchport",result["ports"][0]["retained_fields"])
         self.assertFalse(result["safe_to_apply"])
         b["lag"]="1"
         self.assertFalse(design_port_profile(data,"ACCESS_SWITCH",[("1","1/1/1"),("2","1/1/1")],["switchport"])["candidate_fields"])
