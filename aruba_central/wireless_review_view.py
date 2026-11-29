@@ -45,7 +45,7 @@ def wireless_review_view(workspace, query):
     body += result_count(all_rows, rows)
     body += '<section><h2>SSID configuration evidence</h2><p>Saved collection: '+e(pretty(result["views"]["local"]["state"]))+'; effective collection: '+e(pretty(result["views"]["effective"]["state"]))+'. Count evidence: '+("confirmed" if result["views"]["local"]["count_confirmed"] else "unverified")+' / '+("confirmed" if result["views"]["effective"]["count_confirmed"] else "unverified")+'.</p>'
     def link(row):
-        return url(root,"scopes",snapshot=name,mode="wireless",persona=persona,device=device,identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""))+"#wireless-detail"
+        return url(root,"scopes",snapshot=name,mode="wireless",persona=persona,device=device,identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""),fleet_cohort=query.get("fleet_cohort",""))+"#wireless-detail"
     body += table(("SSID identity","Saved","Effective","Body comparison","Direct reference observations","Review"),[
         tr(e(row["identity"]),e(pretty(row["evidence"]["local"]["state"])),e(pretty(row["evidence"]["effective"]["state"])),
            e(pretty(row["comparison"])),str(len(row["references"])),f'<a href="{link(row)}">Inspect SSID</a>')
@@ -69,6 +69,8 @@ def wireless_review_view(workspace, query):
             tr(e(pretty(ref.get("source_view","effective"))),e(" / ".join(map(str,ref.get("path",[])))),
                e(module_label(ref["target_module"])),e(target_label(ref)),e(pretty(ref["status"])))
             for ref in selected["references"]],search=True)
+        fleet_target = url(root,"scopes",snapshot=name,mode="wireless",persona=persona,fleet_identity=identity,fleet_cohort=query.get("fleet_cohort",""))
+        body += f'<p><a href="{fleet_target}#wireless-fleet-comparison">Compare this SSID across access points</a></p>'
         body += f'<p><a class="button" href="{url(root,"impact",snapshot=name,module="wlan-ssids",identity=identity,persona=persona,scope=device,direction="dependencies")}">Trace downstream access dependencies</a></p></section>'
     body += '<section><h2>Access dependency collection coverage</h2><p>These are captured module observations, not proof that a module applies to this AP or SSID.</p>'+table(
         ("Module","Effective collection","Observed identities","Count evidence"),[

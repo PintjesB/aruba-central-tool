@@ -41,3 +41,19 @@ class WirelessFleetReviewTests(unittest.TestCase):
             self.assertIn("Effective body variants",html)
             self.assertIn("Variant 2",html)
             self.assertIn("Review AP evidence",html)
+
+    def test_exact_ssid_navigation_does_not_invent_missing_device_profiles(self):
+        bundle = fixture()
+        entry = bundle["results"]["CAMPUS_AP"]
+        entry["scopes"].append({"id":"3","kind":"device","name":"Unknown"})
+        report = ssid_fleet(bundle,"CAMPUS_AP","Office")
+        self.assertEqual([r["detail_observed"] for r in report["rows"]],[True,True,False])
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            w = Workspace(directory)
+            html = w.scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"})
+            self.assertEqual(html.count("identity=Office#wireless-detail"),2)
+            detail = w.scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","device":"1","identity":"Office"})
+            self.assertIn("Compare this SSID across access points",detail)
+            self.assertIn("fleet_identity=Office",detail)

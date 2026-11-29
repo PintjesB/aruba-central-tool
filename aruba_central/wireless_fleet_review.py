@@ -45,6 +45,8 @@ def ssid_fleet(bundle, persona, identity="", cohort=""):
                 group = groups[key]["number"]
             rows.append({"device": sid, "name": scope.get("name") or sid,
                          "saved": evidence["local"]["state"], "effective": effective["state"],
-                         "group": group})
+                         "group": group,
+                         "detail_observed": any(isinstance(v[k], dict) for v in evidence.values()
+                                                for k in ("collection_body", "individual_body"))})
     return {"identities": sorted(identities), "rows": rows,
             "groups": list(groups.values()), "cohort": selection, "complete": False, "safe_to_apply": False}
