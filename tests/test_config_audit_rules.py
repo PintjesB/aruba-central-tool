@@ -55,3 +55,16 @@ class ConfigAuditRuleTests(unittest.TestCase):
             html=Workspace(directory).assessment({"snapshot":name,"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"20"})
             self.assertIn("Save reusable audit check",html)
             self.assertIn("audit-collection",html)
+
+    def test_array_membership_preserves_literal_types(self):
+        data=fixture()
+        profiles=data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][2]["effective_view"]["profiles"]
+        profiles["20"]["test-members"]=[20,"30",{"role":"guest"}]
+        def evaluate(operator,expected):
+            return audit_rule(data,"ACCESS_SWITCH","layer2-vlan","test-members",operator,expected,scope="3",identity="20")["rows"][0]["status"]
+        self.assertEqual(evaluate("contains_all",[20,{"role":"guest"}]),"matches_rule")
+        self.assertEqual(evaluate("contains_all",[20,30]),"does_not_match_rule")
+        self.assertEqual(evaluate("contains_any",[30,"30"]),"matches_rule")
+        profiles["20"]["test-members"]="30"
+        self.assertEqual(evaluate("contains_any",["30"]),"array_value_unqualified")
+        with self.assertRaises(ValueError):evaluate("contains_all",[])
