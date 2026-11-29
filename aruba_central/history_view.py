@@ -87,6 +87,9 @@ def drift_batch_controls(root, common, prefix, total, offset, keyword, *, state=
 
 
 def drift_view(workspace, query):
+    if query.get("mode") == "timeline":
+        from .profile_timeline_view import profile_timeline_view
+        return profile_timeline_view(workspace,query)
     from .config_app import audit_files
     loaded, empty = load(workspace, query, "Configuration drift", "drift")
     if empty:
