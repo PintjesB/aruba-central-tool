@@ -1689,7 +1689,7 @@ def library_profile_detail(bundle, root, name, module, identity, profile, review
     if differing:
         detail += '<details><summary>Local configuration differences</summary>' + "".join(
             f'<h3>{e(v["scope_name"])}</h3>' + diff_table(v["differences"], "Local", "Library") for v in differing) + '</details>'
-    detail += f'<p><a href="{url(root, "assignments", snapshot=name, module=module, identity=identity)}">Review assignments and recipients</a></p>'
+    detail += f'<p><a href="{url(root, "assignments", snapshot=name, module=module, identity=identity)}">Review assignments and recipients</a> · <a href="{url(root, "assignments", snapshot=name, mode="plan", module=module, identity=identity)}">Plan assignment destinations</a></p>'
     detail += f'<p><a href="{url(root, "impact", snapshot=name, module=module, identity=identity)}">Trace all observed references to this name</a></p>'
     detail += keyed_profile_evidence(bundle, "Library", "", module, identity)
     detail += '<details><summary>Observed assignments and usage</summary>' + usage_detail(usage) + '</details>'
