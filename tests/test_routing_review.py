@@ -112,3 +112,36 @@ class RoutingReviewTests(unittest.TestCase):
             self.assertIn("VRF compatibility",html)
             self.assertIn("Missing",html)
             self.assertIn("Effective VRF not observed",html)
+
+
+    def test_svi_policy_association_uses_exact_view_and_explicit_fields(self):
+        from aruba_central.advanced_review import explicit_references
+        bundle=fixture()
+        modules=bundle["results"]["ACCESS_SWITCH"]["modules"]
+        view=modules["vlan-interfaces"]["scope_results"][0]["effective_view"]
+        view["profiles"]={
+            "vlan10":{"id":"vlan10","ip-access-group-in":"interface","policy":{"ip-access-group-in":"nested"}},
+            "vlan20":{"id":"vlan20","ip-access-group-in":"role"},
+            "vlan30":{"id":"vlan30","ip-access-group-in":"unknown"},
+            "vlan40":{"id":"vlan40","ip-access-group-in":"missing"},
+            "vlan50":{"id":"vlan50","ip-access-group-in":False}}
+        modules["policies"]={"scope_results":[{"scope":"1",
+            "local_view":{"status":"list_parsed","count_confirmed":True,"profiles":{}},
+            "effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":{
+                "interface":{"name":"interface","type":"POLICY_NETWORK_ACL","security-policy":{"association":"ASSOCIATION_INTERFACE"}},
+                "role":{"name":"role","type":"POLICY_TYPE_SECURITY","security-policy":{"association":"ASSOCIATION_ROLE"}},
+                "unknown":{"name":"unknown","type":"POLICY_NETWORK_ACL"}}}}]}
+        review=routing_review(bundle,"ACCESS_SWITCH","1")["policy_review"]
+        self.assertEqual(review["effective_counts"],{"explicit_interface_association":1,
+            "explicit_role_association_review":1,"association_unqualified":1,
+            "effective_policy_not_observed":1,"reference_unqualified":1})
+        self.assertFalse(review["enforcement_verified"])
+        self.assertFalse(review["safe_to_apply"])
+        self.assertEqual(list(explicit_references({"ip-access-group-in":"interface",
+            "policy":{"ip-access-group-in":"nested"}},module="vlan-interfaces")),
+            [("policies","interface",("ip-access-group-in",))])
+        modules["policies"]["scope_results"][0]["effective_view"]["count_confirmed"]=False
+        self.assertNotIn("effective_policy_not_observed",routing_review(bundle,"ACCESS_SWITCH","1")["policy_review"]["effective_counts"])
+        modules["policies"]["scope_results"].append(modules["policies"]["scope_results"][0])
+        self.assertEqual(routing_review(bundle,"ACCESS_SWITCH","1")["policy_review"]["effective_counts"],
+                         {"target_unqualified":4,"reference_unqualified":1})
