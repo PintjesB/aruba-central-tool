@@ -368,3 +368,14 @@ The workspace includes the following captured-evidence tools:
 | Network architecture documentation | Print or export a private inventory of captured scope membership, profile identities and assignment evidence. |
 
 These are offline engineering review tools. They do not establish complete topology, behavioral simulation, client authorization, device applicability, globally optimal placement, actual deployment or safe changes. Architecture export includes private names and identities, not captured profile bodies or registration records.
+
+
+### Integrated engineering workflows
+
+- Use the placement optimizer to build a bounded combined scenario. Existing selection validation rejects confirmed or possible proposal overlaps and blocked dependency ordering. Additional recipients are excluded by default; explicitly include them for review only. Conditional definition reductions are not verified savings or a global optimum.
+- Save a validated selection as a private local engineering project, then select a separate same-tenant capture to revalidate the plan or compare manual change outcomes. Original snapshot bindings are rechecked.
+- Create, save and reuse declarative JSON audit collections. Optional exact scope and profile identity selectors restrict checks to observed cohorts; review selectors before reusing a collection across customers. Missing profiles, unavailable values and unknown membership remain separate evidence states.
+- Explore up to five dependency hops within an exact captured context, compare existing ancestor definitions with conditional precedence evidence, and inspect literal IPv4/IPv6 role ACL destinations and identical NAC condition bodies. No resultant enforcement, inheritance write simulation or authorization decision is established.
+- Download the private architecture inventory as a native XLSX workbook with separate overview, device, profile, coverage and assignment sheets. Strings are literal cells, not formulas. The workbook contains private identities; share only with authorized recipients.
+
+All these tools operate on saved captures. Quick navigation (Ctrl+K) and relevant workspace pages expose the new workflows.
