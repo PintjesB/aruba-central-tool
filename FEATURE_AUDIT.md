@@ -236,3 +236,15 @@ All ten listed changes passed PR CI and merged. The customer-specific acceptance
 - #676: proposed VLAN name and identity review with protected and unknown states.
 
 All ten implementation PRs passed PR CI and merged. Cross-capture audit comparisons are bounded and do not establish complete compliance. Literal port and VLAN planning does not establish applicability, live behavior or safe deployment.
+
+### Reusable template and consistency sprint
+
+- #680: private persistent named literal port templates with validated local save, load and deletion.
+- #681: typed array membership operators for custom and reusable audits.
+- #682: exact cohort navigation from topology to audit and VLAN review.
+- #683: detailed historical audit outcome transitions and before/after investigation links.
+- #684: literal role ACL permit/deny address coverage and overlap counts.
+- #685: bounded generic configuration consistency workbench across captured device cohorts.
+- #687: dependent captured scope and configuration-family audit selectors.
+
+These seven changes passed PR CI and merged. Configuration consistency is literal body comparison, not an approved standard or behavioral simulation. Template reuse requires fresh review of the selected context; no production writes are authorized.
