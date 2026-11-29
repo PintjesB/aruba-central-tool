@@ -48,3 +48,28 @@ class MembershipReviewTests(unittest.TestCase):
         review = membership_review(bundle)
         self.assertFalse(review["inventory_available"])
         self.assertTrue(all(row["observed"] is None for row in review["rows"]))
+
+
+    def test_scope_membership_workbench_distinguishes_inventory_and_configuration(self):
+        import tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            bundle = self.fixture()
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            w = Workspace(directory)
+            self.assertIn("Review scope membership", w.scopes({"snapshot": name}))
+            query = {"snapshot": name, "mode": "membership", "kind": "group", "scope": "6"}
+            html = w.scopes(query)
+            self.assertIn("Scope membership evidence", html)
+            self.assertIn("Configuration members", html)
+            self.assertIn("Not captured", html)
+            self.assertIn("Source · observed members", html)
+            self.assertIn("mode=device", html)
+            self.assertNotIn("PRIVATE-1", html)
+            filtered = w.scopes({"snapshot": name, "mode": "membership", "kind": "group",
+                                 "membership_state": "observed_below_reported"})
+            self.assertIn("Observed below reported", filtered)
+            with self.assertRaises(ValueError):
+                w.scopes({**query, "scope": "unknown"})
