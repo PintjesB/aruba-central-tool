@@ -53,9 +53,15 @@ class DestinationEvidence:
             state="unqualified"
         result={"state":state,"collection_status":view.get("status","not_collected"),
                 "count_confirmed":collection_count_qualified(view),"individual_status":direct.get("status","not_collected")}
+        from .central_tool import profile_body
         if isinstance(raw,dict):
-            from .central_tool import profile_body
             result["body"]=profile_body(raw)
+            result["collection_annotations"]=raw.get("@")
+        if direct.get("status")=="identity_observed" and isinstance(direct.get("profile"),dict):
+            result["individual_body"]=profile_body(direct["profile"])
+            result["individual_annotations"]=direct.get("annotations")
+        result["collection_qualification"]={key:view[key] for key in ("pagination_status","http_error","rejected_rows") if key in view}
+        result["individual_qualification"]={key:direct[key] for key in ("http_error","identity_format","missing_identity_fields") if key in direct}
         if identity in conflict:
             result["conflict"]=conflict[identity]
         self.cache[key]=result
