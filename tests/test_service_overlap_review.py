@@ -62,3 +62,22 @@ class ServiceOverlapReviewTests(unittest.TestCase):
             self.assertIn("Equal explicit ports",html)
             self.assertIn("Trace consumers",html)
             self.assertIn("Missing operators",html)
+
+
+    def test_numeric_protocol_only_relationships_and_ambiguous_scopes(self):
+        bundle=self.fixture()
+        view=bundle["library"]["modules"]["net-services"]
+        view["profiles"].update({"Same":{"name":"Same","protocol":47},
+                                 "Different":{"name":"Different","protocol":50},
+                                 "TCP without ports":{"name":"TCP without ports","protocol":6}})
+        result=service_overlap_review(bundle,"Library","")
+        self.assertEqual([(r["left"],r["right"],r["ip_protocol_number"]) for r in result["protocol_pairs"]],
+                         [("Protocol","Same",47)])
+        self.assertFalse(result["protocol_pairs"][0]["behavior_verified"])
+        self.assertTrue(service_overlap_review(bundle,"Library","",comparison_limit=0)["protocol_truncated"])
+        entry=bundle["results"]["ACCESS_SWITCH"]
+        entry["modules"]["net-services"]={"scope_results":[{"scope":"3","effective_view":view}]}
+        entry["scopes"].append(next(s for s in entry["scopes"] if s["id"]=="3"))
+        ambiguous=service_overlap_review(bundle,"ACCESS_SWITCH","3")
+        self.assertEqual(ambiguous["collection_status"],"ambiguous_scope")
+        self.assertFalse(ambiguous["definitions"])
