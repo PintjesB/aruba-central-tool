@@ -130,11 +130,37 @@ def preflight_result(workspace, report):
                      ("Exact observed evidence retained", sum(r["status"] == "observed_evidence_unchanged" for r in report["rows"]), "Not deployment qualification"),
                      ("Combined review evidence", "Unchanged" if report["observed_review_matches"] else "Review required", "No authorization to apply")])
     body += '<section><h2>Captured plan revalidation results</h2><p>Any changed, missing or contradictory captured evidence requires a new review. Matching evidence does not establish freshness at the live API, complete dependencies, permissions, rollback, or actual deployment behavior.</p>'
-    body += table(("Action","Module","Profile","Function","Outcome","Reasons"),[
+    original = report["selection_manifest"]["snapshot"]
+    def reason_detail(row):
+        content = "<br>".join(e(pretty(reason)) for reason in row["reasons"]) or "No observed differences"
+        changes = row.get("profile_evidence_changes", [])
+        prerequisites = row.get("prerequisite_evidence", {}).get("changes", [])
+        if changes or prerequisites:
+            content += '<details class="evidence-disclosure"><summary>Changed evidence</summary>'
+            if changes:
+                content += '<p><strong>Profile observations</strong></p><ul>'
+                for change in changes[:20]:
+                    content += '<li>'+e(change["persona"]+" / "+(change["scope"] or "Library")+" / "+pretty(change["view"]))+'</li>'
+                content += '</ul>'
+                if len(changes)>20:
+                    content += '<small>'+str(len(changes)-20)+' more profile observations in private export.</small>'
+            if prerequisites:
+                content += '<p><strong>Prerequisite targets</strong></p><ul>'
+                for change in prerequisites[:20]:
+                    href = url(root,"impact",snapshot=name,persona=change["persona"],module=change["module"],identity=change["identity"])
+                    content += f'<li><a href="{href}">{e(change["module"]+" / "+change["identity"])}</a> · '+e(change["persona"])+'<small>'+str(len(change["observations"]))+' changed observations</small></li>'
+                content += '</ul>'
+                if len(prerequisites)>20:
+                    content += '<small>'+str(len(prerequisites)-20)+' more prerequisite targets in private export.</small>'
+            content += '<small>Full before/after evidence is retained in the private export.</small></details>'
+        return content
+    def investigation_links(row):
+        before = url(root,"advisor",snapshot=original,finding=row["action"],group=row["id"])
+        current = url(root,"impact",snapshot=name,persona=row["persona"],module=row["module"],identity=row["identity"])
+        return f'<a href="{before}">Original proposal</a><small><a href="{current}">Current dependency evidence</a></small>'
+    body += table(("Action","Module","Profile","Function","Outcome","Reasons","Investigate"),[
         tr(e(pretty(r["action"])),e(r["module"]),e(r["identity"]),e(r["persona"]),badge(pretty(r["status"])),
-           ("<br>".join(e(pretty(reason)) for reason in r["reasons"]) or "No observed differences")
-           + (f'<small>{len(r.get("profile_evidence_changes", []))} exact scope/view observations changed; see private export.</small>' if r.get("profile_evidence_changes") else "")
-           + (f'<small>{len(r["prerequisite_evidence"]["changes"])} prerequisite target contexts changed; see private export.</small>' if r.get("prerequisite_evidence",{}).get("changes") else ""))
+           reason_detail(r), investigation_links(r))
         for r in report["rows"]],search=True)
     if report["combined_reasons"]:
         body += '<h3>Combined review blockers</h3><p>' + e(", ".join(pretty(r) for r in report["combined_reasons"])) + '</p>'
