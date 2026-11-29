@@ -51,6 +51,14 @@ def service_overlap_view(workspace, query):
             tr(link(row["left"]),link(row["right"]),e(row["protocol"].upper()),e(ports(row["left_ports"])),
                e(ports(row["right_ports"])),e(ports(row["common_ports"])),e(pretty(row["relationship"])))
             for row in result["pairs"]],search=True)+'</section>'
+    if result["protocol_pairs"] or result["protocol_truncated"]:
+        body += '<section><h2>Explicit protocol-only relationships</h2><p>Equal captured numeric protocol identifiers; no port defaults or service behavior inferred.</p>'+table(
+            ("Service A","Service B","IP protocol number","Relationship"),[
+                tr(link(r["left"]),link(r["right"]),str(r["ip_protocol_number"]),e(pretty(r["relationship"])))
+                for r in result["protocol_pairs"]],search=True)
+        if result["protocol_truncated"]:
+            body += '<p class="note">Protocol comparison limit reached.</p>'
+        body += '</section>'
     body += '<section><h2>Captured service definitions</h2>'+table(("Service","Evidence","Shape","Explicit components","Dependencies"),[
         tr(link(row["identity"]),e(pretty(row["status"])),e(pretty(row["shape"])),
            property_table(row.get("literal") or row.get("protocol") or row["components"]),
