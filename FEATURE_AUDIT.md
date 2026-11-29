@@ -73,4 +73,6 @@ The read-only toolbox is feature-rich and regression-tested. Production configur
 - #543: validate the encoded continuation form size against the unchanged request limit; preserve manifest validation and fresh confirmation.
 - #544: report sanitized catalog input quality, rejected row categories and duplicate signatures; malformed or empty input remains unqualified.
 
+- #545: distinguish excluded Library and scoped promotion destinations, remaining placement options and observed conflict categories without changing preview eligibility.
+
 P1 tracks have started. Full semantic policy/address analysis, live contracts, complete dependency qualification and production changes remain open.
