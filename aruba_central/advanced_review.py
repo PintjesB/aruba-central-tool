@@ -122,6 +122,8 @@ def library_usage(bundle, module, identities, references):
     library = bundle.get("library") or {}
     view = library.get("modules", {}).get(module, {})
     assignment_view = library.get("assignments") or {}
+    from .standard_evidence import collection_count_qualified
+    from .scope_evidence import assignment_identity
     wanted = set(identities)
     if not wanted:
         return {}
@@ -131,7 +133,7 @@ def library_usage(bundle, module, identities, references):
                 or not isinstance(read.get("profile"), dict)):
             return False
         profile = collection.get("profiles", {}).get(identity)
-        return (collection.get("count_confirmed") is True if profile is None else
+        return (collection_count_qualified(collection) if profile is None else
                 canonical(profile_body(profile)) != canonical(profile_body(read["profile"])))
     assigned, referenced = defaultdict(list), defaultdict(list)
     for row in assignment_view.get("rows", []):
@@ -141,12 +143,11 @@ def library_usage(bundle, module, identities, references):
         if ref["target_module"] == module and ref["target"] in wanted:
             referenced[ref["target"]].append(ref)
     expected_signatures = {identity: canonical(profile_body(profile))
-                           for identity, profile in view.get("profiles", {}).items() if identity in wanted and profile is not None}
+                           for identity, profile in view.get("profiles", {}).items() if identity in wanted and isinstance(profile, dict) and view.get("status") == "list_parsed"}
     result = {}
     for identity in sorted(wanted):
         rows = assigned[identity]
-        unique = {(str(a.get("scope-id")), str(a.get("device-function"))) for a in rows
-                  if a.get("scope-id") is not None and a.get("device-function") is not None}
+        unique = {selector[:2] for a in rows if (selector := assignment_identity(a)) is not None}
         refs = referenced[identity]
         configured = [r for r in refs if r.get("source_evidence") != "nac_enforcement"]
         nac = [r for r in refs if r.get("source_evidence") == "nac_enforcement"]
@@ -174,14 +175,21 @@ def library_usage(bundle, module, identities, references):
         if module == "layer2-vlan":
             from .svi_review import positive_svi_index
             svi_index = positive_svi_index(bundle, persona)
-        views = {s["scope"]: s.get("effective_view", {}) for s in entry["modules"][module]["scope_results"]}
+        views = defaultdict(list)
+        for row in entry["modules"][module]["scope_results"]:
+            views[row["scope"]].append(row.get("effective_view", {}))
         for device in (s for s in entry["scopes"] if s["kind"] == "device"):
             sid = device["id"]
-            actual = views.get(sid, {})
+            records = views[sid]
+            actual = records[0] if len(records) == 1 else {}
             individual = direct.get(persona, {}).get(str(sid), {}).get(module, {})
             for identity, usage in result.items():
-                record = {"persona": persona, "scope": sid, "name": device.get("name") or sid}
-                conflict = contradicts(actual, identity, individual.get(identity, {}).get("effective", {}))
+                read = individual.get(identity, {}).get("effective", {})
+                record = {"persona": persona, "scope": sid, "name": device.get("name") or sid,
+                          "collection_records": len(records), "collection_status": actual.get("status", "not_collected"),
+                          "count_confirmed": collection_count_qualified(actual), "individual_status": read.get("status", "not_collected")}
+                positive = read.get("status") == "identity_observed" and isinstance(read.get("profile"), dict)
+                conflict = contradicts(actual, identity, read)
                 if usage.get("library_individual_conflict") or conflict:
                     evidence = {**record, "individual_conflict": True,
                                 "library_conflict": bool(usage.get("library_individual_conflict")),
@@ -189,15 +197,24 @@ def library_usage(bundle, module, identities, references):
                     usage["unknown_devices"].append(evidence)
                     usage.setdefault("individual_conflict_devices", []).append(evidence)
                     continue
-                if actual.get("status") != "list_parsed":
-                    usage["unknown_devices"].append(record)
+                if len(records) > 1:
+                    usage["unknown_devices"].append({**record, "visibility_reason": "ambiguous_collection"})
+                    continue
+                profile = actual.get("profiles", {}).get(identity) if actual.get("status") == "list_parsed" else None
+                if profile is None and positive:
+                    usage["unknown_devices"].append({**record, "visibility_reason": "individual_only", "individual_body": profile_body(read["profile"])})
+                    continue
+                if actual.get("status") != "list_parsed" or identity not in expected_signatures:
+                    usage["unknown_devices"].append({**record, "visibility_reason": "collection_unqualified"})
                     continue
                 usage["compared_devices"] += 1
-                profile = actual["profiles"].get(identity)
                 if profile is None:
-                    usage["absent_devices" if actual.get("count_confirmed") is True else "unknown_devices"].append(record)
+                    usage["absent_devices" if collection_count_qualified(actual) else "unknown_devices"].append(record)
                     continue
-                if identity not in expected_signatures or canonical(profile_body(profile)) != expected_signatures[identity]:
+                if not isinstance(profile, dict):
+                    usage["unknown_devices"].append({**record, "visibility_reason": "profile_unqualified"})
+                    continue
+                if canonical(profile_body(profile)) != expected_signatures[identity]:
                     usage["different_devices"].append(record)
                     continue
                 annotation = profile.get("@", {})
@@ -276,10 +293,11 @@ def duplicate_migration_preview(module, usage, keep, bundle=None):
 
 def target_reference_evidence(view, identity, *, definition=False):
     """Distinguish a missing identity from an incomplete or unavailable read."""
+    from .standard_evidence import collection_count_qualified
     if isinstance(identity, tuple):
         if view.get("status") != "list_parsed":
             return "unresolved", "set_target_view_unqualified"
-        if view.get("count_confirmed") is True:
+        if collection_count_qualified(view):
             return "not_observed", "set_count_confirmed_absence"
         return "unresolved", "set_target_collection_incomplete"
     if identity is None:
@@ -288,7 +306,7 @@ def target_reference_evidence(view, identity, *, definition=False):
         return "unresolved", "target_view_unqualified"
     if identity in view.get("profiles", {}):
         return ("definition_observed" if definition else "observed"), "identity_observed"
-    if view.get("count_confirmed") is True:
+    if collection_count_qualified(view):
         return "not_observed", "count_confirmed_absence"
     return "unresolved", "target_collection_incomplete"
 

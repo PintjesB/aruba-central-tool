@@ -581,3 +581,37 @@ class AdvancedTests(unittest.TestCase):
         self.assertEqual(visibility_filter(library_usage(bundle, "layer2-vlan", ["20"], [ref]), "empty_port_review"), set())
         bundle["operational_vlans"]["ACCESS_SWITCH"]["1"]["payload"]["vlans"][0].pop("untaggedPorts")
         self.assertEqual(visibility_filter(library_usage(bundle, "layer2-vlan", ["20"], []), "empty_port_review"), set())
+
+
+    def test_library_and_reference_absence_require_complete_pagination(self):
+        from aruba_central.advanced_review import library_usage, target_reference_evidence
+        from aruba_central.standard_evidence import conflicting_profiles
+        from aruba_central.library_usage_presentation import device_visibility
+        profile = {"profile-name": "p", "enable": True}
+        captured = {"status": "list_parsed", "count_confirmed": True,
+                    "pagination_status": "request_failed", "profiles": {}}
+        rows = [{"scope": "1", "effective_view": captured}]
+        bundle = {"results": {"ACCESS_SWITCH": {"scopes": [{"id": "1", "kind": "device"}],
+                  "modules": {"sw-port-profiles": {"scope_results": rows}}}},
+                  "library": {"modules": {"sw-port-profiles": view({"p": profile})},
+                  "assignments": {"status": "response_received", "rows": [
+                      {"profile-type": "sw-port-profiles", "profile-instance": "p", "scope-id": True, "device-function": "ACCESS_SWITCH"}]}}}
+        self.assertEqual(target_reference_evidence(captured, "p"), ("unresolved", "target_collection_incomplete"))
+        usage = library_usage(bundle, "sw-port-profiles", ["p"], [])["p"]
+        self.assertEqual(usage["assignment_count"], 0)
+        self.assertEqual(usage["absent_devices"], [])
+        self.assertEqual(len(usage["unknown_devices"]), 1)
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {"1": {"sw-port-profiles": {"p": {
+            "effective": {"status": "identity_observed", "profile": profile}}}}}}}
+        self.assertEqual(conflicting_profiles(bundle, "ACCESS_SWITCH", "sw-port-profiles", "1", captured), {})
+        usage = library_usage(bundle, "sw-port-profiles", ["p"], [])["p"]
+        self.assertEqual(usage["unknown_devices"][0]["visibility_reason"], "individual_only")
+        self.assertIn("Individual only", device_visibility(usage))
+        captured["pagination_status"] = "complete"
+        self.assertTrue(conflicting_profiles(bundle, "ACCESS_SWITCH", "sw-port-profiles", "1", captured))
+        self.assertTrue(library_usage(bundle, "sw-port-profiles", ["p"], [])["p"]["individual_conflict_devices"])
+        rows.append(rows[0])
+        usage = library_usage(bundle, "sw-port-profiles", ["p"], [])["p"]
+        self.assertEqual(usage["unknown_devices"][0]["visibility_reason"], "ambiguous_collection")
+        self.assertEqual(usage["absent_devices"], [])
+        self.assertFalse(usage["coverage_complete"])

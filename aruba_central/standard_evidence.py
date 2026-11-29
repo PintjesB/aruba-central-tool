@@ -2,6 +2,12 @@
 from .central_tool import canonical, profile_body
 
 
+def collection_count_qualified(view):
+    """A positive count flag cannot override incomplete pagination."""
+    return (view.get("status") == "list_parsed" and view.get("count_confirmed") is True
+            and view.get("pagination_status") in (None, "complete", "pagination_exhausted"))
+
+
 def conflicting_profiles(bundle,persona,module,scope,view,identities=None,*,side="effective"):
     if view.get("status") != "list_parsed":
         return {}
@@ -21,7 +27,7 @@ def conflicting_profiles(bundle,persona,module,scope,view,identities=None,*,side
                 output[identity]={"collection_state":"present","collection_body":saved,"individual_body":body}
                 if module=="server-groups":
                     output[identity]["difference_kind"]=profile_conflict_kind(module,saved,body)
-        elif view.get("count_confirmed") is True:
+        elif collection_count_qualified(view):
             output[identity]={"collection_state":"count_confirmed_absent","individual_body":body}
     return output
 
