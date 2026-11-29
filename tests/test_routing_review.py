@@ -72,3 +72,43 @@ class RoutingReviewTests(unittest.TestCase):
             self.assertEqual(html.count("Inspect routing profile"),1)
             with self.assertRaises(ValueError):
                 w.scopes({**query,"evidence_state":"invalid"})
+
+
+    def test_vrf_compatibility_distinguishes_saved_effective_and_unqualified_sources(self):
+        bundle=fixture()
+        modules=bundle["results"]["ACCESS_SWITCH"]["modules"]
+        def captured(profiles):
+            return {"status":"list_parsed","count_confirmed":True,"profiles":profiles}
+        def module(local,effective):
+            return {"scope_results":[{"scope":"1","local_view":captured(local),"effective_view":captured(effective)}]}
+        modules["dns"]=module({"dns":{"resolver":[{"vrf":"default"}]}},
+                              {"dns":{"resolver":[{"vrf":"default"},{"vrf":"Missing"}]}})
+        modules["ntp"]=module({},{"ntp":{"vrf":"Missing"}})
+        modules["role-acls"]=module({},{"acl":{"rules":[{"vrf":"Missing"},{"vrf":None}]}})
+        modules["vlan-interfaces"]["scope_results"][0]["effective_view"]["profiles"]["vlan10"]["vrf-forwarding"]="default"
+        report=routing_review(bundle,"ACCESS_SWITCH","1")
+        refs=report["vrf_review"]["references"]
+        self.assertEqual({r["status"] for r in refs if r["module"]=="dns" and r["view"]=="local"},
+                         {"saved_definition_not_observed"})
+        self.assertEqual(report["vrf_review"]["effective_counts"],
+            {"same_view_definition_observed":2,"effective_vrf_not_observed":3,"reference_unqualified":1})
+        self.assertFalse(report["vrf_review"]["forwarding_verified"])
+        self.assertFalse(report["vrf_review"]["safe_to_apply"])
+        modules["vrfs"]["scope_results"][0]["effective_view"]["pagination_status"]="request_failed"
+        report=routing_review(bundle,"ACCESS_SWITCH","1")
+        self.assertNotIn("effective_vrf_not_observed",report["vrf_review"]["effective_counts"])
+        modules["vrfs"]["scope_results"].append(modules["vrfs"]["scope_results"][0])
+        report=routing_review(bundle,"ACCESS_SWITCH","1")
+        self.assertNotIn("same_view_definition_observed",report["vrf_review"]["effective_counts"])
+        self.assertTrue(all(r["target_state"]=="ambiguous_collection" for r in report["vrf_review"]["references"] if r["view"]=="effective" and r["vrf"] is not None))
+
+    def test_vrf_compatibility_view_preserves_missing_reference(self):
+        bundle=fixture()
+        bundle["results"]["ACCESS_SWITCH"]["modules"]["vlan-interfaces"]["scope_results"][0]["effective_view"]["profiles"]["vlan10"]["vrf-forwarding"]="Missing"
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            html=Workspace(directory).scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH","device":"1"})
+            self.assertIn("VRF compatibility",html)
+            self.assertIn("Missing",html)
+            self.assertIn("Effective VRF not observed",html)
