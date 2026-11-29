@@ -154,3 +154,19 @@ All listed PRs merged after CI. Tenant acceptance and operational behavior remai
 - #610: show exact downstream prerequisite changes independently of direct rows and context counts.
 
 All listed changes merged after CI. Live tenant acceptance, applicability, operational verification and write/rollback qualification remain open.
+
+
+### New engineering workbench sprint
+
+- #612: captured configuration scope topology with exact membership focus.
+- #613: bounded Library profile/device assignment and body visibility matrix.
+- #614: evidence-aware placement alternative ranking with three explicit objectives.
+- #615: typed literal customer-defined field audit.
+- #616: hypothetical role-to-role policy flow predicate review.
+- #617: integrated VLAN definition, SVI, consumer and monitoring lifecycle review.
+- #618: selectable directed dependency graph in exact captured context.
+- #619 and #622: selected-port common literal field designer and preservation of non-promoted local settings.
+- #620: exact profile history across bounded saved captures.
+- #621: private printable architecture inventory and JSON export.
+
+All listed PRs merged after CI. The workbenches use captured evidence, not live operations. They are first implementations of the larger feature packages; full inheritance simulation, globally combined optimization, reusable audit rule collections, project persistence, complete physical topology, operational validation and executable changes are not established.
