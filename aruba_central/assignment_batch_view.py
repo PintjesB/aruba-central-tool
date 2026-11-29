@@ -94,12 +94,14 @@ def assignment_batch_view(workspace, query):
             tr(e(module_label(row["module"])),e(", ".join(row["identities"]))) for row in result["atomic_module_collisions"]])+'</section>'
     def label(node):
         return module_label(node[0])+" / "+node[1]
-    body += '<section><h2>Candidate dependency review order</h2><p>Only direct references extracted from proposed Library bodies at known recipients participate. Review order is incomplete and never an execution sequence. A selected prerequisite does not resolve its current absence or prove that it will deploy.</p>'+table(("Review layer","Selected profiles"),[
+    body += '<section><h2>Candidate dependency review order</h2><p>Direct literal Library references remain visible even without known recipients. Recipient-specific references add separate current target observations. No Library display-name mapping is assumed to apply to a device. Review order is incomplete and never an execution sequence. A selected prerequisite does not resolve its current absence or prove that it will deploy.</p>'+table(("Review layer","Selected profiles"),[
         tr(str(index+1),e("; ".join(label(node) for node in layer))) for index,layer in enumerate(result["review_layers"])]) 
     if result["cycle_or_dependent_nodes"]:
         body += '<p class="note">Cycle or dependency on a cycle: '+e("; ".join(label(node) for node in result["cycle_or_dependent_nodes"]))+'</p>'
-    body += table(("Prerequisite","Consumer","Known devices","Current target observations"),[
-        tr(e(label(row["prerequisite"])),e(label(row["consumer"])),str(len(row["devices"])),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items())))
+    body += table(("Prerequisite","Consumer","Library field evidence","Known devices","Current target observations"),[
+        tr(e(label(row["prerequisite"])),e(label(row["consumer"])),
+           e("; ".join(" / ".join(map(str,path)) for path in row["library_paths"]) or "Not established") + ("<small>Conflicting source evidence</small>" if row["library_source_conflict"] else ""),
+           str(len(row["devices"])),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items()) or "No recipient observation"))
         for row in result["selected_reference_candidates"]],search=True)+'</section>'
     def summary(plan):
         counts=Counter(r["status"] for r in plan["recipients"])
