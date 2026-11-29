@@ -137,5 +137,7 @@ All of the above are merged and passed PR CI. No fresh tenant acceptance or prod
 - #594: anonymous configuration-only NAC qualification; no registration records examined.
 - #595: per-device routing association review workload, separate from profile counts.
 - #596: literal mixed-family union partition relationships and exact counts, not whole-group equivalence.
+- #597: same-context explicit numeric protocol-only service relationships in policy rule evidence.
+- #598: anonymous standalone Library object and combined cross-policy coverage qualification, separating captured sequences from Library previews.
 
 All listed PRs merged after CI. Tenant acceptance and operational behavior remain unverified.
