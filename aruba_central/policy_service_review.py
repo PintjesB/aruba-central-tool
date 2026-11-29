@@ -184,6 +184,7 @@ def service_evidence(bundle,persona,scope,body,view):
     if not refs:
         return []
     library=persona=="Library"
+    from .standard_evidence import collection_count_qualified
     conflicts=conflicting_profiles(bundle,persona,"net-services",scope,view,side="library" if library else "effective")
     for row in refs:
         name=row["service"]
@@ -195,7 +196,7 @@ def service_evidence(bundle,persona,scope,body,view):
         elif view.get("status")!="list_parsed":
             state="service_view_unqualified"
         elif name not in view.get("profiles",{}):
-            state="service_not_observed" if view.get("count_confirmed") is True else "service_collection_incomplete"
+            state="service_not_observed" if collection_count_qualified(view) else "service_collection_incomplete"
         else:
             raw=view["profiles"][name]
             literal=literal_service(profile_body(raw)) if isinstance(raw,dict) else None
