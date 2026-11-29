@@ -2,9 +2,10 @@
 from collections import defaultdict
 from .central_tool import AP_PERSONAS, canonical
 from .group_review import device_profile_evidence
+from .fleet_cohorts import cohort_selection
 
 
-def ssid_fleet(bundle, persona, identity=""):
+def ssid_fleet(bundle, persona, identity="", cohort=""):
     if persona not in AP_PERSONAS or persona not in bundle["results"]:
         raise ValueError("Unknown AP function")
     entry = bundle["results"][persona]
@@ -12,7 +13,8 @@ def ssid_fleet(bundle, persona, identity=""):
     for row in entry["modules"].get("wlan-ssids", {}).get("scope_results", []):
         records[row["scope"]].append(row)
     keyed = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {})
-    devices = [s for s in entry["scopes"] if s["kind"] == "device"]
+    selection = cohort_selection(entry["scopes"], cohort)
+    devices = cohort_selection(entry["scopes"])["devices"]
     identities = set()
     for scope in devices:
         sid = scope["id"]
@@ -29,7 +31,7 @@ def ssid_fleet(bundle, persona, identity=""):
         raise ValueError("Unknown observed SSID identity")
     rows, groups = [], {}
     if identity:
-        for scope in devices:
+        for scope in selection["devices"]:
             sid = scope["id"]
             evidence = device_profile_evidence(bundle, persona, "wlan-ssids", sid, records[sid], {identity})[identity]
             effective = evidence["effective"]
@@ -45,4 +47,4 @@ def ssid_fleet(bundle, persona, identity=""):
                          "saved": evidence["local"]["state"], "effective": effective["state"],
                          "group": group})
     return {"identities": sorted(identities), "rows": rows,
-            "groups": list(groups.values()), "complete": False, "safe_to_apply": False}
+            "groups": list(groups.values()), "cohort": selection, "complete": False, "safe_to_apply": False}
