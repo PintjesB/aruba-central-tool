@@ -58,3 +58,33 @@ def wireless_review(bundle, persona, device, references):
                        "count_confirmed": len(records) == 1 and collection_count_qualified(view)}
                 for side, view in views.items()}, "access_coverage": coverage,
             "complete": False, "client_authorization_verified": False, "safe_to_apply": False}
+
+
+def wireless_access_chain(bundle,persona,device,identity,references,*,limit=200):
+    """Review downstream dependencies in the selected AP's effective context.
+
+    A missing target or conflicting edge terminates a path; Library and
+    other-device definitions are never substituted. A qualified root is
+    necessary even when the graph contains independently observed edges.
+    """
+    from .dependency_impact import dependency_impact
+    report=wireless_review(bundle,persona,device,references)
+    selected=next((row for row in report["rows"] if row["identity"]==identity),None)
+    if selected is None:
+        raise ValueError("Unknown observed SSID identity")
+    root_state=selected["evidence"]["effective"]["state"]
+    scoped=[ref for ref in references if ref.get("persona")==persona and
+            str(ref.get("scope"))==device and ref.get("source_view")=="effective"
+            and ref.get("source_evidence")!="nac_enforcement"]
+    result={"root_state":root_state,"paths":[],"boundaries":[],"cycles":[],
+            "truncated":False,"client_authorization_verified":False,"safe_to_apply":False}
+    if root_state!="observed" or sum(str(s["id"])==device for s in bundle["results"][persona]["scopes"])!=1:
+        return result
+    # This graph contains only one exact scope; filter to outgoing evidence
+    # after the bounded general traversal. Incoming paths are not access chains.
+    graph=dependency_impact(scoped,"wlan-ssids",identity,persona=persona,scope=device,limit=limit)
+    result["paths"]=[p for p in graph["paths"] if p["direction"]=="dependencies"]
+    result["boundaries"]=[p for p in graph["unqualified_boundaries"] if p["direction"]=="dependencies"]
+    result["cycles"]=[p for p in graph["cycles"] if p["direction"]=="dependencies"]
+    result["truncated"]=any(graph[k] for k in ("truncated","boundary_truncated","cycle_truncated"))
+    return result
