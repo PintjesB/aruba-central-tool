@@ -247,4 +247,7 @@ All ten implementation PRs passed PR CI and merged. Cross-capture audit comparis
 - #685: bounded generic configuration consistency workbench across captured device cohorts.
 - #687: dependent captured scope and configuration-family audit selectors.
 
-These seven changes passed PR CI and merged. Configuration consistency is literal body comparison, not an approved standard or behavioral simulation. Template reuse requires fresh review of the selected context; no production writes are authorized.
+- #688: save observed common port fields as reusable templates; private named-template export.
+- #689: typed field comparison between qualified consistency variants.
+
+These nine changes passed PR CI and merged. Configuration consistency is literal body comparison, not an approved standard or behavioral simulation. Template reuse requires fresh review of the selected context; no production writes are authorized.
