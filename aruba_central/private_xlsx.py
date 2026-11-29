@@ -9,7 +9,7 @@ def xml(root):return tostring(root,encoding="utf-8",xml_declaration=True)
 def text_value(value):
     value=str(value if value is not None else "")
     value=re.sub(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]","\ufffd",value)
-    if len(value)>32767:raise ValueError("Spreadsheet cell too long")
+    if len(value.encode("utf-16-le"))//2>32767:raise ValueError("Spreadsheet cell too long")
     return value
 def column(n):
     result=""
@@ -25,6 +25,7 @@ def workbook(sheets):
     SubElement(types,"Default",Extension="xml",ContentType="application/xml")
     SubElement(types,"Override",PartName="/xl/workbook.xml",ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
     wb=Element("workbook",xmlns=NS,attrib={"xmlns:r":DOCREL})
+    SubElement(SubElement(wb,"bookViews"),"workbookView")
     items=SubElement(wb,"sheets")
     links=Element("Relationships",xmlns=REL)
     rootlinks=Element("Relationships",xmlns=REL)
@@ -32,7 +33,7 @@ def workbook(sheets):
     seen=set();total=0
     with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
         for i,(name,headers,rows) in enumerate(sheets,1):
-            if not isinstance(name,str) or not 1<=len(name)<=31 or re.search(r"[\\/:?*\[\]]",name) or name.casefold() in seen or not 1<=len(headers)<=40:raise ValueError("Invalid sheet")
+            if not isinstance(name,str) or not 1<=len(name)<=31 or re.search(r"[\\/:?*\[\]]",name) or name.startswith("'") or name.endswith("'") or any(ord(c)<32 for c in name) or name.casefold() in seen or not 1<=len(headers)<=40:raise ValueError("Invalid sheet")
             seen.add(name.casefold())
             path=f"worksheets/sheet{i}.xml"
             SubElement(items,"sheet",name=name,sheetId=str(i),attrib={"r:id":f"rId{i}"})
