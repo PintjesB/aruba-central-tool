@@ -144,24 +144,7 @@ def literal_group_relationships(references, *, limit=1000, comparison_limit=5000
     Conflicting/unresolved chain definitions are not substituted from Library.
     """
     import ipaddress
-    definitions={}
-    ambiguous=set()
-    # Include observed exclusion targets, not just directly referenced roots.
-    # Never substitute an ambiguous identity from another observation.
-    exclusion_edges=set()
-    for ref in references:
-        chain=ref.get("chain", [])
-        for node in chain:
-            identity=node["identity"]
-            signature=canonical(node["definition"])
-            if identity in definitions and definitions[identity][0]!=signature:
-                ambiguous.add(identity)
-            definitions[identity]=(signature,node["definition"])
-        if ref.get("status")=="individual_evidence_conflict":
-            ambiguous.add(ref.get("conflicting_identity"))
-        for parent, child in zip(chain, chain[1:]):
-            if parent["definition"].get("exclude")==child["identity"]:
-                exclusion_edges.add((parent["identity"],child["identity"]))
+    definitions, ambiguous, exclusion_edges = observed_group_definitions(references)
     parsed=[(identity,literal_ip_components(body)) for identity,(_,body) in sorted(definitions.items()) if identity not in ambiguous]
     pairs=[]
     comparisons=0
@@ -189,3 +172,87 @@ def literal_group_relationships(references, *, limit=1000, comparison_limit=5000
                                   "left_excludes_right":(left,right) in exclusion_edges,
                                   "right_excludes_left":(right,left) in exclusion_edges})
     return {"pairs":pairs,"truncated":truncated,"match_set_verified":False}
+
+
+def observed_group_definitions(references):
+    """Index only definitions within one captured reference context."""
+    definitions={}
+    ambiguous=set()
+    # Include observed exclusion targets, not just directly referenced roots.
+    # Never substitute an ambiguous identity from another observation.
+    exclusion_edges=set()
+    for ref in references:
+        chain=ref.get("chain", [])
+        for node in chain:
+            identity=node["identity"]
+            signature=canonical(node["definition"])
+            if identity in definitions and definitions[identity][0]!=signature:
+                ambiguous.add(identity)
+            definitions[identity]=(signature,node["definition"])
+        if ref.get("status")=="individual_evidence_conflict":
+            ambiguous.add(ref.get("conflicting_identity"))
+        for parent, child in zip(chain, chain[1:]):
+            if parent["definition"].get("exclude")==child["identity"]:
+                exclusion_edges.add((parent["identity"],child["identity"]))
+    return definitions, ambiguous, exclusion_edges
+
+
+def literal_group_unions(references, *, limit=1000, comparison_limit=50000):
+    """Compare unions of fully parsed explicit address items only.
+
+    These are unions of captured literal components, not the effective
+    group match sets. Inversion, exclusion, failover and rule context are
+    not evaluated. Partial lists never qualify an aggregate comparison.
+    """
+    from ipaddress import IPv4Address, IPv6Address
+    from .service_overlap_review import port_intersection
+    definitions, ambiguous, _ = observed_group_definitions(references)
+    groups = []
+    incomplete = 0
+    truncated = False
+    for identity, (_, body) in sorted(definitions.items()):
+        if identity in ambiguous:
+            incomplete += 1
+            continue
+        report = literal_ip_components(body)
+        if report["truncated"]:
+            truncated = True
+        if report["unqualified"] or report.get("item_list_unqualified") or report["truncated"] or not report["items"]:
+            incomplete += 1
+            continue
+        family = report["items"][0]["version"]
+        merged = []
+        for low, high in sorted((r["low"],r["high"]) for r in report["items"]):
+            if merged and low <= merged[-1][1] + 1:
+                merged[-1][1] = max(merged[-1][1], high)
+            else:
+                merged.append([low, high])
+        groups.append((identity,family,merged,len(report["items"])))
+    pairs = []
+    comparisons = 0
+    def result():
+        return {"pairs":pairs,"qualified_component_lists":len(groups),"unqualified_component_lists":incomplete,
+                "comparisons":comparisons,"truncated":truncated,"match_set_verified":False,"safe_to_apply":False}
+    for i,(left,family,a,count_a) in enumerate(groups):
+        for right,other_family,b,count_b in groups[i+1:]:
+            if comparisons >= comparison_limit:
+                truncated = True
+                return result()
+            comparisons += 1
+            if family != other_family:
+                continue
+            common = port_intersection(a,b)
+            if not common:
+                continue
+            if len(pairs) >= limit:
+                truncated = True
+                return result()
+            relationship = ("equal_literal_unions" if a == b else
+                            "left_contains_literal_union" if common == b else
+                            "right_contains_literal_union" if common == a else "partial_overlap")
+            address = IPv4Address if family == 4 else IPv6Address
+            size = sum(high-low+1 for low,high in common)
+            pairs.append({"left":left,"right":right,"version":family,"left_items":count_a,"right_items":count_b,
+                          "relationship":relationship,"intersection":[[str(address(low)),str(address(high))] for low,high in common],
+                          "intersection_address_count":str(size),"match_set_verified":False})
+    return result()
