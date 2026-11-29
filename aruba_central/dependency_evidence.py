@@ -87,17 +87,22 @@ def qualify_reference_edges(bundle, references, effective):
         cache[key] = kind is not None
         return cache[key]
 
-    from collections import defaultdict
+    from collections import Counter, defaultdict
     from .consolidation import scope_memberships
     kinds, sites = {}, {}
+    ambiguous_scopes=set()
     for persona, entry in bundle["results"].items():
+        counts=Counter(str(scope["id"]) for scope in entry["scopes"])
+        ambiguous_scopes.update((persona,sid) for sid,count in counts.items() if count>1)
         for scope in entry["scopes"]:
             sid = scope["id"]
+            if (persona,str(sid)) in ambiguous_scopes:
+                continue
             kinds[persona,sid] = scope["kind"]
             if scope["kind"] == "site":
                 sites[persona,sid] = sid
         for sid, membership in scope_memberships(entry["scopes"]).items():
-            if membership["site"] is not None:
+            if membership["site"] is not None and (persona,str(sid)) not in ambiguous_scopes:
                 sites[persona,sid] = membership["site"]
 
     # Index only positive target identities needed by unresolved references.
@@ -208,6 +213,13 @@ def qualify_reference_edges(bundle, references, effective):
         persona, sid = ref["persona"], ref["scope"]
         side = {"saved": "local", "effective": "effective", "library": "library"}.get(ref.get("source_view"))
         if side is None:
+            continue
+        if (persona,str(sid)) in ambiguous_scopes:
+            ref["previous_status"]=ref["status"]
+            ref["status"]="conflicting_observation"
+            ref["scope_identity_ambiguous"]=True
+            ref["collection_conflict"]=True
+            ref["target_evidence"]="ambiguous_scope"
             continue
         source_conflict = contradiction(persona, sid, ref["source_module"], ref["source"], side)
         target_side = "library" if persona == "Library" else "effective"

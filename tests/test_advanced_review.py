@@ -732,3 +732,20 @@ class ServiceVRFReferenceTests(unittest.TestCase):
         paths=dependency_impact(report["references"],"vrfs","Mgmt")["paths"]
         self.assertEqual({r["module"] for r in paths if r["direction"]=="consumers"},set(bodies))
         self.assertTrue(all(r["status"]=="observed" for r in report["references"] if r["target_module"]=="vrfs"))
+
+
+class AmbiguousReferenceScopeTests(unittest.TestCase):
+    def test_duplicate_scope_identity_is_not_a_resolved_dependency_context(self):
+        from aruba_central.dependency_impact import dependency_impact
+        persona="ACCESS_SWITCH"
+        bundle={"results":{persona:{"scopes":[{"id":"1","kind":"device"},{"id":"1","kind":"site"}],
+             "modules":{"ntp":{"scope_results":[{"scope":"1","effective_view":view({"time":{"vrf":"Mgmt"}})}]},
+                        "vrfs":{"scope_results":[{"scope":"1","effective_view":view({"Mgmt":{"name":"Mgmt"}})}]}}}}}
+        refs=advanced_analysis(bundle)["references"]
+        relevant=[r for r in refs if r["target_module"]=="vrfs"]
+        self.assertTrue(relevant)
+        self.assertTrue(all(r["status"]=="conflicting_observation" and r["scope_identity_ambiguous"] for r in relevant))
+        self.assertFalse(dependency_impact(refs,"vrfs","Mgmt")["paths"])
+        bundle["results"][persona]["scopes"].reverse()
+        refs=advanced_analysis(bundle)["references"]
+        self.assertTrue(all(r["status"]=="conflicting_observation" for r in refs if r["target_module"]=="vrfs"))
