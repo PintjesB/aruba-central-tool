@@ -1318,6 +1318,16 @@ def policy_rule_detail(finding):
     if finding.get("acl_unsupported_reasons"):
         detail += '<h3>ACL predicate rejection details</h3>'+table(("Reason","Rules"),[
             tr(e(pretty(reason)),str(count)) for reason,count in sorted(finding["acl_unsupported_reasons"].items())])
+    if finding.get("combined_prefix_coverage") or finding.get("combined_prefix_coverage_truncated"):
+        detail += '<h3>Combined literal destination coverage</h3><p>Earlier prefixes collectively cover a later destination in the same source role and VRF. This is a mathematical address relationship, not verified shadowing or a removal recommendation.</p>'
+        detail += table(("Later rule","Context","Earlier components","Observed actions"),[
+            tr(e(str(row["later_position"]))+'<small>'+e(row["later_network"])+'</small>',
+               e(row["source_role"])+'<small>VRF: '+e(row["vrf"])+'</small>',
+               '<br>'.join(e(str(item["position"])+" · "+item["network"]+" · "+item["action"]) for item in row["earlier_components"]),
+               e("All match later action" if row["all_observed_actions_match"] else "Different actions present"))
+            for row in finding.get("combined_prefix_coverage",[])],search=len(finding.get("combined_prefix_coverage",[]))>30)
+        if finding.get("combined_prefix_coverage_truncated"):
+            detail += '<p class="note">Combined prefix comparison limit reached.</p>'
     detail += '<h3>Rule comparisons</h3>'
     for item in observations:
         earlier = item.get("earlier_position", item.get("earlier_index"))
