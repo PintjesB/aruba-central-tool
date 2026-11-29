@@ -58,6 +58,8 @@ def verify_plan(workspace, manifest, after_name, *, confirmed=False):
     destinations = {s["id"]: s["destination"] for s in plan["selection_manifest"]["selections"]}
     reports = []
     counts = Counter()
+    from .destination_review import DestinationEvidence, destination_prerequisite_review, destination_changes
+    after_index=DestinationEvidence(after)
     for proposal in plan["recommendations"]:
         fid, action = proposal["id"], proposal["action"]
         # Reconstruction already qualified the proposal against the exact
@@ -78,7 +80,15 @@ def verify_plan(workspace, manifest, after_name, *, confirmed=False):
         else:
             raise ValueError("Unsupported review workflow")
         counts[action] += 1
-        reports.append({"id": fid, "action": action, "report": report})
+        prior=proposal["destination_prerequisites"]
+        current=destination_prerequisite_review(after,proposal,proposal["selected_destination"],
+                                               proposal["recipient_evidence"],index=after_index)
+        prerequisite_review={"before":prior,"after":current,
+                             "changes":destination_changes(prior,current),
+                             "context":"original_proposed_body_and_recipient_set",
+                             "complete":False,"safe_to_apply":False}
+        reports.append({"id": fid, "action": action, "report": report,
+                        "prerequisite_review":prerequisite_review})
     combined_collateral = combined_collateral_review(before, after, reports)
     if (snapshot_binding(workspace, before_name, before) != before_binding or
             snapshot_binding(after_workspace, after_name, after) != after_binding):
@@ -90,7 +100,8 @@ def verify_plan(workspace, manifest, after_name, *, confirmed=False):
             "complete": False, "safe_to_apply": False,
             "limitations": ["Each proposal is compared separately; its collateral observations may include other selected proposals.",
                             "Combined module collateral excludes only exact profile/device pairs covered by primary results; it does not establish causation or full configuration coverage.",
-                            "Captured settings do not establish causation, intermediate state, deployment or recovery."]}
+                            "Captured settings do not establish causation, intermediate state, deployment or recovery.",
+                            "Prerequisites are reviewed using the original proposed body and recipient set, not a computed resulting policy or current membership claim."]}
 
 
 def main():
