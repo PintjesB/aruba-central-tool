@@ -255,6 +255,7 @@ def preferred_duplicate(usage):
     """Suggest the least observed reference/assignment migration, not safe deletion."""
     if not usage or any(u["assignment_status"] != "response_received" or u.get("conflicting_reference_count", 0)
                         or u.get("library_individual_conflict") or u.get("individual_conflict_devices") or u.get("conditional_nac_observations",0)
+                        or any(d.get("visibility_reason") == "ambiguous_collection" for d in u.get("unknown_devices", []))
                         for u in usage.values()):
         return None
     # Do not add incomparable metrics together. Prefer more explicit consumers,
