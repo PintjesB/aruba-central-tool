@@ -118,3 +118,45 @@ class InheritanceTests(unittest.TestCase):
             self.assertEqual(result["differences"], [])
             self.assertFalse(result["safe_to_apply"])
             self.assertTrue(any("Topology-sensitive" in blocker for blocker in result["blockers"]))
+
+
+    def test_partial_pagination_does_not_qualify_empty_nearer_scope(self):
+        entry = fixture(site="Office")
+        group = entry["modules"]["layer2-vlan"]["scope_results"][-1]["effective_view"]
+        group["pagination_status"] = "request_failed"
+        result = self.resolve(entry)
+        self.assertEqual(result["status"], "candidate_unverified")
+        self.assertIn("group absence not count-confirmed", result["blockers"])
+
+    def test_duplicate_nearer_scope_is_not_selected_by_arrival_order(self):
+        import copy
+        entry = fixture(group="Office", site="Office")
+        rows = entry["modules"]["layer2-vlan"]["scope_results"]
+        duplicate = copy.deepcopy(rows[-1])
+        duplicate["effective_view"]["profiles"]["20"]["name"] = "Different"
+        rows.append(duplicate)
+        result = self.resolve(entry)
+        self.assertEqual(result["status"], "candidate_unverified")
+        self.assertEqual(result["source"]["scope"], "3")
+        self.assertIn("group effective configuration unavailable", result["blockers"])
+        rows.reverse()
+        self.assertEqual(self.resolve(entry), result)
+
+    def test_atomic_partial_cardinality_blocks_matching_fallback(self):
+        entry, local, ann = self.atomic_fixture(ancestor_name="DeviceDNS")
+        rows = entry["modules"]["dns"]["scope_results"]
+        rows[-1]["effective_view"]["pagination_status"] = "request_failed"
+        result = nearest_fallback(entry,"dns","5","DeviceDNS",local,local,ann)
+        self.assertEqual(result["status"], "unresolved")
+        self.assertIn("Atomic device profile cardinality not confirmed",result["blockers"])
+
+    def test_override_worklist_marks_duplicate_device_collection_incomplete(self):
+        import copy
+        from test_consolidation import fixture as bundle_fixture
+        from aruba_central.override_view import device_override_rows
+        bundle = bundle_fixture()
+        rows = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        rows.append(copy.deepcopy(next(r for r in rows if r["scope"] == "3")))
+        findings, incomplete = device_override_rows(bundle,"ACCESS_SWITCH",device="3",module_filter="layer2-vlan")
+        self.assertEqual(findings,[])
+        self.assertIn({"device":"3","module":"layer2-vlan"},incomplete)

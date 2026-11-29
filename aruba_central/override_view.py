@@ -2,7 +2,7 @@
 from collections import Counter
 from .central_tool import canonical, profile_body, PERSONAS, vlan_comparison_evidence, comparison_fields, field_differences
 from .consolidation import scope_memberships, REUSABLE
-from .inheritance_review import nearest_fallback
+from .inheritance_review import nearest_fallback, unique_scope_views
 from .workspace_ui import e, page, intro, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label
 from .workspace_views import load, url, select, title_profile, vlan_explanation, operational_vlan_context, vlan_instance_context, scope_filter_form, device_options, module_options
 
@@ -50,7 +50,7 @@ def device_override_rows(bundle, persona, *, device="", module_filter=""):
     for module, data in sorted(entry["modules"].items()):
         if (module_filter and module != module_filter) or data.get("device_scope_only"):
             continue
-        views = {s["scope"]: s for s in data["scope_results"]}
+        views = unique_scope_views(data["scope_results"])
         fallback_index = (membership, scope_by_id, views)
         for sid, member in membership.items():
             if device and sid != device:
