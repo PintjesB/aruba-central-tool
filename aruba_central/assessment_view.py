@@ -5,6 +5,9 @@ from .history_view import private_export
 
 
 def assessment_view(workspace, query):
+    if query.get("mode") == "optimizer":
+        from .placement_optimizer_view import optimizer_view
+        return optimizer_view(workspace,query)
     if query.get("mode") == "identities":
         from .identity_review_view import identity_view
         return identity_view(workspace,query)
