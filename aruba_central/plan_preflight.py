@@ -45,7 +45,7 @@ def assignment_evidence(bundle, module, identity, *, contexts=()):
             continue
         keyed.append({"selector": list(selector), "status": record.get("status","not_collected"),
                       **{key: record[key] for key in ("identity_format","body_matches_inventory",
-                          "missing_identity_fields","http_error","profile","body","response","assignment") if key in record}})
+                          "missing_identity_fields","http_error","raw") if key in record}})
     return {"inventory":quality(view), "rows":sorted(canonical(row) for row in rows),
             "scope_reads":scoped, "keyed_reads":sorted(keyed,key=canonical)}
 
