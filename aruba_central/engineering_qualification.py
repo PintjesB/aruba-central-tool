@@ -7,6 +7,7 @@ from .policy_service_review import SERVICE_STATES
 from .policy_transport_review import TRANSPORT_STATES
 from .policy_network_group_review import NETWORK_GROUP_STATES
 from .membership_review import anonymous_membership_review
+from .nac_qualification import anonymous_nac_qualification
 from .switch_security_review import anonymous_switch_security_review
 from .access_routing_qualification import aggregate_access_routing
 from .standard_evidence import CONFLICT_KINDS
@@ -77,6 +78,7 @@ def engineering_qualification(bundle, *, include_reference_patterns=False):
     result = {"schema":1,"kind":"anonymous_engineering_qualification","counts":counts,
               "central_api_requests":0,"complete":False,"safe_to_apply":False,
               "membership_review":anonymous_membership_review(reviewed),
+              "nac_configuration_review":anonymous_nac_qualification(reviewed),
               "switch_security_review":anonymous_switch_security_review(reviewed),
               "access_routing_review":aggregate_access_routing(reviewed, engineering["references"]),
               "explicit_predicate_qualification":report.get("explicit_predicate_qualification",{}),
