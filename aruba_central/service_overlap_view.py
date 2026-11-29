@@ -60,7 +60,7 @@ def service_overlap_view(workspace, query):
             body += '<p class="note">Protocol comparison limit reached.</p>'
         body += '</section>'
     body += '<section><h2>Captured service definitions</h2>'+table(("Service","Evidence","Shape","Explicit components","Dependencies"),[
-        tr(link(row["identity"]),e(pretty(row["status"])),e(pretty(row["shape"])),
+        tr(e(row["identity"]) if row["status"]=="individual_only" or row.get("conflict",{}).get("collection_state")=="count_confirmed_absent" else link(row["identity"]),e(pretty(row["status"])),e(pretty(row["shape"])),
            property_table(row.get("literal") or row.get("protocol") or row.get("individual_definition") or row["components"]),
            f'<a href="{url(root,"impact",snapshot=name,module="net-services",identity=row["identity"],persona=persona,scope=scope)}">Trace consumers</a>')
         for row in sorted(result["definitions"],key=lambda row:(row["status"]=="literal_ports",row["identity"]))],search=True)+'</section>'
