@@ -45,7 +45,7 @@ def cycle_witnesses(root, adjacency, limit):
     return cycles, False
 
 
-def dependency_impact(references, module, identity, *, persona="", scope="", limit=1000):
+def dependency_impact(references, module, identity, *, persona="", scope="", limit=1000, direction="both"):
     """Find direct and transitive incoming/outgoing reference observations.
 
     Traverse only resolved edges within one effective device or Library context.
@@ -53,6 +53,9 @@ def dependency_impact(references, module, identity, *, persona="", scope="", lim
     proof of the identity or deployment of a transitively referenced object.
     Each reachable object is shown once per context/direction by shortest path.
     """
+    if direction not in ("both","consumers","dependencies"):
+        raise ValueError("Unknown dependency direction")
+    directions=("consumers","dependencies") if direction=="both" else (direction,)
     root = (module, identity)
     contexts = defaultdict(list)
     unqualified = defaultdict(list)
@@ -96,7 +99,7 @@ def dependency_impact(references, module, identity, *, persona="", scope="", lim
     # Avoid building adjacency maps for unrelated contexts.
     for context in sorted(root_contexts):
         edges = contexts.get(context, ())
-        for direction in ("consumers", "dependencies"):
+        for direction in directions:
             adjacency = defaultdict(list)
             for source, target, ref in edges:
                 start, end = (target, source) if direction == "consumers" else (source, target)
