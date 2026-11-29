@@ -1374,6 +1374,15 @@ def policy_rule_detail(finding):
             for row in predicate["pairs"]],search=len(predicate["pairs"])>30)
         if predicate["truncated"]:
             detail += '<p class="note">Explicit predicate comparison limit reached.</p>'
+        combined=predicate.get("combined_port_coverage",{})
+        if combined.get("findings") or combined.get("truncated"):
+            detail += '<h4>Combined earlier port coverage</h4><p>Multiple earlier explicit predicates cover both port axes of the later predicate. This does not establish rule shadowing or safe removal.</p>'
+            detail += table(("Later rule","Earlier witness positions","Protocol","Witness actions"),[
+                tr(str(row["later_position"]),e(", ".join(map(str,row["earlier_positions"]))),e(row["protocol"]),
+                   "All match later action" if row["all_witness_actions_match_later"] else "Different action bodies")
+                for row in combined["findings"]],search=len(combined["findings"])>30)
+            if combined["truncated"]:
+                detail += '<p class="note">Combined port coverage work limit reached.</p>'
         detail += raw(predicate,"Full explicit predicate review")
     detail += '<h3>Rule comparisons</h3>'
     for item in observations:
