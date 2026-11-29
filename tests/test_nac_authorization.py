@@ -79,3 +79,17 @@ class NACAuthorizationTests(unittest.TestCase):
         self.assertTrue(report["policy_order_verified"])
         self.assertFalse(report["policy_count_confirmed"])
         self.assertFalse(report["complete_policy_order_observed"])
+
+
+    def test_identity_store_dependencies_keep_occurrences_and_no_pairing_claim(self):
+        from aruba_central.nac_authorization import identity_store_dependencies,identity_store_refs
+        stores=captured({"store":{"id":"store"},"unused":{"id":"unused"}})
+        policy={"id":"p","identity_stores":identity_store_refs({"identity-stores":["store","store","missing"]},stores)}
+        auth={"id":"a","identity_stores":identity_store_refs({"identity-stores":["store"]},stores)}
+        rows={r["identity"]:r for r in identity_store_dependencies([policy],[auth],stores)}
+        self.assertEqual(rows["store"]["authorization_policy_count"],1)
+        self.assertEqual(rows["store"]["authentication_profile_count"],1)
+        self.assertEqual(len(rows["store"]["references"]),3)
+        self.assertEqual(rows["missing"]["state"],"not_observed")
+        self.assertEqual(rows["unused"]["references"],[])
+        self.assertFalse(rows["store"]["pairing_verified"])

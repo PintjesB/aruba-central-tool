@@ -156,4 +156,30 @@ def policy_review(bundle):
             "auth_capture_status": auth.get("status", "not_collected"),
             "policy_order_verified": order_verified and policies.get("status") == "list_parsed",
             "complete_policy_order_observed": order_verified and policies.get("status") == "list_parsed" and collection_count_qualified(policies),
-            "policies": reports, "authentication": authentication, "safe_to_apply": False}
+            "policies": reports, "authentication": authentication,
+            "identity_store_dependencies": identity_store_dependencies(reports,authentication,stores), "safe_to_apply": False}
+
+
+def identity_store_dependencies(policies,authentication,store_view):
+    """Exact shared-store references, without guessing auth/authorization pairing."""
+    from collections import defaultdict
+    consumers=defaultdict(list)
+    for kind,rows in (("authorization_policy",policies),("authentication_profile",authentication)):
+        for row in rows:
+            for index,ref in enumerate(row["identity_stores"]["references"]):
+                identity=ref["identity"]
+                if not isinstance(identity,str) or not identity.strip():
+                    continue
+                consumers[identity].append({"kind":kind,"identity":row["id"],"occurrence":index,
+                                            "state":ref["status"]})
+    profiles=store_view.get("profiles",{}) if store_view.get("status")=="list_parsed" else {}
+    result=[]
+    for identity in sorted(set(profiles)|set(consumers)):
+        refs=consumers[identity]
+        state=("observed" if isinstance(profiles.get(identity),dict) else
+               "not_observed" if identity not in profiles and collection_count_qualified(store_view) else "unverified")
+        result.append({"identity":identity,"state":state,"references":refs,
+                       "authorization_policy_count":len({r["identity"] for r in refs if r["kind"]=="authorization_policy"}),
+                       "authentication_profile_count":len({r["identity"] for r in refs if r["kind"]=="authentication_profile"}),
+                       "pairing_verified":False,"safe_to_apply":False})
+    return result
