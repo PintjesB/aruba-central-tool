@@ -165,6 +165,8 @@ Contracts: [create VLAN](https://developer.arubanetworks.com/new-central-config/
 
 ### Workspace navigation
 
+Specialist workbench reset links retain the current workspace mode. Reference worklists show core filters first; expand Advanced filters for exact source, conflict, target and evidence selectors. Active advanced filters remain visible after applying them.
+
 Worklists prioritize the primary engineering task, then supporting observations and detailed capture qualifications. Expand the inline evidence explanations when needed. Missing or conflicting evidence remains explicit; a compact presentation does not change qualification or approval gates.
 
 Specialized workbenches show their own context in the browser title and top bar, with a clickable parent breadcrumb back to the selected snapshot's main section.
