@@ -294,3 +294,15 @@ The UI redesign is deferred until functional acceptance. Read-only observations 
 
 - [x] Fresh selected-device policy flow investigation without stale definition fallback (#735).
 - [x] Anonymous deployment health qualification and explicit Library-only readiness selection (#736).
+
+
+### First live workflow acceptance
+
+- [x] Targeted read-only switch refresh and interface monitoring observed successfully in a real tenant.
+- [x] Exact literal monitored interface identities correlated with fresh effective configuration.
+- [ ] Qualify client monitoring response; first request rejected with no retained HTTP status.
+- [ ] Qualify count/identity evidence gaps for local empty collections, LAG monitoring and deployment issue responses independently.
+- [ ] Execute explicit selected migration preflight on a real tenant.
+- [ ] Isolated lab deployment and rollback qualification.
+
+No customer identifiers, raw configurations or tenant reports are included in the repository.
