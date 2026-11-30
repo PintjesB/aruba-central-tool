@@ -43,7 +43,7 @@ class PlanningBrowserTests(unittest.TestCase):
                     view.locator("#add-visible-ports").click()
                     self.assertIn("2 selected ports",view.locator("#port-selection-status").inner_text())
                     self.assertEqual(view.locator("#port-design-form textarea[name=ports]").input_value(),"3:1/1/1\n3:1/1/2")
-                    view.locator("#port-design-form textarea[name=ports]").fill("\\n".join("3:2/1/"+str(i) for i in range(50)))
+                    view.locator("#port-design-form textarea[name=ports]").fill("\n".join("3:2/1/"+str(i) for i in range(50)))
                     before=view.locator("#port-design-form textarea[name=ports]").input_value()
                     view.locator("#add-visible-ports").click()
                     self.assertEqual(view.locator("#port-design-form textarea[name=ports]").input_value(),before)
