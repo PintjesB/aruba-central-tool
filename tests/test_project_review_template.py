@@ -26,3 +26,14 @@ class PortableProjectReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):rebind_project_template(workspace,"target",template,[])
             plan["recommendations"][0]["selected_destination"]["kind"]="global"
             with self.assertRaises(ValueError):rebind_project_template(workspace,"target",template,mapping)
+
+    def test_candidate_options_require_matching_action_and_placement(self):
+        from aruba_central.project_review_template import template_candidate_options
+        template={"schema":1,"kind":"portable_review_template","slots":[{"slot":1,"persona":"ACCESS_SWITCH",
+            "module":"layer2-vlan","action":"promote_local","placement":"site"}]}
+        f={"id":"a","identity":"20","persona":"ACCESS_SWITCH","module":"layer2-vlan","action":"promote_local",
+           "preview_selectable":True,"placement_options":[{"scope":"2","kind":"site","name":"Site"},{"scope":"1","kind":"global"}]}
+        result=template_candidate_options(template,[f,{**f,"id":"blocked","preview_selectable":False},
+             {**f,"id":"conflict","blocked_destinations":[{"destination":"2"}]}])
+        self.assertEqual([(o["id"],o["destination"]) for o in result[0]["options"]],[("a","2")])
+        self.assertFalse(result[0]["truncated"])

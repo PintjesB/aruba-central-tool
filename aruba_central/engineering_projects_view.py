@@ -30,6 +30,16 @@ def projects_view(workspace,query):
       });
     })();
     </script>"""
+    body+=f'<section><h2>Reuse portable project template</h2><p>Import review intent without customer-specific profile bodies or scope IDs. Select each target proposal explicitly; all review gates are reconstructed.</p><form method="post" id="portable-template-form" action="{e(root+"project-template")}">{hidden}<label>Import template JSON<input id="portable-template-file" type="file" accept=".json,application/json"></label><label>Portable review template JSON<textarea name="template" maxlength="16000" rows="4" required></textarea></label><p id="portable-template-status" role="status"></p><button name="operation" value="map">Choose target proposals</button></form></section>'
+    body+="""<script>
+    (()=>{const file=document.getElementById('portable-template-file'),form=document.getElementById('portable-template-form'),status=document.getElementById('portable-template-status');
+      file.addEventListener('change',async()=>{try{
+        const chosen=file.files[0];if(!chosen||chosen.size>16000)throw Error();
+        const doc=JSON.parse(await chosen.text());if(!doc||doc.kind!=='portable_review_template')throw Error();
+        form.elements.template.value=JSON.stringify(doc);status.textContent='Template loaded. Choose target proposals to validate it.';
+      }catch(error){status.textContent='Invalid template file. Existing form contents were retained.';}});
+    })();
+    </script>"""
     rows=[]
     records=list_projects(workspace.directory)
     for r in records:
@@ -73,6 +83,8 @@ def projects_view(workspace,query):
         if report["state"]=="review_gates_passed":
             from .history_view import private_export
             body+=private_export("private-project-selection",{"selection_manifest":selected["manifest"]})
+            if len(selected["manifest"]["selections"])<=30:
+                body+=f'<p><a class="button" href="{url(root,"project-template-json",project=identity)}">Download portable review template</a></p>'
             body+=f'<p><a class="button" href="{url(root,"assessment",snapshot=selected["manifest"]["snapshot"],mode="projects",project=identity)}">Open original capture</a></p>'
             body+=f'<p><a class="button" href="{url(root,"project-review-xlsx",project=identity)}">Export reconstructed project to Excel</a></p>'
             from .config_app import audit_files
@@ -87,3 +99,29 @@ def projects_view(workspace,query):
                 body+='<p>Collect a separate fresh capture to revalidate or compare manual changes.</p>'
         body+=f'<form method="post" action="{e(root+"delete-project")}">{hidden}<input type="hidden" name="id" value="{e(identity)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete this local project</span></label><button>Delete project</button></form></section>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects")
+
+
+def portable_template_view(workspace,snapshot,template,*,mappings=None):
+    from .project_review_template import validate_template,template_candidate_options,rebind_project_template
+    from .workspace_views import select
+    slots=validate_template(template)
+    bundle=workspace.reviewed_snapshot(snapshot)
+    root=workspace.root
+    hidden=f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(snapshot)}">'
+    body=intro("Portable project template","Explicitly map review intent to this capture. No configuration equivalence, deployment or write approval is inferred.")
+    if mappings is None:
+        candidates=template_candidate_options(template,workspace.consolidation_snapshot(bundle))
+        body+=f'<section><form method="post" action="{e(root+"project-template")}">{hidden}<input type="hidden" name="template" value="{e(json.dumps(template,ensure_ascii=False))}">'
+        for slot,row in zip(slots,candidates):
+            body+='<fieldset><legend>'+e("Slot "+str(slot["slot"])+" / "+slot["persona"]+" / "+slot["module"]+" / "+pretty(slot["action"])+" / "+pretty(slot["placement"]))+'</legend>'
+            choices=[("","Choose exact target proposal")]+[(json.dumps({"slot":slot["slot"],"id":o["id"],"destination":o["destination"]},separators=(",",":")),o["label"]) for o in row["options"]]
+            body+=select("slot_"+str(slot["slot"]),choices,"","Target proposal and placement")
+            if not row["options"]:body+='<p class="note">No eligible target proposal observed in this capture.</p>'
+            if row["truncated"]:body+='<p class="note">Only the first 100 candidates are displayed. Additional possibilities are not assessed by this selector.</p>'
+            body+='</fieldset>'
+        body+='<label><span><input type="checkbox" name="confirmed" value="yes" required> I explicitly selected every target proposal</span></label><button name="operation" value="preview">Validate mapped selection</button></form></section>'
+    else:
+        report=rebind_project_template(workspace,snapshot,template,mappings)
+        body+='<section><h2>Independently validated target review</h2>'+property_table(report["validation"])
+        body+=f'<form method="post" action="{e(root+"save-project")}">{hidden}<input type="hidden" name="manifest" value="{e(json.dumps(report["selection_manifest"],ensure_ascii=False))}"><label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000"></textarea></label><button>Save separate target project</button></form></section>'
+    return page("Configuration assessment",body,workspace.nav(snapshot),context_title="Portable project template")

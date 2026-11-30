@@ -61,3 +61,33 @@ def rebind_project_template(workspace,snapshot,template,mappings):
             raise ValueError("Target proposal does not match review intent")
     return {"selection_manifest":plan["selection_manifest"],"validation":plan["validation"],
             "configuration_equivalence_verified":False,"safe_to_apply":False}
+
+
+def template_candidate_options(template,findings,*,limit=100):
+    """Offer bounded exact proposal/placement pairs, without automatic mapping."""
+    if type(limit) is not int or not 1<=limit<=100:raise ValueError("Invalid option limit")
+    slots=validate_template(template)
+    grouped={}
+    for f in findings:
+        if not f.get("preview_selectable"):continue
+        key=(f["persona"],f["module"],f["action"])
+        if f["action"] not in ACTIONS:continue
+        blocked={r["destination"] for r in f.get("blocked_destinations",[])}
+        options=[]
+        if f["action"]=="promote_local":
+            if "library" not in blocked:options.append(("library","library","Library"))
+            for p in f.get("placement_options",[]):
+                if p["scope"] not in blocked:options.append((p["scope"],p["kind"],p.get("name") or p["scope"]))
+        elif f["action"]=="reuse_library":
+            if "library" not in blocked:options.append((None,"library","Library"))
+        elif f["action"]=="remove_override":
+            options.append((None,"inheritance","Retain inherited source"))
+        for destination,kind,label in options:
+            grouped.setdefault((*key,kind),[]).append({"id":f["id"],"destination":destination,
+                "label":str(f["identity"])+" / "+label+" / "+str(f["id"])[:12]})
+    result=[]
+    for slot in slots:
+        options=grouped.get(tuple(slot[k] for k in ("persona","module","action","placement")),[])
+        options=sorted(options,key=lambda o:(o["label"],o["id"],str(o["destination"])))
+        result.append({"slot":slot["slot"],"options":options[:limit],"truncated":len(options)>limit})
+    return result
