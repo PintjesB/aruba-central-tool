@@ -55,12 +55,17 @@ def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope
     for sid in sorted(devices):
         view=index.view(persona,sid,module)
         coverage[view.get("status","not_collected")]+=1
-        if view.get("status")!="list_parsed":continue
+        if view.get("status")!="list_parsed":
+            if identity:
+                if len(rows)>=limit:truncated=True;break
+                target=index.target(persona,sid,module,identity)
+                rows.append({"scope":sid,"identity":identity,"status":"unqualified","definition_state":target["state"],"collection_state":target["collection_status"]})
+            continue
         if identity and identity not in view.get("profiles",{}):
             if len(rows)>=limit:
                 truncated=True;break
             target=index.target(persona,sid,module,identity)
-            rows.append({"scope":sid,"identity":identity,"status":"profile_count_confirmed_absent" if target["state"]=="count_confirmed_absence" else "unqualified"})
+            rows.append({"scope":sid,"identity":identity,"status":"profile_count_confirmed_absent" if target["state"]=="count_confirmed_absence" else "unqualified","definition_state":target["state"],"collection_state":target["collection_status"]})
             continue
         for profile_id in ([identity] if identity else sorted(view.get("profiles",{}))):
             if len(rows)>=limit:
