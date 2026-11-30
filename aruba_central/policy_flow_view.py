@@ -56,10 +56,11 @@ def policy_flow_view(workspace,query):
                            protocol=protocol,source_port=int(query.get("source_port","49152")),destination_port=int(query.get("destination_port","443")),
                            established=established=="true" if protocol=="IP_TCP" else None,source_ip=query.get("source_ip") or None,destination_ip=query.get("destination_ip") or None)
         body+=metrics([("Definition",pretty(report["definition_state"]),pretty(report["schema"])),("Rule order","Observed" if report["order_verified"] else "Unqualified","Literal positions"),("Resultant action","Unverified","No first-match or role membership inference")])
-        body+='<section><h2>Rule-by-rule flow evidence</h2>'+table(("Position / index","Literal predicate","Differing criteria","Captured action"),[
+        body+='<section><h2>Rule-by-rule flow evidence</h2><p>Additional action fields are retained literally. Side effects, action execution and resultant enforcement are not evaluated.</p>'+table(("Position / index","Literal predicate","Differing criteria","Captured action","Action evidence"),[
             tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),
                ", ".join(e(pretty(k)) for k,v in r["criteria"].items() if v=="differs") or
-               (badge("None observed","good") if r["criteria"] else "Not qualified"),property_table(r["action"])) for r in report["rows"]],search=True)+'</section>'
+               (badge("None observed","good") if r["criteria"] else "Not qualified"),property_table(r["action"]),e(pretty(r["action_evidence"]["state"]))+
+               ("<small>"+e(", ".join(r["action_evidence"]["additional_fields"]))+"</small>" if r["action_evidence"]["additional_fields"] else "")) for r in report["rows"]],search=True)+'</section>'
         if report["schema"]=="qualified":
             body+=metrics([("Literal rule candidates",report["counts"].get("literal_candidate_match",0),"Not a selected rule"),
                            ("Unqualified predicates",report["counts"].get("predicate_unqualified",0),"Cannot infer absence of a match"),
