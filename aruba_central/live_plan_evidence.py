@@ -9,7 +9,7 @@ from pathlib import Path
 from .central_tool import (Central,CONFIG_MODULES,inventory,discover_scopes,health_serial,
     device_identity,read_module_view,recover_local_view,profile_body,canonical,write_private,
     profile_inventory_view)
-from .standard_evidence import collection_count_qualified
+from .standard_evidence import collection_count_qualified,conflicting_profiles
 from .consolidation import scope_memberships
 from .targeted_device_review import ReadBudget
 from .review_manifest import reconstruct_selection
@@ -39,7 +39,7 @@ def selected_families(plan):
             if module in CONFIG_MODULES:
                 selected.add((proposal["persona"],module))
         # Include observed downstream dependencies without inferring unsupported families.
-        for row in proposal["destination_prerequisites"].get("transitive_prerequisites",{}).get("references",[]):
+        for row in proposal["destination_prerequisites"].get("transitive_prerequisites",{}).get("rows",[]):
             module=row.get("target_module")
             if module in CONFIG_MODULES:selected.add((proposal["persona"],module))
     return sorted(selected)
@@ -52,6 +52,7 @@ def compare_read(old,new):
 def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,scope_reader=discover_scopes,view_reader=read_module_view,assignment_reader=profile_inventory_view):
     if type(budget) is not int or not 20<=budget<=2000 or client.base!=bundle["region"]:
         raise ValueError("Invalid budget or region")
+    if bundle.get("collection_checkpoint",{}).get("mixed_capture_times"):raise ValueError("Mixed capture baseline")
     reader=ReadBudget(client,budget)
     families=selected_families(plan)
     if not families or len(families)>30:raise ValueError("Select a bounded plan")
@@ -85,28 +86,33 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
             local=view_reader(reader,module,identity,{**params,"object-type":"LOCAL","effective":"false","detailed":"false"})
             local=recover_local_view(reader,module,identity,params,local,effective)
             for side,new in (("local",local),("effective",effective)):
+                saved=baseline.get(side+"_view",{})
+                state=compare_read(saved,new)
+                if conflicting_profiles(bundle,persona,module,sid,saved,side=side):state="baseline_individual_conflict"
                 observations.append({"persona":persona,"scope":sid,"module":module,"side":side,
-                    "status":compare_read(baseline.get(side+"_view",{}),new),"fresh":normalized_view(new)})
+                    "status":state,"fresh":normalized_view(new)})
     for module in sorted({m for _,m in families if m in CONFIG_MODULES}):
         if reader.exhausted:
             observations.append({"persona":"Library","module":module,"status":"budget_exhausted"})
             continue
         fresh=view_reader(reader,module,CONFIG_MODULES[module][0],{"view-type":"LIBRARY","detailed":"false"})
         old=bundle.get("library",{}).get("modules",{}).get(module,{})
-        observations.append({"persona":"Library","module":module,"side":"library","status":compare_read(old,fresh),"fresh":normalized_view(fresh)})
+        state=compare_read(old,fresh)
+        if conflicting_profiles(bundle,"Library",module,"",old,side="library"):state="baseline_individual_conflict"
+        observations.append({"persona":"Library","module":module,"side":"library","status":state,"fresh":normalized_view(fresh)})
     assignments=assignment_reader(reader,"config-assignments","config-assignment") if not reader.exhausted else {}
     old=bundle.get("library",{}).get("assignments",{})
     modules={m for _,m in families}
     def rows(view):
         return sorted(canonical(r) for r in view.get("rows",[]) if isinstance(r,dict) and r.get("profile-type") in modules)
-    assignment_state=("collection_unqualified" if not all(v.get("collection_count_verified") is True for v in (old,assignments))
+    assignment_state=("collection_unqualified" if not all(v.get("status")=="response_received" and v.get("collection_count_verified") is True for v in (old,assignments))
                       else "observed_unchanged" if rows(old)==rows(assignments) else "observed_drift")
     counts=dict(Counter(r["status"] for r in observations))
     unchanged=bool(observations) and set(counts)=={"observed_unchanged"} and assignment_state=="observed_unchanged" and not reader.exhausted
     return {"schema":1,"kind":"private_live_plan_evidence","selection_manifest":plan["selection_manifest"],
             "status":"selected_collections_unchanged" if unchanged else "review_required",
             "observations":observations,"counts":counts,"assignment_state":assignment_state,
-            "fresh_assignments":rows(assignments),"scope_signatures":{p:scope_signature(s) for p,s in scopes.items()},
+            "fresh_assignments":rows(assignments),"fresh_assignment_qualified":assignments.get("status")=="response_received" and assignments.get("collection_count_verified") is True,"scope_signatures":{p:scope_signature(s) for p,s in scopes.items()},
             "get_attempts":reader.attempted,"budget_exhausted":reader.exhausted,
             "complete_dependency_graph":False,"same_tenant_authoritative":False,"central_mutations":0,"safe_to_apply":False}
 
