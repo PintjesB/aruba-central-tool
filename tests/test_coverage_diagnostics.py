@@ -373,3 +373,35 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["previous_positive_now_unqualified"],0)
         self.assertFalse(first["authoritative_tenant_continuity_verified"])
         self.assertNotIn("PRIVATE",json.dumps(first))
+
+
+class StructuredQualificationMatrixTests(unittest.TestCase):
+    def test_missing_ambiguous_and_incomplete_views_are_distinct(self):
+        from aruba_central.coverage_diagnostics import structured_qualification_matrix, view_summary
+        def read(**kwargs):
+            return {"status": "list_parsed", "profiles": {}, "count_confirmed": True, **kwargs}
+        scopes = [{"id": "PRIVATE-1", "kind": "device"}, {"id": "PRIVATE-2", "kind": "device"},
+                  {"id": "PRIVATE-3", "kind": "device"}, {"id": "PRIVATE-4", "kind": "site"}]
+        rows = [{"scope": "PRIVATE-1", "scope_kind": "device", "local_view": read(),
+                 "effective_view": read(pagination_status="request_failed")},
+                {"scope": "PRIVATE-2", "scope_kind": "device", "local_view": read(), "effective_view": read()},
+                {"scope": "PRIVATE-2", "scope_kind": "device", "local_view": read(), "effective_view": read()},
+                {"scope": "PRIVATE-ORPHAN", "scope_kind": "device", "local_view": read(), "effective_view": read()}]
+        bundle = {"results": {"ACCESS_SWITCH": {"scopes": scopes,
+                  "modules": {"ethernet-interfaces": {"scope_results": rows}}}},
+                  "library": {"modules": {"dns": {"status": "empty_object", "profiles": {}}}}}
+        report = structured_qualification_matrix(bundle)
+        selected = [r for r in report["rows"] if r["module"] == "ethernet-interfaces"
+                    and r["persona"] == "ACCESS_SWITCH"]
+        local = next(r for r in selected if r["scope_kind"] == "device" and r["view"] == "local")
+        effective = next(r for r in selected if r["scope_kind"] == "device" and r["view"] == "effective")
+        self.assertEqual(local["expected"], 3)
+        self.assertEqual(local["counted_empty"], 1)
+        self.assertEqual(local["ambiguous_selector"], 1)
+        self.assertEqual(local["missing_selector"], 1)
+        self.assertEqual(effective["parsed_uncounted"], 1)
+        self.assertFalse(any(r["scope_kind"] == "site" for r in selected))
+        self.assertEqual(sum(r.get("unexpected_observations", 0) for r in selected), 2)
+        self.assertFalse(view_summary(read(pagination_status="request_failed"))["count_confirmed"])
+        self.assertFalse(report["complete"])
+        self.assertNotIn("PRIVATE", json.dumps(report))
