@@ -23,6 +23,7 @@ def replay_journal(records):
     expected, applied = baseline, []
     phase, pending, unverified, terminal = "forward", None, None, None
     acknowledged, verified, compensated = 0, 0, 0
+    restoration_evidence = "not_recorded"
     for row in records[1:]:
         require(isinstance(row, dict) and terminal is None, "Invalid record after terminal journal status")
         event, operation = row.get("status"), row.get("operation")
@@ -73,6 +74,11 @@ def replay_journal(records):
         elif event == "restored":
             require(phase == "rollback" and pending is None and unverified is None and not applied
                     and exact(direct_state(expected), direct_state(baseline)), "Unqualified restoration")
+            if "observed" in row or "direct" in row:
+                require(exact(row.get("observed"),device_state(baseline))
+                        and exact(row.get("direct"),direct_state(baseline)),
+                        "Restoration observation differs from baseline")
+                restoration_evidence = "recorded_baseline_match"
             terminal = event
         elif event == "blocked_before_write":
             require(phase == "rollback" and acknowledged == 0 and pending is None and not applied,
@@ -85,7 +91,8 @@ def replay_journal(records):
             raise ValueError("Unrecognized journal event")
     return {"plan": plan, "expected": expected, "pending": pending, "unverified": unverified,
             "phase": phase, "terminal": terminal, "acknowledged": acknowledged,
-            "verified": verified, "compensated": compensated, "applied": len(applied)}
+            "verified": verified, "compensated": compensated, "applied": len(applied),
+            "restoration_evidence": restoration_evidence}
 
 
 def read_journal(path):
@@ -126,6 +133,7 @@ def recovery_report(replay, *, current=None, live_requested=False):
               "acknowledged_rollback_operations": replay["compensated"],
               "acknowledged_operations_not_compensated": replay["applied"],
               "pending_operation_uncertain": pending is not None or truncated,
+              "journal_restoration_evidence": replay.get("restoration_evidence","not_recorded"),
               "central_mutations": 0, "write_authorized": False, "safe_to_apply": False,
               "production_qualified": False, "live_comparison": "capture_unqualified" if live_requested else "not_requested",
               "matching_direct_state_candidates": [], "observed_device_baseline_matches": None}
