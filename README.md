@@ -2,20 +2,24 @@
 
 Private, Central-only engineering toolbox for investigating saved configuration, comparing device functions and scopes, preparing consolidation reviews and checking changes. The browser workspace is read-only with respect to Central; it runs locally and can be used without credentials once a snapshot exists. A separate, restricted laboratory-only VLAN adapter is not production-qualified.
 
-**Start the workspace** (Python 3.11+, from the repository directory):
+**Windows:** double-click `launch.cmd` in the repository root. It locates Python 3.11+, creates or reuses `%USERPROFILE%\.aruba-central-tool`, and opens the full local web workspace in your default browser. Keep the command window open; press Ctrl+C to stop. No dependency installation, repository update or Central collection is triggered automatically.
+
+The equivalent manual PowerShell command is:
 
 ```powershell
 python -m aruba_central app --directory "$env:USERPROFILE\.aruba-central-tool"
 ```
 
-On Linux/macOS, use a private directory such as `~/.aruba-central-tool`. Select an existing snapshot, or enter transient API credentials to collect one. See [workspace workflows](#engineering-evidence-workflows), [safety boundary](#safety-boundary), and [the roadmap](ROADMAP.md).
+On Linux/macOS, use a private directory such as `~/.aruba-central-tool`. Select an existing snapshot, or enter transient API credentials to collect one. See [workspace workflows](#engineering-evidence-workflows), [safety boundary](#safety-boundary), and [the roadmap](docs/ROADMAP.md).
 
 ## Repository layout
 
 - `aruba_central/`: application package, collection and transport, configuration analysis, web UI, CLI implementations and pinned API catalog. Internal modules use package-relative imports.
 - `tests/`: regression and browser tests.
 - `.github/workflows/`: CI.
-- Root Python files are compatibility launchers only. Prefer `python -m aruba_central` and the package diagnostic modules. Existing `python central_tool.py`, `coverage_diagnostics.py`, `live_collection_probe.py`, `probe_vlan.py` and `vlan_change.py` commands still work from a checkout. No installation or third-party runtime dependencies are required.
+- `docs/`: development roadmap, functional audit and qualification notes.
+- `launch.cmd`: Windows browser workspace launcher. `README.md` and Git metadata remain in the root.
+- Use `python -m aruba_central` and package diagnostic modules. The redundant root Python compatibility launchers have been removed; use `python -m aruba_central.coverage_diagnostics`, `python -m aruba_central.live_collection_probe`, `python -m aruba_central.probe_vlan` and `python -m aruba_central.vlan_change` instead. No installation or third-party runtime dependencies are required.
 
 
 The first deployment milestone remains safe Layer 2 VLAN consolidation in New Central. Broader engineering workflows are available for captured switch, gateway and wireless evidence. Tenant-specific authority, coverage and write/rollback qualification remain open.
@@ -34,7 +38,7 @@ python -m aruba_central report snapshot.json --output report.json
 unset CENTRAL_CLIENT_ID CENTRAL_CLIENT_SECRET
 ```
 
-Alternatively set CENTRAL_ACCESS_TOKEN instead of the client ID and secret. For PowerShell, set the environment variables locally using a secure secret prompt. Both commands refuse to overwrite existing output. A scan writes raw profile and scope data locally, so treat the snapshot and report as confidential. The repository is public; do not commit customer data.
+Alternatively set CENTRAL_ACCESS_TOKEN instead of the client ID and secret. For PowerShell, set the environment variables locally using a secure secret prompt. Both commands refuse to overwrite existing output. The relative output names in CLI examples are illustrative; use absolute paths under your private workspace (outside the repository) for all customer captures, reports and region files. A scan writes raw profile and scope data locally, so treat the snapshot and report as confidential. The repository is public; do not commit customer data.
 
 The scan discovers Global, site collections, sites, groups and device inventory, reads Library VLANs and shared assignments, and obtains committed local, effective and annotated effective VLAN views at discovered scopes for the selected switch persona (default ACCESS_SWITCH). The report compares full unannotated VLAN bodies and shows global deviations, exact duplicate local definitions, and potential redundant overrides. It does not assert that removal is safe. Array order, absent fields and explicit defaults are intentionally preserved. Unknown personas are listed separately. API failures are fatal rather than interpreted as empty configuration. Device-group reads may be restricted on dual-interface accounts; if so the scan stops.
 
@@ -100,9 +104,9 @@ When the observed assignment or scope-map inventories identify a module without 
 
 ## Development roadmap
 
-See [functional capability audit](FEATURE_AUDIT.md) for implemented workflows, limitations and remaining acceptance gates. Quick navigation also exposes secondary policy, precedence, reference, single-profile placement, identity, health, workload history and customer-report workbenches without adding more default dashboard cards.
+See [functional capability audit](docs/FEATURE_AUDIT.md) for implemented workflows, limitations and remaining acceptance gates. Quick navigation also exposes secondary policy, precedence, reference, single-profile placement, identity, health, workload history and customer-report workbenches without adding more default dashboard cards.
 
-See [ROADMAP.md](ROADMAP.md) for the configuration consolidation workflows, Library selection criteria, safety gates and delivery order.
+See [ROADMAP.md](docs/ROADMAP.md) for the configuration consolidation workflows, Library selection criteria, safety gates and delivery order.
 
 ### Audit progress and performance
 
@@ -158,7 +162,7 @@ Open Consolidation advisor for any saved configuration audit. It groups qualifie
 
 To connect an actual saved advisor proposal to the restricted lab preflight without copying scope IDs or producing an executable plan, run `python -m aruba_central.vlan_review_qualification --directory <private-workspace> --output <new-json-file>`. Add `--live` to qualify one independently reconstructed supported proposal against fresh read-only Central evidence. Add `--preview <private-preview.json>` to qualify exactly one original exported consolidation selection rather than automatically selecting a candidate. The original snapshot and manifest must still validate, and unsupported explicit selections are never replaced by another candidate. With `--live`, an unsupported explicit choice performs no Central requests. It selects exact device-local override removal or explicit higher-scope promotion only; it does not reinterpret a Library reuse proposal as a different assignment. It checks exact saved source bodies, region, Global scope and same-function device identities, then reconstructs the restricted laboratory plan in memory. No plan is published, no mutation is attempted, and neither production suitability nor write permissions are inferred. The anonymous report also distinguishes unavailable candidates and unqualified live evidence. In automatic selection mode, even when no lab-compatible proposal exists, `--live` independently rediscovers matching switch scope identities and compares saved committed/effective VLAN bodies, source annotations, Library definitions, observed assignments and monitoring VLAN IDs with fresh GETs. The default scope budget is 20 (adjust with `--max-scopes`); unattempted and unqualified scopes remain explicit. The baseline is not a UI comparison or authorization. Action counts and fixed laboratory body rejection reasons are anonymous.
 
-The standalone `vlan_change.py` implements the first **laboratory-only** write adapter. It is not exposed as a production Apply button. Do not use it on customer or production tenants until the adapter is qualified against a disposable lab tenant and operational rollback is proven.
+The package command `python -m aruba_central.vlan_change` implements the first **laboratory-only** write adapter. It is not exposed as a production Apply button. Do not use it on customer or production tenants until the adapter is qualified against a disposable lab tenant and operational rollback is proven.
 
 Create a private plan from live evidence: `python -m aruba_central.vlan_change plan --mode remove --persona ACCESS_SWITCH --vlan <id> --source <device-scope-id> --output <private-plan.json>`. For repeated exact local VLANs use `--mode promote` or `--mode library`, repeat `--source`, and specify `--target <scope-id>`. The latter creates/reuses a shared VLAN and assigns it at the selected higher scope. The source set must exactly equal the observed destination recipients. Source device membership, exact committed/effective bodies, annotated source evidence, SVI exclusion, and operational VLAN fields are required. Only a restricted simple VLAN schema is supported; conflicting defaults, existing target assignments and unknown fields block the plan. No implicit Global local VLAN creation.
 
@@ -483,3 +487,7 @@ The targeted switch refresh and interface monitoring were exercised against a re
 The direct client-detail endpoint returned selector rejections in subsequent live checks. The explicit device-scoped client picker successfully retrieved a bounded connected-client list, selected an exact observed MAC, matched the reported device and captured NAC registration, returned role/VLAN/port, and completed fresh configuration collection. This is a qualified read-only workflow, not proof of authorization or an individual configuration definition match. Direct detail lookup, runtime matched policy, event attribution, migration preflight and isolated writes remain unqualified.
 
 Use `python -m aruba_central.live_workflow_acceptance --directory <workspace> --client-only --scoped-client-lookup --pick-client --output <new-anonymous-report.json>` to select one device and one actually observed connected client. Run the interactive invocation separately from subsequent shell commands. The anonymous export excludes MACs and device identities.
+
+### Remaining live acceptance
+
+For the selected-client event check, add `--client-events` to the existing client picker command. It uses an independently observed stable site identity and preserves accepted client evidence if the optional event read fails. For migration-only acceptance, use `python -m aruba_central.live_plan_evidence --directory <workspace> --preview <private-exported-selection.json> --anonymous --output <new-anonymous-report.json>`. Both commands are read-only. Neither proves actual NAC authorization or production change safety.

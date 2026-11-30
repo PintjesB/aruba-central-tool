@@ -8,3 +8,14 @@ snapshot*.json
 report*.json
 data/
 private/
+
+# Generated local CLI evidence (keep customer data outside the checkout).
+/config-audit*.json
+/audit*.json
+/inventory*.json
+/dependencies*.json
+/review*.json
+/review*.html
+/all.json
+/region.txt
+/aruba-*.json
