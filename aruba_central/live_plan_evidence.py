@@ -199,6 +199,9 @@ def main():
         client=Central(bundle["region"],token,cid,secret)
         report=live_preflight(client,bundle,plan,budget=args.get_budget)
         if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
+        if not args.postcheck:
+            from .migration_review_sequence import migration_review_sequence
+            report["manual_migration_review"]=migration_review_sequence(plan,report)
         if args.postcheck:
             report["postchange_review"]=postchange_review(bundle,plan,report)
             report["status"]="postchange_evidence_collected"
