@@ -81,7 +81,7 @@ def selected_families(plan):
 
 def collection_state(view):
     """Fixed evidence categories, never arbitrary response or error text."""
-    if collection_count_qualified(view):return "count_qualified"
+    if collection_count_qualified(view):return "count_qualified" if normalized_view(view)["qualified"] else "schema_unresolved"
     status=view.get("status","not_collected")
     if status=="list_parsed":
         return "pagination_unqualified" if view.get("pagination_status") not in (None,"complete","pagination_exhausted") else "count_unconfirmed"
