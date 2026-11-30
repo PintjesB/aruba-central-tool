@@ -53,3 +53,21 @@ class CoverageNavigationTests(unittest.TestCase):
         rows,html=coverage_batch(*args,{"coverage_table":"operations","coverage_q":"row-124"},"operations",records,str)
         self.assertEqual(rows,["row-124"])
         self.assertIn("of 1 matching rows (125 total)",html)
+
+
+    def test_expected_qualification_matrix_is_searchable(self):
+        bundle = fixture()
+        row = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][2]
+        row["effective_view"] = {"status": "list_parsed", "profiles": {"20": {"vlan": 20}},
+                                 "count_confirmed": False, "pagination_status": "request_failed", "http_error": 400}
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(bundle))
+            workspace = Workspace(directory)
+            html = workspace.coverage({"snapshot": name, "coverage_table": "qualification",
+                                      "coverage_q": "layer2-vlan partial collection"})
+            self.assertIn('href="#coverage-qualification"', html)
+            self.assertIn('id="coverage-qualification"', html)
+            self.assertIn("Partial collection: 1", html)
+            self.assertIn("Device-only Library exclusions", html)
+            self.assertIn("1 matching rows", html)

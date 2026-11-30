@@ -6,7 +6,7 @@ from .workspace_views import url
 
 def coverage_navigation(bundle, transport, additional):
     groups = [
-        ("Review gaps", [("coverage-gaps", "Collection gaps"),
+        ("Review gaps", [("coverage-qualification", "Expected collection qualification"), ("coverage-gaps", "Collection gaps"),
                           ("coverage-health", "Deployment health"),
                           ("coverage-keyed", "Individual profile evidence")]),
         ("Configuration sources", [("coverage-structured", "Scoped configuration"),
