@@ -1,8 +1,17 @@
 """Literal hypothetical flow matching against one captured policy body."""
 from collections import Counter
 from .destination_review import DestinationEvidence
-from .policy_rule_review import policy_schema_state,simple_match
+from .policy_rule_review import policy_schema_state,simple_match,unsupported_security_reason
 from .policy_predicate_review import explicit_predicate
+from .policy_service_review import literal_service
+from .advanced_review import explicit_references
+
+def service_membership(body,protocol,port):
+    parsed=literal_service(body) if isinstance(body,dict) else None
+    if parsed is None:
+        return "unqualified_service_shape"
+    contains=any(lo<=port<=hi for lo,hi in parsed["port_ranges"])
+    return "literal_service_port_match" if parsed["protocol"]==protocol.removeprefix("IP_").lower() and contains else "literal_service_criteria_differ"
 
 def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,protocol,source_port,destination_port,established=None):
     if protocol not in ("IP_TCP","IP_UDP") or not source_role or not destination_role:
@@ -23,9 +32,25 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
     ordered=sorted(enumerate(rules),key=lambda x:x[1]["position"]) if result["order_verified"] else enumerate(rules)
     def role(axis,name):
         return axis==("any",) or axis==("role",name)
-    for index,rule in ordered:
+    def lookup(module,name):
+        e=index.target(persona,scope,module,name)
+        row={"module":module,"identity":name,"state":e["state"]}
+        if e["state"]=="definition_observed":
+            if module=="net-services":row["destination_port_membership"]=service_membership(e["body"],protocol,destination_port)
+            if module=="net-groups":
+                exclusion=e["body"].get("exclude")
+                if isinstance(exclusion,str) and exclusion:
+                    row["excluded_group"]={"identity":exclusion,"state":index.target(persona,scope,module,exclusion)["state"]}
+                row["membership"]="not_evaluated"
+        return row
+    references={}
+    for module,name,path in explicit_references(body,module="policies"):
+        if len(path)>=4 and path[:2]==("security-policy","policy-rule") and type(path[2]) is int and module in ("net-services","net-groups","roles"):
+            ref=lookup(module,name) if isinstance(name,str) else {"module":module,"identity":None,"state":"reference_unqualified"}
+            references.setdefault(path[2],[]).append({**ref,"path":list(path)})
+    for rule_index,rule in ordered:
         pred=explicit_predicate(rule)
-        simple=simple_match(rule)
+        simple=simple_match(rule) if unsupported_security_reason(rule) is None else None
         state="predicate_unqualified"
         if pred is not None:
             state=("literal_candidate_match" if role(pred["source"],source_role) and role(pred["destination"],destination_role)
@@ -34,7 +59,9 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
                    and pred["destination_ports"][0]<=destination_port<=pred["destination_ports"][1] else "literal_criteria_differ")
         elif simple:
             state="literal_candidate_match" if role(simple[0],source_role) and role(simple[1],destination_role) else "literal_criteria_differ"
-        result["rows"].append({"index":index,"position":positions[index],"status":state,
+        result["rows"].append({"index":rule_index,"position":positions[rule_index],"status":state,"references":references.get(rule_index,[]),
                                "action":rule.get("action") if isinstance(rule,dict) else None})
     result["counts"]=dict(Counter(r["status"] for r in result["rows"]))
+    result["role_evidence"]={role:index.target(persona,scope,"roles",role)["state"] for role in (source_role,destination_role)}
+    result["attachment_verified"]=False
     return result
