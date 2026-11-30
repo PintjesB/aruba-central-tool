@@ -492,6 +492,8 @@ Use `python -m aruba_central.live_workflow_acceptance --directory <workspace> --
 
 For the selected-client event check, add `--client-events` to the existing client picker command. It uses an independently observed stable site identity and preserves accepted client evidence if the optional event read fails. For migration-only acceptance, use `python -m aruba_central.live_plan_evidence --directory <workspace> --preview <private-exported-selection.json> --anonymous --output <new-anonymous-report.json>`. Both commands are read-only. Neither proves actual NAC authorization or production change safety.
 
+For bounded migration acceptance without manually exporting a preview, run `python -m aruba_central.live_plan_evidence --directory <workspace> --auto-vlan --anonymous --output <new-anonymous-report.json>`. The existing restricted VLAN candidate selector chooses one saved review proposal, then reconstructs its exact snapshot-bound selection. If no supported candidate exists, an anonymous blocker report is written before credentials or live requests. Automatic selection cannot produce a private plan, run postchange review or authorize writes; explicit preview mode remains available for a chosen migration.
+
 
 ### Live client event acceptance (2026-11-30)
 
