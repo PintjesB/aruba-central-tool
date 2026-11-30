@@ -85,3 +85,26 @@ class CoverageEvidenceTests(unittest.TestCase):
                 self.assertIn("module=example-module-124", result)
                 self.assertIn("1 matching rows", result)
                 self.assertNotIn("module=example-module-000", result)
+
+    def test_deployment_health_preserves_duplicates_and_separates_issue_identity(self):
+        from aruba_central.coverage_evidence import health_records
+        bundle=fixture()
+        bundle["configuration_health"]={"count_confirmed":True,"devices":[
+            {"serial":"SER-A","configStatus":"healthy"},{"serial":"SER-A","configStatus":"failed"},
+            {"serial":"SER-B","configStatus":"healthy"}],"active_issues":{
+            "SER-A":{"status":"response_received","raw":{"serial":"OTHER"}},
+            "SER-B":{"status":"response_received","raw":{}},
+            "SER-C":{"status":"response_received","raw":{"serial":"SER-C"}}}}
+        records={r["serial"]:r for r in health_records(bundle)}
+        self.assertEqual(records["SER-A"]["summary_state"],"ambiguous")
+        self.assertEqual(len(records["SER-A"]["summaries"]),2)
+        self.assertEqual(records["SER-A"]["issue_identity_state"],"identity_conflict")
+        self.assertEqual(records["SER-B"]["issue_identity_state"],"request_scope_only")
+        self.assertEqual(records["SER-C"]["issue_identity_state"],"identity_observed")
+        self.assertEqual(evidence_record(bundle,"health",0),records["SER-A"])
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-example.json"
+            (Path(d)/name).write_text(json.dumps(bundle))
+            html=Workspace(d).coverage({"snapshot":name})
+            self.assertIn("Ambiguous summaries",html)
+            self.assertIn("Issue identity conflicts",html)
