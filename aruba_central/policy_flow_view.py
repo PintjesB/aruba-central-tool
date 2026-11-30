@@ -1,7 +1,7 @@
 """Hypothetical role and transport flow investigation."""
 from .policy_flow_review import flow_review
 from .workspace_views import load,url,scope_filter_form,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,badge
 
 def policy_context_choices(bundle,persona,scope,family):
     """Positive captured selectors in exactly one context, not inferred matches."""
@@ -56,8 +56,10 @@ def policy_flow_view(workspace,query):
                            protocol=protocol,source_port=int(query.get("source_port","49152")),destination_port=int(query.get("destination_port","443")),
                            established=established=="true" if protocol=="IP_TCP" else None,source_ip=query.get("source_ip") or None,destination_ip=query.get("destination_ip") or None)
         body+=metrics([("Definition",pretty(report["definition_state"]),pretty(report["schema"])),("Rule order","Observed" if report["order_verified"] else "Unqualified","Literal positions"),("Resultant action","Unverified","No first-match or role membership inference")])
-        body+='<section><h2>Rule-by-rule flow evidence</h2>'+table(("Position / index","Literal predicate","Captured action"),[
-            tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),property_table(r["action"])) for r in report["rows"]],search=True)+'</section>'
+        body+='<section><h2>Rule-by-rule flow evidence</h2>'+table(("Position / index","Literal predicate","Differing criteria","Captured action"),[
+            tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),
+               ", ".join(e(pretty(k)) for k,v in r["criteria"].items() if v=="differs") or
+               (badge("None observed","good") if r["criteria"] else "Not qualified"),property_table(r["action"])) for r in report["rows"]],search=True)+'</section>'
         if report["schema"]=="qualified":
             body+=metrics([("Literal rule candidates",report["counts"].get("literal_candidate_match",0),"Not a selected rule"),
                            ("Unqualified predicates",report["counts"].get("predicate_unqualified",0),"Cannot infer absence of a match"),

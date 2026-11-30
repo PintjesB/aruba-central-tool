@@ -61,6 +61,7 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
     if any(type(p) is not int or not 0<=p<=65535 for p in (source_port,destination_port)):
         raise ValueError("Ports must be between 0 and 65535")
     if protocol=="IP_TCP" and type(established) is not bool:raise ValueError("TCP established setting required")
+    if protocol=="IP_UDP" and established is not None:raise ValueError("TCP established setting is not applicable to UDP")
     from ipaddress import ip_address
     for address in (source_ip,destination_ip):
         if address is not None and (not isinstance(address,str) or "%" in address):raise ValueError("Select literal IP addresses")
@@ -105,14 +106,22 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
         pred=explicit_predicate(rule)
         simple=simple_match(rule) if unsupported_security_reason(rule) is None else None
         state="predicate_unqualified"
+        criteria={}
         if pred is not None:
-            state=("literal_candidate_match" if role(pred["source"],source_role) and role(pred["destination"],destination_role)
-                   and pred["protocol"]==protocol and pred["established"]==established
-                   and pred["source_ports"][0]<=source_port<=pred["source_ports"][1]
-                   and pred["destination_ports"][0]<=destination_port<=pred["destination_ports"][1] else "literal_criteria_differ")
+            criteria={"source_role":role(pred["source"],source_role),
+                      "destination_role":role(pred["destination"],destination_role),
+                      "protocol":pred["protocol"]==protocol,
+                      "source_port":pred["source_ports"][0]<=source_port<=pred["source_ports"][1],
+                      "destination_port":pred["destination_ports"][0]<=destination_port<=pred["destination_ports"][1]}
+            if pred["protocol"]=="IP_TCP":
+                criteria["tcp_established"]=pred["established"]==established
         elif simple:
-            state="literal_candidate_match" if role(simple[0],source_role) and role(simple[1],destination_role) else "literal_criteria_differ"
-        result["rows"].append({"index":rule_index,"position":positions[rule_index],"status":state,"references":references.get(rule_index,[]),
+            criteria={"source_role":role(simple[0],source_role),"destination_role":role(simple[1],destination_role)}
+        if criteria:
+            state="literal_candidate_match" if all(criteria.values()) else "literal_criteria_differ"
+        result["rows"].append({"index":rule_index,"position":positions[rule_index],"status":state,
+                               "criteria":{k:"matches" if v else "differs" for k,v in criteria.items()},
+                               "references":references.get(rule_index,[]),
                                "action":rule.get("action") if isinstance(rule,dict) else None})
     result["counts"]=dict(Counter(r["status"] for r in result["rows"]))
     # These are observed literal candidates, not an inferred first-match rule.
