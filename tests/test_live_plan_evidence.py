@@ -175,7 +175,7 @@ class LivePlanEvidenceTests(unittest.TestCase):
         bundle={"region":"https://example","results":{"ACCESS_SWITCH":{}}}
         workspace.reviewed_snapshot.return_value=bundle
         workspace.consolidation_snapshot.return_value=[
-            {"id":"vlan","module":"layer2-vlan","persona":"ACCESS_SWITCH","action":"conflict","preview_selectable":True},
+            {"id":"vlan","module":"layer2-vlan","persona":"ACCESS_SWITCH","action":"conflict","preview_selectable":False},
             {"id":"role","module":"roles","persona":"ACCESS_SWITCH","action":"reuse_library","preview_selectable":True}]
         plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"roles",
             "destination_prerequisites":{"references":[]}}],"validation":{"uncertain_recipient_pairs":0}}

@@ -156,6 +156,10 @@ class ConsolidationTests(unittest.TestCase):
         self.assertEqual(by_id["40"]["action"], "conflict")
         self.assertEqual(by_id["50"]["action"], "create_library")
         self.assertEqual(by_id["60"]["action"], "unassigned_library")
+        from aruba_central.review_manifest import ACTIONS
+        self.assertTrue(all(not f["preview_selectable"] for f in findings if f["action"] not in ACTIONS))
+        self.assertTrue(by_id["20"]["preview_selectable"])
+        self.assertTrue(by_id["30"]["preview_selectable"])
         self.assertTrue(all(f["module"] == "layer2-vlan" for f in findings))
         self.assertTrue(all(not f["safe_to_apply"] for f in findings))
         self.assertEqual(len({f["id"] for f in findings}), len(findings))

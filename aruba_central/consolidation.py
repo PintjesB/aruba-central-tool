@@ -12,6 +12,8 @@ REUSABLE = {
     "ap-port-profiles", "gw-port-profiles", "wlan-ssids", "dns", "ntp",
     "snmp", "snmp-trap", "logging", "auth-servers", "macauth", "qos-queues",
 }
+PREVIEW_ACTIONS = frozenset({"remove_override", "promote_local", "reuse_library"})
+
 LABELS = {
     "remove_override": "Review redundant override",
     "promote_local": "Consolidate repeated local profiles",
@@ -190,6 +192,10 @@ def profile_recommendations(bundle):
                 payload["target"] = "Retain: SVI-associated VLAN; inspect Layer 3 configuration"
                 payload["blockers"].append("The VLAN has a positive Layer 3 association or independent SVI observation. No generic consolidation preview is allowed; qualify the separate SVI and routing workflow first.")
         payload["id"] = hashlib.sha256(canonical(payload).encode()).hexdigest()[:24]
+        # Preserve existing review-only finding IDs and saved dispositions.
+        # These actions were never valid manifest selections.
+        if action not in PREVIEW_ACTIONS:
+            payload["preview_selectable"] = False
         findings.append(payload)
     for persona, entry in sorted(bundle["results"].items()):
         placement = placement_index(entry["scopes"])
