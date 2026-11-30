@@ -32,6 +32,11 @@ class ReviewScreenLayoutTests(unittest.TestCase):
                 "entity search": w.report({**q, "mode": "entities", "q": "Switch"}),
                 "library profile": w.library({**q, "module": "layer2-vlan", "profile": "30"}),
                 "NAC": w.nac(q),
+                "consistency": w.assessment({**q,"mode":"consistency","persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"10","left":"3","right":"4"}),
+                "field picker": w.assessment({**q,"mode":"profile-template","identity":"30","operation":"inspect"}),
+                "field template review": w.assessment({**q,"mode":"profile-template","identity":"30","fields":"name","operation":"build"}),
+                "VLAN planning": w.scopes({**q,"mode":"vlan-lifecycle","persona":"ACCESS_SWITCH","identity":"20","expected_name":"Guest"}),
+                "port designer": w.advanced({**q,"workflow":"port-designer","persona":"ACCESS_SWITCH"}),
             }
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"), args=["--no-sandbox"])
