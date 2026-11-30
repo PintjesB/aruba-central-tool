@@ -9,6 +9,8 @@ def source_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
+    if query.get("mode")=="cohort":
+        return cohort_source_view(workspace,query,root,name,bundle,picker)
     personas = sorted(bundle["results"])
     body = intro("Configuration sources", "Trace one effective profile across all applicable configuration scopes and compare conflicting definitions.", picker)
     if not personas:
@@ -20,6 +22,7 @@ def source_view(workspace, query):
     fields = scope_filter_form(root, "sources", name, bundle, persona, (
         ("device", "Device", device, device_options),
         ("module", "Module", module, module_options)), submit="Choose device and module")
+    body += f'<p><a class="button" href="{url(root,"sources",snapshot=name,mode="cohort",persona=persona)}">Trace sources across a cohort</a></p>'
     body += '<section>' + fields + '</section>'
     if not device or not module:
         return page("Configuration sources", body, workspace.nav(name), extra_css=SOURCE_CSS)
@@ -27,7 +30,10 @@ def source_view(workspace, query):
     data = entry["modules"].get(module)
     if data is None:
         raise ValueError("Unknown module")
-    view = next((r.get("effective_view", {}) for r in data["scope_results"] if r["scope"] == device), {})
+    if sum(s["id"]==device and s["kind"]=="device" for s in entry["scopes"])!=1 or sum(s["id"]==device for s in entry["scopes"])!=1:
+        raise ValueError("Choose an unambiguous captured device")
+    from .inheritance_review import unique_scope_views
+    view = unique_scope_views(data["scope_results"]).get(device,{}).get("effective_view",{})
     profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
     from .workspace_views import select
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "sources")}">'
@@ -115,3 +121,42 @@ SOURCE_CSS = """
 .source-path small { color:var(--muted); }
 @media(max-width:720px) { .source-path li { grid-template-columns:1fr; gap:6px; } }
 """
+
+
+def cohort_source_view(workspace,query,root,name,bundle,picker):
+    from collections import Counter
+    from .source_review import cohort_source_trace
+    from .workspace_views import select
+    from .workspace_ui import metrics
+    body=intro("Cohort configuration sources","Trace an exact profile across known recipients without inferring unknown membership or missing definitions.",picker)
+    personas=sorted(bundle["results"])
+    if not personas:return page("Configuration sources",body,workspace.nav(name))
+    persona=query.get("persona") or personas[0]
+    if persona not in personas:raise ValueError("Unknown device function")
+    entry=bundle["results"][persona]
+    cohort,module,identity=(query.get(k,"") for k in ("cohort","module","identity"))
+    def cohorts(entry):
+        counts=Counter(s["id"] for s in entry["scopes"])
+        return [("","Choose cohort")]+[(s["id"],s.get("name") or s["id"]) for s in entry["scopes"] if counts[s["id"]]==1 and s["kind"] in ("global","collection","site","group")]
+    body+='<section>'+scope_filter_form(root,"sources",name,bundle,persona,(("cohort","Cohort",cohort,cohorts),("module","Module",module,module_options)),
+        extra_fields=(("mode","Workspace","cohort",[("cohort","Cohort sources")]),),submit="Choose cohort and module")+'</section>'
+    if not cohort or not module:return page("Configuration sources",body,workspace.nav(name),context_title="Cohort configuration sources")
+    if cohort not in dict(cohorts(entry)) or module not in entry["modules"]:raise ValueError("Unknown or ambiguous cohort or module")
+    identities=sorted({i for r in entry["modules"][module]["scope_results"] if r.get("effective_view",{}).get("status")=="list_parsed" for i in r["effective_view"].get("profiles",{})})
+    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"sources")}">'
+    body+="".join(f'<input type="hidden" name="{e(k)}" value="{e(v)}">' for k,v in {"snapshot":name,"mode":"cohort","persona":persona,"cohort":cohort,"module":module}.items())
+    body+=f'<label>Exact profile identity<input name="identity" value="{e(identity)}" list="cohort-source-identities" maxlength="256" required></label><datalist id="cohort-source-identities">'+ "".join(f'<option value="{e(i)}"></option>' for i in identities[:500])+'</datalist><button>Trace cohort</button></form></section>'
+    if identity:
+        report=cohort_source_trace(bundle,persona,cohort,module,identity,offset=int(query.get("offset","0")))
+        body+=metrics([("Known recipients",report["known_recipients"],"Captured membership"),("Uncertain recipients",report["uncertain_recipients"],"Not included"),("Observed sources",report["counts"].get("source_observed",0),"Current page only"),("Unverified sources",report["counts"].get("source_unverified",0),"Current page only")])
+        body+='<section><h2>Observed source distribution (current page)</h2>'+table(("Source","Devices"),[tr(e(r["name"]),str(r["devices"])) for r in report["source_counts"]])+'</section>'
+        body+='<section><h2>Recipient evidence</h2>'+table(("Device","Effective profile","Observed source","Restrictions","Inspect"),[
+            tr(e(r["name"]),e(pretty(r["effective_state"])),e(r["source_name"] or "Not established"),e("; ".join(r["blockers"])),
+               f'<a href="{url(root,"sources",snapshot=name,persona=persona,device=r["device"],module=module,identity=identity)}">Trace device</a>' if r["effective_state"]=="present" else "Profile not qualified") for r in report["rows"]],search=True)
+        for label,offset in (("Previous",report["offset"]-report["limit"]),("Next",report["offset"]+report["limit"])):
+            if 0<=offset<report["known_recipients"]:
+                body+=f'<a class="button" href="{url(root,"sources",snapshot=name,mode="cohort",persona=persona,cohort=cohort,module=module,identity=identity,offset=offset)}">{label}</a> '
+        body+='</section>'
+        from .history_view import private_export
+        body+=private_export("private-cohort-source-trace",{"snapshot":name,"persona":persona,"cohort":cohort,"module":module,"identity":identity,"report":report})
+    return page("Configuration sources",body,workspace.nav(name),context_title="Cohort configuration sources")

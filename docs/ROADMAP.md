@@ -173,11 +173,11 @@ Every engineering finding must expose the evidence, a useful next action, the af
 - [x] Integrated VLAN lifecycle investigation and selected-port common field design.
 - [x] Bounded profile history and printable private architecture inventory.
 - [x] Multi-level bounded dependency graph; exact cohort/profile selection for individual audits.
-- [ ] Expand visual source tracing and topology cohort exploration.
+- [x] Expand visual source tracing and topology cohort exploration: focused membership/assignment topology, visual per-device provenance, exact cohort profile source distribution, bounded recipient review, device drill-down and private evidence export. Operational precedence remains separately gated.
 - [x] Review existing ancestor candidates with explicit precedence boundaries and construct bounded combined optimization scenarios through validated manifest gates.
 - [ ] Qualify full module-specific prospective inheritance simulation and compare global optimization alternatives.
 - [x] Persist reusable audit rule collections and named snapshot-bound engineering projects, with revalidation and manual change verification links.
-- [ ] Extend engineering projects to reusable templates and revisioned change-set management.
+- [x] Extend engineering projects to reusable templates and revisioned change-set management: independent immutable revisions, lineage, same-capture comparison, portable review intent templates and explicit target mapping with fresh snapshot binding (#788, #791). Customer usability and configuration equivalence remain separately gated.
 - [x] IPv4/IPv6 role ACL destination investigation, literal NAC condition comparisons and exact audit cohort selection.
 - [ ] Extend supported policy and NAC criteria and explicit operational evidence.
 - [x] Native private architecture Excel export.
@@ -201,7 +201,7 @@ Implementation CI passed for #644–653. Customer-snapshot usability, authoritat
 - [x] Compare independently gated, bounded optimization objectives.
 - [x] Extend captured ACL prefix investigation to CIDRs and focus NAC comparison on selected rule occurrences.
 
-Reusable cross-capture change-set templates, global optimality, behavioral semantics, actual client authorization and live deployment remain unqualified. No production writes are authorized.
+Portable review intent templates are implemented; cross-customer usability, global optimality, behavioral semantics, actual client authorization and live deployment remain unqualified. No production writes are authorized.
 
 ### Planning workflow acceptance
 

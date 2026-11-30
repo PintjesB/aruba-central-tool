@@ -1,17 +1,24 @@
 """Trace observed profile provenance without assuming a unique winning source."""
 from .central_tool import canonical, profile_body, field_differences
 from .consolidation import scope_memberships
-from .standard_evidence import conflicting_profiles
+from .standard_evidence import conflicting_profiles,collection_count_qualified
+from collections import Counter
+from .inheritance_review import unique_scope_views
 from .inheritance_review import PRECEDENCE, ADDITIVE, ATOMIC, TOPOLOGY_REVIEW
 
 
-def source_trace(bundle, persona, device, module, identity):
+def source_context(entry,module,*,members=None):
+    counts=Counter(s["id"] for s in entry["scopes"])
+    scopes={s["id"]:s for s in entry["scopes"] if counts[s["id"]]==1}
+    views=unique_scope_views(entry["modules"][module]["scope_results"])
+    return scopes,scope_memberships(entry["scopes"]) if members is None else members,views
+
+def source_trace(bundle, persona, device, module, identity, *, _context=None):
     entry = bundle["results"][persona]
-    scopes = {s["id"]: s for s in entry["scopes"]}
-    members = scope_memberships(entry["scopes"])
-    if device not in members or module not in entry["modules"]:
-        raise ValueError("Choose a captured device and module")
-    views = {s["scope"]: s for s in entry["modules"][module]["scope_results"]}
+    if module not in entry["modules"]:raise ValueError("Choose a captured module")
+    scopes,members,views=source_context(entry,module) if _context is None else _context
+    if device not in members or device not in scopes:
+        raise ValueError("Choose an exact unambiguous captured device")
     def observe(view, name, sid, side, function=persona):
         if view.get("status") != "list_parsed":
             return {"state": "unavailable", "read_status": view.get("status", "not_collected")}
@@ -20,7 +27,8 @@ def source_trace(bundle, persona, device, module, identity):
         if name in conflicts:
             return {"state": "individual_evidence_conflict", "individual_conflict": conflicts[name]}
         if raw is None:
-            return {"state": "absent" if view.get("count_confirmed") is True else "absence_unverified"}
+            return {"state": "absent" if collection_count_qualified(view) else "absence_unverified"}
+        if not isinstance(raw,dict):return {"state":"unavailable","read_status":"schema_unresolved"}
         return {"state": "present", "body": profile_body(raw), "annotations": raw.get("@")}
     actual = observe(views.get(device, {}).get("effective_view", {}), identity, device, "effective")
     chain = [("device", device)] + [(kind, members[device][kind]) for kind in PRECEDENCE]
@@ -39,7 +47,7 @@ def source_trace(bundle, persona, device, module, identity):
         record = views.get(sid, {})
         effective = record.get("effective_view", {})
         name = identity
-        if atomic and effective.get("status") == "list_parsed" and effective.get("count_confirmed") is True and len(effective["profiles"]) == 1:
+        if atomic and collection_count_qualified(effective) and len(effective["profiles"]) == 1:
             name = next(iter(effective["profiles"]))
         local = observe(record.get("local_view", {}), name, sid, "local")
         observed = observe(effective, name, sid, "effective")
@@ -53,7 +61,7 @@ def source_trace(bundle, persona, device, module, identity):
         if direct and match and status != "individual_evidence_conflict":
             matching_sources.append(sid)
         if winner is None:
-            if atomic and (effective.get("count_confirmed") is not True or len(effective.get("profiles", {})) > 1):
+            if atomic and (not collection_count_qualified(effective) or len(effective.get("profiles", {})) > 1):
                 blockers.append(kind + " atomic cardinality unverified")
             if status == "direct_match" and qualified and not blockers:
                 winner = sid
@@ -79,3 +87,31 @@ def source_trace(bundle, persona, device, module, identity):
             "chain": rows, "observed_source_scope": winner, "matching_direct_scopes": matching_sources,
             "library": library, "observed_assignments": assignments, "blockers": blockers,
             "safe_to_apply": False, "complete": False}
+
+
+def cohort_source_trace(bundle,persona,cohort,module,identity,*,offset=0,limit=50):
+    """Trace one exact profile across a bounded window of known recipients."""
+    from .consolidation import placement_index
+    if persona not in bundle["results"] or not isinstance(identity,str) or not identity or type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=100:
+        raise ValueError("Invalid source cohort selection")
+    entry=bundle["results"][persona]
+    if module not in entry["modules"] or sum(s["id"]==cohort for s in entry["scopes"])!=1:
+        raise ValueError("Choose a captured module and exact unambiguous cohort")
+    membership,_,names,recipients=placement_index(entry["scopes"])
+    known,unknown=recipients[cohort]
+    devices=sorted(known)
+    context=source_context(entry,module,members=membership)
+    rows=[]
+    for device in devices[offset:offset+limit]:
+        trace=source_trace(bundle,persona,device,module,identity,_context=context)
+        winner=trace["observed_source_scope"]
+        source=next((r for r in trace["chain"] if winner is not None and r["scope"]==winner),None)
+        state="source_observed" if source else "source_unverified"
+        rows.append({"device":device,"name":names.get(device,device),"state":state,
+                     "effective_state":trace["effective"]["state"],"source_scope":winner,
+                     "source_name":source["name"] if source else None,"source_kind":source["kind"] if source else None,
+                     "blockers":trace["blockers"],"matching_direct_scopes":trace["matching_direct_scopes"]})
+    return {"rows":rows,"counts":dict(Counter(r["state"] for r in rows)),
+            "source_counts":[{"scope":sid,"name":names.get(sid,sid),"devices":n} for sid,n in sorted(Counter(r["source_scope"] for r in rows if r["source_scope"] is not None).items())],
+            "known_recipients":len(devices),"uncertain_recipients":len(unknown-known),
+            "offset":offset,"limit":limit,"complete":False,"safe_to_apply":False}
