@@ -29,3 +29,19 @@ class PolicyFlowTests(unittest.TestCase):
         self.assertEqual(report["unqualified_predicate_positions"],[1])
         self.assertEqual(report["literal_candidate_positions"],[])
         self.assertFalse(report["resultant_action_verified"])
+
+    def test_context_choices_only_suggest_observed_exact_profiles(self):
+        from aruba_central.policy_flow_view import policy_context_choices
+        data={"results":{},"library":{"modules":{
+            "policies":{"status":"list_parsed","profiles":{"p":{"name":"p"}}},
+            "roles":{"status":"list_parsed","profiles":{"r":{"name":"r"}}},
+            "vrfs":{"status":"empty_object","profiles":{"unverified":{"name":"unverified"}}}}}}
+        choices=policy_context_choices(data,"Library","","policies")
+        self.assertEqual(choices["identity"],[("p","p")])
+        self.assertEqual(choices["source_role"],[("r","r")])
+        self.assertEqual(choices["vrf"],[])
+        self.assertEqual(choices["scope"],[])
+        data["results"]["ACCESS_SWITCH"]={"scopes":[{"id":"1","kind":"device"},{"id":"1","kind":"site"}],"modules":{}}
+        choices=policy_context_choices(data,"ACCESS_SWITCH","1","policies")
+        self.assertEqual(choices["identity"],[])
+        self.assertEqual(choices["scope"],[])

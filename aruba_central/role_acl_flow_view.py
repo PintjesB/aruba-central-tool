@@ -1,5 +1,6 @@
 """Review hypothetical exact role ACL destination criteria."""
 from .role_acl_flow import role_acl_flow
+from .policy_flow_view import policy_context_choices,captured_input
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,metrics,table,tr,pretty
 from .history_view import private_export
@@ -13,10 +14,14 @@ def role_acl_flow_view(workspace,query):
     if persona not in ("Library",*bundle["results"]) or persona=="Library" and scope:raise ValueError("Unknown context")
     body+=f'<section><form class="filter-bar" method="get" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="acl-flow">'
     body+=select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
+    choices=policy_context_choices(bundle,persona,scope,"role-acls")
     for key,label in (("scope","Scope ID"),("identity","Role ACL identity"),("source_role","Source role"),("vrf","VRF"),("destination","Destination IP or CIDR")):
-        body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,""))}" maxlength="256" {"required" if key!="scope" else ""}></label>'
-    body+='<button>Review destination</button></form></section>'
-    if all(query.get(k) for k in ("identity","source_role","vrf","destination")):
+        if key in choices:
+            body+=captured_input(key,label,query.get(key,""),choices[key],key!="scope")
+        else:
+            body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,""))}" maxlength="256" required></label>'
+    body+='<button name="operation" value="context" formnovalidate>Refresh context choices</button><button name="operation" value="review">Review destination</button><p class="muted">Up to 500 observed identities per family. Other exact identities may be entered manually.</p></form></section>'
+    if query.get("operation")!="context" and all(query.get(k) for k in ("identity","source_role","vrf","destination")):
         if persona!="Library" and not scope:raise ValueError("Choose exact scope")
         report=role_acl_flow(bundle,persona,scope,query["identity"],source_role=query["source_role"],vrf=query["vrf"],destination=query["destination"])
         body+=metrics([("Definition",pretty(report["definition_state"]),"Captured evidence"),("Order","Observed" if report["order_verified"] else "Unqualified","Literal rule positions"),("Resultant permission","Unverified","No enforcement simulation")])
