@@ -438,3 +438,16 @@ class PartialCollectionQualificationTests(unittest.TestCase):
         self.assertEqual(classify({"status": "request_rejected", "http_error": 400})[
             "selector_or_contract_rejected"], 1)
         self.assertEqual(classify({"status": "permission_denied", "http_error": 403})["forbidden"], 1)
+
+
+class UnavailableEvidenceRegisterTests(unittest.TestCase):
+    def test_register_has_distinct_evidence_and_promotion_gates(self):
+        from aruba_central.qualification_gaps import unavailable_evidence_register
+        report = unavailable_evidence_register()
+        entries = report["entries"]
+        self.assertEqual(len(entries), len({r["id"] for r in entries}))
+        self.assertTrue(all(r["basis"] and r["qualification_required"] for r in entries))
+        self.assertFalse(report["safe_to_apply"])
+        self.assertFalse(report["exhaustive"])
+        self.assertIn("vlan_mld", {r["id"] for r in entries})
+        self.assertIn("system_info_pages", {r["id"] for r in entries})
