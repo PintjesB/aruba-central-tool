@@ -52,3 +52,9 @@ class AuditCollectionTests(unittest.TestCase):
         self.assertEqual(result["directions"]["match_to_difference"],1)
         self.assertEqual(rows["3","20"]["after"]["value"],21)
         self.assertEqual(rows["4","20"]["reason"],"device_identity_unverified")
+
+    def test_collection_review_prioritizes_presence_failures_and_unknowns(self):
+        from aruba_central.audit_rule_collection_view import review_priority
+        statuses=["matches_rule","field_unavailable","literal_field_not_present","does_not_match_rule","matches_literal_absence"]
+        rows=[{"status":status} for status in statuses]
+        self.assertEqual([r["status"] for r in sorted(rows,key=review_priority)],["literal_field_not_present","does_not_match_rule","field_unavailable","matches_rule","matches_literal_absence"])

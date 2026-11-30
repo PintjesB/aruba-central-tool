@@ -4,6 +4,11 @@ from .audit_rule_collections import evaluate_collection
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,metrics
 from .history_view import private_export
+from .audit_collection_history import MATCH,DIFFERENCE
+
+def review_priority(row):
+    status=row["status"]
+    return 0 if status in DIFFERENCE else 2 if status in MATCH else 1
 
 EXAMPLE={"schema":1,"kind":"configuration_audit_rules","name":"Example review","rules":[{"name":"Explicit VLAN ID","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":20}]}
 
@@ -53,15 +58,15 @@ def collection_view(workspace,query,document=None):
         report=evaluate_collection(bundle,document)
         body+=metrics([(pretty(k),v,"Rules") for k,v in report["rule_states"].items()])
         body+='<section><h2>Rule results</h2>'+table(("Rule","Evaluation","Matches","Differences","Other evidence"),[
-            tr(e(r["name"]),e(pretty(r["state"])),str(r["counts"].get("matches_rule",0)+r["counts"].get("matches_literal_absence",0)),
-               str(r["counts"].get("does_not_match_rule",0)),str(sum(v for k,v in r["counts"].items() if k not in ("matches_rule","matches_literal_absence","does_not_match_rule")))) for r in report["rules"]],search=True)
+            tr(e(r["name"]),e(pretty(r["state"])),str(sum(r["counts"].get(k,0) for k in MATCH)),
+               str(sum(r["counts"].get(k,0) for k in DIFFERENCE)),str(sum(v for k,v in r["counts"].items() if k not in MATCH|DIFFERENCE))) for r in report["rules"]],search=True)
         for rule,result in zip(document["rules"],report["rules"]):
             if "rows" not in result:continue
             body+='<details><summary>'+e(rule["name"])+' · '+str(len(result["rows"]))+' result rows</summary>'
             body+='<p>'+str(result.get("selected_devices",0))+' selected devices; '+str(result.get("uncertain_membership",0))+' uncertain memberships. Collection evidence: '+e(json.dumps(result.get("coverage",{}),ensure_ascii=False))+'</p>'
             body+=table(("Scope","Profile","Evidence","Captured value"),[
-                tr(e(row["scope"]),f'<a href="{url(root,"report",snapshot=name,persona=rule["persona"],module=rule["module"],scope=row["scope"],identity=row["identity"],view="all")}">{e(row["identity"])}</a>',e(pretty(row["status"])),e(json.dumps(row["value"],ensure_ascii=False)) if "value" in row else "Unavailable") for row in result["rows"][:20]])
-            if len(result["rows"])>20:body+='<p>Showing first 20 result rows. Export the bounded result for remaining rows.</p>'
+                tr(e(row["scope"]),f'<a href="{url(root,"report",snapshot=name,persona=rule["persona"],module=rule["module"],scope=row["scope"],identity=row["identity"],view="all")}">{e(row["identity"])}</a>',e(pretty(row["status"])),e(json.dumps(row["value"],ensure_ascii=False)) if "value" in row else "Unavailable") for row in sorted(result["rows"],key=review_priority)[:20]])
+            if len(result["rows"])>20:body+='<p>Showing up to 20 rows, prioritizing differences and unqualified evidence. Export the bounded result for remaining rows.</p>'
             body+='</details>'
         body+=private_export("private-audit-collection-result",{"snapshot":name,"collection":document,"report":report})+'</section>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Audit rule collections")
