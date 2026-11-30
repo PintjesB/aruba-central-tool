@@ -43,3 +43,57 @@ def condition_relationships(authorization,*,limit=1000,comparison_limit=50000,fo
                 pairs.append({"left":a,"right":b,"status":"identical_captured_condition_bodies",
                               "same_candidate_attributes":same,"both_explicitly_enabled":all(x["policy_enabled"] is True and x["rule_enabled"] is True for x in (a,b))})
     return result(False)
+
+
+def criterion_evidence(conditions, *, limit=1000):
+    """Preserve every captured condition occurrence, including malformed ones.
+
+    Inspect literal attr/operator/value fields without guessing Boolean
+    connectors, defaults, supported attributes, or authorization semantics.
+    """
+    if type(limit) is not int or not 1 <= limit <= 5000:
+        raise ValueError("Invalid criterion limit")
+    rows = []
+    result = {"rows": rows, "status": "condition_shape_unqualified", "truncated": False,
+              "selection_verified": False, "safe_to_apply": False}
+    if not isinstance(conditions, dict) or not isinstance(conditions.get("condition"), list):
+        return result
+    result["status"] = "condition_groups_observed"
+    result["outer_fields"] = sorted(set(conditions) - {"condition"})
+    groups = conditions["condition"]
+    def append(row):
+        if len(rows) >= limit:
+            result["truncated"] = True
+            return False
+        rows.append(row)
+        return True
+    for gi, group in enumerate(groups):
+        if not isinstance(group, dict) or not isinstance(group.get("condition-group"), list):
+            if not append({"group_index": gi, "predicate_index": None, "status": "group_unqualified"}):
+                break
+            continue
+        predicates = group["condition-group"]
+        if not predicates:
+            if not append({"group_index": gi, "predicate_index": None, "status": "empty_group_observed"}):
+                break
+        for pi, predicate in enumerate(predicates):
+            row = {"group_index": gi, "predicate_index": pi, "group_position": group.get("position"),
+                   "group_fields": sorted(set(group) - {"condition-group", "position"})}
+            if not isinstance(predicate, dict):
+                row["status"] = "predicate_unqualified"
+            else:
+                attr, operator = predicate.get("attr"), predicate.get("operator")
+                values = {k: predicate[k] for k in ("value", "values") if k in predicate}
+                row.update(attribute=attr, operator=operator, position=predicate.get("position"),
+                           literal_values=values, additional_fields=sorted(set(predicate)-{"attr","operator","position","value","values"}))
+                valid = (isinstance(attr,str) and bool(attr.strip()) and isinstance(operator,str) and bool(operator.strip())
+                         and len(values)==1 and
+                         (("value" in values and type(values["value"]) in (str,int,bool)) or
+                          ("values" in values and isinstance(values["values"],list) and bool(values["values"])
+                           and all(type(v) in (str,int,bool) for v in values["values"]))))
+                row["status"] = "literal_fields_observed" if valid else "predicate_shape_unqualified"
+            if not append(row):
+                break
+        if result["truncated"]:
+            break
+    return result
