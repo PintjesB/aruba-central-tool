@@ -21,7 +21,7 @@ class ClientAuthorizationTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in result["registrations"]],["reg"])
         self.assertNotIn("unrelated",result["monitoring"]["fields"])
         self.assertFalse(result["authorization_decision_verified"])
-        client.get.assert_called_once_with("/network-monitoring/v1/clients/00%3A11%3A22%3A33%3A44%3A55")
+        client.get.assert_called_once_with("/network-monitoring/v1/clients/00:11:22:33:44:55")
         client.change.assert_not_called()
         self.assertEqual(observed_client({"macAddress":"001122334466","role":"private"},"001122334455")["fields"],{})
 
@@ -53,3 +53,20 @@ class ClientAuthorizationTests(unittest.TestCase):
             self.assertEqual(report["port"]["state"],"definition_observed")
             self.assertFalse(report["authorization_decision_verified"])
             self.assertIn("aaa-profile",refresh.call_args.args[4])
+
+
+    def test_literal_mac_then_encoded_only_on_selector_rejection(self):
+        from aruba_central.client_authorization_review import read_client_details
+        from aruba_central.central_tool import APIError
+        client=Mock()
+        client.get.side_effect=[APIError("client",400),{"macAddress":"00:11:22:33:44:55","role":"Guest"}]
+        result=read_client_details(client,"001122334455")
+        self.assertEqual(result["status"],"exact_client_observed")
+        self.assertEqual(result["attempts"],[{"encoding":"literal_colons","http_status":400},{"encoding":"encoded_colons","http_status":200}])
+        self.assertEqual(client.get.call_args.args[0],"/network-monitoring/v1/clients/00%3A11%3A22%3A33%3A44%3A55")
+        for status in (401,403,429,500):
+            client.reset_mock()
+            client.get.side_effect=APIError("client",status)
+            result=read_client_details(client,"001122334455")
+            self.assertEqual(result["http_error"],status)
+            client.get.assert_called_once()
