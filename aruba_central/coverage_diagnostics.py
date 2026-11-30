@@ -409,6 +409,10 @@ def structured_qualification_matrix(bundle):
     from collections import defaultdict
     kinds = {"global", "collection", "site", "group", "device"}
     output = []
+    candidate_plan = []
+    discovery = (bundle.get("profile_type_discovery") or {}).get("modules", {})
+    if not isinstance(discovery, dict):
+        discovery = {}
     def classify(view):
         if not isinstance(view, dict):
             return "missing_view"
@@ -447,8 +451,17 @@ def structured_qualification_matrix(bundle):
                 scope_rows[str(scope["id"])].append(scope)
         captured_modules = entry.get("modules", {})
         for module, (_, functions, device_only) in sorted(CONFIG_MODULES.items()):
-            if module == "auth-profiles" or (persona not in functions and module not in captured_modules):
+            observed_functions = discovery.get(module, [])
+            discovered = isinstance(observed_functions, list) and persona in observed_functions
+            static = persona in functions
+            captured = module in captured_modules
+            if module == "auth-profiles" or not (static or discovered or captured):
                 continue
+            eligible = sum(not device_only or any(s.get("kind") == "device" for s in scopes)
+                           for scopes in scope_rows.values())
+            candidate_plan.append({"persona": persona, "module": module, "static_candidate": static,
+                                   "inventory_discovered": discovered, "captured_adapter": captured,
+                                   "device_only": device_only, "base_scoped_gets": 2 * eligible})
             data = captured_modules.get(module, {})
             observed = defaultdict(list)
             for row in data.get("scope_results", []):
@@ -493,8 +506,16 @@ def structured_qualification_matrix(bundle):
         state = classify(library.get(module))
         output.append({"persona": "Library", "module": module, "scope_kind": "library",
                        "view": "library", "expected": 1, state: 1})
+    expected = sum(r.get("expected", 0) for r in output)
+    scoped_gets = sum(r["base_scoped_gets"] for r in candidate_plan)
+    library_gets = sum(r.get("expected", 0) for r in output if r["view"] == "library")
     return {"basis": "current_named_adapter_candidates_and_captured_scope_inventory",
             "rows": output, "device_only_library_exclusions": excluded_library,
+            "candidate_plan": candidate_plan,
+            "base_read_budget": {"scoped": scoped_gets, "library": library_gets,
+                                 "total": expected,
+                                 "excludes": ["discovery", "supplemental", "keyed", "pagination", "recovery",
+                                              "transport_retries", "operational", "checkpoint_reuse"]},
             "applicability_qualified": False, "complete": False}
 
 
