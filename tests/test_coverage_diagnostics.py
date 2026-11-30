@@ -493,3 +493,27 @@ class NamedAdapterBudgetTests(unittest.TestCase):
         self.assertFalse(report["applicability_qualified"])
         self.assertIn("pagination", budget["excludes"])
         self.assertNotIn("PRIVATE", json.dumps(report))
+
+
+class NamedAdapterLedgerReconciliationTests(unittest.TestCase):
+    def test_collection_ledger_comparison_does_not_infer_pruning_or_retry_cost(self):
+        from aruba_central.central_tool import ALPHA
+        from aruba_central.coverage_diagnostics import named_adapter_budget_reconciliation
+        bundle = {"results": {"ACCESS_SWITCH": {"scopes": [{"id": "PRIVATE-ID", "kind": "device"}],
+                   "modules": {}}},
+                  "api_read_coverage": {"operations": [
+                      {"path": ALPHA + "/dns", "attempted": 5, "received": 4},
+                      {"path": ALPHA + "/dns/:name", "attempted": 100, "received": 100},
+                      {"path": ALPHA + "/ntp", "attempted": 1, "received": 1},
+                      {"path": ALPHA + "/ntp", "attempted": 1, "received": 1}]}}
+        report = named_adapter_budget_reconciliation(bundle)
+        rows = {r["module"]: r for r in report["rows"]}
+        self.assertEqual(rows["dns"]["base_expected"], 3)
+        self.assertEqual(rows["dns"]["logical_get_attempts"], 5)
+        self.assertEqual(rows["dns"]["attempts_minus_current_base"], 2)
+        self.assertEqual(rows["ntp"]["ledger_state"], "ledger_unqualified")
+        self.assertIsNone(rows["ntp"]["logical_get_attempts"])
+        self.assertEqual(rows["roles"]["ledger_state"], "not_recorded")
+        self.assertFalse(report["difference_attribution_verified"])
+        self.assertFalse(report["safe_to_apply"])
+        self.assertNotIn("PRIVATE-ID", json.dumps(report))
