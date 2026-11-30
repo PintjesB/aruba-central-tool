@@ -324,7 +324,8 @@ def tool_target(root, snapshot, entry):
 
 def tool_launcher(root, snapshot, *, inventory=False):
     from .workspace_catalog import WORKBENCHES, QUICK_WORKBENCHES, ENGINEERING_WORKFLOWS
-    entries = [entry for entry in WORKBENCHES if entry[0] == "scopes"] if inventory else WORKBENCHES
+    entries = [entry for entry in (*WORKBENCHES, *QUICK_WORKBENCHES)
+               if not inventory or entry[0] == "scopes"]
     workflows = ""
     if not inventory:
         by_label={entry[1]:entry for entry in (*WORKBENCHES,*QUICK_WORKBENCHES)}
@@ -336,7 +337,8 @@ def tool_launcher(root, snapshot, *, inventory=False):
     for entry in entries:
         _, label, glyph, description, aliases, _ = entry
         action_label = "Review " + label[0].lower() + label[1:] if inventory else label
-        cards.append(f'<a class="tool-card" aria-label="{e(action_label)}" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
+        secondary = ' data-tool-secondary hidden' if entry in QUICK_WORKBENCHES else ''
+        cards.append(f'<a class="tool-card"{secondary} aria-label="{e(action_label)}" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
                      '<span class="tool-glyph">' + icon(glyph) + '</span><span class="tool-description"><strong>' + e(label)
                      + '</strong><small>' + e(description) + '</small></span>' + icon("chevron") + '</a>')
     heading = "Device and scope workbenches" if inventory else "Engineering toolbox"
@@ -890,7 +892,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .workflow-path a .ui-icon { width:12px; flex-shrink:0; }
 .tool-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:10px; }
 .tool-card { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface); transition:border-color .15s,background .15s; }
-.tool-card[hidden] { display:none; }
+.tool-card[hidden], .workflow-grid[hidden] { display:none; }
 .tool-card:hover,.tool-card:focus-visible { border-color:var(--accent); background:var(--soft); text-decoration:none; }
 .tool-glyph { display:grid; place-items:center; border-radius:8px; width:36px; height:36px; flex:none; background:var(--soft); color:var(--accent); }
 .tool-description { min-width:0; flex:1; }
@@ -1143,7 +1145,7 @@ palette.addEventListener('click',event=>{if(event.target===palette)palette.close
 palette.addEventListener('close',()=>{if(paletteOpener&&paletteOpener.isConnected)paletteOpener.focus({preventScroll:true});});
 for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
  const input=launcher.querySelector('[data-tool-filter]'), cards=[...launcher.querySelectorAll('[data-tool-search]')];
- input.addEventListener('input',()=>{const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0;for(const card of cards){card.hidden=!terms.every(term=>card.dataset.toolSearch.toLowerCase().includes(term));if(!card.hidden)count++;}launcher.querySelector('[data-tool-empty]').hidden=count!==0;});
+ input.addEventListener('input',()=>{const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0;for(const card of cards){card.hidden=(!terms.length&&card.hasAttribute('data-tool-secondary'))||!terms.every(term=>card.dataset.toolSearch.toLowerCase().includes(term));if(!card.hidden)count++;}const workflows=launcher.querySelector('.workflow-grid');if(workflows)workflows.hidden=terms.length>0;launcher.querySelector('[data-tool-empty]').hidden=count!==0;});
 }
 
 function updateThemeLabel(){
