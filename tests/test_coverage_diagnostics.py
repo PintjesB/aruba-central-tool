@@ -470,3 +470,26 @@ class CoverageContinuityDisclosureTests(unittest.TestCase):
         self.assertFalse(report["continuity_guard"]["passed"])
         self.assertIsNone(report["continuity_guard"]["common_unambiguous_serials"])
         self.assertNotIn("PRIVATE", json.dumps(report))
+
+
+class NamedAdapterBudgetTests(unittest.TestCase):
+    def test_assignment_discovery_is_not_lost_when_adapter_was_not_captured(self):
+        from aruba_central.coverage_diagnostics import structured_qualification_matrix
+        bundle = {"results": {"CAMPUS_AP": {"scopes": [
+            {"id": "PRIVATE-1", "kind": "device"}, {"id": "PRIVATE-2", "kind": "global"}],
+            "modules": {}}},
+            "profile_type_discovery": {"modules": {"layer2-vlan": ["CAMPUS_AP"]}}}
+        report = structured_qualification_matrix(bundle)
+        row = next(r for r in report["candidate_plan"] if r["module"] == "layer2-vlan")
+        self.assertFalse(row["static_candidate"])
+        self.assertTrue(row["inventory_discovered"])
+        self.assertFalse(row["captured_adapter"])
+        self.assertEqual(row["base_scoped_gets"], 4)
+        matrix = [r for r in report["rows"] if r["persona"] == "CAMPUS_AP" and r["module"] == "layer2-vlan"]
+        self.assertEqual(sum(r["missing_selector"] for r in matrix), 4)
+        budget = report["base_read_budget"]
+        self.assertEqual(budget["total"], budget["scoped"] + budget["library"])
+        self.assertEqual(budget["total"], sum(r["expected"] for r in report["rows"]))
+        self.assertFalse(report["applicability_qualified"])
+        self.assertIn("pagination", budget["excludes"])
+        self.assertNotIn("PRIVATE", json.dumps(report))
