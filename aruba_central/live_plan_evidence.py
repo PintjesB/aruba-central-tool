@@ -42,6 +42,18 @@ def selected_families(plan):
         for row in proposal["destination_prerequisites"].get("transitive_prerequisites",{}).get("rows",[]):
             module=row.get("target_module")
             if module in CONFIG_MODULES:selected.add((proposal["persona"],module))
+        # A captured consumer can change when its referenced profile moves.
+        # Include its own device function, not just the selected source function.
+        for ref in proposal.get("dependency_review",{}).get("dependencies",[]):
+            if ref.get("target_module")!=proposal["module"] or ref.get("target")!=proposal.get("identity"):
+                continue
+            if ref.get("source_view") not in ("effective","library") or ref.get("status") not in ("observed","definition_observed"):
+                continue
+            module=ref.get("source_module")
+            persona=ref.get("persona")
+            if persona=="Library":persona=proposal["persona"]
+            if module in CONFIG_MODULES and persona in CONFIG_MODULES[module][1]:
+                selected.add((persona,module))
     return sorted(selected)
 
 def compare_read(old,new):
@@ -170,7 +182,12 @@ def postchange_review(bundle,plan,evidence):
         current=destination_prerequisite_review(after,proposal,proposal["selected_destination"],proposal["recipient_evidence"],index=index)
         reports.append({"id":proposal["id"],"action":action,"report":result,
             "prerequisite_changes":destination_changes(proposal["destination_prerequisites"],current)})
-    return {"reports":reports,"combined_collateral":combined_collateral_review(bundle,after,reports),
+    collateral=combined_collateral_review(bundle,after,reports)
+    from .remediation_collateral import collateral_review
+    primary={r["module"] for r in collateral}
+    for module in sorted({r["module"] for r in evidence["observations"] if r.get("side")=="effective"}-primary):
+        collateral.append({"proposal_count":0,**collateral_review(bundle,after,module,{})})
+    return {"reports":reports,"combined_collateral":collateral,
             "coverage":"selected_collection_families_only","individual_live_reads_verified":False,
             "fresh_assignments_count_qualified":evidence["fresh_assignment_qualified"],
             "budget_exhausted":evidence["budget_exhausted"],"complete":False,"safe_to_apply":False}
