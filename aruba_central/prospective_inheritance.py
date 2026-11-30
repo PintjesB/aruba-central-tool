@@ -9,17 +9,18 @@ from .destination_review import DestinationEvidence
 from .central_tool import canonical,field_differences
 from .svi_review import positive_svi_index
 
-def prospective_inheritance(bundle,persona,device,module,identity,destination):
+def prospective_inheritance(bundle,persona,device,module,identity,destination,*,_context=None):
     if persona not in bundle["results"] or module not in ADDITIVE:raise ValueError("Choose a supported additive profile family")
     entry=bundle["results"][persona]
-    index=DestinationEvidence(bundle)
-    members=scope_memberships(entry["scopes"])
+    index,members,svis=_context if _context is not None else (
+        DestinationEvidence(bundle),scope_memberships(entry["scopes"]),
+        positive_svi_index(bundle,persona) if module=="layer2-vlan" else {})
     if device not in members:raise ValueError("Unknown device")
     current=index.target(persona,device,module,identity)
     chain=[]
     result={"current":current,"chain":chain,"status":"unqualified","candidate":None,"differences":None,
             "behavior_verified":False,"complete":False,"safe_to_apply":False}
-    if module=="layer2-vlan" and (identity=="1" or current.get("body",{}).get("is-l3-vlan") is True or positive_svi_index(bundle,persona).get((device,identity))):
+    if module=="layer2-vlan" and (identity=="1" or current.get("body",{}).get("is-l3-vlan") is True or svis.get((device,identity))):
         result["status"]="protected_routing";return result
     target_records=index.scopes[persona,destination]
     if len(target_records)!=1 or target_records[0]["kind"] not in PRECEDENCE:raise ValueError("Choose an exact captured ancestor scope")
@@ -65,7 +66,9 @@ def prospective_cohort(bundle,persona,module,identity,destination,*,offset=0,lim
     known,unknown=recipients[destination]
     devices=sorted(known)
     rows=[]
+    context=(DestinationEvidence(bundle),scope_memberships(bundle["results"][persona]["scopes"]),
+             positive_svi_index(bundle,persona) if module=="layer2-vlan" else {})
     for device in devices[offset:offset+limit]:
-        result=prospective_inheritance(bundle,persona,device,module,identity,destination)
+        result=prospective_inheritance(bundle,persona,device,module,identity,destination,_context=context)
         rows.append({"device":device,"status":result["status"],"chain":result["chain"]})
     return {"rows":rows,"counts":dict(Counter(r["status"] for r in rows)),"total":len(devices),"uncertain_membership":len(unknown-known),"offset":offset,"limit":limit,"behavior_verified":False,"safe_to_apply":False}
