@@ -176,6 +176,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",required=True,type=Path)
     parser.add_argument("--snapshot")
+    parser.add_argument("--inventory-only",action="store_true",help="Report captured subscription tiers without authentication or streaming")
     parser.add_argument("--seconds",type=int,choices=range(1,121),default=60)
     parser.add_argument("--output",required=True,type=Path)
     args=parser.parse_args()
@@ -185,8 +186,7 @@ def main():
         from .central_tool import Central,write_private
         from .config_app import Workspace,audit_files
         from .review_dispositions import snapshot_binding
-        from websockets.sync.client import connect
-        message_types()
+        from .subscription_evidence import tier_index,stream_eligibility,TIER_LABELS
         files=audit_files(args.directory)
         if not files:raise ValueError("No saved capture")
         name=args.snapshot or files[0].name
@@ -194,18 +194,37 @@ def main():
         bundle=workspace.reviewed_snapshot(name)
         binding=snapshot_binding(workspace,name,bundle)
         choices=selected_switches(bundle)
+        eligibility=stream_eligibility(bundle,choices)
+        if args.inventory_only:
+            if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
+            write_private(args.output,eligibility)
+            print("Captured switch subscription evidence:",eligibility["tier_observations"])
+            return 0
         if not choices:raise ValueError("No qualified switch")
+        tiers=tier_index(bundle)
         for i,(persona,sid,serial,label,ids) in enumerate(choices,1):
-            print(f"{i}. {label} ({persona}, {len(ids)} observed VLANs)")
+            tier=tiers.get(serial,"inventory_missing")
+            print(f"{i}. {label} ({persona}, {len(ids)} observed VLANs, {TIER_LABELS[tier]})")
         selected=int(input("Choose captured switch number: "))
         if not 1<=selected<=len(choices):raise ValueError("Invalid switch")
         _,__,serial,___,ids=choices[selected-1]
+        tier=tiers.get(serial,"inventory_missing")
+        if tier=="foundation":
+            # A saved tier may be stale; request an updated capture, not a repeated denied subscription.
+            if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
+            write_private(args.output,{**eligibility,"connection":"not_attempted","stop":"captured_foundation_tier",
+                                      "selected_tier":tier})
+            print("Captured Foundation tier; streaming not attempted. Refresh inventory if licensing changed.")
+            return 1
+        from websockets.sync.client import connect
+        message_types()
         token=os.getenv("CENTRAL_ACCESS_TOKEN")
         cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,cid,secret)
         review=StreamReview(serial,ids,datetime.now(timezone.utc))
         report=capture_stream(client,review,seconds=args.seconds,connector=connect)
+        report["selected_tier"]=tier
         if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
         write_private(args.output,report)
         print("Anonymous switch VLAN stream evidence:",report["connection"],report["stop"])
