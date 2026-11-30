@@ -1,6 +1,8 @@
 """Aggregate captured configuration evidence by site, group and device."""
 from collections import Counter, defaultdict
 from .consolidation import scope_memberships
+from .inheritance_review import unique_scope_views
+from .standard_evidence import collection_count_qualified
 from .workspace_ui import e, page, intro, table, tr, metrics, persona_label
 from .workspace_views import load, select, url
 
@@ -13,16 +15,23 @@ def configuration_health(bundle, *, persona="", group_by="site", device_ids=None
         if persona and persona != function:
             continue
         members = scope_memberships(entry["scopes"])
-        scopes = {s["id"]: s for s in entry["scopes"]}
+        scope_counts=Counter(s["id"] for s in entry["scopes"])
+        scopes = {s["id"]: s for s in entry["scopes"] if scope_counts[s["id"]]==1}
         if device_ids is not None:
             members = {sid: membership for sid, membership in members.items() if sid in device_ids}
         counts = {sid: Counter() for sid in members}
         for module, data in entry["modules"].items():
-            views = {row["scope"]: row for row in data["scope_results"]}
+            records=data["scope_results"]
+            views=unique_scope_views(records)
+            row_counts=Counter(row["scope"] for row in records)
             for sid, count in counts.items():
+                count["module_observations"] += 1
+                if scope_counts[sid]!=1 or row_counts[sid]>1:
+                    count["ambiguous_views"]+=2
+                    count["expected_views"]+=2
+                    continue
                 row = views.get(sid, {})
                 review = row.get("review", {})
-                count["module_observations"] += 1
                 if review.get("qualified") is True:
                     count["qualified_modules"] += 1
                 for side in ("local_view", "effective_view"):
@@ -30,7 +39,7 @@ def configuration_health(bundle, *, persona="", group_by="site", device_ids=None
                     count["expected_views"] += 1
                     if read.get("status") == "list_parsed":
                         count["parsed_views"] += 1
-                        if read.get("count_confirmed") is True:
+                        if collection_count_qualified(read):
                             count["count_confirmed_views"] += 1
                 if review.get("qualified") is True:
                     for profile in review.get("profiles", []):
@@ -49,7 +58,8 @@ def configuration_health(bundle, *, persona="", group_by="site", device_ids=None
             for sid in ids:
                 aggregate.update(counts[sid])
             result.append({"persona": function, "scope": target,
-                           "name": (scopes[target].get("name") or target) if target is not None else "Membership not established",
+                           "name": (scopes[target].get("name") or target) if target in scopes else "Ambiguous scope identity" if target is not None else "Membership not established",
+                           "scope_ambiguous": target is not None and target not in scopes,
                            "devices": len(ids), "counts": dict(aggregate),
                            "device_ids": sorted(ids), "membership_unknown": target is None})
     return sorted(result, key=lambda row: (row["persona"], row["membership_unknown"], row["name"].casefold(), row["scope"] or ""))
@@ -100,7 +110,9 @@ def health_view(workspace, query):
             params["scope"] = row["scope"]
         coverage = url(root, "report", snapshot=name, view="diagnostics", **params)
         override = url(root, "overrides", snapshot=name, persona=row["persona"], **({"device": row["scope"]} if grouping == "device" and row["scope"] else {}))
-        if grouping == "device":
+        if row.get("scope_ambiguous"):
+            links = "Resolve scope identity first"
+        elif grouping == "device":
             links = f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=row["persona"], device=row["scope"])}">Review device</a> · <a href="{coverage}">Evidence</a> · <a href="{override}">Overrides</a>'
         else:
             target = "unknown" if row["membership_unknown"] else "scope:" + str(row["scope"])
@@ -109,10 +121,11 @@ def health_view(workspace, query):
                        f'{count.get("qualified_modules", 0)}/{count.get("module_observations", 0)}',
                        str(count.get("expected_views", 0) - count.get("parsed_views", 0)),
                        str(count.get("parsed_views", 0) - count.get("count_confirmed_views", 0)),
+                       str(count.get("ambiguous_views",0)),
                        str(count.get("source_disagreements", 0)), str(count.get("global_matches", 0)),
                        str(count.get("local_definitions", 0)),
                        links))
-    body += '<section><h2>Scope review</h2>' + table(("Scope", "Function", "Devices", "Qualified modules", "Unparsed views", "Unconfirmed counts", "Source disagreements", "Global matches", "Local definitions", ""), rows, search=True) + '</section>'
+    body += '<section><h2>Scope review</h2>' + table(("Scope", "Function", "Devices", "Qualified modules", "Unparsed views", "Unconfirmed counts", "Ambiguous views", "Source disagreements", "Global matches", "Local definitions", ""), rows, search=True) + '</section>'
     if grouping != "device":
         body += '<p class="note">Open a scope to review its exact observed member devices. Unresolved membership is kept separate.</p>'
     return page("Configuration assessment", body, workspace.nav(name))

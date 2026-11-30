@@ -1,5 +1,6 @@
 """Consolidated read-only configuration assessment with actionable worklists."""
 from collections import Counter
+from .standard_evidence import collection_count_qualified
 from .advanced_review import advanced_analysis
 from .assignment_review import assignment_review
 from .consolidation import profile_recommendations
@@ -78,15 +79,25 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                     alternative_targets["any"] += 1
     coverage = Counter()
     for entry in bundle["results"].values():
+        scope_counts=Counter(s["id"] for s in entry["scopes"])
         for module in entry["modules"].values():
-            for row in module["scope_results"]:
-                for kind in ("local_view", "effective_view"):
-                    view = row.get(kind, {})
-                    coverage["expected"] += 1
-                    if view.get("status") == "list_parsed":
-                        coverage["parsed"] += 1
-                        if view.get("count_confirmed") is True:
-                            coverage["count_confirmed"] += 1
+            rows=module["scope_results"]
+            row_counts=Counter(r["scope"] for r in rows)
+            seen=set()
+            for row in rows:
+                sid=row["scope"]
+                if sid in seen:continue
+                seen.add(sid)
+                coverage["expected"]+=2
+                if scope_counts[sid]!=1 or row_counts[sid]!=1:
+                    coverage["ambiguous_views"]+=2
+                    continue
+                for kind in ("local_view","effective_view"):
+                    view=row.get(kind,{})
+                    if view.get("status")=="list_parsed":
+                        coverage["parsed"]+=1
+                        if collection_count_qualified(view):
+                            coverage["count_confirmed"]+=1
     reference_reasons=Counter()
     from .standard_evidence import CONFLICT_KINDS
     conflict_types=Counter()
@@ -179,7 +190,8 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 **{key:scope_reasons[key] for key in ("function_not_collected","scope_observed_other_function","scope_not_observed","unknown")},
                 "invalid": len(assignments["invalid_rows"]),
                 "individual_conflicts": sum(bool(r.get("library_individual_conflict") or any(d.get("individual_conflict") for d in r["recipients"])) for r in assignments["rows"])},
-            "identity_collisions": {"groups":len(collisions), "same_context_groups":sum(r["same_context_collisions"]>0 for r in collisions),
+            "identity_collisions": {"groups":sum(r.get("collection_collision_observed",True) for r in collisions),
+                "individual_only_groups":sum(not r.get("collection_collision_observed",True) for r in collisions), "same_context_groups":sum(r["same_context_collisions"]>0 for r in collisions),
                 "linked_individual_responses":sum(len(r["unresolved_individual_responses"]) for r in collisions),
                 "linked_same_context_responses":sum(v["both_names_observed_in_context"] for r in collisions for v in r["unresolved_individual_responses"])},
             "variants": {"groups": len(variants), "explicit": sum(v["status"] == "explicit_differences" for v in variants),
