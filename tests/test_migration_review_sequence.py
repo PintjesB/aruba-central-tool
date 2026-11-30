@@ -39,3 +39,18 @@ class MigrationReviewSequenceTests(unittest.TestCase):
         self.assertIn("keyed_assignment_body_disagreement",reasons)
         self.assertFalse(report["execution_authorized"])
         self.assertFalse(report["rollback_qualified"])
+
+    def test_keyed_profile_conflict_blocks_preparation_even_if_collection_summary_is_unchanged(self):
+        p={"id":"a","persona":"ACCESS_SWITCH","module":"roles","identity":"r","action":"remove_override",
+           "selected_destination":None,"sources":[],"local":{"name":"r"},"recipient_evidence":{"unknown":[]},
+           "destination_prerequisites":{"truncated":False,"references":[]}}
+        plan={"selection_manifest":{},"recommendations":[p],"review_order":["a"],"cleanup_review_order":["a"],
+              "validation":{"uncertain_recipient_pairs":0,"possible_recipient_overlap_pairs":0}}
+        live={"selection_manifest":{},"status":"selected_collections_unchanged","budget_exhausted":False,
+              "keyed_profile_evidence":{"outcomes":{"body_different":1}},
+              "observations":[{"status":"baseline_individual_conflict"}]}
+        result=migration_review_sequence(plan,live)
+        self.assertEqual(result["stages"][0]["state"],"blocked")
+        self.assertIn("keyed_profile_body_disagreement",result["stages"][0]["reasons"])
+        self.assertIn("baseline_collection_and_individual_evidence_conflict",result["stages"][0]["reasons"])
+        self.assertFalse(result["execution_authorized"])
