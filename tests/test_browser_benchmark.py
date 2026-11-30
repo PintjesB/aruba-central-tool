@@ -64,6 +64,10 @@ class BrowserBenchmarkTests(unittest.TestCase):
                 self.assertIn(stage, result["stages"])
                 self.assertGreater(result["stages"][stage]["first_navigation_seconds"], 0)
                 self.assertIsNone(result["stages"][stage]["warm_median_navigation_seconds"])
+            for stage in ("engineering_projects","customer_assessment","vlan_lifecycle","configuration_consistency","vlan_combined_scenario","vlan_assignment_matrix","captured_port_picker"):
+                self.assertIn(stage,result["stages"])
+                self.assertEqual(result["workflow_checks"][stage]["state"],"rendered")
+                self.assertIsInstance(result["workflow_checks"][stage]["mobile_overflow"],bool)
             self.assertEqual(result["search_index"]["status"], "indexed")
             self.assertGreater(result["search_index"]["leaves"], 0)
             self.assertGreater(result["stages"]["advisor"]["samples"][0]["dom_nodes"], 0)
@@ -130,3 +134,12 @@ class BrowserBenchmarkTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join()
+
+
+class PlanningRouteSelectionTests(unittest.TestCase):
+    def test_unavailable_workflows_are_not_reported_as_qualified(self):
+        from aruba_central.browser_benchmark import planning_routes
+        routes,checks=planning_routes({"results":{}})
+        self.assertEqual(len(routes),2)
+        self.assertEqual(checks["vlan_lifecycle"]["state"],"no_qualified_captured_context")
+        self.assertEqual(checks["captured_port_picker"]["state"],"no_qualified_captured_context")
