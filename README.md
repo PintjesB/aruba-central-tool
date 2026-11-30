@@ -492,7 +492,7 @@ Use `python -m aruba_central.live_workflow_acceptance --directory <workspace> --
 
 For the selected-client event check, add `--client-events` to the existing client picker command. It uses an independently observed stable site identity and preserves accepted client evidence if the optional event read fails. For migration-only acceptance, use `python -m aruba_central.live_plan_evidence --directory <workspace> --preview <private-exported-selection.json> --anonymous --output <new-anonymous-report.json>`. Both commands are read-only. Neither proves actual NAC authorization or production change safety.
 
-For bounded migration acceptance without manually exporting a preview, run `python -m aruba_central.live_plan_evidence --directory <workspace> --auto-vlan --anonymous --output <new-anonymous-report.json>`. The existing restricted VLAN candidate selector chooses one saved review proposal, then reconstructs its exact snapshot-bound selection. If no supported candidate exists, an anonymous blocker report is written before credentials or live requests. Automatic selection cannot produce a private plan, run postchange review or authorize writes; explicit preview mode remains available for a chosen migration.
+For bounded migration acceptance without manually exporting a preview, run `python -m aruba_central.live_plan_evidence --directory <workspace> --auto-vlan --anonymous --output <new-anonymous-report.json>`. The read-only VLAN selector chooses one exportable saved review proposal (including Library reuse), then reconstructs its exact snapshot-bound selection. Unlike the separate lab planner, it does not require a writable VLAN body; uncertain recipients and unsupported or unbounded collection families remain blocked. If no supported candidate exists, an anonymous blocker report is written before credentials or live requests. Automatic selection cannot produce a private plan, run postchange review or authorize writes; explicit preview mode remains available for a chosen migration.
 
 
 ### Live client event acceptance (2026-11-30)
@@ -501,3 +501,8 @@ The anonymous tenant diagnostic observed one client-scoped event with a unique e
 
 
 Use `python -m aruba_central.nac_enforcement_shape --directory <workspace> --output <new-anonymous-report.json>` to inspect saved policy enforcement structure offline. It exports fixed structural types, counts and known attribute-name categories only, not customer policy bodies, labels, arbitrary keys or values. No API requests are made.
+
+
+### Follow-up tenant evidence (2026-11-30)
+
+Offline NAC requalification recovered 14/14 RADIUS attributes across seven rule profiles: seven ATTR_ARUBA_ROLE and seven ATTR_POLICY_ACTION. Default enforcement remains missing for both policies, all seven wrappers contain one unsupported field, and policy collection completeness is unconfirmed. Extraction is live-capture validated, not a complete enforcement or authorization decision. Initial automatic migration selection stopped before any Central requests because the restricted lab-planner candidate filter found no supported saved candidate. Read-only review selection is distinct from lab write eligibility. No mutation was attempted.
