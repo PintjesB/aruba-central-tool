@@ -1,0 +1,74 @@
+# Roadmap acceptance register
+
+Reconciled 2026-11-30 against main and the recorded customer evidence. This register is a dependency view of the existing roadmap, **not a replacement for its acceptance criteria**. The original 162 milestones are retained. The register records the 31 open items individually, preserving their original text in the machine-readable companion. The ten gate groups deduplicate follow-up work, not acceptance. Closing a gate requires reviewing each linked item independently.
+
+## Implementation versus full acceptance
+
+| Measure | Count |
+|---|---:|
+| Original accepted | 131 / 162 |
+| Open: delivered in current supported scope | 3 |
+| Open: partial | 19 |
+| Open: external qualification only | 9 |
+| Distinct shared gate groups | 10 |
+
+Do not add the three implementation-delivered items to the accepted count. They still require the stated qualification. Partial does not imply a known percentage of completion. External does not establish that all desired software exists. No production authorization follows from this register.
+
+## Shared qualification gates
+
+| Gate | State | Next evidence | Linked original items |
+|---|---|---|---|
+| G01 Collection envelopes, keyed bodies and counts | needs_authoritative_evidence | Existing saved captures and bounded GETs show unqualified empty/partial responses. Qualify specific changed selectors or documented count contracts; no indiscriminate repeat. | R01, R04, R05, R07, R09, R24, R29, R30 |
+| G02 Tenant and membership authority | needs_authoritative_evidence | Documented authenticated tenant identifier and membership/authority semantics; exact region/serial continuity is not enough. | R02, R05, R18 |
+| G03 Inheritance, defaults, references and applicability | needs_authoritative_evidence | Family-specific contract and behavior evidence; use lab where state changes are needed. Do not equate body equality with behavior. | R03, R04, R09, R10, R13, R17, R19, R22, R26, R27 |
+| G04 Refreshed vendor catalog | blocked_vendor | New complete public sanitized catalog; compare against pinned revision and qualify useful candidates. | R07, R08, R09 |
+| G05 VLAN IGMP/MLD | blocked_access_or_contract | IGMP stream HTTP 403; Foundation switches, no documented MLD field. Revisit only when entitlement or source changes. | R06 |
+| G06 Isolated execution, mutation and rollback | blocked_lab | Owner has no isolated lab. Further executable adapters require authoritative contracts and an isolated environment; no production writes. | R03, R10, R11, R12, R13, R14, R15, R16, R22, R23, R26, R27, R31 |
+| G07 Policy and NAC decision semantics | needs_authoritative_evidence | Authoritative policy attachment, predicate/side-effect and actual rule-selection/authorization evidence; output attributes are not proof. | R04, R16, R17, R20, R22, R25, R28, R29 |
+| G08 Client detail identity | needs_authoritative_evidence | Exact individual client detail contract and identity-qualified result; existing scoped list/event evidence does not substitute. | R07, R16, R20, R24, R29 |
+| G09 Operational adapter counts and identities | needs_authoritative_evidence | Specific LAG and deployment issue envelopes and identity/count evidence; independently qualify each adapter. | R07, R13, R24, R30 |
+| G10 Operator report usability | needs_operator | Review the existing customer printable report and Excel output; confirm useful, readable and correct or report concrete defects. | R21 |
+
+## All open original milestones
+
+| ID | Original scope (short label) | Implementation | Delivered evidence | Remaining acceptance | Gates |
+|---|---|---|---|---|---|
+| R01 | Collection views | partial | Named adapter matrix, count/pagination guards (#814, #820, #824, #849) | Qualify each remaining view with authoritative counts, completeness and supported selectors. | G01 |
+| R02 | Membership and platform authority | partial | 61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850) | Resolve site collection null semantics, New/Classic authority and actual supported function/model/firmware. | G02 |
+| R03 | Inheritance and replacement | partial | Existing precedence and prospective comparisons (#838, #847) | Qualify remaining module cardinality, all scope levels and Library restoration with authoritative behavior evidence. | G03, G06 |
+| R04 | Module contracts | partial | 86 named adapters; 13,279 matching identities; module contract/reference register (#842, #845) | Qualify schemas, defaults, applicability, cardinality and reference completeness for every supported module. | G01, G03, G07 |
+| R05 | Snapshot continuity | delivered | Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849) | Authoritative tenant identity and verified continuity; retain scope/assignment completeness limits. | G02, G01 |
+| R06 | VLAN snooping | external | 29 VLAN stream candidates; HTTP 403; Foundation 6100 tier; no documented MLD stream field | Changed Central entitlement or supported contract for IGMP and MLD. | G05 |
+| R07 | Keyed and specialized reads | partial | Pinned catalog, keyed capture, scoped operational and firmware review; adapter budget ledger (#815, #833, #835) | Reconcile remaining documented operations and qualify response semantics without sensitive collection. | G01, G04, G08, G09 |
+| R08 | Refreshed vendor catalog | external | April catalog pinned; May–November change register; public revision checked November 29 | Obtain newer complete sanitized vendor collection when published, diff and qualify candidates in tenant. | G04 |
+| R09 | Expanded collection acceptance | partial | Real saved Deep report reconciled (#834); 7,137 expected views, 2,145 counted, 4,782 unqualified empty, 208 parsed uncounted, 2 partial | Fresh expanded tenant duration/rate/completeness and envelope, identity, reference and applicability qualification. | G01, G03, G04 |
+| R10 | Additional executable operations | partial | Private original-state review baseline (#852); limited VLAN lab adapter | Implement and independently qualify additional family write/inverse adapters and before/after evidence. | G06, G03 |
+| R11 | Fresh execution preflight | delivered | Existing VLAN executable path reconstructs from fresh capture and rejects stale plans; generic read-only preflight (#849, #850) | Qualify real preflight immediately before actual isolated execution; additional executable paths must inherit the gate. | G06 |
+| R12 | Approval and write engine | partial | Lab VLAN approval digest, journal, simulated failure handling (#853) | Additional write adapters, least privilege, live idempotence and phased failure qualification. | G06 |
+| R13 | Phased execution verification | partial | Lab creates/assignments before removal; exact simulated state and postchange guards (#849, #851, #852) | Verify real target coexistence and every affected device including operational behavior. | G06, G03, G09 |
+| R14 | Rollback operations | partial | Limited VLAN inverse engine and simulated source restoration/journal tests (#851, #853) | Prove live inverse operations and restoration for each supported workflow; no guarantee. | G06 |
+| R15 | Editing qualification | external | Production editing remains disabled; lab-only VLAN adapter | Mutation contracts, approval and rollback qualification before enabling editing. | G06 |
+| R16 | Actual client authorization | partial | Scoped client picker, reported role/VLAN and event observations, no matched-rule inference | Authoritative actual authorization and resultant behavior; separate write qualification for bulk administration. | G07, G08, G06 |
+| R17 | ACL and policy semantics | partial | Literal predicates, qualified service/group observations and action side-effect disclosure (#839); three sampled policies | Qualify additional criteria, resultant role-specific behavior and live reference/inheritance semantics. | G03, G07 |
+| R18 | Authoritative tenant identity | external | Conservative region/Global/common-serial guard is not tenant authority | Documented authenticated tenant identity and live continuity validation. | G02 |
+| R19 | Full prospective simulation | partial | Four ancestor levels and exact bounded objective differences (#838, #843, #847); 2/32 matching literal candidates | Full module-specific behavior and global optimization comparison beyond bounded literal evidence. | G03 |
+| R20 | Policy and NAC criteria | partial | Full literal condition inspection (#840), 11 occurrences in nine sampled contexts | Qualify supported operators, criteria and explicit operational evidence without inferred outcomes. | G07, G08 |
+| R21 | Professional exports and usability | delivered | Printable report and five-sheet XLSX generated on actual customer capture; 86 module rows and reconciled totals (#841, #844, #848) | Operator usability acceptance of the actual report and workbook, not another automated rerun. | G10 |
+| R22 | Migration mappings and policy enforcement | partial | Read-only migration mappings and exact policy predicate evidence | Additional mappings, actual attachment/enforcement, address-group semantics and authoritative authorization. | G03, G06, G07 |
+| R23 | Isolated lab execution | external | Restricted VLAN adapter and simulator tests; owner has no isolated lab | Real isolated execution and rollback qualification before any production changes. | G06 |
+| R24 | Live adapter acceptance | partial | Targeted switch/client/migration workflows exercised; incomplete counts and identity remain | Actual tenant response/count acceptance of all added live adapters. | G01, G08, G09 |
+| R25 | Rule selection and enforcement | external | Client event metadata and extra attributes; no actual matched rule established | Authoritative rule selection, authorization result and policy attachment/enforcement contract. | G07 |
+| R26 | Direct source Library migration | partial | Read-only direct-source readiness; VLAN lab adapter limited to supported cases | Implement and qualify direct source-scope Library and additional family-specific mutation/inverse operations in isolated lab. | G06, G03 |
+| R27 | Same-scope coexistence | external | Simulation and guarded recovery tests only | Actual local/shared coexistence and safe migration order in isolated lab. | G06, G03 |
+| R28 | NAC decision evidence | external | Literal rule candidates and observed outcome attributes remain separate | Authoritative Central decision evidence identifying actual matched rule. | G07 |
+| R29 | Client detail and individual evidence | partial | Scoped list and event qualified; keyed preflight five exact bodies matched | Separately qualify direct client detail identity, individual fresh observations and authoritative NAC event/rule. | G01, G07, G08 |
+| R30 | Local count and operational gaps | partial | Known empty/count and operational response gaps tracked | Independent count/identity acceptance for local empty, LAG and deployment issue responses. | G01, G09 |
+| R31 | Lab deployment and rollback | external | VLAN simulations, journal inspection and independent read-only postcheck | Isolated live deployment and restoration evidence. | G06 |
+
+## Closure order
+
+1. G10 is the immediate operator acceptance opportunity. The existing actual customer-snapshot report passed programmatic generation and reconciliation; only operator usability feedback remains for R21.
+2. For G01/G02/G03/G07/G08/G09, start with changed or previously unqualified authoritative contracts, not feature expansion or repeated unchanged probes. Use bounded read-only requests only when a specific gap can be resolved.
+3. G04/G05/G06 remain externally blocked. Do not run repetitive checks or implement broader executable operations against production to bypass these gates.
+
+Whenever an original item is accepted, update its original checkbox and the register together in one PR. Preserve other linked gates until their independent acceptance criteria are met. Never change the denominator to make progress appear larger.
