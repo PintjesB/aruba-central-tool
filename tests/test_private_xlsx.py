@@ -64,3 +64,14 @@ class PrivateXlsxTests(unittest.TestCase):
                 for filename in z.namelist():ET.fromstring(z.read(filename))
                 self.assertIn("Test project",z.read("xl/worksheets/sheet1.xml").decode())
                 self.assertIn("Prerequisites",z.read("xl/workbook.xml").decode())
+
+
+    def test_consistency_workbook_preserves_evidence_and_variant_membership(self):
+        from aruba_central.family_consistency import family_consistency
+        from aruba_central.private_xlsx import consistency_xlsx
+        report=family_consistency(fixture(),"ACCESS_SWITCH","layer2-vlan",keyword="10")
+        with zipfile.ZipFile(io.BytesIO(consistency_xlsx("capture.json","ACCESS_SWITCH","layer2-vlan",report,keyword="10"))) as z:
+            for name in z.namelist():ET.fromstring(z.read(name))
+            self.assertIn("Variant membership",z.read("xl/workbook.xml").decode())
+            self.assertIn("unqualified",z.read("xl/worksheets/sheet4.xml").decode())
+            self.assertIn("Current bounded window",z.read("xl/worksheets/sheet1.xml").decode())

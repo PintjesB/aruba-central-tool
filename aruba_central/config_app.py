@@ -1375,6 +1375,22 @@ def handler_for(workspace):
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if parsed.path == root+"consistency-xlsx":
+                    from .family_consistency import family_consistency
+                    from .private_xlsx import consistency_xlsx
+                    bundle=workspace.reviewed_snapshot(query["snapshot"])
+                    filters={k:query.get(k,"") for k in ("cohort","keyword")}
+                    report=family_consistency(bundle,query["persona"],query["module"],offset=int(query.get("offset","0")),**filters)
+                    data=consistency_xlsx(query["snapshot"],query["persona"],query["module"],report,**filters)
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    self.send_header("Content-Disposition",'attachment; filename="private-configuration-consistency.xlsx"')
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Content-Length",str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if parsed.path == root+"project-review-xlsx":
                     from .engineering_projects import list_projects
                     from .review_manifest import reconstruct_selection

@@ -120,3 +120,17 @@ def project_review_xlsx(project,plan):
                      ("Sources",["Proposal ID","Scope","Scope kind"],sources),
                      ("Recipients",["Proposal ID","Membership evidence","Device scope","Device name"],recipients),
                      ("Prerequisites",["Proposal ID","Function","Scope","Target family","Target","Field path","Evidence"],references)])
+
+
+def consistency_xlsx(snapshot,persona,module,report,*,cohort="",keyword=""):
+    profiles=[];variants=[];states=[]
+    for row in report["rows"]:
+        profiles.append([row["identity"],len(row["variants"]),row["states"].get("definition_observed",0)])
+        for i,group in enumerate(row["variants"],1):
+            for sid in group["devices"]:variants.append([row["identity"],i,sid])
+        for state,count in sorted(row["states"].items()):states.append([row["identity"],state,count])
+    return workbook([("Overview",["Field","Value"],[["Capture",snapshot],["Function",persona],["Family",module],["Cohort",cohort],["Identity search",keyword],["Known devices",report["devices"]],["Uncertain membership",report["uncertain_membership"]],["Matching identities",report["total"]],["Offset",report["offset"]],["Scope","Current bounded window; literal variants are not compliance verdicts"]]),
+                     ("Profiles",["Identity","Literal variants","Qualified devices"],profiles),
+                     ("Variant membership",["Identity","Variant","Device scope"],variants),
+                     ("Profile evidence",["Identity","Evidence state","Observations"],states),
+                     ("Collection coverage",["Collection state","Devices"],sorted(report["coverage"].items()))])
