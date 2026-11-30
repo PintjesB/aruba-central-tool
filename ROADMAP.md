@@ -281,3 +281,16 @@ Treat these as engineering workflows, not additional independent generic workben
 The UI redesign is deferred until functional acceptance. Read-only observations and simulated laboratory tests are not production authorization.
 
 - [x] One bounded anonymous live workflow qualification command for targeted device monitoring, optional client context, and explicit migration preflight (#729). Actual tenant acceptance is still pending.
+
+
+### Additional functional acceptance
+
+- [x] Exact captured inbound SVI policy attachment evidence (#731).
+- [x] Targeted WLAN and authentication dependency family support; pagination-aware count qualification (#732).
+- [x] Explicit direct source-scope Library VLAN readiness, without executable plan generation (#733).
+- [x] Targeted active configuration deployment issue observations for one selected device (#734).
+- [ ] Qualify actual same-scope local/shared coexistence and safe migration ordering in an isolated lab.
+- [ ] Qualify authoritative Central NAC authorization decision evidence; do not infer a matched rule from output attributes.
+
+- [x] Fresh selected-device policy flow investigation without stale definition fallback (#735).
+- [x] Anonymous deployment health qualification and explicit Library-only readiness selection (#736).

@@ -294,3 +294,10 @@ All ten implementation PRs passed CI and merged. All observations remain subject
 Actual tenant contract acceptance, authoritative enforcement and NAC matched-rule evidence, direct device-scope Library migration and further family-specific execution/rollback qualification remain outstanding.
 
 #729 adds the bounded anonymous live workflow diagnostic; CI passed and it merged. Live tenant results are not yet available.
+
+
+### Live engineering readiness extension
+
+#731–734 passed CI and merged. Existing policy analysis now identifies exact captured inbound SVI references. Targeted refresh supports wireless/access dependencies and per-device deployment issue retrieval. Explicit Library VLAN readiness is implemented; direct local/shared migration execution remains gated. No tenant calls or isolated lab tests were performed by CI.
+
+#735 and #736 passed CI and merged. Fresh flow review reuses targeted configuration collection; anonymous live qualification now includes deployment issue status. Full enforcement semantics remain unqualified.
