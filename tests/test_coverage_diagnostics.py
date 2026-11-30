@@ -399,7 +399,7 @@ class StructuredQualificationMatrixTests(unittest.TestCase):
         self.assertEqual(local["counted_empty"], 1)
         self.assertEqual(local["ambiguous_selector"], 1)
         self.assertEqual(local["missing_selector"], 1)
-        self.assertEqual(effective["parsed_uncounted"], 1)
+        self.assertEqual(effective["partial_collection"], 1)
         self.assertFalse(any(r["scope_kind"] == "site" for r in selected))
         self.assertEqual(sum(r.get("unexpected_observations", 0) for r in selected), 2)
         self.assertFalse(view_summary(read(pagination_status="request_failed"))["count_confirmed"])
