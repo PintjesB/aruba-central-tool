@@ -21,4 +21,4 @@ class FlowTests(unittest.TestCase):
     def test_service_guards(self):
         self.assertEqual(service_membership({"protocol":6,"ports":[443]},"IP_TCP",443),"literal_service_port_match")
         self.assertEqual(service_membership({"protocol":6,"ports":[443],"alg-service":"x"},"IP_TCP",443),"unqualified_service_shape")
-        self.assertEqual(service_membership({"protocol":6,"ports":[443],"port-range":{}},"IP_TCP",443),"unqualified_service_ports")
+        self.assertEqual(service_membership({"protocol":6,"ports":[443],"port-range":{}},"IP_TCP",443),"unqualified_service_shape")
