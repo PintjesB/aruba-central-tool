@@ -39,7 +39,7 @@ def target_scope(entries,persona,scope):
         raise ValueError("Device identity ambiguous")
     return matches[0],serial
 
-def targeted_review(client,bundle,persona,scope,modules,*,vlan=None,budget=150,discover=qualified_scopes,operational=False):
+def targeted_review(client,bundle,persona,scope,modules,*,vlan=None,budget=150,discover=qualified_scopes,operational=False,deployment_health=False):
     if type(budget) is not int or not 20<=budget<=500 or not isinstance(scope,str) or not scope.isascii() or not scope.isdigit():
         raise ValueError("Invalid scope or GET budget")
     if not isinstance(modules,(tuple,list)) or not 1<=len(modules)<=12 or len(set(modules))!=len(modules):
@@ -87,9 +87,13 @@ def targeted_review(client,bundle,persona,scope,modules,*,vlan=None,budget=150,d
         from .switch_operational_review import monitor_switch,correlate_switch
         switch_monitoring=monitor_switch(reader,current.get("metadata") or {})
         switch_monitoring["correlation"]=correlate_switch(records,switch_monitoring)
+    issue_evidence=None
+    if deployment_health:
+        from .targeted_deployment_health import active_issue_review
+        issue_evidence=active_issue_review(reader,bundle,current.get("metadata") or {})
     return {"schema":1,"kind":"private_targeted_device_review","persona":persona,"scope":scope,
             "started_at":started,"finished_at":datetime.now(timezone.utc).isoformat(),"baseline_capture_time":bundle.get("captured_at"),
-            "records":records,"vlan":vlan,"monitoring":monitoring,"membership_correlation":membership,"switch_monitoring":switch_monitoring,"logical_get_attempts":reader.attempted,
+            "records":records,"vlan":vlan,"monitoring":monitoring,"membership_correlation":membership,"switch_monitoring":switch_monitoring,"deployment_issue_evidence":issue_evidence,"logical_get_attempts":reader.attempted,
             "get_budget":budget,"budget_exhausted":reader.exhausted,
             "tenant_identity_authoritative":False,"complete_snapshot":False,"central_mutations":0,"safe_to_apply":False}
 
@@ -101,6 +105,7 @@ def main():
     parser.add_argument("--scope",required=True)
     parser.add_argument("--module",choices=MODULES,action="append",required=True)
     parser.add_argument("--vlan")
+    parser.add_argument("--deployment-health",action="store_true",help="Read active configuration deployment issues for the selected serial")
     parser.add_argument("--operational",action="store_true",help="Collect bounded switch interface and LAG monitoring")
     parser.add_argument("--get-budget",type=int,default=150)
     parser.add_argument("--output",type=Path,required=True)
@@ -120,7 +125,7 @@ def main():
         client_id=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,client_id,secret)
-        report=targeted_review(client,bundle,args.persona,args.scope,args.module,vlan=args.vlan,budget=args.get_budget,operational=args.operational)
+        report=targeted_review(client,bundle,args.persona,args.scope,args.module,vlan=args.vlan,budget=args.get_budget,operational=args.operational,deployment_health=args.deployment_health)
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Saved capture changed")
         write_private(args.output,report)
         print("Private targeted device review saved; no full snapshot or production changes.")
