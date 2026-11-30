@@ -82,14 +82,18 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
         e=index.target(persona,scope,module,name)
         row={"module":module,"identity":name,"state":e["state"]}
         if e["state"]=="definition_observed":
-            if module=="net-services":row["destination_port_membership"]=service_membership(e["body"],protocol,destination_port)
+            if module=="net-services":
+                if tuple(path[3:])==("condition","services","net-service"):
+                    row["destination_port_membership"]=service_membership(e["body"],protocol,destination_port)
+                else:row["destination_port_membership"]="not_evaluated"
             if module=="net-groups":
                 exclusion=e["body"].get("exclude")
                 if isinstance(exclusion,str) and exclusion:
                     row["excluded_group"]={"identity":exclusion,"state":index.target(persona,scope,module,exclusion)["state"]}
-                relative=path[4:]
-                if tuple(relative) in (("source","role-options","net-group"),("destination","role-options","net-group")):
-                    row["membership"]=group_membership(index,persona,scope,name,source_ip if relative[0]=="source" else destination_ip)
+                relative=tuple(path[3:])
+                if relative in (("condition","source","role-options","net-group"),("condition","destination","role-options","net-group")):
+                    row["address_axis"]=relative[1]
+                    row["membership"]=group_membership(index,persona,scope,name,source_ip if relative[1]=="source" else destination_ip)
                 else:row["membership"]="not_evaluated"
         return row
     references={}
@@ -111,6 +115,11 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
         result["rows"].append({"index":rule_index,"position":positions[rule_index],"status":state,"references":references.get(rule_index,[]),
                                "action":rule.get("action") if isinstance(rule,dict) else None})
     result["counts"]=dict(Counter(r["status"] for r in result["rows"]))
+    # These are observed literal candidates, not an inferred first-match rule.
+    result["literal_candidate_positions"]=[r["position"] for r in result["rows"] if r["status"]=="literal_candidate_match"]
+    result["unqualified_predicate_positions"]=[r["position"] for r in result["rows"] if r["status"]=="predicate_unqualified"]
+    result["component_counts"]=dict(Counter(ref[k] for r in result["rows"] for ref in r["references"]
+        for k in ("destination_port_membership","membership") if k in ref))
     result["role_evidence"]={role:index.target(persona,scope,"roles",role)["state"] for role in (source_role,destination_role)}
     result["configured_attachments"]=inbound_attachments(index,persona,scope,identity)
     result["attachment_verified"]=False
