@@ -71,3 +71,14 @@ class CoverageNavigationTests(unittest.TestCase):
             self.assertIn("Partial collection: 1", html)
             self.assertIn("Device-only Library exclusions", html)
             self.assertIn("1 matching rows", html)
+
+
+    def test_unavailable_evidence_register_is_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(fixture()))
+            html = Workspace(directory).coverage({"snapshot": name})
+            self.assertIn('href="#coverage-unavailable"', html)
+            self.assertIn("Known unavailable evidence", html)
+            self.assertIn("Authoritative tenant identity", html)
+            self.assertIn("qualification backlog, separate from this snapshot", html)
