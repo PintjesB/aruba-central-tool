@@ -34,7 +34,7 @@ def collection_view(workspace,query,document=None):
                 if previous not in dict(choices):raise ValueError("Unknown comparison capture")
                 from .audit_collection_history import compare_collection
                 report=compare_collection(Workspace(workspace.directory).reviewed_snapshot(previous),bundle,document,confirmed=True)
-                body+='<p>Literal outcome changes only; unpaired, missing and unqualified observations remain separate.</p>'+table(("Rule","Earlier state","Current state","Same outcome","Changed outcome","Unqualified"),[tr(e(r["name"]),e(pretty(r["before_state"])),e(pretty(r["after_state"])),str(r["transitions"].get("same_literal_outcome",0)),str(r["transitions"].get("literal_outcome_changed",0)),str(r["transitions"].get("comparison_unqualified",0))) for r in report["rules"]])
+                body+='<p>Literal outcome changes only; unpaired, missing and unqualified observations remain separate.</p>'+table(("Rule","Earlier state","Current state","Match to difference","Difference to match","Unqualified"),[tr(e(r["name"]),e(pretty(r["before_state"])),e(pretty(r["after_state"])),str(r["directions"].get("match_to_difference",0)),str(r["directions"].get("difference_to_match",0)),str(r["transitions"].get("comparison_unqualified",0))) for r in report["rules"]])
                 for rule,result in zip(document["rules"],report["rules"]):
                     rows=[r for r in result["rows"] if r["state"]!="same_literal_outcome"]
                     if not rows:continue
@@ -44,7 +44,7 @@ def collection_view(workspace,query,document=None):
                         if obs is None:return "Unavailable"
                         href=url(root,"report",snapshot=capture,persona=rule["persona"],module=rule["module"],scope=row["scope"],identity=row["identity"],view="all")
                         return f'<a href="{href}">{e(pretty(obs["status"]))}</a>'
-                    body+=table(("Scope / profile","Earlier","Current","Comparison"),[tr(e(row["scope"]+" / "+row["identity"]),evidence_link(row,"before",previous),evidence_link(row,"after",name),e(pretty(row["reason"] or row["state"]))) for row in rows[:30]])
+                    body+=table(("Scope / profile","Earlier","Current","Comparison"),[tr(e(row["scope"]+" / "+row["identity"]),evidence_link(row,"before",previous),evidence_link(row,"after",name),e(pretty(row["reason"] or row["direction"]))) for row in rows[:30]])
                     if len(rows)>30:body+='<p>Full bounded transitions are available in the private history export.</p>'
                     body+='</details>'
                 body+=private_export("private-audit-history",{"before":previous,"after":name,"report":report})
