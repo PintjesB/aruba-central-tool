@@ -40,3 +40,13 @@ class RoleACLFlowTests(unittest.TestCase):
         self.assertFalse(result["resultant_action_verified"])
         result=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="2001:db8::/64")
         self.assertFalse(result["query_family_matches"])
+
+
+    def test_ipv6_coverage_is_collapsed_without_enumerating_addresses(self):
+        rule={"position":1,"src-role":"guest","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv6-subnet-address":"2001:db8::","ipv6-prefix":65}}
+        second={**rule,"position":2,"destination":{**rule["destination"],"ipv6-subnet-address":"2001:db8:0:0:8000::"}}
+        bundle={"results":{},"library":{"modules":{"role-acls":{"status":"list_parsed","profiles":{"acl":{"acl-type":"ACL_IPV6","rules":[rule,second]}}}}}}
+        result=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="2001:db8::/64")
+        self.assertEqual(result["literal_coverage"]["PERMIT"]["prefixes"],["2001:db8::/64"])
+        self.assertEqual(result["literal_coverage"]["PERMIT"]["addresses"],2**64)
+        self.assertFalse(result["resultant_action_verified"])
