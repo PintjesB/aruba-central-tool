@@ -42,6 +42,19 @@ def group_membership(index,persona,scope,name,address):
     return "literal_group_member" if included else "literal_group_nonmember"
 
 
+def inbound_attachments(index,persona,scope,identity):
+    """Documented SVI inbound policy reference, not runtime attachment."""
+    from .standard_evidence import collection_count_qualified
+    view=index.view(persona,scope,"vlan-interfaces")
+    rows=[]
+    if persona!="Library" and view.get("status")=="list_parsed":
+        for sid in sorted(view.get("profiles",{})):
+            item=index.target(persona,scope,"vlan-interfaces",sid)
+            if item["state"]=="definition_observed" and item["body"].get("ip-access-group-in")==identity:
+                rows.append({"module":"vlan-interfaces","identity":sid,"direction":"inbound","field":"ip-access-group-in"})
+    return {"rows":rows,"collection_count_confirmed":collection_count_qualified(view),
+            "operational_attachment_verified":False,"complete":False}
+
 def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,protocol,source_port,destination_port,established=None,source_ip=None,destination_ip=None):
     if protocol not in ("IP_TCP","IP_UDP") or not source_role or not destination_role:
         raise ValueError("Choose explicit source/destination roles and protocol")
@@ -99,5 +112,6 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
                                "action":rule.get("action") if isinstance(rule,dict) else None})
     result["counts"]=dict(Counter(r["status"] for r in result["rows"]))
     result["role_evidence"]={role:index.target(persona,scope,"roles",role)["state"] for role in (source_role,destination_role)}
+    result["configured_attachments"]=inbound_attachments(index,persona,scope,identity)
     result["attachment_verified"]=False
     return result

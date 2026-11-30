@@ -40,3 +40,15 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(group_membership(DestinationEvidence(bundle),"Library","","root","192.0.2.200"),"exclusion_unqualified")
         root.pop("invert")
         self.assertEqual(group_membership(DestinationEvidence(bundle),"Library","","root","192.0.2.200"),"group_settings_unqualified")
+
+
+    def test_captured_inbound_policy_attachment_is_not_runtime_binding(self):
+        from aruba_central.policy_flow_review import inbound_attachments
+        from aruba_central.destination_review import DestinationEvidence
+        profiles={"20":{"id":"20","ip-access-group-in":"p"},"30":{"id":"30","ip-access-group-in":"other"}}
+        bundle={"results":{"ACCESS_SWITCH":{"scopes":[{"id":"3","kind":"device"}],"modules":{
+            "vlan-interfaces":{"scope_results":[{"scope":"3","effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":profiles}}]}}}}}
+        result=inbound_attachments(DestinationEvidence(bundle),"ACCESS_SWITCH","3","p")
+        self.assertEqual([r["identity"] for r in result["rows"]],["20"])
+        self.assertTrue(result["collection_count_confirmed"])
+        self.assertFalse(result["operational_attachment_verified"])
