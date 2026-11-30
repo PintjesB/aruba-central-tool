@@ -175,7 +175,18 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
             "captured_at":datetime.now(timezone.utc).isoformat(),"configuration_capture_time":bundle.get("captured_at"),
             "central_mutations":0,"authorization_decision_verified":False,"same_tenant_authoritative":False}
     report["monitoring"]=read_client_details(client,normalized)
-    if lookup_scope is not None and report["monitoring"].get("http_error")==404:
+    # Preserve the primary not-found evidence if the alternate encoding
+    # is rejected as malformed. Never bypass a later permission, throttling
+    # or service failure.
+    monitoring=report["monitoring"]
+    selector_rejections=[a["http_status"] for a in monitoring.get("attempts",[])]
+    fallback_allowed=(monitoring["status"]=="request_rejected"
+                      and monitoring.get("http_error") in (400,404)
+                      and 404 in selector_rejections
+                      and all(status in (400,404) for status in selector_rejections))
+    if lookup_scope is not None:
+        report["scoped_lookup"]={"status":"not_needed" if monitoring["status"]=="exact_client_observed" else "detail_failure_not_eligible"}
+    if lookup_scope is not None and fallback_allowed:
         persona,sid=lookup_scope
         from .targeted_device_review import target_scope
         _,saved_serial=target_scope(bundle["results"],persona,sid)
