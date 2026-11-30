@@ -299,3 +299,5 @@ Actual tenant contract acceptance, authoritative enforcement and NAC matched-rul
 ### Live engineering readiness extension
 
 #731–734 passed CI and merged. Existing policy analysis now identifies exact captured inbound SVI references. Targeted refresh supports wireless/access dependencies and per-device deployment issue retrieval. Explicit Library VLAN readiness is implemented; direct local/shared migration execution remains gated. No tenant calls or isolated lab tests were performed by CI.
+
+#735 and #736 passed CI and merged. Fresh flow review reuses targeted configuration collection; anonymous live qualification now includes deployment issue status. Full enforcement semantics remain unqualified.
