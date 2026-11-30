@@ -169,3 +169,20 @@ class AssignmentPlanTests(unittest.TestCase):
                          {"desired": "count_confirmed_absent", "other": "other_atomic_identity_observed",
                           "direct": "individual_evidence_conflict"})
         self.assertFalse(result["safe_to_apply"])
+
+
+    def test_conflicting_assignment_rows_retained_as_explicit_review_evidence(self):
+        bundle=self.fixture()
+        row=next(r for r in bundle["library"]["assignments"]["rows"]
+                 if r.get("scope-id")=="6" and r.get("profile-instance")=="30")
+        bundle["library"]["assignments"]["rows"].append({**row,"additional-field":"contradiction"})
+        report=assignment_plan_preview(bundle,"ACCESS_SWITCH","layer2-vlan","30",["6"])
+        self.assertIn(["6","ACCESS_SWITCH","layer2-vlan","30"],report["conflicting_assignment_identities"])
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            html=Workspace(directory).assignments({"snapshot":name,"mode":"plan","persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"30","scope_ids":"6"})
+            self.assertIn("Conflicting assignment records",html)
+        self.assertFalse(report["assignment_completeness"])
+        self.assertFalse(report["safe_to_apply"])

@@ -114,6 +114,11 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
            str(row["known_members"]), str(row["unknown_members"]),
            f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=module, identity=identity, scope=row["scope"])}">Observed assignments</a>')
         for row in result["targets"]], search=True) + '</section>'
+    if result["conflicting_assignment_identities"]:
+        body += '<section class="review-decision"><h2>Conflicting assignment records</h2><p>Multiple different bodies share the same exact assignment identity. Observed placement does not establish a qualified assignment; resolve the contradiction before further review.</p>'+table(
+            ("Scope","Function","Module","Profile"),[
+                tr(e(names.get(sid,sid)),e(persona_label(function)),e(module_label(resource)),e(profile))
+                for sid,function,resource,profile in result["conflicting_assignment_identities"]])+'</section>'
     if result["library_individual_conflict"]:
         body += '<section class="review-decision"><strong>Library collection and individual profile evidence disagree.</strong> Review before planning a change.</section>'
     body += '<section><h2>Recipient review</h2><p>Matching bodies do not prove assignment source. Multiple destinations or existing atomic-module profiles require precedence review.</p>' + table(

@@ -33,11 +33,20 @@ def scope_signature(scopes):
     if not serials or not all(serials) or len(serials)!=len(set(serials)):
         raise ValueError("Unqualified device identities")
     return {"scopes":sorted((str(s["id"]),s["kind"],health_serial(s.get("metadata")) if s["kind"]=="device" else None) for s in scopes),
-            "membership":scope_memberships(scopes)}
+            "membership":scope_memberships(scopes),
+            "literal_scope_metadata": [
+                (str(s["id"]), {k: (s.get("metadata") or {})[k] for k in
+                    ("id","siteId","deviceGroupId","collectionId","deviceFunction","model","firmwareVersion","isProvisioned","deployment")
+                    if k in (s.get("metadata") or {})})
+                for s in sorted(scopes,key=lambda s:str(s["id"]))]}
 
 def normalized_view(view):
     if not collection_count_qualified(view):
         return {"qualified":False,"status":view.get("status","not_collected")}
+    profiles=view.get("profiles")
+    if not isinstance(profiles,dict) or any(not isinstance(k,str) or not k or not isinstance(v,dict)
+                                          for k,v in profiles.items()):
+        return {"qualified":False,"status":"schema_unresolved"}
     return {"qualified":True,"profiles":{k:profile_body(v) for k,v in view["profiles"].items()},
             "sources":{k:{a:v["@"][a] for a in ("aruba-annotation:object_type","aruba-annotation:inherited","aruba-annotation:scope_id","aruba-annotation:device_function","aruba-annotation:is_default") if a in v["@"]} for k,v in view["profiles"].items() if isinstance(v.get("@"),dict)}}
 
@@ -72,7 +81,7 @@ def selected_families(plan):
 
 def collection_state(view):
     """Fixed evidence categories, never arbitrary response or error text."""
-    if collection_count_qualified(view):return "count_qualified"
+    if collection_count_qualified(view):return "count_qualified" if normalized_view(view)["qualified"] else "schema_unresolved"
     status=view.get("status","not_collected")
     if status=="list_parsed":
         return "pagination_unqualified" if view.get("pagination_status") not in (None,"complete","pagination_exhausted") else "count_unconfirmed"
@@ -278,6 +287,8 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
         identity=CONFIG_MODULES[module][0]
         old=bundle["results"][persona]["modules"].get(module,{}).get("scope_results",[])
         for scope in scopes[persona]:
+            if CONFIG_MODULES[module][2] and scope["kind"]!="device":
+                continue
             sid=str(scope["id"])
             if not sid.isascii() or not sid.isdigit():raise PreflightBlocked("scope_selector_unqualified",reader)
             previous=[r for r in old if str(r["scope"])==sid]
@@ -298,7 +309,7 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
                     "baseline_collection_state":collection_state(saved),"fresh_collection_state":collection_state(new),
                     "positive_profile_comparison":positive_profile_comparison(saved,new),
                     "collection_gap_reason":collection_gap_reason(saved,new)})
-    for module in sorted({m for _,m in families if m in CONFIG_MODULES}):
+    for module in sorted({m for _,m in families if m in CONFIG_MODULES and not CONFIG_MODULES[m][2]}):
         if reader.exhausted:
             observations.append({"persona":"Library","module":module,"status":"budget_exhausted"})
             continue
@@ -361,12 +372,31 @@ def postchange_review(bundle,plan,evidence):
             raise ValueError("Scope continuity changed")
         after["results"][persona]={"scopes":deepcopy(bundle["results"][persona]["scopes"]),"modules":{}}
     entries={}
+    seen=set()
     for row in evidence["observations"]:
         if "fresh" not in row:continue
         persona,module,side=row["persona"],row["module"],row["side"]
+        sid=row.get("scope","")
+        key=(persona,module,sid,side)
+        if key in seen:
+            raise ValueError("Duplicate fresh collection observation")
+        seen.add(key)
+        if persona=="Library":
+            if side!="library" or sid:
+                raise ValueError("Invalid Library observation")
+        elif (persona not in after["results"] or side not in ("local","effective")
+              or sum(str(s["id"])==sid for s in after["results"][persona]["scopes"])!=1):
+            raise ValueError("Unbound fresh scope observation")
+        if module not in CONFIG_MODULES:
+            raise ValueError("Unknown fresh configuration family")
         fresh=row["fresh"]
         view={"status":"not_collected","profiles":{},"count_confirmed":False}
-        if fresh["qualified"]:
+        if fresh["qualified"] is True:
+            if (not isinstance(fresh.get("profiles"),dict) or not isinstance(fresh.get("sources"),dict)
+                    or any(not isinstance(body,dict) for body in fresh["profiles"].values())
+                    or not set(fresh["sources"]) <= set(fresh["profiles"])
+                    or any(not isinstance(ann,dict) for ann in fresh["sources"].values())):
+                raise ValueError("Invalid qualified fresh collection")
             view={"status":"list_parsed","count_confirmed":True,"profiles":{
                 identity:{**body,**({"@":fresh["sources"][identity]} if identity in fresh["sources"] else {})}
                 for identity,body in fresh["profiles"].items()}}

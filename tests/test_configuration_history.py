@@ -231,3 +231,14 @@ class StandardsEvidenceQualificationTests(unittest.TestCase):
         result = reference_compliance(bundle, "ACCESS_SWITCH", "layer2-vlan", "3", "4")
         self.assertFalse(result["reference_count_confirmed"])
         self.assertEqual(result["findings"][0]["status"], "verification_required")
+
+
+class DefaultAnnotationDriftTests(unittest.TestCase):
+    def test_default_annotation_change_is_source_drift(self):
+        from aruba_central.configuration_history import view_changes
+        def view(value):
+            return {"status":"list_parsed","count_confirmed":True,"profiles":{
+                "x":{"name":"x","@":{"aruba-annotation:is_default":value}}}}
+        rows=view_changes(view(False),view(True))
+        self.assertEqual(rows[0]["status"],"source_changed")
+        self.assertTrue(rows[0]["source_fields"])

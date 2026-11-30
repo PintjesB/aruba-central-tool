@@ -358,3 +358,38 @@ class LivePlanEvidenceTests(unittest.TestCase):
             "get_attempts":1,"budget_exhausted":False,"positive_assignment_comparison":{**result,"private":"PRIVATE"}})
         self.assertEqual(report["positive_assignment_comparison"]["different_bodies"],1)
         self.assertNotIn("PRIVATE",json.dumps(report))
+
+
+    def test_literal_scope_metadata_changes_are_not_hidden_by_unresolved_membership(self):
+        from copy import deepcopy
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"device","metadata":{"serialNumber":"S","model":"6100"}}]
+        for field,value in (("collectionId",None),("firmwareVersion","new"),("model","6200")):
+            after=deepcopy(scopes)
+            after[1]["metadata"][field]=value
+            self.assertNotEqual(scope_signature(scopes),scope_signature(after))
+
+    def test_malformed_counted_collection_does_not_qualify(self):
+        for profiles in ([],{"a":None},{"":{}},{1:{}}):
+            view={"status":"list_parsed","count_confirmed":True,"profiles":profiles}
+            self.assertEqual(compare_read(view,view),"collection_unqualified")
+            from aruba_central.live_plan_evidence import collection_state
+            self.assertEqual(collection_state(view),"schema_unresolved")
+
+    def test_duplicate_and_unbound_fresh_observations_rejected(self):
+        from aruba_central.live_plan_evidence import postchange_review,normalized_view
+        from test_consolidation import fixture
+        bundle=fixture()
+        scopes=bundle["results"]["ACCESS_SWITCH"]["scopes"]
+        for scope in scopes:
+            if scope["kind"]=="device":
+                scope["metadata"]={"serialNumber":scope["id"]}
+        row={"persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan","side":"local",
+             "fresh":normalized_view({"status":"list_parsed","count_confirmed":True,"profiles":{}})}
+        report={"selection_manifest":{},"scope_signatures":{"ACCESS_SWITCH":scope_signature(scopes)},
+                "observations":[row,dict(row)],"fresh_assignments":[],"fresh_assignment_qualified":True,
+                "budget_exhausted":False}
+        with self.assertRaisesRegex(ValueError,"Duplicate fresh"):
+            postchange_review(bundle,{"selection_manifest":{},"recommendations":[]},report)
+        report["observations"]=[{**row,"scope":"999"}]
+        with self.assertRaisesRegex(ValueError,"Unbound fresh"):
+            postchange_review(bundle,{"selection_manifest":{},"recommendations":[]},report)
