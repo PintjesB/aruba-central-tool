@@ -181,3 +181,23 @@ class VlanReviewQualificationTests(unittest.TestCase):
             self.assertNotIn("PRIVATE",json.dumps(report))
             self.assertFalse(report["coexistence_verified"])
             write.assert_not_called()
+
+
+    def test_library_readiness_does_not_accept_ancestor_promotion(self):
+        import tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        from aruba_central.review_dispositions import snapshot_binding
+        from aruba_central.vlan_review_qualification import inspect_workspace
+        from test_consolidation import fixture
+        with tempfile.TemporaryDirectory() as tmp:
+            name="config-audit-example.json"
+            (Path(tmp)/name).write_text(json.dumps(fixture()))
+            workspace=Workspace(tmp)
+            manifest={"schema":1,"kind":"consolidation_selection","snapshot":name,
+                      "snapshot_binding":snapshot_binding(workspace,name,workspace.reviewed_snapshot(name)),
+                      "selections":[{"id":self.finding()["id"],"destination":"2"}]}
+            with patch("aruba_central.config_app.Workspace.consolidation_snapshot",return_value=[self.finding()]),patch("aruba_central.vlan_review_qualification.reconstruct_selection",return_value={"selection_manifest":manifest}):
+                report,context=inspect_workspace(tmp,selection_manifest=manifest,include_library=True)
+                self.assertEqual(report["status"],"selected_proposal_not_supported")
+                self.assertIsNone(context[4])
