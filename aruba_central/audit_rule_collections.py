@@ -59,3 +59,35 @@ def compose_collections(documents,name):
     result=validate_collection({"schema":1,"kind":"configuration_audit_rules","name":name,"rules":rules})
     if len(json.dumps(result,ensure_ascii=False,allow_nan=False).encode("utf-8"))>16000:raise ValueError("Combined collection too large")
     return result
+
+
+def rebind_collection(bundle,document,mappings,name):
+    """Create a new review collection from explicit per-rule target mappings."""
+    from copy import deepcopy
+    import json
+    validate_collection(document)
+    if not isinstance(mappings,dict) or set(mappings)!={r["name"] for r in document["rules"]}:
+        raise ValueError("Map every rule explicitly")
+    rules=[]
+    for original in document["rules"]:
+        mapping=mappings[original["name"]]
+        if not isinstance(mapping,dict) or set(mapping)!={"persona","scope","identity"}:
+            raise ValueError("Choose exact target selectors")
+        persona,scope,identity=(mapping[k] for k in ("persona","scope","identity"))
+        if not all(isinstance(v,str) for v in (persona,scope,identity)):
+            raise ValueError("Invalid target selectors")
+        entry=bundle["results"].get(persona)
+        if not entry or original["module"] not in entry["modules"]:
+            raise ValueError("Target family not collected")
+        if scope and sum(s["id"]==scope for s in entry["scopes"])!=1:
+            raise ValueError("Target scope absent or ambiguous")
+        rule=deepcopy(original)
+        rule["persona"]=persona
+        for key,value in (("scope",scope),("identity",identity)):
+            rule.pop(key,None)
+            if value:rule[key]=value
+        rules.append(rule)
+    result=validate_collection({"schema":1,"kind":"configuration_audit_rules","name":name,"rules":rules})
+    if len(json.dumps(result,ensure_ascii=False,allow_nan=False).encode("utf-8"))>16000:
+        raise ValueError("Rebound collection too large")
+    return result

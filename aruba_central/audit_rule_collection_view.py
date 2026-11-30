@@ -1,6 +1,6 @@
 """Reusable JSON rule collection editor and bounded evaluation."""
 import json
-from .audit_rule_collections import evaluate_collection,compose_collections
+from .audit_rule_collections import evaluate_collection,compose_collections,rebind_collection
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,metrics
 from .history_view import private_export
@@ -28,6 +28,32 @@ def collection_view(workspace,query,document=None):
         if len(set(ids))!=len(ids):raise ValueError("Select distinct saved collections")
         document=compose_collections([read_collection(workspace.directory,i) for i in ids],query.get("combined_name","Combined review"))
         saved=""
+    if saved and document is not None and query.get("rebind")=="preview":
+        if query.get("rebind_confirmed")!="yes":raise ValueError("Confirm explicit target mapping")
+        mappings={}
+        for i,rule in enumerate(document["rules"]):
+            persona=query.get(f"target_persona_{i}")
+            scope=query.get(f"target_scope_{i}")
+            identity=query.get(f"target_identity_{i}","")
+            if scope=="all":scope=""
+            if query.get(f"identity_mode_{i}")=="all":identity=""
+            elif query.get(f"identity_mode_{i}")!="exact" or not identity.strip():
+                raise ValueError("Choose exact target identity or all profiles")
+            mappings[rule["name"]]={"persona":persona,"scope":scope,"identity":identity}
+        document=rebind_collection(bundle,document,mappings,query.get("rebind_name","Rebound collection"))
+        saved=""
+        body+='<p class="note">Rebound review prepared. Evaluate the new selectors and save a separate local copy if desired. The original is unchanged.</p>'
+    if saved and document is not None:
+        body+=f'<section><h2>Reuse in this customer workspace</h2><p>Explicitly select target function, scope and profile for every rule. No scope names are automatically mapped.</p><form method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="collection_id" value="{e(saved)}"><input type="hidden" name="rebind" value="preview">'
+        body+='<label>New collection name<input name="rebind_name" value="Rebound collection" maxlength="100" required></label>'
+        for i,rule in enumerate(document["rules"]):
+            functions=[p for p,entry in sorted(bundle["results"].items()) if rule["module"] in entry["modules"]]
+            body+='<fieldset><legend>'+e(rule["name"])+'</legend><p class="muted">'+e(rule["module"])+' · original scope '+e(rule.get("scope","All"))+' · original identity '+e(rule.get("identity","All"))+'</p>'
+            body+=select(f"target_persona_{i}",[("","Choose target function")]+[(p,p) for p in functions],"","Function")
+            body+=f'<label>Target scope ID or all<input name="target_scope_{i}" maxlength="256" required></label>'
+            body+=select(f"identity_mode_{i}",[("","Choose identity mode"),("exact","Exact identity"),("all","All profiles")],"","Profile selection")
+            body+=f'<label>Exact profile identity<input name="target_identity_{i}" maxlength="256"></label></fieldset>'
+        body+='<label><span><input type="checkbox" name="rebind_confirmed" value="yes" required> Confirm every target mapping</span></label><button>Preview rebound collection</button></form></section>'
     payload=json.dumps(document if document is not None else EXAMPLE,ensure_ascii=False)
     body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
         tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True)+'</section>'
