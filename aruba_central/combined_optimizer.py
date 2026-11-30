@@ -75,6 +75,35 @@ def compare_objectives(workspace,name,bundle,*,allow_additional=False,limit=20,p
     return scenarios
 
 
+def objective_selection_differences(scenarios):
+    """Compare exact proposal destinations, not human labels or global optimality."""
+    from .placement_optimizer import OBJECTIVES
+    selections = {}
+    labels = {}
+    for objective in OBJECTIVES:
+        scenario = scenarios[objective]
+        manifest = scenario.get("manifest")
+        rows = manifest["selections"] if manifest is not None else []
+        ids = [row["id"] for row in rows]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Ambiguous objective selection")
+        selections[objective] = {row["id"]: row["destination"] for row in rows}
+        for row in scenario["selected"]:
+            labels[row["id"]] = {"module":row["module"],"identity":row["identity"],"persona":row["persona"]}
+    result = []
+    for identity in sorted(set().union(*(set(s) for s in selections.values()))):
+        cells = [{"objective":objective,"selected":identity in selections[objective],
+                  "destination":selections[objective].get(identity)} for objective in OBJECTIVES]
+        if all(c["selected"] for c in cells) and len({c["destination"] for c in cells})==1:
+            state = "same_exact_selection"
+        elif not all(c["selected"] for c in cells):
+            state = "different_proposal_selection"
+        else:
+            state = "different_exact_destination"
+        result.append({"id":identity,**labels[identity],"state":state,"objectives":cells})
+    return {"rows":result,"global_optimum_verified":False,"safe_to_apply":False}
+
+
 def bounded_scenarios(workspace,name,bundle,ranked,manifest,*,objective,limit,alternative_limit,allow_additional,search_width,validation_budget):
     """Keep multiple independently validated paths, including skip alternatives.
 
