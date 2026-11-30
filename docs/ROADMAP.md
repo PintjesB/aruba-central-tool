@@ -4,6 +4,10 @@
 
 Reduce configuration duplication and unnecessary scope overrides in New Central while preserving the intended effective configuration and network behavior. Prioritize workflows that save engineering time on existing customer deployments. Read-only analysis must remain useful even when some profile types are unqualified.
 
+## Acceptance and progress
+
+The original roadmap remains the authoritative full-acceptance count. See [the acceptance register](ROADMAP_ACCEPTANCE.md) for all 31 open milestones, separately recorded delivered/partial/external states, shared gate ownership and next evidence. The [machine-readable register](roadmap-acceptance-register.json) preserves the complete original open requirements. Do not close a checkbox merely because a supporting PR merged.
+
 ## Priority 0: reliable inputs
 
 - [x] Validate browser connection, automatic region discovery, transient credential-field clearing and read-only refresh on a real tenant. Operator browser refresh succeeded on 2026-11-26; bounded browser connection test on 2026-11-30 selected de2 automatically, connected and qualified the inventory probe in three GET attempts, cleared credential fields, wrote no snapshot and performed zero Central mutations. Authoritative tenant identity and full credential lifecycle/security qualification remain separate gates.
