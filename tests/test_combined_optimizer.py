@@ -67,3 +67,28 @@ class CombinedOptimizerTests(unittest.TestCase):
         self.assertEqual(limited["skipped"][0]["unexamined_ranked_alternatives"],1)
         self.assertEqual(expanded["manifest"]["selections"],[{"id":"a","destination":"4"}])
         self.assertFalse(expanded["safe_to_apply"])
+
+
+    def test_multiple_paths_find_combination_greedy_misses_and_obey_budget(self):
+        from unittest.mock import Mock
+        def option(kind,scope,label):
+            return {"kind":kind,"scope":scope,"label":label,"unknown":0,"reference_gaps":0,"truncated":False,"conditional_reduction":1}
+        def row(i,options):
+            return {"id":i,"module":"roles","identity":i,"persona":"ACCESS_SWITCH","action":"promote_local","options":options}
+        ranked={"rows":[row("a",[option("library",None,"Library"),option("group","2","Group")]),
+                        row("b",[option("library",None,"Library")])],"eligible":2,"truncated":False}
+        def validate(w,manifest):
+            choices={(s["id"],s["destination"]) for s in manifest["selections"]}
+            return {"review_export_gates_passed":not {("a","library"),("b","library")}<=choices,
+                    "possible_recipient_overlap_pairs":0,"uncertain_recipient_pairs":0}
+        with patch("aruba_central.combined_optimizer.placement_optimizer",return_value=ranked),patch("aruba_central.combined_optimizer.snapshot_binding",return_value="binding"),patch("aruba_central.combined_optimizer.validate_selection",side_effect=validate),patch("aruba_central.combined_optimizer.reconstruct_selection",return_value={"validation":{"review_export_gates_passed":True}}):
+            greedy=combined_optimization(Mock(),"capture",{})
+            wider=combined_optimization(Mock(),"capture",{},search_width=3)
+            limited=combined_optimization(Mock(),"capture",{},search_width=3,validation_budget=1)
+        self.assertEqual(len(greedy["selected"]),1)
+        self.assertEqual(wider["manifest"]["selections"],[{"id":"a","destination":"2"},{"id":"b","destination":"library"}])
+        self.assertEqual(len(wider["selected"]),2)
+        self.assertLessEqual(limited["attempts"],1)
+        self.assertTrue(limited["validation_budget_exhausted"])
+        self.assertFalse(wider["global_optimum_verified"])
+        self.assertFalse(wider["safe_to_apply"])
