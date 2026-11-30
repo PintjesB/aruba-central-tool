@@ -130,6 +130,7 @@ def policy_attribute_evidence(bundle,role,vlan):
 
     Observed output attributes do not establish evaluation or policy selection.
     """
+    from .nac_role_review import explicit_role_attribute
     review=policy_review(bundle)
     rows=[]
     counts={"policies":len(review["policies"]),"occurrences":0,"qualified_occurrences":0,
@@ -145,7 +146,7 @@ def policy_attribute_evidence(bundle,role,vlan):
                 counts["unqualified_occurrences"]+=1
                 continue
             counts["qualified_occurrences"]+=1
-            roles={a["value"] for a in attrs if a["kind"]=="custom-attr" and a["name"]=="Aruba-User-Role"}
+            roles={a["value"] for a in attrs if explicit_role_attribute(a)}
             vlans={a["value"] for a in attrs if a["kind"]=="defined-attr" and a["name"]=="ATTR_VLAN_ID"
                    and isinstance(a["value"],str) and parse_reference_ids(a["value"])=={a["value"]}}
             counts["role_attribute_occurrences"]+=bool(roles)
