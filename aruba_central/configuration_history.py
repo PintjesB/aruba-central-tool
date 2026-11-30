@@ -34,7 +34,7 @@ def snapshot_identity_checks(before, after):
                 raise ValueError("Ambiguous Global scope identity")
             if scopes:
                 sid = scopes[0].get("id")
-                if type(sid) not in (str, int) or not str(sid).isdigit():
+                if type(sid) not in (str, int) or not str(sid).strip():
                     raise ValueError("Invalid Global scope identity")
                 ids.add(str(sid))
         return ids
