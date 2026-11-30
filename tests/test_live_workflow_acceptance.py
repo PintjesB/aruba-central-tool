@@ -141,3 +141,15 @@ class WorkflowAcceptanceTests(unittest.TestCase):
             self.assertFalse(review.call_args.kwargs["fresh_config"])
             self.assertTrue(review.call_args.kwargs["probe_selected_detail"])
             self.assertFalse(review.call_args.kwargs["auto_events"])
+
+
+    def test_combined_detail_and_operational_gap_probe_skips_normal_target_refresh(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_workflow_acceptance import qualification
+        monitor={"monitoring":{"status":"exact_client_observed","fields":{}}}
+        with patch("aruba_central.live_workflow_acceptance.qualified_scopes",return_value={}),patch("aruba_central.live_workflow_acceptance.targeted_review") as switch,patch("aruba_central.live_workflow_acceptance.investigate_client",return_value=monitor),patch("aruba_central.operational_gap_qualification.operational_gap_probe",return_value={"status":"observations_collected"}) as ops:
+            report=qualification(Mock(base="https://example"),{},persona="ACCESS_SWITCH",scope="3",
+                client_only=True,scoped_client_lookup=True,choose_client=Mock(),probe_selected_detail=True,probe_operational_gaps=True)
+            switch.assert_not_called()
+            ops.assert_called_once()
+            self.assertEqual(report["operational_gaps"]["status"],"observations_collected")
