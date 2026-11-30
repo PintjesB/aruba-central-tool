@@ -166,3 +166,23 @@ class LivePlanEvidenceTests(unittest.TestCase):
         args=["preflight","--directory","unused","--auto-vlan","--output","unused.json"]
         with patch.object(sys,"argv",args),self.assertRaises(SystemExit):
             main()
+
+    def test_general_selection_can_use_non_vlan_supported_family(self):
+        from unittest.mock import Mock,patch
+        from types import SimpleNamespace
+        from aruba_central.live_plan_evidence import automatic_vlan_preflight_selection,PreflightBlocked
+        workspace=Mock()
+        bundle={"region":"https://example","results":{"ACCESS_SWITCH":{}}}
+        workspace.reviewed_snapshot.return_value=bundle
+        workspace.consolidation_snapshot.return_value=[
+            {"id":"vlan","module":"layer2-vlan","persona":"ACCESS_SWITCH","action":"conflict","preview_selectable":True},
+            {"id":"role","module":"roles","persona":"ACCESS_SWITCH","action":"reuse_library","preview_selectable":True}]
+        plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"roles",
+            "destination_prerequisites":{"references":[]}}],"validation":{"uncertain_recipient_pairs":0}}
+        with patch("aruba_central.config_app.Workspace",return_value=workspace),patch("aruba_central.config_app.audit_files",return_value=[SimpleNamespace(name="snapshot")]),patch("aruba_central.live_plan_evidence.reconstruct_selection",return_value=plan) as reconstruct,patch("aruba_central.live_plan_evidence.snapshot_binding",return_value="binding"):
+            with self.assertRaises(PreflightBlocked) as blocked:
+                automatic_vlan_preflight_selection("directory")
+            self.assertEqual(blocked.exception.selection_counts["action_conflict"],1)
+            reconstruct.assert_not_called()
+            self.assertEqual(automatic_vlan_preflight_selection("directory",any_family=True)[-1],plan)
+            self.assertEqual(reconstruct.call_args.args[1]["selections"],[{"id":"role","destination":None}])

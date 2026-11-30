@@ -243,13 +243,16 @@ def anonymous_blocked(stage, exc):
     if isinstance(exc,PreflightBlocked) and isinstance(exc.selection_counts,dict):
         output["selection_counts"]={k:v for k,v in exc.selection_counts.items()
             if k in ("review_candidates","reconstruction_blocked","uncertain_recipients","unsupported_family",
-                     "unsupported_action","blocked_destination","unbounded_families","eligible_candidates")
+                     "unsupported_action","blocked_destination","unbounded_families","eligible_candidates",
+                     "action_default_review","action_conflict","action_create_library","action_unassigned_library","action_other")
             and type(v) is int and v>=0}
     return output
 
 
-def automatic_vlan_preflight_selection(directory,snapshot=None):
-    """Select one exportable, bounded VLAN *review* proposal.
+def automatic_vlan_preflight_selection(directory,snapshot=None,*,any_family=False):
+    """Select one exportable, bounded configuration review proposal.
+
+    Default to VLAN; optionally consider other supported families.
 
     Read-only preflight does not require writable VLAN bodies or restricted
     lab-planner mappings. Preserve independent manifest validation and exact
@@ -265,11 +268,12 @@ def automatic_vlan_preflight_selection(directory,snapshot=None):
     counts=Counter()
     options=[]
     for proposal in workspace.consolidation_snapshot(bundle):
-        if proposal.get("module")!="layer2-vlan" or proposal.get("preview_selectable") is not True:
+        module=proposal.get("module")
+        if (not any_family and module!="layer2-vlan") or proposal.get("preview_selectable") is not True:
             continue
         counts["review_candidates"]+=1
         persona=proposal.get("persona")
-        if persona not in CONFIG_MODULES["layer2-vlan"][1]:
+        if module not in CONFIG_MODULES or persona not in CONFIG_MODULES[module][1]:
             counts["unsupported_family"]+=1
             continue
         action=proposal.get("action")
@@ -283,6 +287,7 @@ def automatic_vlan_preflight_selection(directory,snapshot=None):
             destinations.append("library")
         else:
             counts["unsupported_action"]+=1
+            counts["action_"+(action if action in ("default_review","conflict","create_library","unassigned_library") else "other")]+=1
             continue
         blocked={p["destination"] for p in proposal.get("blocked_destinations",[])}
         for target in dict.fromkeys(destinations):
@@ -323,6 +328,7 @@ def main():
     selection=parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--preview",type=Path)
     selection.add_argument("--auto-vlan",action="store_true",help="Select one bounded saved VLAN candidate for anonymous read-only qualification")
+    selection.add_argument("--auto-review",action="store_true",help="Select one exportable review candidate across supported configuration families")
     parser.add_argument("--snapshot",help="Optional saved snapshot for automatic selection")
     parser.add_argument("--get-budget",type=int,default=500)
     parser.add_argument("--anonymous",action="store_true",help="Export only fixed categories and counts for preflight acceptance")
@@ -330,16 +336,17 @@ def main():
     parser.add_argument("--output",required=True,type=Path)
     args=parser.parse_args()
     if args.anonymous and args.postcheck:parser.error("Anonymous mode qualifies preflight only")
-    if args.auto_vlan and not args.anonymous:parser.error("Automatic VLAN selection requires anonymous preflight")
-    if args.snapshot and not args.auto_vlan:parser.error("Snapshot selection requires automatic VLAN mode")
+    automatic=args.auto_vlan or args.auto_review
+    if automatic and not args.anonymous:parser.error("Automatic selection requires anonymous preflight")
+    if args.snapshot and not automatic:parser.error("Snapshot selection requires automatic mode")
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
     from .config_app import Workspace
     client=None
     stage="selection_load"
     try:
-        if args.auto_vlan:
+        if automatic:
             stage="automatic_selection"
-            workspace,name,bundle,binding,plan=automatic_vlan_preflight_selection(args.directory,args.snapshot)
+            workspace,name,bundle,binding,plan=automatic_vlan_preflight_selection(args.directory,args.snapshot,any_family=args.auto_review)
         else:
             payload=json.loads(args.preview.read_text(encoding="utf-8"))
             manifest=payload.get("selection_manifest",payload)
@@ -366,7 +373,7 @@ def main():
             report["postchange_review"]=postchange_review(bundle,plan,report)
             report["status"]="postchange_evidence_collected"
         output=anonymous_preflight(report) if args.anonymous else report
-        if args.anonymous:output["selection_mode"]="automatic_vlan" if args.auto_vlan else "explicit_manifest"
+        if args.anonymous:output["selection_mode"]="automatic_review" if args.auto_review else "automatic_vlan" if args.auto_vlan else "explicit_manifest"
         write_private(args.output,output)
         print("Anonymous live migration review:" if args.anonymous else "Private live migration review:",report["status"])
         return 0 if not report["budget_exhausted"] and report["status"] in ("selected_collections_unchanged","postchange_evidence_collected") else 1
