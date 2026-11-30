@@ -14,3 +14,15 @@ class ProspectiveInheritanceTests(unittest.TestCase):
         result=prospective_inheritance(data,"ACCESS_SWITCH","3","roles","r","1")
         self.assertEqual(result["status"],"higher_precedence_unverified")
         self.assertFalse(result["safe_to_apply"])
+
+
+    def test_cohort_retains_unknown_membership(self):
+        from aruba_central.prospective_inheritance import prospective_cohort
+        from test_consolidation import fixture
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        result=prospective_cohort(data,"ACCESS_SWITCH","layer2-vlan","20","2")
+        self.assertEqual(result["total"],1)
+        self.assertEqual(result["uncertain_membership"],2)
+        self.assertEqual(result["rows"][0]["device"],"3")
+        self.assertFalse(result["safe_to_apply"])

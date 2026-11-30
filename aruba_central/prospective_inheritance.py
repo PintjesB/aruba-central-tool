@@ -53,3 +53,19 @@ def prospective_inheritance(bundle,persona,device,module,identity,destination):
             chain[-1]["state"]="matching_inherited_observation";continue
         result["status"]="higher_precedence_unverified";return result
     return result
+
+
+def prospective_cohort(bundle,persona,module,identity,destination,*,offset=0,limit=50):
+    from collections import Counter
+    from .consolidation import placement_index
+    if persona not in bundle["results"] or module not in ADDITIVE or not identity or type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=100:
+        raise ValueError("Invalid cohort review")
+    _,scopes,_,recipients=placement_index(bundle["results"][persona]["scopes"])
+    if destination not in scopes or scopes[destination]["kind"] not in PRECEDENCE:raise ValueError("Choose a captured ancestor")
+    known,unknown=recipients[destination]
+    devices=sorted(known)
+    rows=[]
+    for device in devices[offset:offset+limit]:
+        result=prospective_inheritance(bundle,persona,device,module,identity,destination)
+        rows.append({"device":device,"status":result["status"],"chain":result["chain"]})
+    return {"rows":rows,"counts":dict(Counter(r["status"] for r in rows)),"total":len(devices),"uncertain_membership":len(unknown-known),"offset":offset,"limit":limit,"behavior_verified":False,"safe_to_apply":False}
