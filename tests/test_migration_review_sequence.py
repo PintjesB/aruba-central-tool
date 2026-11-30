@@ -30,13 +30,17 @@ class MigrationReviewSequenceTests(unittest.TestCase):
               "validation":{"uncertain_recipient_pairs":0,"possible_recipient_overlap_pairs":0}}
         live={"selection_manifest":{},"status":"review_required","budget_exhausted":False,"assignment_state":"collection_unqualified",
               "observations":[{"collection_gap_reason":"both_empty_uncounted","positive_profile_comparison":{"different_observations":1}}],
-              "keyed_assignment_evidence":{"outcomes":{"body_different":1}}}
+              "keyed_assignment_evidence":{"outcomes":{"body_different":1}},
+              "positive_assignment_comparison":{"different_bodies":1,"conflicting_baseline_identities":1,"invalid_fresh_records":1}}
         report=migration_review_sequence(plan,live)
         reasons=report["stages"][0]["reasons"]
         self.assertIn("assignment_collection_completeness_unverified",reasons)
         self.assertIn("empty_collections_do_not_establish_absence",reasons)
         self.assertIn("positive_profile_difference_observed",reasons)
         self.assertIn("keyed_assignment_body_disagreement",reasons)
+        self.assertIn("positive_assignment_body_difference_observed",reasons)
+        self.assertIn("assignment_identity_body_conflict",reasons)
+        self.assertIn("assignment_record_identity_unqualified",reasons)
         self.assertFalse(report["execution_authorized"])
         self.assertFalse(report["rollback_qualified"])
 

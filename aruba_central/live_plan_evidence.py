@@ -138,6 +138,37 @@ def compare_read(old,new):
     if not a["qualified"] or not b["qualified"]:return "collection_unqualified"
     return "observed_unchanged" if canonical(a)==canonical(b) else "observed_drift"
 
+ASSIGNMENT_POSITIVE_COUNTS=("shared_identities","equal_bodies","different_bodies","conflicting_baseline_identities",
+    "conflicting_fresh_identities","baseline_only_observations","fresh_only_observations","invalid_baseline_records","invalid_fresh_records")
+
+def positive_assignment_comparison(baseline,fresh,families):
+    """Compare exact positive assignment identities independent of collection counts."""
+    from .scope_evidence import assignment_identity
+    def index(view):
+        rows={}
+        invalid=0
+        for row in view.get("rows",[]):
+            key=assignment_identity(row)
+            if key is None:
+                invalid+=1
+                continue
+            if (key[1],key[2]) in families:
+                rows.setdefault(key,set()).add(canonical(row))
+        return rows,invalid
+    old,invalid_old=index(baseline)
+    new,invalid_new=index(fresh)
+    shared=old.keys()&new.keys()
+    comparable={key for key in shared if len(old[key])==len(new[key])==1}
+    return {"shared_identities":len(shared),
+            "equal_bodies":sum(old[key]==new[key] for key in comparable),
+            "different_bodies":sum(old[key]!=new[key] for key in comparable),
+            "conflicting_baseline_identities":sum(len(v)>1 for v in old.values()),
+            "conflicting_fresh_identities":sum(len(v)>1 for v in new.values()),
+            "baseline_only_observations":len(old.keys()-new.keys()),
+            "fresh_only_observations":len(new.keys()-old.keys()),
+            "invalid_baseline_records":invalid_old,"invalid_fresh_records":invalid_new,
+            "absence_verified":False,"complete":False}
+
 def bounded_keyed_assignment_evidence(reader,baseline,plan,limit):
     """Read only previously observed exact assignment identities.
 
@@ -287,18 +318,22 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
     assignment_states={"baseline":assignment_collection_state(old),"fresh":assignment_collection_state(assignments)}
     assignment_state=("collection_unqualified" if any(s!="count_qualified" for s in assignment_states.values())
                       else "observed_unchanged" if rows(old)==rows(assignments) else "observed_drift")
+    positive_assignments=positive_assignment_comparison(old,assignments,set(families))
     keyed=bounded_keyed_assignment_evidence(reader,old,plan,keyed_assignment_limit)
     keyed_profiles=bounded_keyed_profile_evidence(reader,bundle,plan,keyed_profile_limit)
     counts=dict(Counter(r["status"] for r in observations))
     unchanged=bool(observations) and set(counts)=={"observed_unchanged"} and assignment_state=="observed_unchanged" and not reader.exhausted
     # An exact keyed contradiction cannot coexist with a successful unchanged
     # preflight even when both collection comparisons are count-qualified.
-    if keyed["outcomes"].get("body_different",0) or keyed_profiles["outcomes"].get("body_different",0):
+    if (keyed["outcomes"].get("body_different",0) or keyed_profiles["outcomes"].get("body_different",0)
+        or any(positive_assignments[k] for k in ("different_bodies","conflicting_baseline_identities",
+            "conflicting_fresh_identities","invalid_baseline_records","invalid_fresh_records"))):
         unchanged=False
     return {"schema":1,"kind":"private_live_plan_evidence","selection_manifest":plan["selection_manifest"],
             "status":"selected_collections_unchanged" if unchanged else "review_required",
             "observations":observations,"counts":counts,"assignment_state":assignment_state,
             "assignment_collection_states":assignment_states,
+            "positive_assignment_comparison":positive_assignments,
             "keyed_assignment_evidence":keyed,
             "keyed_profile_evidence":keyed_profiles,
             "fresh_assignments":rows(assignments),"fresh_assignment_qualified":assignment_states["fresh"]=="count_qualified","scope_signatures":{p:scope_signature(s) for p,s in scopes.items()},
@@ -421,6 +456,9 @@ def anonymous_preflight(report):
             "keyed_profile_evidence":profile_safe,
             "collection_gap_reasons":dict(gaps),
             "partial_collection_positive_observations":positive,
+            "positive_assignment_comparison":{k:report.get("positive_assignment_comparison",{})[k]
+                for k in ASSIGNMENT_POSITIVE_COUNTS if type(report.get("positive_assignment_comparison",{}).get(k)) is int
+                and report["positive_assignment_comparison"][k]>=0},
             "assignment_collection_states":{k:safe_state(assignment_states[k]) for k in ("baseline","fresh") if k in assignment_states},
             "configuration_families":len({r["module"] for r in rows}),
             "scope_pairs":len({(r["persona"],r["scope"]) for r in rows if "scope" in r}),

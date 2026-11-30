@@ -336,3 +336,25 @@ class LivePlanEvidenceTests(unittest.TestCase):
             self.assertEqual(report["reason"],"operator_selection_cancelled")
             self.assertEqual(report["get_attempts"],0)
             self.assertEqual(report["selection_counts"]["eligible_candidates"],2)
+
+    def test_partial_assignment_comparison_does_not_infer_absence_or_resolve_conflicts(self):
+        import json
+        from aruba_central.live_plan_evidence import positive_assignment_comparison,anonymous_preflight
+        def row(i,body):
+            return {"scope-id":"PRIVATE","device-function":"ACCESS_SWITCH","profile-type":"roles",
+                    "profile-instance":i,"body":body}
+        a=row("a",1);b=row("b",1);c=row("c",1);d=row("d",1)
+        result=positive_assignment_comparison({"rows":[a,b,c,d, row("d",2),{}]},
+            {"rows":[a,row("b",2),d,row("e",1)]},{("ACCESS_SWITCH","roles")})
+        self.assertEqual(result["shared_identities"],3)
+        self.assertEqual(result["equal_bodies"],1)
+        self.assertEqual(result["different_bodies"],1)
+        self.assertEqual(result["conflicting_baseline_identities"],1)
+        self.assertEqual(result["baseline_only_observations"],1)
+        self.assertEqual(result["fresh_only_observations"],1)
+        self.assertEqual(result["invalid_baseline_records"],1)
+        self.assertFalse(result["absence_verified"])
+        report=anonymous_preflight({"status":"review_required","assignment_state":"collection_unqualified",
+            "get_attempts":1,"budget_exhausted":False,"positive_assignment_comparison":{**result,"private":"PRIVATE"}})
+        self.assertEqual(report["positive_assignment_comparison"]["different_bodies"],1)
+        self.assertNotIn("PRIVATE",json.dumps(report))

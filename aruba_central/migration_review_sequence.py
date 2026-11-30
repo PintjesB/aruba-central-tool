@@ -65,6 +65,13 @@ def migration_review_sequence(plan,live):
         global_reasons.append("assignment_collection_completeness_unverified")
     if live.get("assignment_state")=="observed_drift":
         global_reasons.append("assignment_drift_observed")
+    assignment_positive=live.get("positive_assignment_comparison",{})
+    if assignment_positive.get("different_bodies",0):
+        global_reasons.append("positive_assignment_body_difference_observed")
+    if any(assignment_positive.get(k,0) for k in ("conflicting_baseline_identities","conflicting_fresh_identities")):
+        global_reasons.append("assignment_identity_body_conflict")
+    if any(assignment_positive.get(k,0) for k in ("invalid_baseline_records","invalid_fresh_records")):
+        global_reasons.append("assignment_record_identity_unqualified")
     if any(r.get("collection_gap_reason")=="both_empty_uncounted" for r in live.get("observations",[])):
         global_reasons.append("empty_collections_do_not_establish_absence")
     if any(r.get("positive_profile_comparison",{}).get("different_observations",0) for r in live.get("observations",[])):
