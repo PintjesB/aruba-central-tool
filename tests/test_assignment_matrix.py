@@ -47,3 +47,12 @@ class AssignmentMatrixTests(unittest.TestCase):
             parser=Links();parser.feed(html)
             links=[parse_qs(urlsplit(href).query) for href in parser.links]
             self.assertTrue(any(q.get("mode")==["assignment-matrix"] and q.get("offset")==["0"] and q.get("cohort")==["2"] and q.get("profile_filter")==["30"] for q in links))
+
+
+    def test_summary_reflects_only_displayed_device_window(self):
+        report=assignment_matrix(fixture(),"ACCESS_SWITCH","layer2-vlan",profile_filter="30",device_limit=2)
+        row=report["rows"][0]
+        self.assertEqual(row["states"],{"matching_body":2})
+        self.assertEqual(report["device_total"],3)
+        report=assignment_matrix(fixture(),"ACCESS_SWITCH","layer2-vlan",profile_filter="30",device_offset=2)
+        self.assertEqual(report["rows"][0]["states"],{"unqualified":1})
