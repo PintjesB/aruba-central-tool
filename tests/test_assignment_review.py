@@ -335,3 +335,19 @@ class AssignmentReviewTests(unittest.TestCase):
             self.assertFalse(report["overlaps"])
             self.assertEqual(filter_assignment_review(report,state="scope_identity_ambiguous")["rows"],[direct])
             scopes.reverse()
+
+    def test_conflicting_assignment_inventory_bodies_are_not_silently_deduplicated(self):
+        from aruba_central.assignment_review import filter_assignment_review
+        row={"profile-type":"layer2-vlan","profile-instance":"20","device-function":"ACCESS_SWITCH","scope-id":"4"}
+        bundle={"results":{"ACCESS_SWITCH":fixture()},"library":{"assignments":{"rows":[row,dict(row),{**row,"extra":"different"}]}}}
+        report=assignment_review(bundle)
+        self.assertEqual(len(report["rows"]),1)
+        observed=report["rows"][0]
+        self.assertEqual(observed["inventory_observation_count"],3)
+        self.assertEqual(observed["inventory_body_variants"],2)
+        self.assertTrue(observed["inventory_body_conflict"])
+        self.assertEqual(len(observed["conflicting_inventory_observations"]),3)
+        self.assertEqual(filter_assignment_review(report,state="inventory_body_conflict")["rows"],[observed])
+        self.assertEqual(filter_assignment_review(report,state="attention")["rows"],[observed])
+        bundle["library"]["assignments"]["rows"]=[row,dict(row)]
+        self.assertFalse(assignment_review(bundle)["rows"][0]["inventory_body_conflict"])

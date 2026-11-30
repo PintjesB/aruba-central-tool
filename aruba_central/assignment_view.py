@@ -72,7 +72,8 @@ def assignments_view(workspace, query):
                      ("Unresolved assignment scopes", sum(not row["scope_resolved"] for row in rows), "Review scope identity"),
                      ("Overlapping assignments", len(result["overlaps"]), "Known recipient/module combinations"),
                      ("Invalid assignment records", len(result["invalid_rows"]), "Whole capture; identity incomplete"),
-                     ("Individual evidence conflicts", conflict_count, "Assignments requiring review")])
+                     ("Individual evidence conflicts", conflict_count, "Assignments requiring review"),
+                     ("Conflicting inventory bodies",sum(r.get("inventory_body_conflict",False) for r in rows),"Same identity, different captured bodies")])
     diagnostic_html = ""
     scope_counts=Counter(r["scope_resolution"] for r in rows if not r["scope_resolved"])
     if scope_counts:
@@ -123,6 +124,8 @@ def assignments_view(workspace, query):
         profile = e(row["identity"]) + '<small>' + badge("Library observed" if row["library_present"] else "Library unverified",
                     "neutral" if row["library_present"] else "warn") + '</small>'
         profile += '<small>Individual assignment: '+e(pretty(row.get("assignment_evidence_state", "not_collected")))+'</small>'
+        if row.get("inventory_body_conflict"):
+            profile += '<small>'+badge("Conflicting inventory bodies","warn")+'</small>'
         from .vlan_operational_review import assignment_operational_attention
         monitoring_gaps = sum(assignment_operational_attention(d) for d in row["recipients"])
         if monitoring_gaps:
@@ -155,6 +158,8 @@ def assignment_detail(row):
     detail = '<h3>Individual assignment evidence</h3><p>'+e(pretty(row.get("assignment_evidence_state", "not_collected")))+'</p><p>Exact assignment identity does not establish device membership. A body difference is a recorded discrepancy, not proof of changed deployment.</p>'
     if row.get("individual_assignment_observations"):
         detail += raw(row["individual_assignment_observations"])
+    if row.get("inventory_body_conflict"):
+        detail += '<h3>Conflicting inventory observations</h3><p class="note">The same assignment identity has different captured bodies. No body is selected as authoritative.</p>'+raw(row["conflicting_inventory_observations"])
     if not row["scope_resolved"]:
         detail += '<p>Scope resolution: '+e(pretty(row["scope_resolution"]))+'</p><p>Function context: '+e(pretty(row.get("function_context","unknown")))+'</p><p>Missing inventory observations do not establish absence of devices or assignments.</p>'
         if row["other_scope_contexts"]:
