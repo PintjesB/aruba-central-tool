@@ -69,7 +69,7 @@ class VlanStreamTests(unittest.TestCase):
         from unittest.mock import patch
         from aruba_central.vlan_stream_evidence import main
         workspace=Mock()
-        workspace.reviewed_snapshot.return_value={"inventory":[{"inventory":{"serialNumber":"PRIVATE-SERIAL","tier":"Foundation"}}]}
+        workspace.reviewed_snapshot.return_value={"inventory":[{"inventory":{"serialNumber":"PRIVATE-SERIAL","tier":"FOUNDATION_SWITCH_6100"}}]}
         choices=[("ACCESS_SWITCH","1","PRIVATE-SERIAL","PRIVATE-LABEL",{"20"})]
         with tempfile.TemporaryDirectory() as d:
             output=Path(d)/"report.json"
