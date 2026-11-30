@@ -43,7 +43,11 @@ def anonymous_client(result):
     state=result["monitoring"]["status"]
     fields=result["monitoring"]["fields"]
     context=result.get("fresh_device_context",{})
-    return {"monitoring_state":state if state in ("exact_client_observed","response_identity_unqualified","request_rejected") else "other",
+    monitoring=result["monitoring"]
+    attempts=[{"encoding":a["encoding"],"http_status":a["http_status"]} for a in monitoring.get("attempts",[]) if a.get("encoding") in ("literal_colons","encoded_colons") and type(a.get("http_status")) is int and 100<=a["http_status"]<=599]
+    shape=monitoring.get("response_shape",{})
+    return {"monitoring_state":state if state in ("exact_client_observed","response_identity_unqualified","request_rejected","read_failed") else "other",
+            "http_attempts":attempts,"response_shape":{"object":shape.get("object") is True,"mac_field_returned":shape.get("mac_field_returned") is True,"known_field_count":shape.get("known_field_count",0)},
             "role_returned":"role" in fields,"vlan_returned":"vlanId" in fields,"port_returned":"port" in fields,
             "device_context_matched":result.get("captured_device_context") is not None,
             "captured_registrations":len(result.get("registrations",[])),
@@ -52,18 +56,22 @@ def anonymous_client(result):
             "event_rows":len(result.get("events",{}).get("rows",[])),
             "authorization_decision_verified":False}
 
-def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500):
+def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False):
     reader=ReadBudget(client,budget)
     current=qualified_scopes(reader,bundle)
     choices=["layer2-vlan","ethernet-interfaces","portchannels","roles","aaa-profile"]
     modules=[m for m in choices if persona in CONFIG_MODULES[m][1]]
-    if persona not in PERSONAS:raise ValueError("Choose a captured switch function")
+    if not client_only and persona not in PERSONAS:raise ValueError("Choose a captured switch function")
+    if client_only and not mac:raise ValueError("Client-only qualification requires one MAC")
     report={"schema":1,"kind":"anonymous_live_workflow_acceptance","central_mutations":0,"production_qualified":False,
             "targeted_device":{"status":"not_run"},"client":{"status":"not_requested"},"migration":{"status":"not_requested"}}
-    try:
+    if client_only:
+        report["targeted_device"]={"status":"not_requested"}
+    else:
+      try:
         target=targeted_review(reader,bundle,persona,scope,modules,operational=True,deployment_health=True,budget=min(budget,150),discover=lambda *_:current)
         report["targeted_device"]={"status":"observations_collected",**anonymous_target(target)}
-    except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+      except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         report["targeted_device"]={"status":"qualification_blocked"}
     if mac:
         try:
@@ -90,12 +98,14 @@ def main():
     parser.add_argument("--persona")
     parser.add_argument("--scope")
     parser.add_argument("--client",action="store_true",help="Prompt privately for one client MAC")
+    parser.add_argument("--client-only",action="store_true",help="Skip already qualified switch collection and prompt for one client MAC")
     parser.add_argument("--site",help="Optional site ID for client events")
     parser.add_argument("--preview",type=Path,help="Optional exported selection for live preflight")
     parser.add_argument("--get-budget",type=int,default=500,choices=range(50,1001),metavar="50-1000")
     parser.add_argument("--output",type=Path,required=True)
     args=parser.parse_args()
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new output filename")
+    if args.client_only and args.preview:parser.error("Client-only and migration preview are separate checks")
     if bool(args.persona)!=bool(args.scope):parser.error("Specify both persona and scope, or neither")
     from .config_app import Workspace,audit_files
     client=None
@@ -110,21 +120,23 @@ def main():
         bundle=w.reviewed_snapshot(name);binding=snapshot_binding(w,name,bundle)
         plan=reconstruct_selection(w,manifest) if manifest else None
         persona,scope=args.persona,args.scope
-        if not persona:
+        if not persona and not args.client_only:
             candidates=[(p,str(s["id"])) for p,e in sorted(bundle["results"].items()) if p in PERSONAS
                         for s in e["scopes"] if s["kind"]=="device" and health_serial(s.get("metadata"))]
             if not candidates:raise ValueError("No qualified switch candidate")
             persona,scope=candidates[0]
-        mac=getpass.getpass("Client MAC address: ") if args.client else None
+        mac=getpass.getpass("Client MAC address: ") if args.client or args.client_only else None
         token=os.getenv("CENTRAL_ACCESS_TOKEN")
         cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,cid,secret)
-        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget)
+        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget,client_only=args.client_only)
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Capture changed")
         write_private(args.output,report)
         print("Anonymous live workflow diagnostic saved. No Central changes.")
-        return 0 if not report["budget_exhausted"] and report["targeted_device"]["status"]=="observations_collected" else 1
+        client_ok=not (args.client or args.client_only) or report["client"].get("monitoring_state")=="exact_client_observed"
+        target_ok=args.client_only or report["targeted_device"]["status"]=="observations_collected"
+        return 0 if not report["budget_exhausted"] and target_ok and client_ok else 1
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         parser.exit(1,"Qualification blocked; check saved capture and Central access.\n")
     finally:
