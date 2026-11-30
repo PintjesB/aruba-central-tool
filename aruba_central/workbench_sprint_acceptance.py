@@ -36,11 +36,13 @@ def prospective_sample(bundle, limit=20):
     index=DestinationEvidence(bundle)
     counts=Counter()
     families=Counter()
+    reasons=Counter()
+    by_level=Counter()
     attempted=0
     for persona,entry in sorted(bundle["results"].items()):
         for module in sorted(REVIEW_FAMILIES.intersection(entry["modules"])):
             if attempted>=limit:
-                return {"contexts":attempted,"families":dict(families),"outcomes":dict(counts),"sample_bound_reached":True}
+                return {"contexts":attempted,"families":dict(families),"outcomes":dict(counts),"blocker_reasons":dict(reasons),"precedence_outcomes":[{"level":level,"status":status,"count":n} for (level,status),n in sorted(by_level.items())],"sample_bound_reached":True}
             chosen=None
             for scope in entry["scopes"]:
                 sid=str(scope["id"])
@@ -66,8 +68,11 @@ def prospective_sample(bundle, limit=20):
             attempted+=1
             families[module]+=1
             for row in result["rows"]:
-                counts[row["status"] if row["status"] in ANCESTOR_STATES else "other"]+=1
-    return {"contexts":attempted,"families":dict(families),"outcomes":dict(counts),"sample_bound_reached":False}
+                status=row["status"] if row["status"] in ANCESTOR_STATES else "other"
+                counts[status]+=1
+                reasons[row["blocker_reason"]]+=1
+                by_level[row["kind"],status]+=1
+    return {"contexts":attempted,"families":dict(families),"outcomes":dict(counts),"blocker_reasons":dict(reasons),"precedence_outcomes":[{"level":level,"status":status,"count":n} for (level,status),n in sorted(by_level.items())],"sample_bound_reached":False}
 
 
 def policy_sample(bundle, limit=20):

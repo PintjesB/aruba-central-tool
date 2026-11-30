@@ -51,8 +51,8 @@ def prospective_view(workspace,query):
     if device and identity:
         alternatives=prospective_alternatives(bundle,persona,device,module,identity)
         body+='<section><h2>Compare existing ancestor alternatives</h2><p>All four precedence levels are shown, including unknown membership. These are conditional source comparisons, not a global optimum or a proposed scope write.</p>'+table(
-            ("Precedence","Scope","Evidence","Candidate identity","Field differences","Inspect"),[
-            tr(e(pretty(r["kind"])),e(r["scope"] or "Unavailable"),e(pretty(r["status"])),
+            ("Precedence","Scope","Evidence","Specific reason","Candidate identity","Field differences","Inspect"),[
+            tr(e(pretty(r["kind"])),e(r["scope"] or "Unavailable"),e(pretty(r["status"])),e(pretty(r["blocker_reason"])),
                e(r["candidate_identity"] or "Unavailable"),e(r["field_difference_count"] if r["field_difference_count"] is not None else "Unavailable"),
                f'<a href="{url(root,"scopes",snapshot=name,mode="prospective",persona=persona,module=module,identity=identity,destination=r["scope"],device=device)}">Review</a>' if r["scope"] and r["status"]!="scope_kind_unqualified" else "") for r in alternatives["rows"]])+'</section>'
     if device and destination and identity:

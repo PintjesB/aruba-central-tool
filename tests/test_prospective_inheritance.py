@@ -98,3 +98,23 @@ class ProspectiveInheritanceTests(unittest.TestCase):
         self.assertIsNone(result["rows"][1]["field_difference_count"])
         self.assertFalse(result["global_optimum_verified"])
         self.assertFalse(result["safe_to_apply"])
+
+
+    def test_source_blockers_distinguish_default_inherited_and_absence(self):
+        from aruba_central.prospective_inheritance import prospective_alternatives,source_annotation_reason
+        from copy import deepcopy
+        self.assertEqual(source_annotation_reason({},inherited=False),"annotation_missing_or_invalid")
+        self.assertEqual(source_annotation_reason({"collection_annotations":{"aruba-annotation:is_default":True}},inherited=False),"explicit_default_source")
+        self.assertEqual(source_annotation_reason({"collection_annotations":{"aruba-annotation:inherited":True}},inherited=False),"inherited_source_not_direct")
+        inherited={"name":"r","@":{"aruba-annotation:inherited":True}}
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"group"},{"id":"3","kind":"device","metadata":{"deviceGroupId":2}}]
+        def row(sid,profiles):
+            return {"scope":sid,"effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":profiles}}
+        group=row("2",{"r":deepcopy(inherited)})
+        bundle={"results":{"ACCESS_SWITCH":{"scopes":scopes,"modules":{"roles":{"scope_results":[row("1",{}),group,row("3",{"r":inherited})]}}}}}
+        report=prospective_alternatives(bundle,"ACCESS_SWITCH","3","roles","r")
+        self.assertEqual(report["rows"][0]["blocker_reason"],"inherited_source_not_direct")
+        self.assertEqual(report["rows"][3]["blocker_reason"],"destination_count_confirmed_absence")
+        group["effective_view"]["profiles"]["r"]["@"]["aruba-annotation:is_default"]=True
+        self.assertEqual(prospective_alternatives(bundle,"ACCESS_SWITCH","3","roles","r")["rows"][0]["blocker_reason"],"explicit_default_source")
+        self.assertFalse(report["safe_to_apply"])
