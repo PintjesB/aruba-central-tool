@@ -86,7 +86,8 @@ def health_selection(bundle,query):
         if not allowed:
             raise ValueError("Unknown parent scope")
         target = members[next(iter(allowed))][parent_kind]
-        selected = {"name": (scopes[target].get("name") or target) if target is not None else "Membership not established"}
+        selected = {"name": (scopes[target].get("name") or target) if target is not None else "Membership not established",
+                    "scope": target, "kind": parent_kind, "membership_unknown": target is None}
     records = configuration_health(bundle, persona=persona, group_by=grouping, device_ids=allowed)
     return persona,grouping,selected,records
 
@@ -108,7 +109,7 @@ def health_view(workspace, query):
     body+=metrics([("Device/function pairs",sum(row["devices"] for row in records),"Current selection"),
                   ("Comparable modules",f'{total["qualified_modules"]}/{total["module_observations"]}',"Observed comparisons"),
                   ("Count-confirmed views",f'{total["count_confirmed_views"]}/{total["expected_views"]}',"Captured module/device pairs"),
-                  ("Uncertain membership",sum(row["devices"] for row in records if row["membership_unknown"]),"Separate from known cohorts")])
+                  ("Uncertain membership" if grouping != "device" or selected else "Ambiguous device identities",sum(row["devices"] for row in records if row["membership_unknown"] or row["scope_ambiguous"] or (selected or {}).get("membership_unknown")),"Separate from known cohorts" if grouping != "device" or selected else "Membership not assessed in device grouping")])
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "assessment")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="health">'
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(bundle["results"])], persona, "Function")
@@ -116,7 +117,7 @@ def health_view(workspace, query):
              + '<button type="submit">Review evidence</button></form>'
              '<p class="note">Counts are observations within captured modules, not a health score or proof of compliance. A local copy matching Global is not a safe removal. Missing reads and unknown memberships are not defects. Device/function pairs remain separate.</p></section>')
     if selected is not None:
-        body += '<section><h2>Devices in ' + e(selected["name"]) + '</h2><p>Only observed members of the selected scope are shown.</p>'
+        body += '<section><h2>Devices in ' + e(selected["name"]) + '</h2><p>' + ("These devices have no established membership for the selected parent type." if selected["membership_unknown"] else "Only observed members of the selected scope are shown.") + '</p>'
         body += f'<a href="{url(root, "assessment", snapshot=name, mode="health", persona=persona, group_by=parent_kind)}">Back to scope overview</a></section>'
     rows = []
     for row in records:
