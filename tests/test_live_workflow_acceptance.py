@@ -17,3 +17,16 @@ class WorkflowAcceptanceTests(unittest.TestCase):
         self.assertNotIn("PRIVATE",json.dumps(result))
         self.assertTrue(result["role_returned"])
         self.assertFalse(result["authorization_decision_verified"])
+
+
+    def test_client_only_omits_already_qualified_switch_and_preserves_http_status(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_workflow_acceptance import qualification
+        client=Mock(base="https://example")
+        monitor={"monitoring":{"status":"request_rejected","fields":{},"attempts":[{"encoding":"literal_colons","http_status":403}],"raw":"PRIVATE"}}
+        with patch("aruba_central.live_workflow_acceptance.qualified_scopes",return_value={}),patch("aruba_central.live_workflow_acceptance.targeted_review") as switch,patch("aruba_central.live_workflow_acceptance.investigate_client",return_value=monitor):
+            report=qualification(client,{},persona=None,scope=None,mac="001122334455",client_only=True)
+        switch.assert_not_called()
+        self.assertEqual(report["targeted_device"]["status"],"not_requested")
+        self.assertEqual(report["client"]["http_attempts"],[{"encoding":"literal_colons","http_status":403}])
+        self.assertNotIn("PRIVATE",json.dumps(report))
