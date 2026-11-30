@@ -2,6 +2,7 @@
 from .role_acl_flow import role_acl_flow
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+from .history_view import private_export
 
 def role_acl_flow_view(workspace,query):
     loaded,empty=load(workspace,query,"Engineering review","advanced")
@@ -25,6 +26,8 @@ def role_acl_flow_view(workspace,query):
         if report["query_family_matches"] is False:body+='<p class="note">Query address family differs from the captured ACL family.</p>'
         if coverage:
             body+='<section><h2>Literal coverage partition</h2><p>Uncovered addresses may be affected by unsupported predicates or other policy. They are not implicitly allowed or denied.</p>'+table(("Observed predicate coverage","Addresses"),[tr(e(pretty(k)),str(v)) for k,v in coverage["partition"].items()])+'<p>'+str(report["counts"].get("predicate_unqualified",0))+' unqualified rule occurrences.</p></section>'
+        if coverage:
+            body+='<section><h2>Qualified destination prefixes</h2><p>Collapsed literal coverage for the exact query. Prefixes are not a resultant policy.</p>'+table(("Action","Observed covered prefix"),[tr(e(action),e(prefix)) for action in ("PERMIT","DENY") for prefix in coverage[action]["prefixes"]])+'</section>'
         body+='<section><h2>Captured rule occurrences</h2><p>Network input must be an exact CIDR. Partial overlap is not a match for every address, and no resulting action is inferred.</p>'+table(("Position / index","Predicate","Destination prefix","Captured action","Unqualified reason"),[
-            tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),e(r["network"] or "Unavailable"),e(r["action"]),e(pretty(r["reason"]))) for r in report["rows"]],search=True)+'</section>'
+            tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),e(r["network"] or "Unavailable"),e(r["action"]),e(pretty(r["reason"]))) for r in report["rows"]],search=True)+private_export("private-role-acl-destination",{"snapshot":name,"persona":persona,"scope":scope,"identity":query["identity"],"source_role":query["source_role"],"vrf":query["vrf"],"report":report})+'</section>'
     return page("Engineering review",body,workspace.nav(name),context_title="Role ACL destination analyzer")
