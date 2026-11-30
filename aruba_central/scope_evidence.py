@@ -135,7 +135,11 @@ def keyed_assignment_capture(client, assignments, workers=1, progress=None):
             invalid[reason] += 1
             continue
         identity = assignment_identity(row)
-        tasks.setdefault(identity, row)
+        tasks.setdefault(identity, {})[canonical(row)] = row
+    conflicting = [identity for identity, variants in tasks.items() if len(variants)>1]
+    for identity in conflicting:
+        del tasks[identity]
+    tasks = {identity: next(iter(variants.values())) for identity, variants in tasks.items()}
     def read(identity):
         path = ALPHA + "/config-assignments/" + "/".join(quote(v, safe="") for v in identity)
         # Live evidence: 209 bare keyed requests matched their full
@@ -177,5 +181,7 @@ def keyed_assignment_capture(client, assignments, workers=1, progress=None):
     outcomes = Counter(r["status"] for r in records)
     if invalid:
         outcomes["invalid_selector"] += sum(invalid.values())
+    if conflicting:
+        outcomes["conflicting_inventory_identity"] += len(conflicting)
     return {"records": records, "outcomes": dict(outcomes), "selector_rejections": dict(invalid),
             "complete": False, "safe_to_apply": False}
