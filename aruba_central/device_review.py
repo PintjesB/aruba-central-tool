@@ -1,6 +1,8 @@
 """Device-specific review hub for captured configuration and evidence."""
 from collections import Counter
 from .consolidation import scope_memberships
+from .standard_evidence import collection_count_qualified
+from .inheritance_review import unique_scope_views
 from .workspace_ui import e, page, intro, table, tr, metrics, module_label, persona_label, property_table, status, badge
 from .workspace_views import load, url
 from .override_view import device_override_rows
@@ -8,9 +10,10 @@ from .override_view import device_override_rows
 
 def device_review(bundle, persona, device):
     entry = bundle["results"][persona]
-    scopes = {s["id"]: s for s in entry["scopes"]}
+    scope_counts=Counter(s["id"] for s in entry["scopes"])
+    scopes = {s["id"]: s for s in entry["scopes"] if scope_counts[s["id"]]==1}
     if device not in scopes or scopes[device]["kind"] != "device":
-        raise ValueError("Unknown device")
+        raise ValueError("Unknown or ambiguous device")
     membership = scope_memberships(entry["scopes"])[device]
     overrides, incomplete = device_override_rows(bundle, persona, device=device)
     by_module = {}
@@ -21,11 +24,18 @@ def device_review(bundle, persona, device):
             counts[finding["removal"]] += 1
     modules = []
     for module, data in sorted(entry["modules"].items()):
-        view = next((v for v in data["scope_results"] if v["scope"] == device), {})
+        records=data["scope_results"]
+        view = unique_scope_views(records).get(device,{})
+        ambiguous=sum(v["scope"]==device for v in records)>1
         review = view.get("review", {})
         counts = Counter(p["status"] for p in review.get("profiles", [])) if review.get("qualified") else Counter()
-        modules.append({"module": module, "local": view.get("local_view", {}).get("status", "not_collected"),
-                        "effective": view.get("effective_view", {}).get("status", "not_collected"),
+        local=view.get("local_view",{})
+        effective=view.get("effective_view",{})
+        modules.append({"module": module, "local": "ambiguous_collection" if ambiguous else local.get("status", "not_collected"),
+                        "effective": "ambiguous_collection" if ambiguous else effective.get("status", "not_collected"),
+                        "local_count_qualified":collection_count_qualified(local),
+                        "effective_count_qualified":collection_count_qualified(effective),
+                        "ambiguous":ambiguous,
                         "qualified": bool(review.get("qualified")), "device_only": bool(data.get("device_scope_only")),
                         "profiles": sum(counts.values()), "states": dict(counts), "override_counts": dict(by_module.get(module, {}))})
     # Unfiltered requests describe the scope without selecting a device
@@ -72,11 +82,13 @@ def device_view(workspace, query):
     body = intro(label, persona_label(persona) + " · Captured device configuration review", picker)
     body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Back to inventory</a></p>'
     missing_modules = sum(not row["qualified"] for row in modules)
-    body += metrics([("Qualified modules", f'{sum(r["qualified"] for r in modules)}/{len(modules)}', "Captured structured configuration"),
+    count_qualified=sum(r["local_count_qualified"] and r["effective_count_qualified"] for r in modules)
+    body += metrics([("Comparable modules", f'{sum(r["qualified"] for r in modules)}/{len(modules)}', "Captured structured comparison"),
+                     ("Count-qualified read pairs", f"{count_qualified}/{len(modules)}", "Both saved and effective views"),
                      ("Matching fallback candidates", count["review_removal"], "Review only; not proven safe"),
                      ("Needs validation", count["verification_required"], "Removal candidates with evidence gaps"),
                      ("Higher-scope differences", count["higher_scope_differs"], "Potential removal changes")])
-    body += '<section><h2>Device review actions</h2>'
+    body += '<section><h2>Device review actions</h2><p class="muted">Comparable profiles can be reviewed even when collection counts are incomplete. Do not interpret an uncounted collection as proof of absence.</p>'
     if missing_modules:
         body += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' structured modules need evidence review</strong><p>Saved or effective settings could not be fully compared. This is not a device fault or proof of missing configuration.</p></div>'
         body += f'<a class="button" href="{url(root, "report", **params, scope=device, view="diagnostics")}">Review incomplete evidence</a></div>'
@@ -114,8 +126,8 @@ def device_view(workspace, query):
         else:
             local_review = "Not assessed"
             cleanup = '<span class="muted">Not assessed</span>'
-        reads = '<div class="device-read-pair"><small>Saved</small>' + status(row["local"]) + '<small>Effective</small>' + status(row["effective"]) + '</div>'
-        comparison = badge("Comparable" if row["qualified"] else "Evidence gap", "good" if row["qualified"] else "warn")
+        reads = '<div class="device-read-pair"><small>Saved</small>' + status(row["local"]) + '<small>'+("Count qualified" if row["local_count_qualified"] else "Count unverified")+'</small><small>Effective</small>' + status(row["effective"]) + '<small>'+("Count qualified" if row["effective_count_qualified"] else "Count unverified")+'</small></div>'
+        comparison = badge("Ambiguous collection" if row["ambiguous"] else "Comparable" if row["qualified"] else "Evidence gap", "good" if row["qualified"] else "warn")
         rows.append(tr(f'<strong>{e(module_label(module))}</strong><small>{e(module)}</small>', reads,
                        comparison, str(row["profiles"]) if row["qualified"] else "Unknown",
                        local_review, cleanup, actions))
