@@ -407,3 +407,9 @@ The port designer includes private, named literal field templates. Save and relo
 Save common observed port field candidates directly as reusable templates and export named template documents privately. Compare typed field differences between selected qualified consistency variants without treating either device as an approved baseline.
 
 Engineering projects accept standalone or wrapped selection JSON files and export independently validated selection manifests. The verification form also accepts standalone selection files.
+
+### Profile field review and reusable templates
+
+The Profile field templates workbench builds reusable literal audit rules from explicit selected fields of a qualified captured Library or effective profile. Select the exact source identity and target function/cohort, inspect bounded field paths without automatically selecting values, and preview captured target evidence before saving. These templates are not executable configuration or approved standards; avoid selecting credential fields.
+
+Exact profile audits now include unavailable device collections as explicit unqualified observations. Historical audit comparisons distinguish match-to-difference from difference-to-match transitions. The ACL destination analyzer partitions the queried addresses by qualified literal permit-only, deny-only, overlapping and uncovered predicates; uncovered does not imply permission or denial. Configuration consistency exports the selected bounded window to private Excel. The captured port picker can add visible qualified ports together, subject to the existing selection limits.
