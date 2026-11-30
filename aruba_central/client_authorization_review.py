@@ -25,6 +25,31 @@ def observed_client(payload,mac):
     fields={k:payload[k] for k in FIELDS if isinstance(payload.get(k),str) and payload[k] or k=="vlanId" and type(payload.get(k)) is int}
     return {"status":"exact_client_observed","fields":fields}
 
+def read_client_details(client,normalized):
+    """One exact MAC; alternate encoding only on selector rejection."""
+    if normalized_mac(normalized)!=normalized or len(normalized)!=12:
+        raise ValueError("Unqualified normalized MAC")
+    selector=":".join(normalized[i:i+2] for i in range(0,12,2))
+    attempts=[]
+    for label,path in (("literal_colons",selector),("encoded_colons",quote(selector,safe=""))):
+        try:
+            payload=client.get("/network-monitoring/v1/clients/"+path)
+        except APIError as exc:
+            attempts.append({"encoding":label,"http_status":exc.status})
+            if label=="literal_colons" and exc.status in (400,404):continue
+            return {"status":"request_rejected","http_error":exc.status,"fields":{},"attempts":attempts}
+        except (RuntimeError,OSError,ValueError):
+            return {"status":"read_failed","fields":{},"attempts":attempts}
+        attempts.append({"encoding":label,"http_status":200})
+        result=observed_client(payload,normalized)
+        # Record only known structural categories, never response values.
+        result["response_shape"]={"object":isinstance(payload,dict),
+                                  "mac_field_returned":isinstance(payload,dict) and "macAddress" in payload,
+                                  "known_field_count":sum(k in payload for k in FIELDS) if isinstance(payload,dict) else 0}
+        return {**result,"attempts":attempts}
+    raise AssertionError("Unreachable selector state")
+
+
 def device_context(bundle,current,serial):
     if not serial:return None
     def matches(entries):
@@ -104,11 +129,7 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
     report={"schema":1,"kind":"private_client_authorization_review","mac":selector,
             "captured_at":datetime.now(timezone.utc).isoformat(),"configuration_capture_time":bundle.get("captured_at"),
             "central_mutations":0,"authorization_decision_verified":False,"same_tenant_authoritative":False}
-    try:payload=client.get("/network-monitoring/v1/clients/"+quote(selector,safe=""))
-    except APIError as exc:
-        if exc.status in (401,429):raise
-        report["monitoring"]={"status":"request_rejected","http_error":exc.status,"fields":{}}
-    else:report["monitoring"]=observed_client(payload,normalized)
+    report["monitoring"]=read_client_details(client,normalized)
     fields=report["monitoring"]["fields"]
     context=device_context(bundle,current,fields.get("connectedDeviceSerial"))
     registrations=nac_review(bundle)
