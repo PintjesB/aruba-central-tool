@@ -571,6 +571,7 @@ def diagnostics(bundle):
     from .central_tool import CONFIG_MODULES, NETWORK_PERSONAS
     from .membership_review import anonymous_membership_review
     from .qualification_gaps import unavailable_evidence_register
+    from .module_contract_register import module_contract_register
     matrix = structured_qualification_matrix(bundle)
     catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
     paths = {r["path"] for r in catalog["get_requests"] if r["method"] == "GET"}
@@ -818,6 +819,7 @@ def diagnostics(bundle):
         "scoped_status_totals": dict(scope_totals),
         "structured_qualification_matrix": matrix,
         "named_adapter_budget_reconciliation": named_adapter_budget_reconciliation(bundle, matrix),
+        "module_contract_register": module_contract_register(bundle, matrix),
         "unavailable_evidence_register": unavailable_evidence_register(),
         "library_views": library_summary,
         "library_visibility": visibility,

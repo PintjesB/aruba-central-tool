@@ -82,3 +82,14 @@ class CoverageNavigationTests(unittest.TestCase):
             self.assertIn("Known unavailable evidence", html)
             self.assertIn("Authoritative tenant identity", html)
             self.assertIn("qualification backlog, separate from this snapshot", html)
+
+
+    def test_module_contract_register_is_searchable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(fixture()))
+            html = Workspace(directory).coverage({"snapshot":name,"coverage_table":"contracts","coverage_q":"layer2-vlan"})
+            self.assertIn('href="#coverage-contracts"',html)
+            self.assertIn("Named module contract evidence",html)
+            self.assertIn("counted multi-profile collections",html)
+            self.assertIn("No row establishes complete schema",html)

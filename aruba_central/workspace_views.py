@@ -2303,6 +2303,23 @@ def coverage_view(workspace, query):
         tr(e(persona_label(r["persona"])), e(module_label(r["module"])), e(pretty(r["scope_kind"])),
            e(pretty(r["view"])), str(r.get("expected", 0)), e(matrix_outcomes(r))) for r in batch], search=True)
     body += '<p class="note">Device-only Library exclusions: ' + e(", ".join(matrix["device_only_library_exclusions"]) or "None") + '. No excluded view is treated as verified absence.</p></section>'
+    from .module_contract_register import module_contract_register
+    contracts = module_contract_register(bundle, matrix)["rows"]
+    body += '<section id="coverage-contracts"><h2>Named module contract evidence</h2><p>Parser identities and documented keyed selectors are separate from observed profile identity, cardinality and default annotations. No row establishes complete schema, reference semantics, platform support or write safety.</p>'
+    batch, controls = coverage_batch(root, name, query, "contracts", contracts,
+        lambda r: " ".join((r["module"], r["identity_field"], r["documented_keyed_identity"] or "",
+                            pretty(r["inheritance_review_mode"]), *r["candidate_functions"])))
+    def side_summary(r, side):
+        observed = r["observations"][side]
+        if not observed:
+            return "No qualified observation"
+        return (str(observed.get("matching_identity",0))+" matching identities; "+
+                str(observed.get("identity_unqualified",0))+" unqualified; "+
+                str(observed.get("counted_multiple",0))+" counted multi-profile collections")
+    body += controls + table(("Module","Parser identity","Documented keyed identity","Inheritance review","Local observations","Effective observations","Library observations"),[
+        tr(e(r["module"]),e(r["identity_field"]),e(r["documented_keyed_identity"] or "Not qualified"),
+           e(pretty(r["inheritance_review_mode"])),e(side_summary(r,"local")),
+           e(side_summary(r,"effective")),e(side_summary(r,"library"))) for r in batch], search=True)+'</section>'
     from .qualification_gaps import unavailable_evidence_register
     unavailable = unavailable_evidence_register()["entries"]
     body += '<section id="coverage-unavailable"><h2>Known unavailable evidence</h2><p>Maintained Central-only qualification backlog, separate from this snapshot. Entries describe known source limitations and required evidence, not exhaustive platform support.</p>' + table(
