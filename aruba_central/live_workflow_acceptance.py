@@ -27,7 +27,11 @@ def anonymous_target(result):
                          "observed_profiles":int(read["observed_profiles"])}
         summaries.append({"module":fixed(row["module"],tuple(CONFIG_MODULES)),**sides})
     monitor=result.get("switch_monitoring") or {}
+    health=result.get("deployment_issue_evidence") or {}
     return {"collections":summaries,
+        "deployment_health":{"status":fixed(health.get("status"),("response_received","request_rejected","read_failed","response_identity_conflict","unqualified")),
+                             "response_identity_verified":health.get("response_identity_verified") is True,
+                             "comparison":fixed(health.get("comparison"),("literal_response_unchanged","literal_response_changed","unqualified"))},
         "interfaces":{"state":fixed(monitor.get("interfaces",{}).get("state"),("observed","observed_count_unqualified","partial_observation","count_conflict","ambiguous_identity","page_limit_reached","unqualified")),
                       "rows":len(monitor.get("interfaces",{}).get("rows",[]))},
         "lags":{"state":fixed(monitor.get("lags",{}).get("state"),("observed_count_unqualified","schema_unqualified")),
@@ -57,7 +61,7 @@ def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,bud
     report={"schema":1,"kind":"anonymous_live_workflow_acceptance","central_mutations":0,"production_qualified":False,
             "targeted_device":{"status":"not_run"},"client":{"status":"not_requested"},"migration":{"status":"not_requested"}}
     try:
-        target=targeted_review(reader,bundle,persona,scope,modules,operational=True,budget=min(budget,150),discover=lambda *_:current)
+        target=targeted_review(reader,bundle,persona,scope,modules,operational=True,deployment_health=True,budget=min(budget,150),discover=lambda *_:current)
         report["targeted_device"]={"status":"observations_collected",**anonymous_target(target)}
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         report["targeted_device"]={"status":"qualification_blocked"}
