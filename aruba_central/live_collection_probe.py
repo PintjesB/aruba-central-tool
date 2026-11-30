@@ -209,6 +209,56 @@ def probe(client, previous, modules, sample=2):
             "complete": False, "safe_to_apply": False}
 
 
+def input_qualification_probe(client, previous, budget=100):
+    """One bounded follow-up for newly documented firmware configuration reads.
+
+    Reuse the saved anonymous matrix and membership diagnostics; do not
+    repeat already qualified migration or streaming probes. Current scope
+    discovery only establishes conservative continuity.
+    """
+    from .targeted_device_review import ReadBudget
+    from .central_tool import read_raw_profile_collection
+    from .singleton_review import singleton_view, singleton_review
+    from .coverage_diagnostics import structured_qualification_matrix, supplemental_count_qualified
+    from .membership_review import anonymous_membership_review
+    if type(budget) is not int or not 20 <= budget <= 200:
+        raise ValueError("Invalid input qualification budget")
+    reader = ReadBudget(client, budget)
+    scopes = qualified_scopes(reader, previous)
+    records = []
+    def observe(params):
+        return observed_read(lambda: read_raw_profile_collection(reader, "device-firmware", params))
+    def summarize(read):
+        view = singleton_view("device-firmware", read)
+        return {**view_summary(read), "settings_observed": view["status"] == "settings_observed",
+                "count_confirmed": supplemental_count_qualified(read)}
+    library = observe({"view-type": "LIBRARY", "detailed": "true"})
+    records.append({"persona": "Library", "scope_kind": "library", "view": "library", **summarize(library)})
+    for persona, entry in sorted(scopes.items()):
+        selected = {}
+        for scope in sorted(entry["scopes"], key=lambda s: str(s["id"])):
+            if scope["kind"] in ("global", "device"):
+                selected.setdefault(scope["kind"], scope)
+        for kind, scope in sorted(selected.items()):
+            base = {"view-type": "LOCAL", "scope-id": str(scope["id"]),
+                    "device-function": persona, "detailed": "true"}
+            committed = observe({**base, "effective": "false"})
+            effective = observe({**base, "effective": "true"})
+            comparison = singleton_review("device-firmware", committed, effective)
+            for side, read in (("committed", committed), ("effective", effective)):
+                records.append({"persona": persona, "scope_kind": kind, "view": side, **summarize(read)})
+            records.append({"persona": persona, "scope_kind": kind, "view": "comparison",
+                            "comparable": comparison["differences"] is not None,
+                            "field_differences": len(comparison["differences"] or [])})
+    return {"schema": 1, "kind": "anonymous_input_qualification",
+            "saved_membership": anonymous_membership_review(previous),
+            "saved_structured_qualification": structured_qualification_matrix(previous),
+            "firmware_observations": records, "logical_get_attempts": reader.attempted,
+            "budget_exhausted": reader.exhausted, "central_mutations": 0,
+            "authoritative_tenant_identity_verified": False,
+            "complete": False, "safe_to_apply": False}
+
+
 def specialized_probe(client, previous):
     """Bound live verification of outstanding API contracts to observed scopes.
 
@@ -736,6 +786,7 @@ def main():
     parser.add_argument("--module", choices=PROBE_MODULES, action="append")
     parser.add_argument("--sample", type=int, choices=range(1, 5), default=2)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--input-qualification", action="store_true", help="Saved input qualification and bounded new firmware read validation")
     modes.add_argument("--specialized", action="store_true", help="Bounded probe of management-server, custom-get-api, failed hierarchy scopes, assignment identities and portal assets")
     modes.add_argument("--nac-service", action="store_true", help="Bounded anonymous DPP and job list/detail qualification")
     modes.add_argument("--performance", action="store_true", help="Bounded selector and page-size qualification")
@@ -760,7 +811,9 @@ def main():
             client_id = client_id or getpass.getpass("Central client ID: ")
             secret = secret or getpass.getpass("Central client secret: ")
         client = Central(previous["region"], token, client_id, secret)
-        if args.nac_service:
+        if args.input_qualification:
+            report = input_qualification_probe(client, previous)
+        elif args.nac_service:
             from .nac_service_probe import nac_service_probe
             qualified_scopes(client, previous)
             report = nac_service_probe(client)
