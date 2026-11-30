@@ -17,3 +17,16 @@ class TargetedDeploymentHealthTests(unittest.TestCase):
         c.get.return_value={}
         self.assertEqual(active_issue_review(c,b,{"serialNumber":"S"})["comparison"],"unqualified")
         c.change.assert_not_called()
+
+
+    def test_conflicting_response_serials_are_not_treated_as_missing(self):
+        c=Mock()
+        c.get.return_value={"serial":"S","serialNumber":"OTHER"}
+        result=active_issue_review(c,{},{"serialNumber":"S"})
+        self.assertEqual(result["status"],"response_identity_conflict")
+        c.get.return_value={"issues":[]}
+        result=active_issue_review(c,{},{"serialNumber":"S"})
+        self.assertTrue(result["request_device_scoped"])
+        self.assertEqual(result["identity_evidence"],"request_scope_only")
+        self.assertFalse(result["response_identity_verified"])
+        self.assertFalse(result["deployment_verified"])
