@@ -183,7 +183,7 @@ class LiveProbeTests(unittest.TestCase):
                   {"id": "3", "kind": "device", "metadata": devices[1]}]
         with patch("aruba_central.live_collection_probe.inventory", return_value=devices), patch(
             "aruba_central.live_collection_probe.discover_scopes", return_value=(scopes, [])
-        ):
+        ), patch("aruba_central.live_collection_probe.discover_shared_scopes",return_value=scopes[:1]):
             qualified = qualified_scopes(Mock(base="region"), previous)
             self.assertEqual([s["id"] for s in qualified["ACCESS_SWITCH"]["scopes"]], ["1", "2"])
             with self.assertRaises(ValueError):
@@ -307,3 +307,18 @@ class LiveProbeTests(unittest.TestCase):
         self.assertFalse(result["safe_to_apply"])
         for private in ("12345", "23456", "34567", "45678", "PRIVATE-"):
             self.assertNotIn(private, json.dumps(result))
+
+    def test_shared_scope_discovery_is_reused_across_functions(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_collection_probe import qualified_scopes
+        shared=[{"id":"1","kind":"global"}]
+        devices=[{"serial":"S1","deviceFunction":"Access Switch"},{"serial":"A1","deviceFunction":"Campus AP"}]
+        records=[{"identity":{"persona":"ACCESS_SWITCH"},"inventory":devices[0]},
+                 {"identity":{"persona":"CAMPUS_AP"},"inventory":devices[1]}]
+        previous={"region":"region","inventory":records,"results":{"ACCESS_SWITCH":{"scopes":shared},"CAMPUS_AP":{"scopes":shared}}}
+        with patch("aruba_central.live_collection_probe.inventory",return_value=devices),patch("aruba_central.live_collection_probe.inventory_capabilities",return_value=records),patch("aruba_central.live_collection_probe.snapshot_identity_checks"),patch("aruba_central.live_collection_probe.discover_shared_scopes",return_value=shared) as discovery,patch("aruba_central.live_collection_probe.discover_scopes",return_value=(shared,[])) as scopes:
+            result=qualified_scopes(Mock(base="region"),previous)
+            self.assertEqual(set(result),{"ACCESS_SWITCH","CAMPUS_AP"})
+            discovery.assert_called_once()
+            self.assertEqual(scopes.call_count,2)
+            self.assertTrue(all(call.kwargs["shared_scopes"] is shared for call in scopes.call_args_list))
