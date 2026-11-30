@@ -300,7 +300,8 @@ The UI redesign is deferred until functional acceptance. Read-only observations 
 
 - [x] Targeted read-only switch refresh and interface monitoring observed successfully in a real tenant.
 - [x] Exact literal monitored interface identities correlated with fresh effective configuration.
-- [ ] Qualify client monitoring response; first request rejected with no retained HTTP status.
+- [x] Device-scoped connected-client list and exact client picker live-qualified; reported role, VLAN, port, captured device and registration correlated; targeted configuration refresh completed.
+- [ ] Qualify direct client-detail response, individual fresh definition observations and authoritative NAC event/rule evidence separately.
 - [ ] Qualify count/identity evidence gaps for local empty collections, LAG monitoring and deployment issue responses independently.
 - [ ] Execute explicit selected migration preflight on a real tenant.
 - [ ] Isolated lab deployment and rollback qualification.
