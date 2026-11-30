@@ -12,6 +12,7 @@ from .central_tool import (Central,CONFIG_MODULES,inventory,discover_scopes,heal
 from .standard_evidence import collection_count_qualified,conflicting_profiles
 from .consolidation import scope_memberships
 from .targeted_device_review import ReadBudget
+from .vlan_membership import target_matches
 from .review_manifest import reconstruct_selection
 from .review_dispositions import snapshot_binding
 
@@ -28,7 +29,7 @@ def normalized_view(view):
     if not collection_count_qualified(view):
         return {"qualified":False,"status":view.get("status","not_collected")}
     return {"qualified":True,"profiles":{k:profile_body(v) for k,v in view["profiles"].items()},
-            "sources":{k:{a:v["@"][a] for a in ("aruba-annotation:object_type","aruba-annotation:inherited","aruba-annotation:scope_id","aruba-annotation:device_function") if a in v["@"]} for k,v in view["profiles"].items() if isinstance(v.get("@"),dict)}}
+            "sources":{k:{a:v["@"][a] for a in ("aruba-annotation:object_type","aruba-annotation:inherited","aruba-annotation:scope_id","aruba-annotation:device_function","aruba-annotation:is_default") if a in v["@"]} for k,v in view["profiles"].items() if isinstance(v.get("@"),dict)}}
 
 def selected_families(plan):
     selected=set()
@@ -44,10 +45,13 @@ def selected_families(plan):
             if module in CONFIG_MODULES:selected.add((proposal["persona"],module))
         # A captured consumer can change when its referenced profile moves.
         # Include its own device function, not just the selected source function.
-        for ref in proposal.get("dependency_review",{}).get("dependencies",[]):
-            if ref.get("target_module")!=proposal["module"] or ref.get("target")!=proposal.get("identity"):
+        dependency=proposal.get("dependency_review",{})
+        # Other-function consumers matter particularly for Library changes;
+        # they are observations, not proof that the same definition is used.
+        for ref in dependency.get("consumers",[])+dependency.get("other_function_consumers",[]):
+            if not target_matches(ref,proposal["module"],proposal.get("identity")):
                 continue
-            if ref.get("source_view") not in ("effective","library") or ref.get("status") not in ("observed","definition_observed"):
+            if ref.get("source_view") not in ("effective","library"):
                 continue
             module=ref.get("source_module")
             persona=ref.get("persona")
