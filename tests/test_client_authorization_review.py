@@ -210,3 +210,35 @@ class ClientAuthorizationTests(unittest.TestCase):
         bundle=fixture()
         current=deepcopy(bundle["results"])
         self.assertIsNone(correlated_client_site(bundle,current,{"persona":"ACCESS_SWITCH","scope":"missing"}))
+
+    def test_extra_attributes_only_use_unique_event_identifiers_with_exact_client(self):
+        from aruba_central.client_event_attributes import extra_attribute_probe
+        client=Mock()
+        client.get.return_value={"eventExtraAttributes":[{"label":"PRIVATE","value":"SECRET"}]}
+        row={"eventIdentifier":"unique","timeAt":"2026-11-30T01:00:00.000Z","clientMacAddress":"00:11:22:33:44:55","eventId":"55"}
+        rows=[row,{**row,"eventIdentifier":"duplicate"},{**row,"eventIdentifier":"duplicate"},
+              {**row,"eventIdentifier":"other","clientMacAddress":"00:11:22:33:44:66"},
+              {**row,"eventIdentifier":"bad-time","timeAt":"invalid"},
+              {**row,"eventIdentifier":"another"},{"eventId":"55"}]
+        result=extra_attribute_probe(client,rows,"001122334455","2")
+        self.assertEqual(result["attempts"],2)
+        self.assertEqual(result["qualified_envelopes"],2)
+        self.assertEqual(result["label_value_rows"],2)
+        self.assertEqual(client.get.call_args_list[0].kwargs,{"event-identifier":"unique","site-id":"2","time-at":"2026-11-30T01:00:00.000Z"})
+        self.assertFalse(result["authorization_decision_verified"])
+        self.assertNotIn("PRIVATE",str(result))
+        self.assertNotIn("SECRET",str(result))
+        self.assertNotIn("unique",str(result))
+
+    def test_event_probe_tracks_identifier_and_client_match_separately_from_type(self):
+        client=Mock()
+        row={"eventIdentifier":"a","eventId":"55","timeAt":"2026-11-30T01:00:00.000Z","clientMacAddress":"00:11:22:33:44:55"}
+        client.get.side_effect=[{"events":[row,{**row,"eventIdentifier":"b","clientMacAddress":"00:11:22:33:44:66"}]},
+                                {"eventExtraAttributes":[]}]
+        result=client_events(client,"00:11:22:33:44:55","2","Wired",4,probe_extra=True)
+        self.assertEqual(result["response_shape"]["distinct_event_ids"],1)
+        self.assertEqual(result["response_shape"]["distinct_event_identifiers"],2)
+        self.assertEqual(result["response_shape"]["client_mac_match_rows"],1)
+        self.assertEqual(result["response_shape"]["client_mac_conflict_rows"],1)
+        self.assertEqual(result["extra_attributes"]["attempts"],1)
+        self.assertEqual(client.get.call_count,2)

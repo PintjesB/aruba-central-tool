@@ -50,6 +50,7 @@ def anonymous_client(result):
     events=result.get("events",{})
     event_shape=events.get("response_shape",{})
     event_status=events.get("status","not_requested")
+    extra=events.get("extra_attributes")
     event_http=events.get("http_error")
     policy=result.get("policy_attribute_evidence",{})
     policy_status=policy.get("status","not_requested")
@@ -79,7 +80,14 @@ def anonymous_client(result):
                     "list_field":event_shape.get("list_field") if event_shape.get("list_field") in ("items","events") else "unqualified",
                     "cursor_state":event_shape.get("cursor_state") if event_shape.get("cursor_state") in ("not_observed","present","unqualified") else "not_observed",
                     **{k:event_shape[k] if type(event_shape.get(k)) is int and event_shape[k]>=0 else 0
-                       for k in ("row_count","object_rows","event_id_rows","distinct_event_ids","timestamp_rows","category_rows")}}},
+                       for k in ("row_count","object_rows","event_id_rows","distinct_event_ids","timestamp_rows","category_rows",
+                                 "event_identifier_rows","distinct_event_identifiers","client_mac_match_rows","client_mac_conflict_rows")}},
+                "extra_attributes":None if not isinstance(extra,dict) else {
+                    **{k:extra[k] if type(extra.get(k)) is int and extra[k]>=0 else 0
+                       for k in ("eligible_events","attempts","response_objects","qualified_envelopes","attribute_rows","label_value_rows","read_failures")},
+                    "http_status_counts":{k:v for k,v in extra.get("http_status_counts",{}).items()
+                        if isinstance(k,str) and len(k)==3 and k.isascii() and k.isdigit() and 100<=int(k)<=599 and type(v) is int and v>=0},
+                    "response_event_identity_verified":False,"authorization_decision_verified":False}},
             "authorization_decision_verified":False}
 
 def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False,scoped_client_lookup=False,choose_client=None,auto_events=False):
