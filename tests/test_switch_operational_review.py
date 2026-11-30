@@ -19,3 +19,14 @@ class SwitchOperationalTests(unittest.TestCase):
         report=monitor_switch(client,{"serialNumber":"ABC"})
         self.assertFalse(report["interfaces"]["count_confirmed"])
         self.assertFalse(report["lags"]["count_confirmed"])
+
+
+    def test_lag_count_requires_explicit_total_and_unique_names(self):
+        client=Mock()
+        client.get.side_effect=[{"interfaces":[],"total":0},{"lags":[{"name":"lag1"}],"total":1}]
+        report=monitor_switch(client,{"serialNumber":"ABC"})
+        self.assertTrue(report["lags"]["count_confirmed"])
+        client.get.side_effect=[{"interfaces":[],"total":0},{"lags":[{"name":"lag1"},{"name":"lag1"}],"total":2}]
+        report=monitor_switch(client,{"serialNumber":"ABC"})
+        self.assertEqual(report["lags"]["state"],"identity_unqualified")
+        self.assertFalse(report["lags"]["count_confirmed"])

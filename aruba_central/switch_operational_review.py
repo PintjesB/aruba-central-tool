@@ -49,6 +49,13 @@ def monitor_switch(client,metadata,*,max_pages=5):
     lag={"state":"schema_unqualified","rows":[],"count_confirmed":False}
     if lags is not None:
         lag={"state":"observed_count_unqualified","rows":[{k:row[k] for k in FIELDS if k in row} for row in lags],"count_confirmed":False}
+        names=[row.get("name") for row in lags]
+        unique=all(isinstance(n,str) and n for n in names) and len(names)==len(set(names))
+        total=lag_payload.get("total")
+        if not unique:lag["state"]="identity_unqualified"
+        elif total is not None:
+            if type(total) is int and total==len(lags):lag.update(state="observed",count_confirmed=True)
+            else:lag["state"]="count_conflict"
     return {"interfaces":interface,"lags":lag,"selector_identity":serial,"forwarding_verified":False,"response_device_identity_verified":False}
 
 def correlate_switch(records,monitoring):
