@@ -21,3 +21,21 @@ class MigrationReviewSequenceTests(unittest.TestCase):
         self.assertFalse(result["execution_authorized"])
         live["status"]="review_required"
         self.assertEqual(migration_review_sequence(plan,live)["stages"][0]["state"],"blocked")
+
+    def test_independent_evidence_limits_block_preparation(self):
+        p={"id":"a","persona":"ACCESS_SWITCH","module":"roles","identity":"r","action":"remove_override",
+           "selected_destination":None,"sources":[],"local":{"name":"r"},"recipient_evidence":{"unknown":[]},
+           "destination_prerequisites":{"truncated":False,"references":[]}}
+        plan={"selection_manifest":{},"recommendations":[p],"review_order":["a"],"cleanup_review_order":["a"],
+              "validation":{"uncertain_recipient_pairs":0,"possible_recipient_overlap_pairs":0}}
+        live={"selection_manifest":{},"status":"review_required","budget_exhausted":False,"assignment_state":"collection_unqualified",
+              "observations":[{"collection_gap_reason":"both_empty_uncounted","positive_profile_comparison":{"different_observations":1}}],
+              "keyed_assignment_evidence":{"outcomes":{"body_different":1}}}
+        report=migration_review_sequence(plan,live)
+        reasons=report["stages"][0]["reasons"]
+        self.assertIn("assignment_collection_completeness_unverified",reasons)
+        self.assertIn("empty_collections_do_not_establish_absence",reasons)
+        self.assertIn("positive_profile_difference_observed",reasons)
+        self.assertIn("keyed_assignment_body_disagreement",reasons)
+        self.assertFalse(report["execution_authorized"])
+        self.assertFalse(report["rollback_qualified"])
