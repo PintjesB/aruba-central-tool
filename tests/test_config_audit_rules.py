@@ -80,3 +80,13 @@ class ConfigAuditRuleTests(unittest.TestCase):
             self.assertIn('data-scope-filters=',html)
             self.assertIn('name="scope" id="scope"',html)
             self.assertIn('<option value="2" selected>',html)
+
+    def test_exact_identity_reports_unavailable_device_context(self):
+        data=fixture()
+        result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",30,identity="30")
+        self.assertEqual(len(result["rows"]),3)
+        self.assertEqual(result["counts"]["matches_rule"],2)
+        unknown=next(r for r in result["rows"] if r["scope"]=="5")
+        self.assertEqual(unknown["status"],"unqualified")
+        self.assertEqual(unknown["collection_state"],"empty_object")
+        self.assertEqual(unknown["definition_state"],"unqualified")
