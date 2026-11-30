@@ -399,7 +399,7 @@ class StructuredQualificationMatrixTests(unittest.TestCase):
         self.assertEqual(local["counted_empty"], 1)
         self.assertEqual(local["ambiguous_selector"], 1)
         self.assertEqual(local["missing_selector"], 1)
-        self.assertEqual(effective["parsed_uncounted"], 1)
+        self.assertEqual(effective["partial_collection"], 1)
         self.assertFalse(any(r["scope_kind"] == "site" for r in selected))
         self.assertEqual(sum(r.get("unexpected_observations", 0) for r in selected), 2)
         self.assertFalse(view_summary(read(pagination_status="request_failed"))["count_confirmed"])
@@ -420,3 +420,21 @@ class LibraryCandidateQualificationTests(unittest.TestCase):
         self.assertEqual(row["expected"], 0)
         self.assertEqual(row["unexpected_observations"], 1)
         self.assertNotIn("missing_view", row)
+
+
+class PartialCollectionQualificationTests(unittest.TestCase):
+    def test_pagination_rejection_does_not_erase_parsed_initial_view(self):
+        from aruba_central.coverage_diagnostics import structured_qualification_matrix
+        def classify(view):
+            report = structured_qualification_matrix({"library": {"modules": {"system-info": view}}})
+            return next(row for row in report["rows"] if row["module"] == "system-info")
+        for code in (400, 403, 500):
+            row = classify({"status": "list_parsed", "profiles": {"one": {"name": "one"}},
+                            "pagination_status": "request_failed", "http_error": code,
+                            "count_confirmed": True})
+            self.assertEqual(row["partial_collection"], 1)
+            self.assertNotIn("counted_positive", row)
+            self.assertNotIn("selector_or_contract_rejected", row)
+        self.assertEqual(classify({"status": "request_rejected", "http_error": 400})[
+            "selector_or_contract_rejected"], 1)
+        self.assertEqual(classify({"status": "permission_denied", "http_error": 403})["forbidden"], 1)
