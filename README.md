@@ -491,3 +491,11 @@ Use `python -m aruba_central.live_workflow_acceptance --directory <workspace> --
 ### Remaining live acceptance
 
 For the selected-client event check, add `--client-events` to the existing client picker command. It uses an independently observed stable site identity and preserves accepted client evidence if the optional event read fails. For migration-only acceptance, use `python -m aruba_central.live_plan_evidence --directory <workspace> --preview <private-exported-selection.json> --anonymous --output <new-anonymous-report.json>`. Both commands are read-only. Neither proves actual NAC authorization or production change safety.
+
+
+### Live client event acceptance (2026-11-30)
+
+The anonymous tenant diagnostic observed one client-scoped event with a unique event identifier and exact returned client MAC; its additional attributes endpoint returned one valid envelope and four label/value rows. The run used 22 logical GETs and zero mutations. Event retrieval and the observed extra-attribute response shape are live-qualified; complete event history, independent detail response identity and actual NAC authorization are not. The selected VLAN and port definitions were observed; the role was count-confirmed absent in the queried collection. Two captured policies contained nine unqualified enforcement occurrences and the policy collection count was unconfirmed. This is an adapter/evidence gap, not evidence of a missing matching policy.
+
+
+Use `python -m aruba_central.nac_enforcement_shape --directory <workspace> --output <new-anonymous-report.json>` to inspect saved policy enforcement structure offline. It exports fixed structural types, counts and known attribute-name categories only, not customer policy bodies, labels, arbitrary keys or values. No API requests are made.
