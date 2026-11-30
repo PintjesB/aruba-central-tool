@@ -1375,6 +1375,18 @@ def handler_for(workspace):
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if parsed.path == root+"customer-assessment-xlsx":
+                    from .private_xlsx import customer_assessment_xlsx
+                    data=customer_assessment_xlsx(workspace.assessment_snapshot(workspace.reviewed_snapshot(query["snapshot"])))
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    self.send_header("Content-Disposition",'attachment; filename="private-customer-assessment.xlsx"')
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Content-Length",str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if parsed.path == root+"consistency-xlsx":
                     from .family_consistency import family_consistency
                     from .private_xlsx import consistency_xlsx
