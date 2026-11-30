@@ -105,6 +105,19 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
                    f'<a href="{url(root,"nac",snapshot=snapshot,policy=other["policy_id"],rule=other["rule_index"],binding=binding)}">Inspect occurrence</a>')
                 for row in pairs for other in (row["right"] if row["left"]["policy_id"]==identity and row["left"]["rule_index"]==rule["captured_index"] else row["left"],)],search=True)
             if comparisons["truncated"]:body+='<p class="note">Condition comparison limit reached.</p>'
+    from .nac_condition_review import criterion_evidence
+    criteria = criterion_evidence(rule["conditions"] if rule is not None else policy["conditions"])
+    body += '<h3>Captured criterion occurrences</h3><p>All observed criteria, not only values matching static tags. Group connectors, missing defaults, operator semantics and actual selection remain unqualified.</p>'
+    body += '<p>Condition structure: ' + e(pretty(criteria["status"])) + '</p>'
+    if criteria.get("outer_fields"):
+        body += '<p>Additional condition fields: ' + e(", ".join(criteria["outer_fields"])) + '</p>'
+    body += table(("Group / occurrence","Attribute","Operator","Literal values","Evidence","Additional fields"),[
+        tr(e(str(r["group_index"]+1)+" / "+(str(r["predicate_index"]+1) if r["predicate_index"] is not None else "Unavailable")),
+           e(r.get("attribute")),e(r.get("operator")),property_table(r.get("literal_values",{})),
+           e(pretty(r["status"])),e(", ".join(r.get("group_fields",[])+r.get("additional_fields",[]))))
+        for r in criteria["rows"]],search=True)
+    if criteria["truncated"]:
+        body += '<p class="note">Criterion occurrence limit reached; remaining criteria not displayed.</p>'
     body += '<h3>Tag condition value observations</h3><p>Exact value matches do not establish tag semantics or rule selection.</p>'
     body += table(("Attribute","Operator","Value","Tag candidates"),[
         tr(e(r["attribute"]),e(r["operator"]),e(r["value"]),", ".join(
