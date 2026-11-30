@@ -26,3 +26,14 @@ class ProspectiveInheritanceTests(unittest.TestCase):
         self.assertEqual(result["uncertain_membership"],2)
         self.assertEqual(result["rows"][0]["device"],"3")
         self.assertFalse(result["safe_to_apply"])
+
+    def test_cohort_builds_destination_index_once(self):
+        from unittest.mock import patch
+        from aruba_central.prospective_inheritance import prospective_cohort,DestinationEvidence
+        from test_consolidation import fixture
+        data=fixture()
+        with patch("aruba_central.prospective_inheritance.DestinationEvidence",wraps=DestinationEvidence) as index:
+            report=prospective_cohort(data,"ACCESS_SWITCH","layer2-vlan","20","1")
+            self.assertEqual(index.call_count,1)
+        for row in report["rows"]:
+            self.assertEqual(row["status"],prospective_inheritance(data,"ACCESS_SWITCH",row["device"],"layer2-vlan","20","1")["status"])
