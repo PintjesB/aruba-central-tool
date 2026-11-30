@@ -75,3 +75,19 @@ class PrivateXlsxTests(unittest.TestCase):
             self.assertIn("Variant membership",z.read("xl/workbook.xml").decode())
             self.assertIn("unqualified",z.read("xl/worksheets/sheet4.xml").decode())
             self.assertIn("Current bounded window",z.read("xl/worksheets/sheet1.xml").decode())
+
+
+    def test_customer_assessment_workbook_contains_only_aggregate_evidence(self):
+        import tempfile,json
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        from aruba_central.private_xlsx import customer_assessment_xlsx
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-example.json"
+            (Path(d)/name).write_text(json.dumps(fixture()))
+            w=Workspace(d)
+            report=w.assessment_snapshot(w.reviewed_snapshot(name))
+            with zipfile.ZipFile(io.BytesIO(customer_assessment_xlsx(report))) as z:
+                for name in z.namelist():ET.fromstring(z.read(name))
+                self.assertIn("Evidence gaps",z.read("xl/workbook.xml").decode())
+                self.assertNotIn("Switch A",str([z.read(n) for n in z.namelist()]))
