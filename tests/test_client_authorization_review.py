@@ -285,3 +285,32 @@ class ClientAuthorizationTests(unittest.TestCase):
         self.assertEqual(result["counts"]["partial_literal_matches"],1)
         self.assertFalse(result["candidates"][0]["enforcement_qualified"])
         self.assertFalse(result["authorization_decision_verified"])
+
+
+    def test_selected_connected_client_direct_detail_remains_separate_from_list(self):
+        from aruba_central.central_tool import APIError
+        bundle=fixture()
+        bundle["region"]="https://de2.api.central.arubanetworks.com"
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"serialNumber":"PRIVATE-A"}
+        listed={"macAddress":"00:11:22:33:44:55","connectedDeviceSerial":"PRIVATE-A","role":"Guest"}
+        for details in ([{**listed,"role":"Other"}],
+                        [APIError("client",404),APIError("client",400)],
+                        [{**listed,"macAddress":"00:11:22:33:44:66"}]):
+            client=Mock(base=bundle["region"])
+            client.get.side_effect=[{"items":[listed]},*details]
+            result=investigate_client(client,bundle,None,discover=Mock(return_value=deepcopy(bundle["results"])),
+                lookup_scope=("ACCESS_SWITCH","3"),choose_client=Mock(return_value=0),probe_selected_detail=True)
+            self.assertEqual(result["monitoring"]["fields"]["role"],"Guest")
+            self.assertEqual(result["monitoring"]["source"],"scoped_list")
+            self.assertEqual(client.get.call_count,1+len(details))
+            self.assertFalse(result["authorization_decision_verified"])
+            self.assertNotIn("fresh_device_context",result)
+            self.assertNotIn("events",result)
+            if len(details)==2:
+                self.assertEqual(result["selected_detail"]["status"],"request_rejected")
+            elif details[0]["macAddress"]!=listed["macAddress"]:
+                self.assertEqual(result["selected_detail"]["status"],"response_identity_unqualified")
+            else:
+                self.assertEqual(result["detail_comparison"]["different_fields"],1)
+                self.assertTrue(result["detail_comparison"]["device_identity_matches"])
+            client.change.assert_not_called()

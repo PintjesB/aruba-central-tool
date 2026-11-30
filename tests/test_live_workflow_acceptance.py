@@ -117,3 +117,27 @@ class WorkflowAcceptanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     qualification(Mock(),{},persona=None,scope=None,mac="001122334455",**options)
             discover.assert_not_called()
+
+
+    def test_selected_detail_is_independent_and_private(self):
+        result=anonymous_client({"monitoring":{"status":"exact_client_observed","fields":{"role":"PRIVATE"}},
+            "selected_detail":{"status":"request_rejected","fields":{"role":"PRIVATE"},
+                "attempts":[{"encoding":"literal_colons","http_status":404}]},
+            "detail_comparison":{"matching_fields":0,"different_fields":0,"device_identity_matches":False}})
+        self.assertEqual(result["monitoring_state"],"exact_client_observed")
+        self.assertEqual(result["selected_detail"]["status"],"request_rejected")
+        self.assertEqual(result["selected_detail"]["http_attempts"],[{"encoding":"literal_colons","http_status":404}])
+        self.assertNotIn("PRIVATE",json.dumps(result))
+        self.assertFalse(result["authorization_decision_verified"])
+
+    def test_focused_detail_skips_switch_and_configuration_and_event_reads(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_workflow_acceptance import qualification
+        monitor={"monitoring":{"status":"exact_client_observed","fields":{}}}
+        with patch("aruba_central.live_workflow_acceptance.qualified_scopes",return_value={}),patch("aruba_central.live_workflow_acceptance.targeted_review") as switch,patch("aruba_central.live_workflow_acceptance.investigate_client",return_value=monitor) as review:
+            qualification(Mock(base="https://example"),{},persona="ACCESS_SWITCH",scope="3",
+                client_only=True,scoped_client_lookup=True,choose_client=Mock(),probe_selected_detail=True)
+            switch.assert_not_called()
+            self.assertFalse(review.call_args.kwargs["fresh_config"])
+            self.assertTrue(review.call_args.kwargs["probe_selected_detail"])
+            self.assertFalse(review.call_args.kwargs["auto_events"])

@@ -40,6 +40,10 @@ def anonymous_target(result):
         "budget_exhausted":result["budget_exhausted"] is True}
 
 def anonymous_client(result):
+    selected_detail=result.get("selected_detail",{})
+    detail_shape=selected_detail.get("response_shape",{})
+    detail_comparison=result.get("detail_comparison",{})
+    detail_state=selected_detail.get("status","not_requested")
     state=result["monitoring"]["status"]
     fields=result["monitoring"]["fields"]
     context=result.get("fresh_device_context",{})
@@ -59,6 +63,12 @@ def anonymous_client(result):
     context_states={k:context.get(k,{}).get("state","not_requested") for k in ("role","vlan","port","wlan")}
     return {"monitoring_state":state if state in ("exact_client_observed","response_identity_unqualified","request_rejected","read_failed") else "other",
             "http_attempts":attempts,"scoped_lookup":{"status":lookup.get("status","not_requested"),"http_status":lookup.get("http_status"),"pages":lookup.get("pages",0),"rows_examined":lookup.get("rows_examined",0),"mac_field_rows":lookup.get("mac_field_rows",0),"valid_mac_rows":lookup.get("valid_mac_rows",0),"selectable_clients":lookup.get("selectable_clients",0)},"response_shape":{"object":shape.get("object") is True,"mac_field_returned":shape.get("mac_field_returned") is True,"known_field_count":shape.get("known_field_count",0)},
+            "selected_detail":{"status":detail_state if detail_state in ("not_requested","exact_client_observed","response_identity_unqualified","request_rejected","read_failed") else "other",
+                "http_attempts":[{"encoding":a["encoding"],"http_status":a["http_status"]} for a in selected_detail.get("attempts",[]) if a.get("encoding") in ("literal_colons","encoded_colons") and type(a.get("http_status")) is int and 100<=a["http_status"]<=599],
+                "response_object":detail_shape.get("object") is True,"mac_field_returned":detail_shape.get("mac_field_returned") is True,
+                "known_field_count":detail_shape.get("known_field_count",0),
+                **{k:detail_comparison[k] if type(detail_comparison.get(k)) is int and detail_comparison[k]>=0 else 0 for k in ("shared_fields","matching_fields","different_fields")},
+                "device_identity_matches":detail_comparison.get("device_identity_matches") is True},
             "role_returned":"role" in fields,"vlan_returned":"vlanId" in fields,"port_returned":"port" in fields,
             "device_context_matched":result.get("captured_device_context") is not None,
             "captured_registrations":len(result.get("registrations",[])),
@@ -92,11 +102,13 @@ def anonymous_client(result):
                     "response_event_identity_verified":False,"authorization_decision_verified":False}},
             "authorization_decision_verified":False}
 
-def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False,scoped_client_lookup=False,choose_client=None,auto_events=False,event_hours=4,skip_fresh_config=False):
+def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False,scoped_client_lookup=False,choose_client=None,auto_events=False,event_hours=4,skip_fresh_config=False,probe_selected_detail=False):
     if type(event_hours) is not int or not 1<=event_hours<=24:
         raise ValueError("Choose an event window from 1 to 24 hours")
     if skip_fresh_config and not (client_only and auto_events):
         raise ValueError("Skipping fresh configuration requires client-only event qualification")
+    if probe_selected_detail and not (client_only and scoped_client_lookup and choose_client is not None and not auto_events and site is None):
+        raise ValueError("Selected detail qualification requires client-only picker and no event lookup")
     reader=ReadBudget(client,budget)
     current=qualified_scopes(reader,bundle)
     choices=["layer2-vlan","ethernet-interfaces","portchannels","roles","aaa-profile"]
@@ -116,7 +128,7 @@ def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,bud
         report["targeted_device"]={"status":"qualification_blocked"}
     if mac or choose_client is not None:
         try:
-            result=investigate_client(reader,bundle,mac,site=site,discover=lambda *_:current,fresh_config=not skip_fresh_config,lookup_scope=(persona,scope) if scoped_client_lookup else None,choose_client=choose_client,auto_events=auto_events,hours=event_hours)
+            result=investigate_client(reader,bundle,mac,site=site,discover=lambda *_:current,fresh_config=not (skip_fresh_config or probe_selected_detail),probe_selected_detail=probe_selected_detail,lookup_scope=(persona,scope) if scoped_client_lookup else None,choose_client=choose_client,auto_events=auto_events,hours=event_hours)
             report["client"]={"status":"observations_collected",**anonymous_client(result)}
         except (ValueError,KeyError,TypeError,OSError,RuntimeError):
             report["client"]={"status":"qualification_blocked"}
@@ -152,6 +164,7 @@ def main():
     parser.add_argument("--client",action="store_true",help="Prompt privately for one client MAC")
     parser.add_argument("--scoped-client-lookup",action="store_true",help="After detail 404, look up the MAC on one explicitly selected device")
     parser.add_argument("--pick-client",action="store_true",help="Select a connected client returned by the selected device, without entering a MAC")
+    parser.add_argument("--probe-selected-detail",action="store_true",help="Qualify direct details for one observed connected client; skip config and events")
     parser.add_argument("--client-only",action="store_true",help="Skip already qualified switch collection and prompt for one client MAC")
     parser.add_argument("--client-events",action="store_true",help="Read recent events using the selected client device verified site entity")
     parser.add_argument("--event-hours",type=int,choices=range(1,25),default=4,metavar="1-24",help="Recent event window in hours (default 4)")
@@ -167,6 +180,7 @@ def main():
     if args.event_hours!=4 and not (args.client_events or args.site):parser.error("Event window requires event lookup")
     if args.pick_client and not (args.client_only and args.scoped_client_lookup):parser.error("Picker requires --client-only and --scoped-client-lookup")
     if args.scoped_client_lookup and not (args.client or args.client_only):parser.error("Scoped lookup requires --client-only or --client")
+    if args.probe_selected_detail and not (args.pick_client and not args.client_events and not args.site):parser.error("Selected detail requires picker without event lookup")
     if args.client_only and args.preview:parser.error("Client-only and migration preview are separate checks")
     if bool(args.persona)!=bool(args.scope):parser.error("Specify both persona and scope, or neither")
     from .config_app import Workspace,audit_files
@@ -207,7 +221,7 @@ def main():
         cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,cid,secret)
-        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget,client_only=args.client_only,scoped_client_lookup=args.scoped_client_lookup,choose_client=local_client_picker if args.pick_client else None,auto_events=args.client_events,event_hours=args.event_hours,skip_fresh_config=args.skip_fresh_config)
+        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget,client_only=args.client_only,scoped_client_lookup=args.scoped_client_lookup,choose_client=local_client_picker if args.pick_client else None,auto_events=args.client_events,event_hours=args.event_hours,skip_fresh_config=args.skip_fresh_config,probe_selected_detail=args.probe_selected_detail)
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Capture changed")
         write_private(args.output,report)
         print("Anonymous live workflow diagnostic saved. No Central changes.")

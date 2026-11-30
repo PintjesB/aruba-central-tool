@@ -270,7 +270,9 @@ def fresh_client_context(client,bundle,current,context,fields,vid,*,budget=100):
             "wlan":exact("wlan-ssids",fields.get("wlanName")),"refresh":refresh,
             "authorization_decision_verified":False}
 
-def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False,lookup_scope=None,choose_client=None,auto_events=False):
+def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False,lookup_scope=None,choose_client=None,auto_events=False,probe_selected_detail=False):
+    if probe_selected_detail and (choose_client is None or fresh_config or auto_events or site is not None):
+        raise ValueError("Selected detail qualification requires picker-only mode")
     normalized=normalized_mac(mac)
     if choose_client is None and normalized is None:raise ValueError("Enter exactly one MAC address")
     if choose_client is not None and (mac is not None or lookup_scope is None):raise ValueError("Picker requires one selected device")
@@ -294,6 +296,17 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
         normalized=selected["selected_mac"]
         selector=":".join(normalized[i:i+2] for i in range(0,12,2))
         report["mac"]=selector
+        if probe_selected_detail:
+            detail=read_client_details(client,normalized)
+            report["selected_detail"]=detail
+            listed=report["monitoring"]["fields"]
+            returned=detail["fields"]
+            shared=sorted(set(listed)&set(returned))
+            report["detail_comparison"]={"shared_fields":len(shared),
+                "matching_fields":sum(listed[k]==returned[k] for k in shared),
+                "different_fields":sum(listed[k]!=returned[k] for k in shared),
+                "device_identity_matches":returned.get("connectedDeviceSerial")==live_serial}
+            return report
     else:
         report["monitoring"]=read_client_details(client,normalized)
     # Preserve the primary not-found evidence if the alternate encoding
