@@ -427,3 +427,5 @@ Profile field templates support an explicitly different target identity. Saved a
 The printable customer assessment also exports aggregate Excel evidence. The ACL destination analyzer exposes collapsed qualified prefix lists and private exact-query JSON. These reports remain offline evidence, not verified behavior or deployment approval.
 
 Reusable profile-field templates reject obvious credential-like paths and nested credential-bearing values. This is defense in depth, not a complete secret detector.
+
+The optional existing browser benchmark also opens selected real-capture VLAN lifecycle, consistency, consolidation scenario, assignment matrix and port-picker views, together with saved projects and the aggregate customer assessment. The anonymous `workflow_checks` section records whether the expected review screen rendered, desktop/mobile overflow flags, or no qualified captured context. This is a bounded usability diagnostic, not a live Central or deployment acceptance test. Run the browser benchmark directly with `--repeat 1` to avoid repeating the full offline qualification suite.
