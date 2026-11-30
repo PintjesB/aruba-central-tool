@@ -1,0 +1,38 @@
+import unittest
+from unittest.mock import Mock
+from copy import deepcopy
+from datetime import datetime,timezone
+from aruba_central.client_authorization_review import investigate_client,client_events,observed_client
+from test_consolidation import fixture
+
+class ClientAuthorizationTests(unittest.TestCase):
+    def test_single_client_only_and_exact_identity(self):
+        bundle=fixture()
+        bundle["region"]="https://de2.api.central.arubanetworks.com"
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"serialNumber":"PRIVATE-A"}
+        bundle["nac_registrations"]={"rows":[{"id":"reg","macAddress":"00:11:22:33:44:55","enable":True,"staticTags":[]},
+            {"id":"unrelated","macAddress":"00:11:22:33:44:66","enable":True}]}
+        client=Mock(base=bundle["region"])
+        client.get.return_value={"macAddress":"00:11:22:33:44:55","role":"Guest","vlanId":20,"connectedDeviceSerial":"PRIVATE-A","status":"Connected","unrelated":"never retain"}
+        result=investigate_client(client,bundle,"001122334455",discover=Mock(return_value=deepcopy(bundle["results"])))
+        self.assertEqual(result["monitoring"]["status"],"exact_client_observed")
+        self.assertEqual(result["captured_device_context"],{"persona":"ACCESS_SWITCH","scope":"3"})
+        self.assertEqual(result["captured_visibility"]["layer2-vlan"]["state"],"definition_observed")
+        self.assertEqual([r["id"] for r in result["registrations"]],["reg"])
+        self.assertNotIn("unrelated",result["monitoring"]["fields"])
+        self.assertFalse(result["authorization_decision_verified"])
+        client.get.assert_called_once_with("/network-monitoring/v1/clients/00%3A11%3A22%3A33%3A44%3A55")
+        client.change.assert_not_called()
+        self.assertEqual(observed_client({"macAddress":"001122334466","role":"private"},"001122334455")["fields"],{})
+
+    def test_events_are_single_context_and_never_claim_complete(self):
+        client=Mock()
+        client.get.return_value={"items":[{"eventId":"1","category":"Client","description":"private"}],"next":"2"}
+        result=client_events(client,"00:11:22:33:44:55","2","Wired",4,now=datetime(2026,11,30,tzinfo=timezone.utc))
+        self.assertEqual(result["rows"],[{"eventId":"1","category":"Client"}])
+        self.assertTrue(result["cursor_present"])
+        self.assertFalse(result["complete"])
+        self.assertFalse(result["response_event_identity_verified"])
+        self.assertEqual(client.get.call_args.kwargs["context-type"],"WIRED_CLIENT")
+        self.assertEqual(client.get.call_args.kwargs["limit"],100)
+        client.change.assert_not_called()
