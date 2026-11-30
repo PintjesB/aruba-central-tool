@@ -30,3 +30,10 @@ class WorkflowAcceptanceTests(unittest.TestCase):
         self.assertEqual(report["targeted_device"]["status"],"not_requested")
         self.assertEqual(report["client"]["http_attempts"],[{"encoding":"literal_colons","http_status":403}])
         self.assertNotIn("PRIVATE",json.dumps(report))
+
+
+    def test_anonymous_scoped_lookup_contains_counts_not_client_records(self):
+        result=anonymous_client({"monitoring":{"status":"exact_client_observed","fields":{}},
+            "scoped_lookup":{"status":"exact_client_observed","http_status":200,"pages":1,"rows_examined":2,"raw":"PRIVATE"}})
+        self.assertEqual(result["scoped_lookup"]["rows_examined"],2)
+        self.assertNotIn("PRIVATE",json.dumps(result))

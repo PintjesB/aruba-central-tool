@@ -50,6 +50,51 @@ def read_client_details(client,normalized):
     raise AssertionError("Unreachable selector state")
 
 
+def scoped_client_lookup(client,normalized,*,site=None,serial=None,max_pages=5):
+    """Documented scoped list, retain only the exact selected MAC.
+
+    No undocumented MAC filter, no tenant-wide query, no absence inference
+    from a bounded list or server default connected status.
+    """
+    if bool(site)==bool(serial) or type(max_pages) is not int or not 1<=max_pages<=5:
+        raise ValueError("Select exactly one site or device for scoped lookup")
+    if normalized_mac(normalized)!=normalized or len(normalized)!=12:
+        raise ValueError("Invalid MAC")
+    if site and (not isinstance(site,str) or not site.isascii() or not site.isdigit()):raise ValueError("Invalid site selector")
+    if serial and health_serial({"serialNumber":serial})!=serial:raise ValueError("Invalid device selector")
+    selector={"site-id":site} if site else {"serial-number":serial}
+    result={"status":"scoped_lookup_unqualified","fields":{},"pages":0,
+            "rows_examined":0,"http_status":None,"complete":False}
+    cursor="1";seen=set();matches=[]
+    for _ in range(max_pages):
+        try:payload=client.get("/network-monitoring/v1/clients",**selector,limit=100,next=cursor,
+                               filter="status eq 'Connected'",sort="macAddress asc")
+        except APIError as exc:return {**result,"status":"scoped_lookup_rejected","http_status":exc.status}
+        except (RuntimeError,OSError,ValueError):return result
+        result["pages"]+=1
+        result["http_status"]=200
+        if not isinstance(payload,dict):return result
+        lists=[payload[k] for k in ("items","clients") if k in payload]
+        if len(lists)!=1 or not isinstance(lists[0],list) or len(lists[0])>100 or any(not isinstance(row,dict) for row in lists[0]):return result
+        rows=lists[0]
+        result["rows_examined"]+=len(rows)
+        for row in rows:
+            if normalized_mac(row.get("macAddress"))==normalized:
+                if serial and row.get("connectedDeviceSerial") not in (None,"",serial):
+                    return {**result,"status":"scoped_lookup_device_conflict"}
+                matches.append(observed_client(row,normalized)["fields"])
+        if len(matches)>1:return {**result,"status":"scoped_lookup_ambiguous"}
+        next_cursor=payload.get("next")
+        if next_cursor in (None,""):
+            if len(matches)==1:return {**result,"status":"exact_client_observed","fields":matches[0]}
+            return {**result,"status":"scoped_client_not_observed"}
+        if type(next_cursor) not in (str,int) or not str(next_cursor).isascii() or not str(next_cursor).isdigit() or int(next_cursor)<=int(cursor) or str(next_cursor) in seen:return result
+        seen.add(cursor);cursor=str(next_cursor)
+    # A positive observation is useful but cannot establish uniqueness on
+    # unreviewed pages. Never select a potentially ambiguous record.
+    return {**result,"status":"scoped_lookup_page_limit"}
+
+
 def device_context(bundle,current,serial):
     if not serial:return None
     def matches(entries):
@@ -120,7 +165,7 @@ def fresh_client_context(client,bundle,current,context,fields,vid,*,budget=100):
             "wlan":exact("wlan-ssids",fields.get("wlanName")),"refresh":refresh,
             "authorization_decision_verified":False}
 
-def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False):
+def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False,lookup_scope=None):
     normalized=normalized_mac(mac)
     if normalized is None:raise ValueError("Enter exactly one MAC address")
     if client.base!=bundle["region"]:raise ValueError("Region mismatch")
@@ -130,6 +175,16 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
             "captured_at":datetime.now(timezone.utc).isoformat(),"configuration_capture_time":bundle.get("captured_at"),
             "central_mutations":0,"authorization_decision_verified":False,"same_tenant_authoritative":False}
     report["monitoring"]=read_client_details(client,normalized)
+    if lookup_scope is not None and report["monitoring"].get("http_error")==404:
+        persona,sid=lookup_scope
+        from .targeted_device_review import target_scope
+        _,saved_serial=target_scope(bundle["results"],persona,sid)
+        _,live_serial=target_scope(current,persona,sid)
+        if saved_serial!=live_serial:raise ValueError("Lookup device identity changed")
+        fallback=scoped_client_lookup(client,normalized,serial=live_serial)
+        report["scoped_lookup"]={k:v for k,v in fallback.items() if k!="fields"}
+        if fallback["status"]=="exact_client_observed":
+            report["monitoring"]={**report["monitoring"],"status":"exact_client_observed","fields":fallback["fields"],"source":"scoped_list"}
     fields=report["monitoring"]["fields"]
     context=device_context(bundle,current,fields.get("connectedDeviceSerial"))
     registrations=nac_review(bundle)

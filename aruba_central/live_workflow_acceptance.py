@@ -46,8 +46,9 @@ def anonymous_client(result):
     monitoring=result["monitoring"]
     attempts=[{"encoding":a["encoding"],"http_status":a["http_status"]} for a in monitoring.get("attempts",[]) if a.get("encoding") in ("literal_colons","encoded_colons") and type(a.get("http_status")) is int and 100<=a["http_status"]<=599]
     shape=monitoring.get("response_shape",{})
+    lookup=result.get("scoped_lookup",{})
     return {"monitoring_state":state if state in ("exact_client_observed","response_identity_unqualified","request_rejected","read_failed") else "other",
-            "http_attempts":attempts,"response_shape":{"object":shape.get("object") is True,"mac_field_returned":shape.get("mac_field_returned") is True,"known_field_count":shape.get("known_field_count",0)},
+            "http_attempts":attempts,"scoped_lookup":{"status":lookup.get("status","not_requested"),"http_status":lookup.get("http_status"),"pages":lookup.get("pages",0),"rows_examined":lookup.get("rows_examined",0)},"response_shape":{"object":shape.get("object") is True,"mac_field_returned":shape.get("mac_field_returned") is True,"known_field_count":shape.get("known_field_count",0)},
             "role_returned":"role" in fields,"vlan_returned":"vlanId" in fields,"port_returned":"port" in fields,
             "device_context_matched":result.get("captured_device_context") is not None,
             "captured_registrations":len(result.get("registrations",[])),
@@ -56,12 +57,13 @@ def anonymous_client(result):
             "event_rows":len(result.get("events",{}).get("rows",[])),
             "authorization_decision_verified":False}
 
-def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False):
+def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False,scoped_client_lookup=False):
     reader=ReadBudget(client,budget)
     current=qualified_scopes(reader,bundle)
     choices=["layer2-vlan","ethernet-interfaces","portchannels","roles","aaa-profile"]
     modules=[m for m in choices if persona in CONFIG_MODULES[m][1]]
     if not client_only and persona not in PERSONAS:raise ValueError("Choose a captured switch function")
+    if scoped_client_lookup and (not mac or not persona or not scope):raise ValueError("Scoped lookup requires an explicit device and MAC")
     if client_only and not mac:raise ValueError("Client-only qualification requires one MAC")
     report={"schema":1,"kind":"anonymous_live_workflow_acceptance","central_mutations":0,"production_qualified":False,
             "targeted_device":{"status":"not_run"},"client":{"status":"not_requested"},"migration":{"status":"not_requested"}}
@@ -75,7 +77,7 @@ def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,bud
         report["targeted_device"]={"status":"qualification_blocked"}
     if mac:
         try:
-            result=investigate_client(reader,bundle,mac,site=site,discover=lambda *_:current,fresh_config=True)
+            result=investigate_client(reader,bundle,mac,site=site,discover=lambda *_:current,fresh_config=True,lookup_scope=(persona,scope) if scoped_client_lookup else None)
             report["client"]={"status":"observations_collected",**anonymous_client(result)}
         except (ValueError,KeyError,TypeError,OSError,RuntimeError):
             report["client"]={"status":"qualification_blocked"}
@@ -98,6 +100,7 @@ def main():
     parser.add_argument("--persona")
     parser.add_argument("--scope")
     parser.add_argument("--client",action="store_true",help="Prompt privately for one client MAC")
+    parser.add_argument("--scoped-client-lookup",action="store_true",help="After detail 404, look up the MAC on one explicitly selected device")
     parser.add_argument("--client-only",action="store_true",help="Skip already qualified switch collection and prompt for one client MAC")
     parser.add_argument("--site",help="Optional site ID for client events")
     parser.add_argument("--preview",type=Path,help="Optional exported selection for live preflight")
@@ -105,6 +108,7 @@ def main():
     parser.add_argument("--output",type=Path,required=True)
     args=parser.parse_args()
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new output filename")
+    if args.scoped_client_lookup and not (args.client or args.client_only):parser.error("Scoped lookup requires --client-only or --client")
     if args.client_only and args.preview:parser.error("Client-only and migration preview are separate checks")
     if bool(args.persona)!=bool(args.scope):parser.error("Specify both persona and scope, or neither")
     from .config_app import Workspace,audit_files
@@ -120,6 +124,21 @@ def main():
         bundle=w.reviewed_snapshot(name);binding=snapshot_binding(w,name,bundle)
         plan=reconstruct_selection(w,manifest) if manifest else None
         persona,scope=args.persona,args.scope
+        if args.scoped_client_lookup and not persona:
+            from .targeted_device_review import target_scope
+            candidates=[]
+            for p,entry in sorted(bundle["results"].items()):
+                for s in entry["scopes"]:
+                    if s["kind"]!="device":continue
+                    try:target_scope(bundle["results"],p,str(s["id"]))
+                    except ValueError:continue
+                    candidates.append((p,str(s["id"]),s.get("name") or str(s["id"])))
+            if not candidates:raise ValueError("No qualified captured device")
+            print("Select the device to which the client is connected (local display only):")
+            for i,(p,sid,label) in enumerate(candidates,1):print(f"{i}: {p} / {label}")
+            choice=int(input("Device number: "))
+            if not 1<=choice<=len(candidates):raise ValueError("Invalid device selection")
+            persona,scope,_=candidates[choice-1]
         if not persona and not args.client_only:
             candidates=[(p,str(s["id"])) for p,e in sorted(bundle["results"].items()) if p in PERSONAS
                         for s in e["scopes"] if s["kind"]=="device" and health_serial(s.get("metadata"))]
@@ -130,7 +149,7 @@ def main():
         cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,cid,secret)
-        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget,client_only=args.client_only)
+        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget,client_only=args.client_only,scoped_client_lookup=args.scoped_client_lookup)
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Capture changed")
         write_private(args.output,report)
         print("Anonymous live workflow diagnostic saved. No Central changes.")
