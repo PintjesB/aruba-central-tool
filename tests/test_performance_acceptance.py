@@ -56,3 +56,13 @@ class DeepCollectionAcceptanceTests(unittest.TestCase):
         self.assertTrue({"fresh_capture_required", "scope_topology_changed_or_unqualified",
                          "selector_or_qualification_regression", "missing_http_get_attempts"}
                         <= set(report["blocking_reasons"]))
+
+    def test_duplicate_scope_identity_with_different_metadata_is_not_comparable(self):
+        old=capture()
+        old["results"]["ACCESS_SWITCH"]["scopes"].append(
+            {"id":"PRIVATE-device","kind":"device","metadata":{"serialNumber":"PRIVATE-serial","siteId":3}})
+        new=copy.deepcopy(old)
+        new["captured_at"]="2026-11-28T10:00:00+00:00"
+        report=deep_collection_acceptance(old,new,confirmed=True)
+        self.assertFalse(report["same_scope_topology"])
+        self.assertIn("scope_topology_changed_or_unqualified",report["blocking_reasons"])

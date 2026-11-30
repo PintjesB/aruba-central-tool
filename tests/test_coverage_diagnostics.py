@@ -347,3 +347,29 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(sum(sum(g.values()) for g in report["groups"].values()), report["catalog_paths"])
         self.assertNotIn(private, json.dumps(report))
         self.assertFalse(report["complete"])
+
+    def test_compare_coverage_rejects_duplicate_selectors_and_partial_counts(self):
+        from copy import deepcopy
+        from aruba_central.coverage_diagnostics import compare_coverage
+        view={"status":"list_parsed","count_confirmed":True}
+        old={"schema":1,"kind":"configuration_audit","results":{"ACCESS_SWITCH":{"modules":{"dns":{"scope_results":[
+            {"scope":"PRIVATE","local_view":deepcopy(view),"effective_view":deepcopy(view)}]}}}}}
+        new=deepcopy(old)
+        row=new["results"]["ACCESS_SWITCH"]["modules"]["dns"]["scope_results"][0]
+        row["effective_view"]["pagination_status"]="request_failed"
+        rows=new["results"]["ACCESS_SWITCH"]["modules"]["dns"]["scope_results"]
+        report=compare_coverage(old,new)["selectors"]["structured"]
+        self.assertEqual(report["previous_count_confirmed_now_unqualified"],1)
+        rows.append(deepcopy(row))
+        rows[-1]["effective_view"]={"status":"read_failed"}
+        first=compare_coverage(old,new)
+        rows.reverse()
+        self.assertEqual(first,compare_coverage(old,new))
+        result=first["selectors"]["structured"]
+        self.assertEqual(result["matched_ambiguous"],2)
+        self.assertEqual(result["matched_unambiguous"],0)
+        self.assertEqual(result["previous_positive_now_ambiguous"],2)
+        self.assertEqual(result["previous_count_confirmed_now_ambiguous"],2)
+        self.assertEqual(result["previous_positive_now_unqualified"],0)
+        self.assertFalse(first["authoritative_tenant_continuity_verified"])
+        self.assertNotIn("PRIVATE",json.dumps(first))
