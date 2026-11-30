@@ -140,3 +140,40 @@ def recovery_report(replay, *, current=None, live_requested=False):
     # Even an exact match cannot attribute causation or establish that
     # propagation is complete; manual recovery remains independently reviewed.
     return result
+
+
+def anonymous_lab_acceptance(replay, *, current=None, live_requested=False):
+    """Report reconstructed journal evidence separately from fresh state and lab isolation.
+
+    Neither the journal nor an API response establishes that the operator
+    selected a physically isolated lab. Never export plan hashes or identities.
+    """
+    from .vlan_change import postcheck, direct_local
+    report=recovery_report(replay,current=current,live_requested=live_requested)
+    report.pop("plan_sha256",None)
+    report["kind"]="anonymous_lab_vlan_acceptance"
+    report["isolated_lab_environment_verified"]=False
+    report["traffic_verified"]=False
+    report["fresh_terminal_state"]="not_requested" if not live_requested else "capture_unqualified"
+    if current is None:return report
+    report["fresh_terminal_state"]="terminal_journal_unqualified"
+    if replay.get("truncated_record") or replay["pending"] is not None or replay["unverified"] is not None:
+        return report
+    plan=replay["plan"]
+    try:
+        if replay["terminal"]=="verified_complete":
+            observed=postcheck(None,plan,reader=lambda *_:current)
+            report["fresh_terminal_state"]=observed["status"]
+            report["source_checks"]=len(observed["source_checks"])
+            report["destination_checks"]=len(observed["destination_checks"])
+        elif replay["terminal"]=="restored":
+            baseline=plan["baseline"]
+            vid=plan["vlan"]
+            sources=plan["sources"]
+            restored=(exact(direct_state(current),direct_state(baseline))
+                      and exact(device_state(current),device_state(baseline))
+                      and all(direct_local(current,sid,vid,baseline["local"][sid][vid]) for sid in sources))
+            report["fresh_terminal_state"]="observed_baseline_restored" if restored else "review_required"
+    except (ValueError,KeyError,TypeError):
+        report["fresh_terminal_state"]="capture_unqualified"
+    return report
