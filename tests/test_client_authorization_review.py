@@ -96,3 +96,31 @@ class ClientAuthorizationTests(unittest.TestCase):
         self.assertEqual(result["fields"],{})
         with self.assertRaises(ValueError):
             scoped_client_lookup(client,"001122334455",serial="bad/selector")
+
+
+    def test_scoped_fallback_uses_full_detail_rejection_sequence(self):
+        from aruba_central.central_tool import APIError
+        bundle=fixture()
+        bundle["region"]="https://de2.api.central.arubanetworks.com"
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"serialNumber":"PRIVATE-A"}
+        for first,second in ((404,400),(400,404),(404,404)):
+            with self.subTest(first=first,second=second):
+                client=Mock(base=bundle["region"])
+                client.get.side_effect=[APIError("client",first),APIError("client",second),
+                    {"items":[{"macAddress":"00:11:22:33:44:55","connectedDeviceSerial":"PRIVATE-A","role":"Guest"}]}]
+                result=investigate_client(client,bundle,"001122334455",
+                    discover=Mock(return_value=deepcopy(bundle["results"])),lookup_scope=("ACCESS_SWITCH","3"))
+                self.assertEqual(result["monitoring"]["status"],"exact_client_observed")
+                self.assertEqual(result["scoped_lookup"]["status"],"exact_client_observed")
+                self.assertEqual(client.get.call_count,3)
+                self.assertEqual(client.get.call_args.kwargs["serial-number"],"PRIVATE-A")
+                client.change.assert_not_called()
+        for first,second in ((400,400),(404,401),(404,403),(404,429),(404,500)):
+            with self.subTest(first=first,second=second):
+                client=Mock(base=bundle["region"])
+                client.get.side_effect=[APIError("client",first),APIError("client",second)]
+                result=investigate_client(client,bundle,"001122334455",
+                    discover=Mock(return_value=deepcopy(bundle["results"])),lookup_scope=("ACCESS_SWITCH","3"))
+                self.assertEqual(result["scoped_lookup"]["status"],"detail_failure_not_eligible")
+                self.assertEqual(client.get.call_count,2)
+                client.change.assert_not_called()
