@@ -47,7 +47,7 @@ def nac_view(workspace, query):
         return tag_review_view(root, name, picker, workspace.nav(name), report, bindings, selected, binding)
     rows = report["rows"]
     body = intro("NAC identities", "Review MAC registrations, tags and authorization policies.", picker)
-    body += f\'<p><a class="button" href="{url(root,"scopes",snapshot=name,mode="practical",workflow="client")}">Prepare live client investigation</a></p>\'
+    body += f'<p><a class="button" href="{url(root,"scopes",snapshot=name,mode="practical",workflow="client")}">Prepare live client investigation</a></p>'
     body += metrics([("Observed registrations", len(rows), pretty(report["capture_status"])),
                      ("Enabled registrations", sum(r["enabled"] is True for r in rows), "Registration state, not authentication result"),
                      ("Duplicate MAC groups", len(report["duplicate_mac_groups"]), "Distinct registration IDs"),
