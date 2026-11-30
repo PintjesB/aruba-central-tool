@@ -139,3 +139,40 @@ class WorkflowLauncherTests(unittest.TestCase):
             for step in steps:
                 self.assertIn(escape(tool_target("/local/","config-audit-example.json",entries[step]),quote=True),html)
         self.assertNotIn("Engineering workflows",tool_launcher("/local/","capture",inventory=True))
+
+
+    def test_secondary_tools_are_searchable_without_expanding_default_grid(self):
+        from aruba_central.workspace_ui import tool_launcher
+        html = tool_launcher("/local/", "config-audit-example.json")
+        self.assertIn('data-tool-secondary hidden aria-label="Scope health"', html)
+        self.assertIn('data-tool-secondary hidden aria-label="Configuration topology"', html)
+        inventory = tool_launcher("/local/", "config-audit-example.json", inventory=True)
+        self.assertIn('data-tool-secondary hidden aria-label="Review configuration topology"', inventory)
+        self.assertNotIn('aria-label="Review scope health"', inventory)
+
+
+@unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+class ToolboxSearchTests(unittest.TestCase):
+    def test_specialist_search_and_reset(self):
+        from aruba_central.workspace_ui import page, tool_launcher
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                                         args=["--no-sandbox"])
+            try:
+                tab = browser.new_page()
+                tab.set_content(page("Overview", tool_launcher("/local/", "config-audit-example.json")))
+                field = tab.locator("[data-tool-filter]")
+                card = tab.locator('.tool-card[aria-label="Scope health"]')
+                self.assertFalse(card.is_visible())
+                field.fill("scope health")
+                self.assertTrue(card.is_visible())
+                self.assertFalse(tab.locator(".workflow-grid").is_visible())
+                self.assertFalse(tab.locator("[data-tool-empty]").is_visible())
+                field.fill("nonexistent tool 123")
+                self.assertTrue(tab.locator("[data-tool-empty]").is_visible())
+                field.fill("")
+                self.assertFalse(card.is_visible())
+                self.assertTrue(tab.locator(".workflow-grid").is_visible())
+                self.assertEqual(tab.locator(".tool-card:visible").count(), len(WORKBENCHES))
+            finally:
+                browser.close()
