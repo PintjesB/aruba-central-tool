@@ -85,3 +85,14 @@ class ClientAuthorizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):scoped_client_lookup(client,"001122334455")
         client.get.return_value={"items":[],"next":"2"}
         self.assertEqual(scoped_client_lookup(client,"001122334455",serial="S",max_pages=1)["status"],"scoped_lookup_page_limit")
+
+
+    def test_scoped_lookup_rejects_conflicting_returned_device(self):
+        from aruba_central.client_authorization_review import scoped_client_lookup
+        client=Mock()
+        client.get.return_value={"items":[{"macAddress":"00:11:22:33:44:55","connectedDeviceSerial":"OTHER","role":"Guest"}]}
+        result=scoped_client_lookup(client,"001122334455",serial="S")
+        self.assertEqual(result["status"],"scoped_lookup_device_conflict")
+        self.assertEqual(result["fields"],{})
+        with self.assertRaises(ValueError):
+            scoped_client_lookup(client,"001122334455",serial="bad/selector")
