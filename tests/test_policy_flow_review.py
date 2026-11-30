@@ -63,3 +63,14 @@ class PolicyFlowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             flow_review(bundle,"Library","","p",source_role="guest",destination_role="any",
                 protocol="IP_UDP",source_port=100,destination_port=80,established=False)
+
+
+    def test_literal_action_type_does_not_qualify_additional_action_fields(self):
+        from aruba_central.policy_flow_review import action_evidence
+        evidence=action_evidence({"action":{"type":"ALLOW","log":True,"other-effect":{"enabled":False}}})
+        self.assertEqual(evidence["state"],"additional_action_fields")
+        self.assertEqual(evidence["additional_fields"],["log","other-effect"])
+        self.assertFalse(evidence["side_effects_verified"])
+        self.assertEqual(action_evidence({"action":{"type":"ALLOW"}})["state"],"literal_action_type_observed")
+        self.assertEqual(action_evidence({"action":{"log":True}})["state"],"action_unqualified")
+        self.assertEqual(action_evidence(None)["state"],"action_unqualified")
