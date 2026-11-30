@@ -54,6 +54,7 @@ WORKBENCHES = (
 
 # Secondary workflows searchable without expanding default dashboard cards.
 QUICK_WORKBENCHES = (
+    ("scopes", "Guided practical review", "scopes", "Prepare targeted device, client and migration preflight commands.", "live refresh monitoring client authorization preflight", {"mode":"practical"}),
     ("assessment", "Combined consolidation scenario", "advisor", "Build bounded review scenarios using existing proposal gates.", "optimizer combined architecture migration", {"mode":"combined-optimizer"}),
     ("assessment", "Engineering projects", "advisor", "Reopen private snapshot-bound consolidation selections and notes.", "project change set plan", {"mode":"projects"}),
     ("assessment", "Audit rule collections", "shield", "Save and evaluate reusable declarative configuration checks.", "security audit collection rules", {"mode":"audit-collections"}),
@@ -82,6 +83,7 @@ QUICK_WORKBENCHES = (
 
 # Task-oriented entry points reuse existing routes and preserve snapshot context.
 ENGINEERING_WORKFLOWS = (
+    ("Read-only live investigation", ("Guided practical review","Scope membership","Individual profile evidence")),
     ("Investigate configuration", ("Configuration field search","Multi-scope comparison","Individual profile evidence")),
     ("Consolidate profiles", ("Duplicate shared profiles","Combined consolidation scenario","Engineering projects")),
     ("Review access policy", ("Switch security","Policy flow analyzer","Policy rule review")),
