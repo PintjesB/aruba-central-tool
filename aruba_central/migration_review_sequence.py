@@ -21,6 +21,10 @@ def migration_review_sequence(plan,live):
         global_reasons.append("positive_profile_difference_observed")
     if live.get("keyed_assignment_evidence",{}).get("outcomes",{}).get("body_different",0):
         global_reasons.append("keyed_assignment_body_disagreement")
+    if live.get("keyed_profile_evidence",{}).get("outcomes",{}).get("body_different",0):
+        global_reasons.append("keyed_profile_body_disagreement")
+    if any(r.get("status")=="baseline_individual_conflict" for r in live.get("observations",[])):
+        global_reasons.append("baseline_collection_and_individual_evidence_conflict")
     validation=plan["validation"]
     if validation["uncertain_recipient_pairs"] or validation["possible_recipient_overlap_pairs"]:
         global_reasons.append("recipient_membership_or_overlap_unqualified")
