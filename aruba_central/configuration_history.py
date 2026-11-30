@@ -74,7 +74,7 @@ def view_changes(before, after, *, include_source=True):
         x, y = profile_body(old), profile_body(new)
         fields = field_differences(x, y)
         source_fields = ("aruba-annotation:object_type", "aruba-annotation:inherited",
-                         "aruba-annotation:scope_id", "aruba-annotation:device_function")
+                         "aruba-annotation:scope_id", "aruba-annotation:device_function", "aruba-annotation:is_default")
         def source(row):
             ann = row.get("@")
             return {k: ann[k] for k in source_fields if k in ann} if isinstance(ann, dict) else {}
@@ -133,8 +133,8 @@ def configuration_drift(before, after, *, confirmed=False):
                                 "view": "inventory", "identity": "", "status": "scope_identity_unverified"})
                 continue
             ma, mb = x.get("metadata") or {}, y.get("metadata") or {}
-            fields = field_differences({"name": x.get("name"), **{k: ma[k] for k in ("siteId", "deviceGroupId", "collectionId") if k in ma}},
-                                      {"name": y.get("name"), **{k: mb[k] for k in ("siteId", "deviceGroupId", "collectionId") if k in mb}})
+            fields = field_differences({"name": x.get("name"), **{k: ma[k] for k in ("siteId", "deviceGroupId", "collectionId", "deviceFunction", "model", "firmwareVersion", "isProvisioned", "deployment") if k in ma}},
+                                      {"name": y.get("name"), **{k: mb[k] for k in ("siteId", "deviceGroupId", "collectionId", "deviceFunction", "model", "firmwareVersion", "isProvisioned", "deployment") if k in mb}})
             if fields:
                 records.append({"persona": persona, "scope": sid, "scope_name": name, "module": "Scope inventory",
                                 "view": "inventory", "identity": "", "status": "changed", "fields": fields})
