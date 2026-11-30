@@ -32,6 +32,9 @@ def consistency_view(workspace,query):
             for group in row["variants"][1:]:
                 other=group["devices"][0]
                 content+=f'<p><a href="{url(root,"assessment",snapshot=name,mode="consistency",persona=persona,module=module,cohort=cohort,keyword=keyword,offset=report["offset"],identity=row["identity"],left=first,right=other)}">Compare {e(first)} and {e(other)}</a></p>'
+        for i,group in enumerate(row["variants"],1):
+            source=group["devices"][0]
+            content+=f'<p><a href="{url(root,"assessment",snapshot=name,mode="profile-template",source_persona=persona,source_scope=source,target_persona=persona,module=module,identity=row["identity"],cohort=cohort)}">Build field review from variant {i}</a></p>'
         return content+'</details>'
     body+=table(("Identity","Literal variants","Qualified devices","Other observations","Review"),[tr(e(row["identity"]),str(len(row["variants"])),str(row["states"].get("definition_observed",0)),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items() if k!="definition_observed")),details(row)) for row in report["rows"]],search=True)
     for label,offset in (("Previous",report["offset"]-report["limit"]),("Next",report["offset"]+report["limit"])):
