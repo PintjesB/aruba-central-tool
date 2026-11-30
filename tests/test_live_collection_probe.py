@@ -322,3 +322,27 @@ class LiveProbeTests(unittest.TestCase):
             discovery.assert_called_once()
             self.assertEqual(scopes.call_count,2)
             self.assertTrue(all(call.kwargs["shared_scopes"] is shared for call in scopes.call_args_list))
+
+
+class InputQualificationProbeTests(unittest.TestCase):
+    def test_new_firmware_probe_is_bounded_and_anonymous(self):
+        from aruba_central.live_collection_probe import input_qualification_probe
+        scopes = {"ACCESS_SWITCH": {"scopes": [{"id": "900012345", "kind": "global"},
+            {"id": "900012346", "kind": "device"}, {"id": "900012347", "kind": "device"}]}}
+        client = Mock(base="PRIVATE-REGION")
+        client.get.return_value = {"device-firmware": {"site-distribution": False,
+                                                         "future": "PRIVATE-VALUE"}}
+        with patch("aruba_central.live_collection_probe.qualified_scopes", return_value=scopes):
+            report = input_qualification_probe(client, {}, budget=20)
+        self.assertEqual(client.get.call_count, 5)
+        self.assertEqual(report["logical_get_attempts"], 5)
+        self.assertEqual(report["central_mutations"], 0)
+        self.assertTrue(all(call.args[0].endswith("/device-firmware")
+                            for call in client.get.call_args_list))
+        observations = [r for r in report["firmware_observations"] if r["view"] != "comparison"]
+        self.assertEqual(len(observations), 5)
+        self.assertTrue(all(r["settings_observed"] for r in observations))
+        self.assertFalse(report["authoritative_tenant_identity_verified"])
+        self.assertFalse(report["complete"])
+        for private in ("PRIVATE", "900012345", "900012346", "900012347"):
+            self.assertNotIn(private, json.dumps(report))
