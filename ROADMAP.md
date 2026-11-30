@@ -228,7 +228,8 @@ Cross-customer template portability, full prospective semantics, live tenant acc
 ### Profile field review acceptance
 
 - [x] Build reusable literal field audit templates from qualified Library or captured effective profiles using explicitly chosen paths and target cohorts.
-- [x] Preserve unavailable exact audit contexts and direction of comparable outcome transitions.
+- [x] Preserve unavailable exact audit contexts and direction of comparable outcome transitions; prioritize audit differences and count missing required fields correctly.
+- [x] Link qualified consistency variants directly to field review templates.
 - [x] Partition literal ACL destination coverage without inferring enforcement.
 - [x] Export bounded consistency evidence and support visible qualified port bulk selection.
 
