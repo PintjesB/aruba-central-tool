@@ -28,8 +28,8 @@ def profile_template(bundle,source_persona,source_scope,module,identity,fields,t
     target_identity=identity if target_identity is None else target_identity
     if not isinstance(target_identity,str) or not target_identity.strip() or len(target_identity)>256:raise ValueError("Choose an exact target identity")
     entry=bundle["results"][target_persona]
-    if cohort and not any(s["id"]==cohort for s in entry["scopes"]):
-        raise ValueError("Unknown target cohort")
+    if cohort and sum(s["id"]==cohort for s in entry["scopes"])!=1:
+        raise ValueError("Unknown or ambiguous target cohort")
     source=DestinationEvidence(bundle).target(source_persona,source_scope,module,identity)
     if source["state"]!="definition_observed":raise ValueError("Source definition is not qualified")
     rules=[]

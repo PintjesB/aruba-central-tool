@@ -35,7 +35,7 @@ def evaluate_collection(bundle,document,*,row_limit=10000):
         entry=bundle["results"].get(rule["persona"])
         scope=rule.get("scope","")
         identity=rule.get("identity","")
-        if not entry or rule["module"] not in entry["modules"] or scope and not any(s["id"]==scope for s in entry["scopes"]):
+        if not entry or rule["module"] not in entry["modules"] or scope and sum(s["id"]==scope for s in entry["scopes"])!=1:
             results.append({"name":name,"state":"context_unavailable","counts":{},"rows":[]})
         elif remaining<=0:
             results.append({"name":name,"state":"result_budget_exhausted","counts":{},"rows":[]})
