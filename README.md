@@ -520,3 +520,6 @@ The enhanced targeted preflight reproduced the same 27-GET result. Saved and fre
 
 
 For a deliberately selected migration investigation, optional `--keyed-assignments 10` verifies up to ten already observed assignment identities for the selected profile and device function using the validated individual assignment endpoint. Conflicting baseline bodies are excluded. These GETs share the existing preflight budget. Positive identity and body observations remain separate from assignment collection completeness; no new identity or absence is inferred.
+
+
+Configuration sources supports an exact cohort/profile source review from the source workbench or focused configuration topology. It groups observed sources for the current bounded page, retains uncertain recipients separately, links to individual device evidence and exports a private report. Duplicate scope views and incomplete pagination do not establish profile absence. Portable review templates exported from validated engineering projects transfer intent categories only; explicit target mapping is required and validated against the target capture.

@@ -44,6 +44,7 @@ class ScopeTopologyTests(unittest.TestCase):
             parser=Links();parser.feed(html)
             self.assertTrue(any(q.get("mode")==["audit-rules"] and q.get("scope")==["2"] for q in parser.urls))
             self.assertTrue(any(q.get("mode")==["vlan-lifecycle"] and q.get("cohort")==["2"] for q in parser.urls))
+            self.assertTrue(any(q.get("mode")==["cohort"] and q.get("cohort")==["2"] for q in parser.urls))
 
     def test_assignment_counts_distinguish_identities_and_conflicting_records(self):
         data=fixture()

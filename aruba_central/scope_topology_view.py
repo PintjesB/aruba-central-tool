@@ -36,7 +36,10 @@ def scope_topology_view(workspace,query):
         else:
             body+=f'<p><a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",persona=persona,cohort=selected)}">Inspect Library visibility for this cohort</a> '
             body+=f'<a class="button" href="{url(root,"assessment",snapshot=name,mode="audit-rules",persona=persona,scope=selected)}">Audit this cohort</a> '
-            body+=f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="vlan-lifecycle",persona=persona,cohort=selected)}">Review cohort VLANs</a></p>'
+            body+=f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="vlan-lifecycle",persona=persona,cohort=selected)}">Review cohort VLANs</a> '
+            if any(n["id"]==selected and n["kind"] in ("global","collection","site","group") for n in result["nodes"]):
+                body+=f'<a class="button" href="{url(root,"sources",snapshot=name,mode="cohort",persona=persona,cohort=selected)}">Trace cohort configuration sources</a>'
+            body+='</p>'
         for key,label in (("known","Known recipients"),("uncertain","Uncertain recipients")):
             body+='<details><summary>'+label+'</summary>'+table(("Device","Scope ID"),[tr(f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=d["id"])}">{e(d["name"])}</a>',e(d["id"])) for d in cohort[key]],search=True)+'</details>'
         body+='</section>'
