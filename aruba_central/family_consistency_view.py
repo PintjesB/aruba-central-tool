@@ -40,5 +40,6 @@ def consistency_view(workspace,query):
     if query.get("identity"):
         comparison=compare_variants(bundle,persona,module,report,query["identity"],query.get("left",""),query.get("right",""))
         body+='<h3>Exact variant field comparison: '+e(comparison["identity"])+'</h3><p>Selected observations only; neither device is an approved standard.</p>'+diff_table(comparison["fields"],comparison["left"],comparison["right"])
+    body+=f'<p><a class="button" href="{url(root,"consistency-xlsx",snapshot=name,persona=persona,module=module,cohort=cohort,keyword=keyword,offset=report["offset"])}">Export current consistency window to Excel</a></p>'
     body+=private_export("private-family-consistency",{"snapshot":name,"persona":persona,"module":module,"cohort":cohort,"report":report})+'</section>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Configuration consistency")
