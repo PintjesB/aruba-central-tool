@@ -2300,30 +2300,33 @@ def coverage_view(workspace, query):
     body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True) + '</section>'
     health = bundle.get("configuration_health")
     if health:
-        from .central_tool import health_serial
-        summary = {health_serial(row): row for row in health.get("devices", []) if health_serial(row)}
-        issues = health.get("active_issues", {})
-        inventory = {health_serial(record.get("inventory")): record["inventory"]
-                     for record in bundle.get("inventory", []) if health_serial(record.get("inventory"))}
+        from .coverage_evidence import health_records
+        records=health_records(bundle)
+        issues=health.get("active_issues",{})
         def field(row, key):
             value = row.get(key)
             return e(value) if isinstance(value, (str, int, float, bool)) else "Unavailable"
         health_rows = []
-        for index, serial in enumerate(sorted(set(summary) | set(issues) | set(inventory))):
-            row = summary.get(serial, {})
-            issue = issues.get(serial, {})
-            label = row.get("name") or inventory.get(serial, {}).get("deviceName") or serial
-            health_rows.append(tr(e(label), e(serial), field(row, "configStatus"),
-                field(row, "activeIssues"), field(row, "topPriorityIssue"), field(row, "recommendedAction"),
-                status(issue.get("status", "not_collected")),
-                evidence("health", index)))
+        for index, record in enumerate(records):
+            row=record["summaries"][0] if record["summary_state"]=="observed" else {}
+            serial=record["serial"]
+            label=row.get("name") or record["inventory_label"] or serial
+            health_rows.append(tr(e(label), e(serial),
+                field(row,"configStatus") if record["summary_state"]=="observed" else e(pretty(record["summary_state"])),
+                field(row,"activeIssues"),field(row,"topPriorityIssue"),field(row,"recommendedAction"),
+                status(record["active_issue_response"].get("status","not_collected"))+
+                "<small>"+e(pretty(record["issue_identity_state"]))+"</small>",
+                evidence("health",index)))
         body += '<section id="coverage-health"><h2>Configuration deployment health</h2>' + metrics([
-            ("Device summaries", len(summary), "Count confirmed" if health.get("count_confirmed") else "Count unverified"),
+            ("Unambiguous device summaries",sum(r["summary_state"]=="observed" for r in records),
+             "Count confirmed" if health.get("count_confirmed") and not any(r["summary_state"]=="ambiguous" for r in records) else "Count unverified"),
+            ("Ambiguous summaries",sum(r["summary_state"]=="ambiguous" for r in records),"Conflicting or duplicate serial contexts"),
+            ("Issue identity conflicts",sum(r["issue_identity_state"]=="identity_conflict" for r in records),"Response does not match request"),
             ("Active issue responses", f"{sum(v.get('status') == 'response_received' for v in issues.values())}/{len(issues)}", "All observed device identifiers"),
             ("Inventory without health summary", len(health.get("inventory_serials_missing_from_summary", [])), "Missing is not healthy"),
             ("Inventory without serial", health.get("inventory_entries_without_serial", "Unavailable"), "Cannot identify device"),
         ]) + '<p>Summary collection: ' + status(health.get("summary_status", "not_collected")) + '</p>'
-        body += '<p class="note">Configuration status and issue counts are reported by Central. Missing data does not establish successful deployment. Issue responses have not been semantically qualified.</p>'
+        body += '<p class="note">Configuration status and issue counts are reported by Central. Missing data does not establish successful deployment. Issue responses have not been semantically qualified. A request-scoped response is not proof of response identity. Duplicate summary records are retained for inspection without selecting one as authoritative.</p>'
         body += table(("Device", "Serial", "Configuration status", "Active issues", "Top issue", "Recommended action", "Issue read", ""), health_rows, search=True)
         body += '<p>' + evidence("health-pages", 0, "Original health summary responses") + "</p>" + '</section>'
     else:

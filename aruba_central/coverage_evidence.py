@@ -12,6 +12,42 @@ def evidence_link(root, snapshot, binding, kind, index, label):
     return f'<a href="{url(root, "coverage", snapshot=snapshot, evidence_kind=kind, evidence_index=index, binding=binding)}">{e(label)}</a>'
 
 
+def health_records(bundle):
+    """Keep all observed rows for exact serials; never select a duplicate arbitrarily."""
+    from collections import defaultdict
+    from .central_tool import health_serial
+    health=bundle.get("configuration_health") or {}
+    summary=defaultdict(list)
+    inventory=defaultdict(list)
+    for row in health.get("devices",[]):
+        serial=health_serial(row)
+        if serial:summary[serial].append(row)
+    for record in bundle.get("inventory",[]):
+        if not isinstance(record,dict):continue
+        row=record.get("inventory")
+        serial=health_serial(row)
+        if serial:inventory[serial].append(row)
+    issues=health.get("active_issues",{})
+    rows=[]
+    for serial in sorted(set(summary)|set(inventory)|set(issues)):
+        summaries=summary.get(serial,[])
+        inventories=inventory.get(serial,[])
+        issue=issues.get(serial,{})
+        raw=issue.get("raw")
+        explicit=isinstance(raw,dict) and any(k in raw for k in ("serial","serialNumber"))
+        identity=health_serial(raw)
+        issue_state=("not_collected" if not issue else issue.get("status","not_collected"))
+        if issue_state=="response_received":
+            issue_state=("identity_conflict" if explicit and identity!=serial else
+                         "identity_observed" if identity==serial else
+                         "request_scope_only" if isinstance(raw,dict) else "schema_unqualified")
+        rows.append({"serial":serial,"summaries":summaries,
+                     "summary_state":"ambiguous" if len(summaries)>1 else "observed" if summaries else "not_collected",
+                     "inventory_state":"ambiguous" if len(inventories)>1 else "observed" if inventories else "not_collected",
+                     "inventory_label":inventories[0].get("deviceName") if len(inventories)==1 else None,
+                     "active_issue_response":issue,"issue_identity_state":issue_state})
+    return rows
+
 def evidence_record(bundle, kind, index):
     if kind not in KINDS or type(index) is not int or index < 0:
         raise ValueError("Invalid coverage evidence selector")
@@ -19,16 +55,7 @@ def evidence_record(bundle, kind, index):
     if kind == "health-pages":
         records = [health.get("summary_pages", [])] if health else []
     elif kind == "health":
-        from .central_tool import health_serial
-        summary = {health_serial(row): row for row in health.get("devices", []) if health_serial(row)}
-        issues = health.get("active_issues", {})
-        inventory = {health_serial(record.get("inventory")): record["inventory"]
-                     for record in bundle.get("inventory", []) if health_serial(record.get("inventory"))}
-        serials = sorted(set(summary) | set(issues) | set(inventory))
-        if index >= len(serials) or not health:
-            raise ValueError("Unknown coverage evidence record")
-        serial = serials[index]
-        return {"serial": serial, "summary": summary.get(serial, {}), "active_issue_response": issues.get(serial, {})}
+        records=health_records(bundle) if health else []
     elif kind == "hierarchy":
         records = (bundle.get("scope_hierarchy_evidence") or {}).get("records", [])
     else:
