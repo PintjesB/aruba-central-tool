@@ -92,3 +92,29 @@ class CombinedOptimizerTests(unittest.TestCase):
         self.assertTrue(limited["validation_budget_exhausted"])
         self.assertFalse(wider["global_optimum_verified"])
         self.assertFalse(wider["safe_to_apply"])
+
+
+    def test_greedy_scenario_rejects_changed_snapshot_even_without_selected_rows(self):
+        from unittest.mock import Mock
+        with patch("aruba_central.combined_optimizer.placement_optimizer",
+                   return_value={"rows": [], "eligible": 0, "truncated": False}), patch(
+                   "aruba_central.combined_optimizer.snapshot_binding", side_effect=["before", "after"]):
+            with self.assertRaisesRegex(ValueError, "Snapshot changed"):
+                combined_optimization(Mock(), "capture", {})
+
+    def test_greedy_budget_counts_all_unexamined_alternatives(self):
+        from unittest.mock import Mock
+        options = [{"kind": "group", "scope": str(i), "label": str(i), "unknown": 0,
+                    "reference_gaps": 0, "truncated": False, "conditional_reduction": 1}
+                   for i in range(5)]
+        row = {"id": "a", "module": "roles", "identity": "a", "persona": "ACCESS_SWITCH",
+               "action": "promote_local", "options": options}
+        with patch("aruba_central.combined_optimizer.placement_optimizer",
+                   return_value={"rows": [row], "eligible": 1, "truncated": False}), patch(
+                   "aruba_central.combined_optimizer.snapshot_binding", return_value="binding"), patch(
+                   "aruba_central.combined_optimizer.validate_selection",
+                   return_value={"review_export_gates_passed": False, "possible_recipient_overlap_pairs": 0}):
+            result = combined_optimization(Mock(), "capture", {}, alternative_limit=3, validation_budget=1)
+        self.assertEqual(result["attempts"], 1)
+        self.assertEqual(result["skipped"][0]["unexamined_ranked_alternatives"], 4)
+        self.assertTrue(result["validation_budget_exhausted"])
