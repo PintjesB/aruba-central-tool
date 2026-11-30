@@ -196,14 +196,31 @@ def postchange_review(bundle,plan,evidence):
             "fresh_assignments_count_qualified":evidence["fresh_assignment_qualified"],
             "budget_exhausted":evidence["budget_exhausted"],"complete":False,"safe_to_apply":False}
 
+def anonymous_preflight(report):
+    """Fixed migration evidence categories; no selection or profile identities."""
+    states=("observed_unchanged","observed_drift","collection_unqualified","baseline_individual_conflict","adapter_unqualified","budget_exhausted")
+    counts=report.get("counts",{})
+    rows=report.get("observations",[])
+    return {"schema":1,"kind":"anonymous_live_migration_acceptance","central_mutations":0,
+            "production_qualified":False,"status":report["status"] if report["status"] in ("selected_collections_unchanged","review_required") else "unqualified",
+            "counts":{k:counts.get(k,0) for k in states},
+            "configuration_families":len({r["module"] for r in rows}),
+            "scope_pairs":len({(r["persona"],r["scope"]) for r in rows if "scope" in r}),
+            "assignment_state":report["assignment_state"] if report["assignment_state"] in ("observed_unchanged","observed_drift","collection_unqualified") else "unqualified",
+            "get_attempts":report["get_attempts"],"budget_exhausted":report["budget_exhausted"],
+            "complete_dependency_graph":False,"safe_to_apply":False}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",required=True,type=Path)
     parser.add_argument("--preview",required=True,type=Path)
     parser.add_argument("--get-budget",type=int,default=500)
+    parser.add_argument("--anonymous",action="store_true",help="Export only fixed categories and counts for preflight acceptance")
     parser.add_argument("--postcheck",action="store_true",help="Review observed manual migration results, not an unchanged preflight")
     parser.add_argument("--output",required=True,type=Path)
     args=parser.parse_args()
+    if args.anonymous and args.postcheck:parser.error("Anonymous mode qualifies preflight only")
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
     from .config_app import Workspace
     client=None
@@ -226,8 +243,8 @@ def main():
         if args.postcheck:
             report["postchange_review"]=postchange_review(bundle,plan,report)
             report["status"]="postchange_evidence_collected"
-        write_private(args.output,report)
-        print("Private live migration review:",report["status"])
+        write_private(args.output,anonymous_preflight(report) if args.anonymous else report)
+        print("Anonymous live migration review:" if args.anonymous else "Private live migration review:",report["status"])
         return 0 if not report["budget_exhausted"] and report["status"] in ("selected_collections_unchanged","postchange_evidence_collected") else 1
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         parser.exit(1,"Live migration review blocked; check selection, scope continuity and Central access.\n")
