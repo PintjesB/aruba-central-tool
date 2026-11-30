@@ -1,0 +1,35 @@
+"""Build private literal review templates from explicitly selected fields."""
+import json
+from .profile_template import profile_template
+from .audit_rule_collections import evaluate_collection
+from .workspace_views import load,url,select
+from .workspace_ui import e,page,intro,table,tr,pretty
+from .history_view import private_export
+
+def profile_template_view(workspace,query):
+    loaded,empty=load(workspace,query,"Configuration assessment","assessment")
+    if empty:return empty
+    root,name,bundle,picker=loaded
+    body=intro("Profile field templates","Reuse explicitly selected literal settings as audit rules. No configuration is changed. Do not select credential or secret fields.",picker)
+    personas=sorted(bundle["results"])
+    if not personas:return page("Configuration assessment",body,workspace.nav(name))
+    target=query.get("target_persona") or personas[0]
+    if target not in personas:raise ValueError("Unknown target function")
+    source=query.get("source_persona","Library")
+    module=query.get("module","layer2-vlan")
+    scope=query.get("source_scope","");identity=query.get("identity","")
+    cohort=query.get("cohort","");fields=query.get("fields","")
+    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="profile-template">'
+    body+=select("source_persona",[("Library","Library")]+[(p,p) for p in personas],source,"Source function")
+    body+=select("target_persona",[(p,p) for p in personas],target,"Target function")
+    for key,label,value in (("source_scope","Source scope ID (empty for Library)",scope),("module","Exact configuration family",module),("identity","Exact profile identity",identity),("cohort","Target scope ID (optional)",cohort)):
+        body+=f'<label>{e(label)}<input name="{key}" value="{e(value)}" maxlength="256" {"required" if key in ("module","identity") else ""}></label>'
+    body+=f'<label>Explicit field paths, one per line<textarea name="fields" rows="4" maxlength="4096" required>{e(fields)}</textarea></label><label>Template name<input name="name" maxlength="100" value="{e(query.get("name","Profile field review"))}" required></label><button>Build review template</button></form></section>'
+    if fields and identity:
+        if len(fields)>4096:raise ValueError("Field selection too large")
+        document=profile_template(bundle,source,scope,module,identity,[p.strip() for p in fields.splitlines() if p.strip()],target,cohort=cohort,name=query.get("name","Profile field review"))
+        report=evaluate_collection(bundle,document)
+        body+='<section><h2>Prospective literal field review</h2><p>These comparisons describe observed values, not prospective behavior or deployment readiness.</p>'+table(("Rule","Selected value","Observed results"),[tr(e(rule["field"]),e(json.dumps(rule["expected"],ensure_ascii=False)),e(json.dumps(result["counts"],ensure_ascii=False))) for rule,result in zip(document["rules"],report["rules"])])
+        body+=f'<form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection" value="{e(json.dumps(document,ensure_ascii=False))}"><button name="operation" value="save">Save reusable field template</button></form>'
+        body+=private_export("private-profile-field-template",document)+'</section>'
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Profile field templates")
