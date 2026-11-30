@@ -266,4 +266,7 @@ All ten changes passed PR CI and merged. Configuration consistency is literal bo
 - #699: exact consistency variant to reusable field review navigation.
 - #700: prioritize audit differences and correctly count missing required fields.
 
-These nine PRs passed CI and merged. All capabilities remain offline and review-only; literal comparisons do not qualify behavior or deployment.
+- #697: NAC condition differences worklist with exact rule occurrence links.
+- #701: expanded desktop/mobile and light/dark browser acceptance for planning and profile review workbenches.
+
+All ten implementation PRs and the additional browser acceptance PR passed CI and merged. All capabilities remain offline and review-only; literal comparisons do not qualify behavior or deployment.
