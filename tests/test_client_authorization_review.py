@@ -262,3 +262,13 @@ class ClientAuthorizationTests(unittest.TestCase):
             report=investigate_client(client,bundle,"001122334455",site="55",discover=discover)
             self.assertEqual(report["events"]["status"],"client_scoped_request_observations")
             self.assertEqual(events.call_args.args[2],"55")
+
+    def test_defined_role_literal_candidates_never_infer_policy_decision(self):
+        from aruba_central.client_authorization_review import policy_attribute_evidence
+        bundle={"nac_configuration":{"authz-policies":{"status":"list_parsed","count_confirmed":True,"profiles":{
+            "p":{"position":1,"enable":True,"default-enf-profile":[{"radius-profile":{
+                "defined-attr":[{"attr-name":"ATTR_ARUBA_ROLE","value":"Guest"}]}}],"rule":[]}}}}}
+        result=policy_attribute_evidence(bundle,"Guest",None)
+        self.assertEqual(result["counts"]["role_attribute_occurrences"],1)
+        self.assertEqual(result["status"],"literal_candidates_observed")
+        self.assertFalse(result["authorization_decision_verified"])

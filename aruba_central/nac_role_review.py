@@ -1,14 +1,20 @@
 """Correlate exact NAC attribute values with role observations, not rule outcomes.
 
-HPE documents Aruba-User-Role as a RADIUS VSA, but the public authz-policies
-API reference does not expose every nested defined-attribute enum. Only the
-explicitly named custom Aruba-User-Role attribute is treated as a role attribute;
-other matching values remain candidates, not interpreted attribute semantics.
+HPE documents Aruba-User-Role as a RADIUS VSA and its public Configuration
+APIs response example includes the defined ATTR_ARUBA_ROLE attribute.
+https://www.postman.com/hpe-aruba-networking/new-hpe-aruba-networking-central/request/32717089-c4bc68cf-fa65-45ae-a960-c7ed4c63ee4b
+Both explicit forms are candidates; neither proves policy selection.
+Other matching values remain candidates without interpreted semantics.
 """
 from collections import defaultdict
 from .central_tool import canonical, profile_body
 from .group_review import device_profile_evidence
 from .standard_evidence import collection_count_qualified
+
+
+def explicit_role_attribute(row):
+    return (row["kind"],row["name"]) in (
+        ("custom-attr","Aruba-User-Role"),("defined-attr","ATTR_ARUBA_ROLE"))
 
 
 def role_enforcement_review(bundle, attribute_rows):
@@ -43,8 +49,8 @@ def role_enforcement_review(bundle, attribute_rows):
         value=row["value"]
         if not isinstance(value,str) or not value:
             continue
-        explicit=row["kind"]=="custom-attr" and row["name"]=="Aruba-User-Role"
-        if row["kind"]=="defined-attr" and row["name"]=="ATTR_VLAN_ID":
+        explicit=explicit_role_attribute(row)
+        if row["kind"]=="defined-attr" and row["name"] in ("ATTR_VLAN_ID","ATTR_VLAN_NAME","ATTR_POLICY_ACTION","ATTR_REAUTH_TIMER"):
             continue
         if not explicit and value not in identities:
             continue

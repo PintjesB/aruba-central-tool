@@ -49,7 +49,7 @@ def shape(value,counts):
                     key_counts(item,ATTRIBUTE_KEYS,counts,attr+"_field:")
                     if isinstance(item,dict):
                         name=item.get("attr-name" if attr=="defined-attr" else "custom-attr-name")
-                        if name in ("ATTR_VLAN_ID","Aruba-User-Role"):counts["known_attribute:"+name]+=1
+                        if name in ("ATTR_VLAN_ID","ATTR_ARUBA_ROLE","ATTR_VLAN_NAME","ATTR_POLICY_ACTION","ATTR_REAUTH_TIMER","Aruba-User-Role"):counts["known_attribute:"+name]+=1
     _,gaps=enforcement_attributes(value)
     counts["parser_qualified" if not gaps else "parser_unqualified"]+=1
 

@@ -29,3 +29,10 @@ class NACEnforcementShapeTests(unittest.TestCase):
         result=anonymous_enforcement_shape({"nac_configuration":{"authz-policies":view}})
         self.assertEqual(result["default_shapes"]["parser_qualified"],1)
         self.assertEqual(result["rule_containers"]["container:list"],1)
+
+    def test_documented_defined_attribute_names_are_counted_without_values(self):
+        bundle={"nac_configuration":{"authz-policies":{"status":"list_parsed","profiles":{"p":{
+            "default-enf-profile":[{"radius-profile":{"defined-attr":[{"attr-name":"ATTR_ARUBA_ROLE","value":"private-role"}]}}]}}}}}
+        result=anonymous_enforcement_shape(bundle)
+        self.assertEqual(result["default_shapes"]["known_attribute:ATTR_ARUBA_ROLE"],1)
+        self.assertNotIn("private",json.dumps(result))

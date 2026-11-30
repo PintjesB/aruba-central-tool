@@ -123,3 +123,16 @@ class NACBindingTests(unittest.TestCase):
         self.assertEqual(result[0]["counts"],{"both_observed":1,"vlan_not_observed":1,"unqualified":1})
         self.assertFalse(result[0]["authorization_verified"])
         self.assertFalse(joint_target_visibility([vlan],{},{"targets":[{**role,"captured_rule_index":3}],"visibility":{}}))
+
+    def test_defined_role_attribute_is_explicit_even_without_definition(self):
+        from aruba_central.nac_role_review import role_enforcement_review
+        attrs=[{"kind":"defined-attr","name":"ATTR_ARUBA_ROLE","value":"Missing"},
+               {"kind":"defined-attr","name":"ATTR_VLAN_NAME","value":"Employee"},
+               {"kind":"defined-attr","name":"ATTR_POLICY_ACTION","value":"Employee"},
+               {"kind":"defined-attr","name":"ATTR_REAUTH_TIMER","value":"Employee"}]
+        bundle={"library":{"modules":{"roles":{"status":"list_parsed","count_confirmed":True,"profiles":{"Employee":{"name":"Employee"}}}}}}
+        result=role_enforcement_review(bundle,attrs)
+        self.assertEqual([row["role_identity"] for row in result["targets"]],["Missing"])
+        self.assertEqual(result["targets"][0]["status"],"explicit_role_attribute")
+        self.assertEqual(result["visibility"]["Missing"]["library_status"],"count_confirmed_absence")
+        self.assertFalse(result["safe_to_apply"])
