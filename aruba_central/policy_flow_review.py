@@ -13,12 +13,45 @@ def service_membership(body,protocol,port):
     contains=any(lo<=port<=hi for lo,hi in parsed["port_ranges"])
     return "literal_service_port_match" if parsed["protocol"]==protocol.removeprefix("IP_").lower() and contains else "literal_service_criteria_differ"
 
-def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,protocol,source_port,destination_port,established=None):
+def group_membership(index,persona,scope,name,address):
+    """Evaluate literal IP components with explicit settings only."""
+    from ipaddress import ip_address
+    from .policy_network_group_review import literal_ip_components,explicit_exclusion_review
+    if not address:return "address_not_selected"
+    ip=ip_address(address)
+    evidence=index.target(persona,scope,"net-groups",name)
+    if evidence["state"]!="definition_observed":return "group_unqualified"
+    body=evidence["body"]
+    if (set(body)-{"name","description","netdestination-type","items","invert","preemptive-failover","exclude"}
+            or body.get("invert") is not False or body.get("preemptive-failover") is not False):
+        return "group_settings_unqualified"
+    parsed=literal_ip_components(body)
+    if parsed["unqualified"] or parsed["truncated"] or parsed.get("item_list_unqualified") or not parsed["items"]:
+        return "group_components_unqualified"
+    if "exclude" in body:
+        target=body["exclude"]
+        if not isinstance(target,str) or target==name:return "exclusion_unqualified"
+        other=index.target(persona,scope,"net-groups",target)
+        if other["state"]!="definition_observed":return "exclusion_unqualified"
+        reviewed=explicit_exclusion_review([{"chain":[{"identity":name,"definition":body},{"identity":target,"definition":other["body"]}]}])
+        matches=[r for r in reviewed["rows"] if r["group"]==name and r["version"]==ip.version]
+        if len(matches)!=1:return "exclusion_unqualified"
+        included=any(int(ip_address(lo))<=int(ip)<=int(ip_address(hi)) for lo,hi in matches[0]["remaining_ranges"])
+    else:
+        included=any(item["version"]==ip.version and item["low"]<=int(ip)<=item["high"] for item in parsed["items"])
+    return "literal_group_member" if included else "literal_group_nonmember"
+
+
+def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,protocol,source_port,destination_port,established=None,source_ip=None,destination_ip=None):
     if protocol not in ("IP_TCP","IP_UDP") or not source_role or not destination_role:
         raise ValueError("Choose explicit source/destination roles and protocol")
     if any(type(p) is not int or not 0<=p<=65535 for p in (source_port,destination_port)):
         raise ValueError("Ports must be between 0 and 65535")
     if protocol=="IP_TCP" and type(established) is not bool:raise ValueError("TCP established setting required")
+    from ipaddress import ip_address
+    for address in (source_ip,destination_ip):
+        if address is not None and (not isinstance(address,str) or "%" in address):raise ValueError("Select literal IP addresses")
+        if address is not None:ip_address(address)
     index=DestinationEvidence(bundle)
     evidence=index.target(persona,scope,"policies",identity)
     body=evidence.get("body",{})
@@ -32,7 +65,7 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
     ordered=sorted(enumerate(rules),key=lambda x:x[1]["position"]) if result["order_verified"] else enumerate(rules)
     def role(axis,name):
         return axis==("any",) or axis==("role",name)
-    def lookup(module,name):
+    def lookup(module,name,path):
         e=index.target(persona,scope,module,name)
         row={"module":module,"identity":name,"state":e["state"]}
         if e["state"]=="definition_observed":
@@ -41,12 +74,15 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
                 exclusion=e["body"].get("exclude")
                 if isinstance(exclusion,str) and exclusion:
                     row["excluded_group"]={"identity":exclusion,"state":index.target(persona,scope,module,exclusion)["state"]}
-                row["membership"]="not_evaluated"
+                relative=path[4:]
+                if tuple(relative) in (("source","role-options","net-group"),("destination","role-options","net-group")):
+                    row["membership"]=group_membership(index,persona,scope,name,source_ip if relative[0]=="source" else destination_ip)
+                else:row["membership"]="not_evaluated"
         return row
     references={}
     for module,name,path in explicit_references(body,module="policies"):
         if len(path)>=4 and path[:2]==("security-policy","policy-rule") and type(path[2]) is int and module in ("net-services","net-groups","roles"):
-            ref=lookup(module,name) if isinstance(name,str) else {"module":module,"identity":None,"state":"reference_unqualified"}
+            ref=lookup(module,name,path) if isinstance(name,str) else {"module":module,"identity":None,"state":"reference_unqualified"}
             references.setdefault(path[2],[]).append({**ref,"path":list(path)})
     for rule_index,rule in ordered:
         pred=explicit_predicate(rule)
