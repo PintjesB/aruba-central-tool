@@ -238,3 +238,16 @@ class VlanChangeTests(unittest.TestCase):
             self.assertEqual(report["status"],"review_required")
             self.assertEqual(report["device_changed_sections"],["operational"])
             write.assert_not_called()
+
+
+    def test_global_promotion_requires_every_same_function_recipient(self):
+        initial=state("promote")
+        plan=prepare(initial,"promote",["3","4"],"1")
+        self.assertEqual(plan["operations"][0],{"kind":"create_local","scope":"1","body":BODY})
+        self.assertFalse(plan["production_qualified"])
+        sim=Simulator(initial)
+        with patch("aruba_central.vlan_change.perform",side_effect=sim.write):
+            self.assertEqual(execute(Mock(),plan,Mock(),reader=sim.read,pause=lambda _:None),"verified_complete")
+        initial["memberships"]["5"]={**initial["memberships"]["4"]}
+        with self.assertRaisesRegex(ValueError,"additional or missing devices"):
+            prepare(initial,"promote",["3","4"],"1")
