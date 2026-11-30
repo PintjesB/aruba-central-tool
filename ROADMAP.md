@@ -291,3 +291,6 @@ The UI redesign is deferred until functional acceptance. Read-only observations 
 - [x] Targeted active configuration deployment issue observations for one selected device (#734).
 - [ ] Qualify actual same-scope local/shared coexistence and safe migration ordering in an isolated lab.
 - [ ] Qualify authoritative Central NAC authorization decision evidence; do not infer a matched rule from output attributes.
+
+- [x] Fresh selected-device policy flow investigation without stale definition fallback (#735).
+- [x] Anonymous deployment health qualification and explicit Library-only readiness selection (#736).
