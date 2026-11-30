@@ -45,3 +45,17 @@ def evaluate_collection(bundle,document,*,row_limit=10000):
             results.append({"name":name,"state":"truncated" if report["truncated"] else "reviewed",**report})
     return {"name":document["name"],"rules":results,"rule_states":dict(Counter(r["state"] for r in results)),
             "complete":False,"safe_to_apply":False}
+
+
+def compose_collections(documents,name):
+    """Copy exact rules; reject collisions instead of silently replacing them."""
+    import json
+    from copy import deepcopy
+    if not isinstance(documents,list) or not 2<=len(documents)<=10:raise ValueError("Choose two to ten saved collections")
+    rules=[]
+    for document in documents:
+        validate_collection(document)
+        rules.extend(deepcopy(document["rules"]))
+    result=validate_collection({"schema":1,"kind":"configuration_audit_rules","name":name,"rules":rules})
+    if len(json.dumps(result,ensure_ascii=False,allow_nan=False).encode("utf-8"))>16000:raise ValueError("Combined collection too large")
+    return result
