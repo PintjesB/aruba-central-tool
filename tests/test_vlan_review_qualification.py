@@ -131,3 +131,23 @@ class VlanReviewQualificationTests(unittest.TestCase):
                 central.assert_not_called()
                 self.assertEqual(inspect.call_args.kwargs["selection_manifest"],{"kind":"consolidation_selection"})
                 self.assertEqual(json.loads(output.read_text())["live_qualification"],"selected_proposal_blocked_no_live_requests")
+
+
+    def test_handoff_only_returns_fresh_private_plan_for_matching_sources(self):
+        from aruba_central.vlan_review_qualification import reconstruct_live_candidate
+        from aruba_central.vlan_change import prepare
+        request=candidate_requests([self.finding()])[0][0]
+        current=state("promote")
+        current["scope_identity"]["3"]["serialNumber"]="PRIVATE-A"
+        current["scope_identity"]["4"]["serialNumber"]="PRIVATE-B"
+        identity={"region":current["region"],"global_ids":{"1"},"devices":{"3":"PRIVATE-A","4":"PRIVATE-B"}}
+        with patch("aruba_central.vlan_change.perform") as write:
+            report,plan=reconstruct_live_candidate(Mock(),request,identity,reader=Mock(return_value=current))
+            self.assertEqual(plan,prepare(current,"promote",["3","4"],"2"))
+            self.assertFalse(plan["production_qualified"])
+            self.assertNotIn("PRIVATE",json.dumps(report))
+            current["local"]["3"]["100"]["name"]="Different"
+            report,plan=reconstruct_live_candidate(Mock(),request,identity,reader=Mock(return_value=current))
+            self.assertIsNone(plan)
+            self.assertEqual(report["status"],"saved_source_body_changed")
+            write.assert_not_called()

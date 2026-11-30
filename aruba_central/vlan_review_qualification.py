@@ -93,7 +93,7 @@ def live_identity_matches(saved, current):
             and saved["devices"] == devices)
 
 
-def qualify_candidate(client, request, identity, *, reader=capture):
+def reconstruct_live_candidate(client, request, identity, *, reader=capture):
     report = {"status": "capture_unqualified", "source_devices": len(request["sources"]),
               "mode": request["mode"], "operation_counts": {}, "write_authorized": False,
               "production_qualified": False, "write_permissions_verified": False}
@@ -101,29 +101,34 @@ def qualify_candidate(client, request, identity, *, reader=capture):
         current = reader(client, request["persona"], request["vlan"], request["sources"])
     except LabEvidenceError as exc:
         report["reason"] = str(exc)
-        return report
+        return report, None
     except (ValueError, KeyError, TypeError, OSError, RuntimeError):
-        return report
+        return report, None
     try:
         if not live_identity_matches(identity, current):
             report["status"] = "scope_identity_changed"
-            return report
+            return report, None
         if any(not exact(current["local"][sid].get(request["vlan"]), request["body"])
                for sid in request["sources"]):
             report["status"] = "saved_source_body_changed"
-            return report
+            return report, None
         plan = prepare(current, request["mode"], request["sources"], request["target"])
     except LabEvidenceError as exc:
         report["status"] = "live_plan_blocked"
         report["reason"] = str(exc)
-        return report
+        return report, None
     except (ValueError, KeyError, TypeError):
         report["status"] = "live_plan_blocked"
-        return report
+        return report, None
     report["status"] = "read_only_reconstruction_passed"
     report["operation_counts"] = dict(Counter(op["kind"] for op in plan["operations"]))
-    return report
+    return report, plan
 
+
+
+def qualify_candidate(client, request, identity, *, reader=capture):
+    report, _ = reconstruct_live_candidate(client, request, identity, reader=reader)
+    return report
 
 def inspect_workspace(directory, snapshot=None, *, selection_manifest=None):
     workspace = Workspace(directory)
@@ -221,13 +226,19 @@ def main():
     parser.add_argument("--live", action="store_true", help="Read fresh VLAN discovery evidence and optionally qualify one supported proposal; no writes")
     parser.add_argument("--max-scopes", type=int, choices=range(1, 41), default=20, help="Bound independent live VLAN discovery scope reads")
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--lab-plan-output", type=Path, help="Private fresh laboratory plan; requires --live and one explicit --preview. No writes.")
     args = parser.parse_args()
+    if args.lab_plan_output is not None:
+        if not args.live or args.preview is None:parser.error("Lab handoff requires an explicit selection and live reads")
+        if args.lab_plan_output.exists() or args.lab_plan_output.is_symlink() or args.lab_plan_output.resolve()==args.output.resolve():parser.error("Choose a separate new private plan filename")
+    lab_plan = None
     if args.output.exists() or args.output.is_symlink():
         parser.error("Output already exists")
     try:
         manifest = None
         if args.preview is not None:
             payload = json.loads(args.preview.read_text(encoding="utf-8"))
+            if isinstance(payload,dict) and payload.get("kind")=="consolidation_selection":payload={"selection_manifest":payload}
             if not isinstance(payload, dict) or not isinstance(payload.get("selection_manifest"), dict):
                 raise ValueError("Original selection manifest required")
             manifest = payload["selection_manifest"]
@@ -251,7 +262,10 @@ def main():
                 from .vlan_live_baseline import read_only_baseline
                 report["live_baseline"] = read_only_baseline(client, bundle, max_scopes=args.max_scopes)
                 if request is not None and report["live_baseline"]["status"] == "read_only_baseline_collected":
-                    report["live_qualification"] = qualify_candidate(client, request, identity)
+                    if args.lab_plan_output is not None:
+                        report["live_qualification"], lab_plan = reconstruct_live_candidate(client, request, identity)
+                    else:
+                        report["live_qualification"] = qualify_candidate(client, request, identity)
                 else:
                     report["live_qualification"] = "no_supported_candidate" if request is None else "identity_continuity_unqualified"
             finally:
@@ -260,11 +274,21 @@ def main():
                 raise ValueError("Saved capture changed during qualification")
         elif args.live:
             report["live_qualification"] = "no_supported_candidate"
+        if args.lab_plan_output is not None:
+            report["private_lab_plan_created"] = lab_plan is not None
+            if lab_plan is not None:
+                from .vlan_change import digest
+                write_private(args.lab_plan_output, lab_plan)
+                report["lab_plan_sha256"] = digest(lab_plan)
         write_private(args.output, report)
         print("Read-only VLAN review qualification saved.")
+        if args.lab_plan_output is not None and lab_plan is None:
+            print("Lab handoff blocked; no plan created.")
+            return 1
+        return 0
     except (ValueError, KeyError, TypeError, OSError, RuntimeError):
         parser.error("Qualification blocked; verify the private capture and Central access")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
