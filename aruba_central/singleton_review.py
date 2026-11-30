@@ -5,12 +5,14 @@ https://developer.arubanetworks.com/new-central-config/reference/updatelacp
 https://developer.arubanetworks.com/new-central-config/reference/createairgroupsystem
 https://developer.arubanetworks.com/new-central-config/reference/updatefirmwarecompliance
 https://developer.arubanetworks.com/new-central-config/reference/readpolicygroups
+https://developer.arubanetworks.com/new-central-config/reference/readdevicefirmware
 """
 from .central_tool import AP_PERSONAS, NETWORK_PERSONAS, field_differences, profile_body
 
 # Candidate read selectors, not proof of platform applicability.
 SINGLETON_PERSONAS = {"lacp": NETWORK_PERSONAS, "airgroup-system": AP_PERSONAS,
-                      "firmware-compliance": NETWORK_PERSONAS, "policy-groups": NETWORK_PERSONAS}
+                      "firmware-compliance": NETWORK_PERSONAS, "policy-groups": NETWORK_PERSONAS,
+                      "device-firmware": NETWORK_PERSONAS}
 CONTRACTS = {
     "lacp": ("lacp", {"hash", "system-priority"}),
     "airgroup-system": ("airgroup-system", {"enable", "protocol", "cppm", "guest-multicast", "multi-swarm"}),
@@ -18,6 +20,7 @@ CONTRACTS = {
                             "allow-unsafe-upgrades", "enforcement-schedule", "local-image-server-url",
                             "upgrade-mode", "version-chart"}),
     "policy-groups": ("policy-group", {"policy-group-list"}),
+    "device-firmware": ("device-firmware", {"issu", "site-distribution"}),
 }
 
 

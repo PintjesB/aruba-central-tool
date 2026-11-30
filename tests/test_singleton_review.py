@@ -45,3 +45,20 @@ class SingletonTests(unittest.TestCase):
         self.assertTrue(all(v["singleton_review"]["differences"] == [] for v in result["source_views"]))
         self.assertEqual({p.get("device-function") for _, p in client.calls}, {"ACCESS_SWITCH", None})
         self.assertFalse(result["safe_to_apply"])
+
+
+    def test_device_firmware_documented_supplement_and_literal_settings(self):
+        from aruba_central.central_tool import documented_profile_catalog
+        catalog = documented_profile_catalog()
+        contract = catalog["modules"]["device-firmware"]
+        self.assertEqual(contract["source"], "release_notes")
+        self.assertTrue(contract["all_function_scope"])
+        view = singleton_view("device-firmware", {"status": "response_received",
+            "raw": {"device-firmware": {"site-distribution": False, "issu": {"future": True}}}})
+        self.assertEqual(view["status"], "settings_observed")
+        self.assertIs(view["settings"]["site-distribution"], False)
+        self.assertFalse(view["source_verified"])
+        self.assertFalse(view["complete"])
+        self.assertIsNone(singleton_view("device-firmware", {"status": "empty_response", "raw": {}})["settings"])
+        mixed = {"device-firmware": [{"site-distribution": True}, {"site-distribution": False}]}
+        self.assertIsNone(singleton_view("device-firmware", {"status": "response_received", "raw": mixed})["settings"])

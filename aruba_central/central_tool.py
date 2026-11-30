@@ -2309,7 +2309,7 @@ def documented_profile_catalog():
         match = re.fullmatch(r"/network-config/v1alpha1/([a-z][a-z0-9-]*)", entry["path"])
         if match:
             modules.setdefault(match[1], {"source": "release_notes", "group": "Additional documented profiles",
-                                          "all_function_scope": False})
+                                          "all_function_scope": {"view-type", "scope-id", "device-function", "effective", "detailed"} <= set(entry.get("query", []))})
     return {"source": catalog["source_url"], "source_updated_at": catalog["source_updated_at"],
             "get_requests": len(catalog["get_requests"]),
             "unique_get_paths": len({r["path"] for r in catalog["get_requests"]}),

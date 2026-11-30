@@ -7212,6 +7212,20 @@
   },
   "release_note_collections": [
     {
+      "path": "/network-config/v1alpha1/device-firmware",
+      "source": "https://developer.arubanetworks.com/new-central-config/reference/readdevicefirmware",
+      "query": [
+        "view-type",
+        "object-type",
+        "scope-id",
+        "device-function",
+        "effective",
+        "detailed",
+        "limit",
+        "offset"
+      ]
+    },
+    {
       "path": "/network-config/v1alpha1/first-hop-security",
       "source": "https://arubanetworking.hpe.com/techdocs/CNX-CNXOP-NewHelp/HPE%20Aruba%20Networking%20Central/GUID-95043870-991E-46A5-83B0-C864DB982BD4.html"
     },
