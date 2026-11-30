@@ -472,3 +472,5 @@ Use `python -m aruba_central.vlan_review_qualification --directory <workspace> -
 Targeted device review supports applicable WLAN, access profile and authentication dependency families in addition to switch families. Optional `--deployment-health` retrieves the existing Central configuration-health active issue response for the exact selected device serial. Missing or ambiguous response identity never implies successful deployment.
 
 The policy flow analyzer reports captured inbound SVI policy references in the selected context; configured attachment is distinct from runtime enforcement. The existing anonymous qualification command is the preferred next step for live contract validation.
+
+Use `python -m aruba_central.security_flow_review --live` with the existing exact device, policy and flow selectors to perform the investigation against freshly retrieved definitions. Missing live collections never fall back to the saved snapshot. The anonymous `live_workflow_acceptance` command also includes fixed deployment issue qualification categories, without returning raw issue data.
