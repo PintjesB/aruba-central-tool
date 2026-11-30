@@ -12,7 +12,7 @@ def report_view(workspace, query):
     coverage = report["coverage"]
     expected, parsed, confirmed = (coverage.get(key, 0) for key in ("expected", "parsed", "count_confirmed"))
     actions, engineering, assignments = (report[k] for k in ("actions", "engineering", "assignments"))
-    body = '<div class="report-actions">' + f'<a href="{url(root, "assessment", snapshot=name)}">Return to engineering assessment</a> <button type="button" id="print-assessment">Print / save PDF</button></div>'
+    body = '<div class="report-actions">' + f'<a href="{url(root, "assessment", snapshot=name)}">Return to engineering assessment</a> <button type="button" id="print-assessment">Print / save PDF</button> <a href="{url(root, "customer-assessment-xlsx", snapshot=name)}">Export Excel</a></div>'
     body += intro("Network configuration assessment", "Captured configuration and optimization review")
     body += '<p>Capture: ' + e(report.get("captured_at") or "Capture timestamp unavailable") + '</p>'
     body += '<section><h2>Executive overview</h2><p>This assessment identifies observed opportunities to simplify reusable configuration and evidence gaps that must be resolved before changes. It does not establish compliance, deployment safety or verified savings.</p>'
