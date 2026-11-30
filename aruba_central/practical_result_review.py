@@ -44,7 +44,8 @@ def summarize_result(report, workflow, binding):
                    "permission_denied", "request_rejected", "read_failed", "not_collected",
                    "exact_client_observed", "response_identity_unqualified", "observed_unchanged",
                    "observed_drift", "collection_unqualified", "baseline_individual_conflict",
-                   "adapter_unqualified", "budget_exhausted", "observations_complete", "unqualified"}
+                   "adapter_unqualified", "budget_exhausted", "observations_complete", "unqualified",
+                   "selected_collections_unchanged", "review_required"}
         return value.replace("_", " ") if isinstance(value, str) and value in allowed else "Unverified"
     def count(value):
         return str(value) if type(value) is int and value >= 0 else "Unavailable"
