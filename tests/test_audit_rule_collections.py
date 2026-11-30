@@ -48,5 +48,7 @@ class AuditCollectionTests(unittest.TestCase):
         result=compare_collection(before,after,EXAMPLE,confirmed=True)["rules"][0]
         rows={(r["scope"],r["identity"]):r for r in result["rows"]}
         self.assertEqual(rows["3","20"]["state"],"literal_outcome_changed")
+        self.assertEqual(rows["3","20"]["direction"],"match_to_difference")
+        self.assertEqual(result["directions"]["match_to_difference"],1)
         self.assertEqual(rows["3","20"]["after"]["value"],21)
         self.assertEqual(rows["4","20"]["reason"],"device_identity_unverified")
