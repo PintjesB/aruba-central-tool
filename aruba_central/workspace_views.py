@@ -2301,13 +2301,13 @@ def coverage_view(workspace, query):
     health = bundle.get("configuration_health")
     if health:
         from .coverage_evidence import health_records
-        records=health_records(bundle)
+        health_observations=health_records(bundle)
         issues=health.get("active_issues",{})
         def field(row, key):
             value = row.get(key)
             return e(value) if isinstance(value, (str, int, float, bool)) else "Unavailable"
         health_rows = []
-        for index, record in enumerate(records):
+        for index, record in enumerate(health_observations):
             row=record["summaries"][0] if record["summary_state"]=="observed" else {}
             serial=record["serial"]
             label=row.get("name") or record["inventory_label"] or serial
@@ -2318,15 +2318,15 @@ def coverage_view(workspace, query):
                 "<small>"+e(pretty(record["issue_identity_state"]))+"</small>",
                 evidence("health",index)))
         body += '<section id="coverage-health"><h2>Configuration deployment health</h2>' + metrics([
-            ("Unambiguous device summaries",sum(r["summary_state"]=="observed" for r in records),
-             "Count confirmed" if health.get("count_confirmed") and not any(r["summary_state"]=="ambiguous" for r in records) else "Count unverified"),
-            ("Ambiguous summaries",sum(r["summary_state"]=="ambiguous" for r in records),"Conflicting or duplicate serial contexts"),
-            ("Issue identity conflicts",sum(r["issue_identity_state"]=="identity_conflict" for r in records),"Response does not match request"),
+            ("Unambiguous device summaries",sum(r["summary_state"]=="observed" for r in health_observations),
+             "Count confirmed" if health.get("count_confirmed") and not any(r["summary_state"]=="ambiguous" for r in health_observations) else "Count unverified"),
+            ("Ambiguous summaries",sum(r["summary_state"]=="ambiguous" for r in health_observations),"Conflicting or duplicate serial contexts"),
+            ("Issue identity conflicts",sum(r["issue_identity_state"]=="identity_conflict" for r in health_observations),"Response does not match request"),
             ("Active issue responses", f"{sum(v.get('status') == 'response_received' for v in issues.values())}/{len(issues)}", "All observed device identifiers"),
             ("Inventory without health summary", len(health.get("inventory_serials_missing_from_summary", [])), "Missing is not healthy"),
             ("Inventory without serial", health.get("inventory_entries_without_serial", "Unavailable"), "Cannot identify device"),
         ]) + '<p>Summary collection: ' + status(health.get("summary_status", "not_collected")) + '</p>'
-        body += '<p class="note">Configuration status and issue counts are reported by Central. Missing data does not establish successful deployment. Issue responses have not been semantically qualified. A request-scoped response is not proof of response identity. Duplicate summary records are retained for inspection without selecting one as authoritative.</p>'
+        body += '<p class="note">Configuration status and issue counts are reported by Central. Missing data does not establish successful deployment. Issue responses have not been semantically qualified. A request-scoped response is not proof of response identity. Duplicate summary health_observations are retained for inspection without selecting one as authoritative.</p>'
         body += table(("Device", "Serial", "Configuration status", "Active issues", "Top issue", "Recommended action", "Issue read", ""), health_rows, search=True)
         body += '<p>' + evidence("health-pages", 0, "Original health summary responses") + "</p>" + '</section>'
     else:
