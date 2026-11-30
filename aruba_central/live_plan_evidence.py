@@ -122,6 +122,17 @@ def positive_profile_comparison(old,new):
         counts[state]+=1
     return counts
 
+def collection_gap_reason(old,new):
+    """Distinguish persistent response limitations from one-sided gaps."""
+    a,b=collection_state(old),collection_state(new)
+    if a==b=="count_qualified":return "none"
+    if a==b=="empty_object":return "both_empty_uncounted"
+    if a==b=="count_unconfirmed":return "both_counts_unconfirmed"
+    if a=="count_qualified":return "fresh_only_unqualified"
+    if b=="count_qualified":return "baseline_only_unqualified"
+    if a==b:return "same_unqualified_category"
+    return "different_unqualified_categories"
+
 def compare_read(old,new):
     a,b=normalized_view(old),normalized_view(new)
     if not a["qualified"] or not b["qualified"]:return "collection_unqualified"
@@ -174,7 +185,8 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
                 observations.append({"persona":persona,"scope":sid,"module":module,"side":side,
                     "status":state,"fresh":normalized_view(new),
                     "baseline_collection_state":collection_state(saved),"fresh_collection_state":collection_state(new),
-                    "positive_profile_comparison":positive_profile_comparison(saved,new)})
+                    "positive_profile_comparison":positive_profile_comparison(saved,new),
+                    "collection_gap_reason":collection_gap_reason(saved,new)})
     for module in sorted({m for _,m in families if m in CONFIG_MODULES}):
         if reader.exhausted:
             observations.append({"persona":"Library","module":module,"status":"budget_exhausted"})
@@ -185,7 +197,8 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
         if conflicting_profiles(bundle,"Library",module,"",old,side="library"):state="baseline_individual_conflict"
         observations.append({"persona":"Library","module":module,"side":"library","status":state,"fresh":normalized_view(fresh),
             "baseline_collection_state":collection_state(old),"fresh_collection_state":collection_state(fresh),
-            "positive_profile_comparison":positive_profile_comparison(old,fresh)})
+            "positive_profile_comparison":positive_profile_comparison(old,fresh),
+            "collection_gap_reason":collection_gap_reason(old,fresh)})
     assignments=assignment_reader(reader,"config-assignments","config-assignment") if not reader.exhausted else {}
     old=bundle.get("library",{}).get("assignments",{})
     modules={m for _,m in families}
@@ -292,11 +305,19 @@ def anonymous_preflight(report):
         if observed:
             positive[side]={k:sum(v[k] for v in observed if type(v.get(k)) is int and v[k]>=0)
                             for k in positive_keys}
+    gap_keys=("both_empty_uncounted","both_counts_unconfirmed","fresh_only_unqualified",
+              "baseline_only_unqualified","same_unqualified_category","different_unqualified_categories")
+    gaps=Counter()
+    for row in rows:
+        if row.get("status")=="collection_unqualified":
+            reason=row.get("collection_gap_reason")
+            gaps[reason if reason in gap_keys else "other"]+=1
     assignment_states=report.get("assignment_collection_states",{})
     return {"schema":1,"kind":"anonymous_live_migration_acceptance","central_mutations":0,
             "production_qualified":False,"status":report["status"] if report["status"] in ("selected_collections_unchanged","review_required") else "unqualified",
             "counts":{k:counts.get(k,0) for k in states},
             "collection_coverage":coverage,
+            "collection_gap_reasons":dict(gaps),
             "partial_collection_positive_observations":positive,
             "assignment_collection_states":{k:safe_state(assignment_states[k]) for k in ("baseline","fresh") if k in assignment_states},
             "configuration_families":len({r["module"] for r in rows}),

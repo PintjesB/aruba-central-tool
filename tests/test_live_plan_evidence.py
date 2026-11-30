@@ -248,3 +248,28 @@ class LivePlanEvidenceTests(unittest.TestCase):
         self.assertEqual(result["counts"]["collection_unqualified"],1)
         self.assertNotIn("PRIVATE",json.dumps(result))
         self.assertFalse(result["safe_to_apply"])
+
+    def test_matching_empty_objects_are_a_persistent_gap_not_collection_equality(self):
+        from aruba_central.live_plan_evidence import collection_gap_reason
+        empty={"status":"empty_object","count_confirmed":False,"profiles":{}}
+        full={"status":"list_parsed","count_confirmed":True,"profiles":{}}
+        self.assertEqual(collection_gap_reason(empty,empty),"both_empty_uncounted")
+        self.assertEqual(collection_gap_reason(empty,full),"baseline_only_unqualified")
+        self.assertEqual(collection_gap_reason(full,empty),"fresh_only_unqualified")
+        self.assertEqual(compare_read(empty,empty),"collection_unqualified")
+
+    def test_gap_reasons_are_fixed_and_do_not_include_qualified_rows(self):
+        import json
+        from aruba_central.live_plan_evidence import anonymous_preflight
+        report={"status":"review_required","counts":{"collection_unqualified":2},
+                "assignment_state":"collection_unqualified","get_attempts":27,"budget_exhausted":False,
+                "observations":[{"persona":"PRIVATE","module":"PRIVATE","scope":"PRIVATE",
+                    "status":"collection_unqualified","collection_gap_reason":"both_empty_uncounted"},
+                    {"persona":"PRIVATE","module":"PRIVATE","scope":"PRIVATE",
+                    "status":"collection_unqualified","collection_gap_reason":"PRIVATE"},
+                    {"persona":"PRIVATE","module":"PRIVATE","scope":"PRIVATE",
+                    "status":"observed_unchanged","collection_gap_reason":"none"}]}
+        result=anonymous_preflight(report)
+        self.assertEqual(result["collection_gap_reasons"],{"both_empty_uncounted":1,"other":1})
+        self.assertNotIn("PRIVATE",json.dumps(result))
+        self.assertFalse(result["safe_to_apply"])

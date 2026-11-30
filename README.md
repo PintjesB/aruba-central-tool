@@ -512,3 +512,8 @@ If no VLAN finding has an exportable migration action, use `python -m aruba_cent
 
 
 Live migration reports distinguish count qualification on saved and fresh collections. For unqualified parsed collections they also compare shared positive profile identities and observed bodies/annotations, without treating unmatched identities as additions or removals. Anonymous reports contain counts by collection side only; neither positive equality nor uncounted observations can establish complete collection equality.
+
+
+### Migration evidence limitation confirmed (2026-11-30)
+
+The enhanced targeted preflight reproduced the same 27-GET result. Saved and fresh collections each contained six uncounted empty local responses, six uncounted empty effective responses, and one uncounted empty Library response. Four local and four effective comparisons were count-qualified and unchanged. No positive differences were observed. The saved assignment inventory was a partial response; the fresh assignment inventory had no confirmed count. Repeating this unchanged diagnostic is not a remediation. The generalized read-only preflight acceptance is complete; complete collection absence/equality and migration readiness remain blocked pending authoritative count or independently qualified evidence. Do not interpret empty objects as confirmed absence or enable writes based on repeated empty responses. Explicit selected-proposal and isolated lab acceptance remain separate.
