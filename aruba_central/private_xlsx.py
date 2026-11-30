@@ -17,6 +17,32 @@ def column(n):
         n,r=divmod(n-1,26);result=chr(65+r)+result
     return result
 
+def workbook_styles():
+    styles=Element("styleSheet",xmlns=NS)
+    fonts=SubElement(styles,"fonts",count="2")
+    for header in (False,True):
+        font=SubElement(fonts,"font")
+        if header:SubElement(font,"b")
+        SubElement(font,"sz",val="11")
+        SubElement(font,"color",rgb="FFFFFFFF" if header else "FF172334")
+        SubElement(font,"name",val="Calibri")
+    fills=SubElement(styles,"fills",count="3")
+    for pattern in ("none","gray125","solid"):
+        fill=SubElement(SubElement(fills,"fill"),"patternFill",patternType=pattern)
+        if pattern=="solid":
+            SubElement(fill,"fgColor",rgb="FF284B63")
+            SubElement(fill,"bgColor",indexed="64")
+    borders=SubElement(styles,"borders",count="1")
+    border=SubElement(borders,"border")
+    for edge in ("left","right","top","bottom","diagonal"):SubElement(border,edge)
+    SubElement(SubElement(styles,"cellStyleXfs",count="1"),"xf",numFmtId="0",fontId="0",fillId="0",borderId="0")
+    xfs=SubElement(styles,"cellXfs",count="2")
+    SubElement(xfs,"xf",numFmtId="0",fontId="0",fillId="0",borderId="0",xfId="0")
+    header=SubElement(xfs,"xf",numFmtId="0",fontId="1",fillId="2",borderId="0",xfId="0",applyFont="1",applyFill="1",applyAlignment="1")
+    SubElement(header,"alignment",vertical="center",wrapText="1")
+    SubElement(SubElement(styles,"cellStyles",count="1"),"cellStyle",name="Normal",xfId="0",builtinId="0")
+    return xml(styles)
+
 def workbook(sheets):
     if not 1<=len(sheets)<=12:raise ValueError("Invalid sheet count")
     out=io.BytesIO()
@@ -24,10 +50,12 @@ def workbook(sheets):
     SubElement(types,"Default",Extension="rels",ContentType="application/vnd.openxmlformats-package.relationships+xml")
     SubElement(types,"Default",Extension="xml",ContentType="application/xml")
     SubElement(types,"Override",PartName="/xl/workbook.xml",ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
+    SubElement(types,"Override",PartName="/xl/styles.xml",ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml")
     wb=Element("workbook",xmlns=NS,attrib={"xmlns:r":DOCREL})
     SubElement(SubElement(wb,"bookViews"),"workbookView")
     items=SubElement(wb,"sheets")
     links=Element("Relationships",xmlns=REL)
+    SubElement(links,"Relationship",Id="rIdStyles",Type=DOCREL+"/styles",Target="styles.xml")
     rootlinks=Element("Relationships",xmlns=REL)
     SubElement(rootlinks,"Relationship",Id="rId1",Type=DOCREL+"/officeDocument",Target="xl/workbook.xml")
     seen=set();total=0
@@ -42,22 +70,30 @@ def workbook(sheets):
             ws=Element("worksheet",xmlns=NS)
             view=SubElement(SubElement(ws,"sheetViews"),"sheetView",workbookViewId="0")
             SubElement(view,"pane",ySplit="1",topLeftCell="A2",activePane="bottomLeft",state="frozen")
+            cols=SubElement(ws,"cols")
+            widths=[12]*len(headers)
             data=SubElement(ws,"sheetData")
             from itertools import chain
             for number,row in enumerate(chain([headers],rows),1):
                 if len(row)!=len(headers):raise ValueError("Invalid row width")
                 total+=len(row)
                 if total>250000:raise ValueError("Spreadsheet exceeds bounded cell limit")
-                r=SubElement(data,"row",r=str(number))
+                r=SubElement(data,"row",r=str(number),**({"ht":"30","customHeight":"1"} if number==1 else {}))
                 for j,value in enumerate(row,1):
                     addr=column(j)+str(number)
+                    literal=text_value(value)
+                    widths[j-1]=max(widths[j-1],min(60,max((len(line) for line in literal.splitlines()),default=0)+3))
+                    style={"s":"1"} if number==1 else {}
                     if type(value) is int and abs(value)<10**15:
-                        SubElement(SubElement(r,"c",r=addr,t="n"),"v").text=str(value)
+                        SubElement(SubElement(r,"c",r=addr,t="n",**style),"v").text=str(value)
                     else:
-                        c=SubElement(r,"c",r=addr,t="inlineStr")
-                        SubElement(SubElement(c,"is"),"t",attrib={"xml:space":"preserve"}).text=text_value(value)
+                        c=SubElement(r,"c",r=addr,t="inlineStr",**style)
+                        SubElement(SubElement(c,"is"),"t",attrib={"xml:space":"preserve"}).text=literal
+            for j,width in enumerate(widths,1):
+                SubElement(cols,"col",min=str(j),max=str(j),width=str(width),customWidth="1")
             SubElement(ws,"autoFilter",ref="A1:"+column(len(headers))+str(number))
             z.writestr("xl/"+path,xml(ws))
+        z.writestr("xl/styles.xml",workbook_styles())
         z.writestr("[Content_Types].xml",xml(types))
         z.writestr("_rels/.rels",xml(rootlinks))
         z.writestr("xl/workbook.xml",xml(wb))
@@ -149,3 +185,17 @@ def customer_assessment_xlsx(report):
     return workbook([("Overview",["Metric","Value"],[["Capture",report.get("captured_at")],["Device/function pairs",report["device_function_pairs"]],["Expected structured scope views",expected],["Parsed views",parsed],["Count-confirmed views",confirmed],["Mixed capture times",str(bool((report.get("checkpoint") or {}).get("mixed_capture_times")))],["Interpretation","Aggregate captured review only; counts overlap and do not establish deployment readiness"]]),
                      ("Optimization",["Opportunity","Observed groups"],[["Matching local overrides",actions.get("remove_override",0)],["Repeated local profiles",actions.get("promote_local",0)],["Matching Library profiles",actions.get("reuse_library",0)],["Duplicate Library definitions",engineering["duplicate_groups"]],["Repeated port settings",engineering["repeated_port_groups"]],["Divergent policy variants",report["variants"]["groups"]]]),
                      ("Evidence gaps",["Observation","Count"],[["Unparsed structured scope views",expected-parsed],["Ambiguous structured views (subset)",coverage.get("ambiguous_views",0)],["Individual-only name mismatches",report["identity_collisions"].get("individual_only_groups",0)],["Parsed without count confirmation",parsed-confirmed],["Unresolved references",engineering["unresolved_references"]],["Conditional NAC observations",engineering["conditional_nac_observations"]],["Similar exact identity groups",report["identity_collisions"]["groups"]],["Contradictory policy bodies",report["policy_rules"]["individual_conflict_groups"]],["Unresolved assignment scopes",report["assignments"]["unknown_scopes"]],["Unsupported policy groups",report["policy_rules"]["groups_with_unsupported_rules"]]])])
+
+
+def scope_health_xlsx(snapshot,persona,grouping,records,*,selected=None):
+    rows=[]
+    for row in records:
+        counts=row["counts"]
+        rows.append([row["persona"],row["scope"],row["name"],
+            "ambiguous" if row["scope_ambiguous"] else "membership_unknown" if row["membership_unknown"] else "observed",
+            row["devices"],*[counts.get(k,0) for k in ("module_observations","qualified_modules","expected_views","parsed_views","count_confirmed_views","ambiguous_views","source_disagreements","global_matches","local_definitions")]])
+    return workbook([("Overview",["Field","Value"],[["Capture",snapshot],["Function",persona or "All captured functions"],
+        ["Grouping",grouping],["Parent scope",(selected or {}).get("name") or "All selected scopes"],
+        ["Device/function pairs",sum(row["devices"] for row in records)],
+        ["Interpretation","Captured evidence only. Not a compliance or deployment health score. Ambiguous views are included in unparsed observations."]]),
+        ("Scope evidence",["Function","Scope ID","Scope","Identity / membership","Device pairs","Module observations","Comparable modules","Expected views","Parsed views","Count-confirmed views","Ambiguous views","Source disagreements","Global matches","Local definitions"],rows)])

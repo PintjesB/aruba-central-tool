@@ -2326,7 +2326,7 @@ def coverage_view(workspace, query):
             ("Inventory without health summary", len(health.get("inventory_serials_missing_from_summary", [])), "Missing is not healthy"),
             ("Inventory without serial", health.get("inventory_entries_without_serial", "Unavailable"), "Cannot identify device"),
         ]) + '<p>Summary collection: ' + status(health.get("summary_status", "not_collected")) + '</p>'
-        body += '<p class="note">Configuration status and issue counts are reported by Central. Missing data does not establish successful deployment. Issue responses have not been semantically qualified. A request-scoped response is not proof of response identity. Duplicate summary health_observations are retained for inspection without selecting one as authoritative.</p>'
+        body += '<p class="note">Configuration status and issue counts are reported by Central. Missing data does not establish successful deployment. Issue responses have not been semantically qualified. A request-scoped response is not proof of response identity. Duplicate summary records are retained for inspection without selecting one as authoritative.</p>'
         body += table(("Device", "Serial", "Configuration status", "Active issues", "Top issue", "Recommended action", "Issue read", ""), health_rows, search=True)
         body += '<p>' + evidence("health-pages", 0, "Original health summary responses") + "</p>" + '</section>'
     else:

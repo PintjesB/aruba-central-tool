@@ -65,11 +65,8 @@ def configuration_health(bundle, *, persona="", group_by="site", device_ids=None
     return sorted(result, key=lambda row: (row["persona"], row["membership_unknown"], row["name"].casefold(), row["scope"] or ""))
 
 
-def health_view(workspace, query):
-    loaded, empty = load(workspace, query, "Configuration assessment", "assessment")
-    if empty:
-        return empty
-    root, name, bundle, picker = loaded
+def health_selection(bundle,query):
+    """Resolve the same exact scope filter for browser review and export."""
     persona, grouping = query.get("persona", ""), query.get("group_by", "site")
     if persona and persona not in bundle["results"]:
         raise ValueError("Unknown persona")
@@ -91,8 +88,27 @@ def health_view(workspace, query):
         target = members[next(iter(allowed))][parent_kind]
         selected = {"name": (scopes[target].get("name") or target) if target is not None else "Membership not established"}
     records = configuration_health(bundle, persona=persona, group_by=grouping, device_ids=allowed)
+    return persona,grouping,selected,records
+
+
+def health_view(workspace, query):
+    loaded, empty = load(workspace, query, "Configuration assessment", "assessment")
+    if empty:
+        return empty
+    root, name, bundle, picker = loaded
+    persona,grouping,selected,records=health_selection(bundle,query)
+    drill=query.get("drill","")
+    parent_kind=query.get("parent_kind","")
     body = intro("Configuration health and evidence", "Review captured configuration consistency and evidence gaps by scope.", picker)
-    body += f'<p><a href="{url(root, "assessment", snapshot=name)}">Return to optimization worklist</a></p>'
+    params={"snapshot":name,"persona":persona,"group_by":grouping}
+    if drill:params.update(drill=drill,parent_kind=parent_kind)
+    body += f'<p><a href="{url(root, "assessment", snapshot=name)}">Return to optimization worklist</a> · <a class="button" href="{url(root,"scope-health-xlsx",**params)}">Export selected scope evidence to Excel</a></p>'
+    total=Counter()
+    for row in records:total.update(row["counts"])
+    body+=metrics([("Device/function pairs",sum(row["devices"] for row in records),"Current selection"),
+                  ("Comparable modules",f'{total["qualified_modules"]}/{total["module_observations"]}',"Observed comparisons"),
+                  ("Count-confirmed views",f'{total["count_confirmed_views"]}/{total["expected_views"]}',"Captured module/device pairs"),
+                  ("Uncertain membership",sum(row["devices"] for row in records if row["membership_unknown"]),"Separate from known cohorts")])
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "assessment")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="health">'
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(bundle["results"])], persona, "Function")

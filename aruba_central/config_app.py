@@ -1416,6 +1416,21 @@ def handler_for(workspace):
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if parsed.path == root+"scope-health-xlsx":
+                    from .configuration_health import health_selection
+                    from .private_xlsx import scope_health_xlsx
+                    bundle=workspace.reviewed_snapshot(query["snapshot"])
+                    persona,grouping,selected,records=health_selection(bundle,query)
+                    data=scope_health_xlsx(query["snapshot"],persona,grouping,records,selected=selected)
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    self.send_header("Content-Disposition",'attachment; filename="private-scope-health.xlsx"')
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Content-Length",str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if parsed.path == root+"customer-assessment-xlsx":
                     from .private_xlsx import customer_assessment_xlsx
                     data=customer_assessment_xlsx(workspace.assessment_snapshot(workspace.reviewed_snapshot(query["snapshot"])))

@@ -73,3 +73,24 @@ class ConfigurationHealthTests(unittest.TestCase):
         result=configuration_health(data,group_by="device",device_ids={"3"})[0]
         self.assertTrue(result["scope_ambiguous"])
         self.assertEqual(result["counts"]["ambiguous_views"],result["counts"]["expected_views"])
+
+    def test_scope_health_export_uses_exact_drilldown_selection(self):
+        import io,zipfile
+        from aruba_central.configuration_health import health_selection
+        from aruba_central.private_xlsx import scope_health_xlsx
+        bundle=fixture()
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        query={"persona":"ACCESS_SWITCH","group_by":"device","parent_kind":"site","drill":"scope:2"}
+        persona,grouping,selected,records=health_selection(bundle,query)
+        self.assertEqual([r["scope"] for r in records],["3"])
+        with zipfile.ZipFile(io.BytesIO(scope_health_xlsx("capture",persona,grouping,records,selected=selected))) as archive:
+            sheet=archive.read("xl/worksheets/sheet2.xml").decode()
+            self.assertIn("Switch A",sheet)
+            self.assertNotIn("Switch B",sheet)
+            self.assertIn("Count-confirmed views",sheet)
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-example.json"
+            (Path(d)/name).write_text(json.dumps(bundle))
+            html=Workspace(d).assessment({"snapshot":name,"mode":"health",**query})
+            self.assertIn("scope-health-xlsx",html)
+            self.assertIn("drill=scope%3A2",html)

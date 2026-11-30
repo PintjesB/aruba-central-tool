@@ -95,3 +95,14 @@ class PrivateXlsxTests(unittest.TestCase):
                 for name in z.namelist():ET.fromstring(z.read(name))
                 self.assertIn("Evidence gaps",z.read("xl/workbook.xml").decode())
                 self.assertNotIn("Switch A",str([z.read(n) for n in z.namelist()]))
+
+    def test_all_workbooks_have_literal_headers_and_bounded_content_widths(self):
+        data=workbook([("Test",["Field","Count"],[["X"*500,2]])])
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            styles=ET.fromstring(archive.read("xl/styles.xml"))
+            self.assertEqual(styles.find("{"+NS+"}cellXfs").get("count"),"2")
+            sheet=ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+            columns=sheet.findall(".//{"+NS+"}col")
+            self.assertEqual(columns[0].get("width"),"60")
+            self.assertEqual(sheet.find(".//{"+NS+"}c").get("s"),"1")
+            self.assertIn("styles.xml",archive.read("xl/_rels/workbook.xml.rels").decode())
