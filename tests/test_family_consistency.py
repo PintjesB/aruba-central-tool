@@ -32,3 +32,19 @@ class FamilyConsistencyTests(unittest.TestCase):
         self.assertFalse(diff["safe_to_apply"])
         with self.assertRaises(ValueError):
             compare_variants(data,"ACCESS_SWITCH","layer2-vlan",report,"10","3","5")
+
+    def test_template_link_retains_exact_variant_and_cohort(self):
+        from html.parser import HTMLParser
+        from urllib.parse import urlsplit,parse_qs
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(data))
+            html=Workspace(d).assessment({"snapshot":name,"mode":"consistency","persona":"ACCESS_SWITCH","module":"layer2-vlan","cohort":"2","keyword":"10"})
+            class Links(HTMLParser):
+                def __init__(self):super().__init__();self.links=[]
+                def handle_starttag(self,tag,attrs):
+                    if tag=="a":self.links.append(parse_qs(urlsplit(dict(attrs).get("href","")).query))
+            parser=Links();parser.feed(html)
+            self.assertTrue(any(q.get("mode")==["profile-template"] and q.get("source_scope")==["3"] and q.get("identity")==["10"] and q.get("cohort")==["2"] and q.get("module")==["layer2-vlan"] for q in parser.links))
