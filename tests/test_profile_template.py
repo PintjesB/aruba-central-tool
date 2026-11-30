@@ -38,3 +38,16 @@ class ProfileTemplateTests(unittest.TestCase):
         self.assertEqual(doc["rules"][0]["identity"],"20")
         with self.assertRaises(ValueError):
             profile_template(data,"Library","","layer2-vlan","30",["name"],"ACCESS_SWITCH",target_identity="")
+
+    def test_credential_paths_and_nested_credential_values_cannot_be_reused(self):
+        from aruba_central.profile_template import template_field_choices
+        data=fixture()
+        body=data["library"]["modules"]["layer2-vlan"]["profiles"]["30"]
+        body["auth"]={"password":"synthetic","mode":"example"}
+        body["array"]=[{"client-secret":"synthetic"}]
+        for field in ("auth/password","auth","array"):
+            with self.assertRaises(ValueError):profile_template(data,"Library","","layer2-vlan","30",[field],"ACCESS_SWITCH")
+        choices=template_field_choices(data,"Library","","layer2-vlan","30")["paths"]
+        self.assertNotIn("auth/password",choices)
+        self.assertNotIn("array",choices)
+        self.assertIn("auth/mode",choices)
