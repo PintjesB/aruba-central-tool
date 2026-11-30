@@ -263,3 +263,21 @@ Full behavior simulation, authoritative tenant identity, customer-snapshot usabi
 - [ ] Consolidate the practical workflows into a coherent UI with minimal required selectors, clear evidence, progress and next actions.
 
 Treat these as engineering workflows, not additional independent generic workbenches. Implementation acceptance and live qualification are separate.
+
+
+### Functional workflow extension
+
+- [x] Fresh bounded selected-family migration evidence, including supported prerequisites, Library and assignment observations, and unchanged scope/serial identity.
+- [x] Reuse existing promotion/removal and collateral verification against newly collected selected-family views.
+- [x] Dependency-ordered destination and reverse-order cleanup review goals, preserving blocking conditions.
+- [x] Extend exact-recipient VLAN lab promotion to explicitly selected Global scope.
+- [x] Targeted switch interface and LAG monitoring and literal fresh configuration correlation.
+- [x] Explicit source/destination IP membership against qualified literal network groups, including supported single-level exclusions.
+- [x] Opt-in fresh connected device configuration in the client authorization investigation.
+- [ ] Qualify all added live adapters against actual tenant responses and counts.
+- [ ] Obtain authoritative rule-selection and authorization outcome evidence from supported Central contracts; complete policy attachment and enforcement semantics.
+- [ ] Qualify direct source-scope Library migration and additional family-specific mutation/rollback adapters in an isolated lab.
+
+The UI redesign is deferred until functional acceptance. Read-only observations and simulated laboratory tests are not production authorization.
+
+- [x] One bounded anonymous live workflow qualification command for targeted device monitoring, optional client context, and explicit migration preflight (#729). Actual tenant acceptance is still pending.
