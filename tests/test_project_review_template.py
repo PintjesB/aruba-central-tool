@@ -24,6 +24,7 @@ class PortableProjectReviewTests(unittest.TestCase):
             self.assertFalse(result["configuration_equivalence_verified"])
             self.assertFalse(result["safe_to_apply"])
             with self.assertRaises(ValueError):rebind_project_template(workspace,"target",template,[])
+            with self.assertRaises(ValueError):rebind_project_template(workspace,"target",template,mapping,expected_binding="stale")
             plan["recommendations"][0]["selected_destination"]["kind"]="global"
             with self.assertRaises(ValueError):rebind_project_template(workspace,"target",template,mapping)
 
@@ -47,14 +48,16 @@ class PortableProjectReviewTests(unittest.TestCase):
         workspace=Mock(token="test",csrf="token")
         workspace.nav.return_value=""
         workspace.consolidation_snapshot.return_value=[f]
-        html=portable_template_view(workspace,"target",template)
+        with patch("aruba_central.review_dispositions.snapshot_binding",return_value="binding"):
+            html=portable_template_view(workspace,"target",template)
+        self.assertIn('name="binding" value="binding"',html)
         self.assertIn('name="slot_1"',html)
         self.assertIn("Validate mapped selection",html)
         self.assertNotIn("Save separate target project",html)
         mapping=[{"slot":1,"id":"a","destination":"2"}]
         report={"selection_manifest":{"snapshot":"target"},"validation":{"review_export_gates_passed":True}}
         with patch("aruba_central.project_review_template.rebind_project_template",return_value=report) as rebind:
-            html=portable_template_view(workspace,"target",template,mappings=mapping)
-            rebind.assert_called_once_with(workspace,"target",template,mapping)
+            html=portable_template_view(workspace,"target",template,mappings=mapping,expected_binding="binding")
+            rebind.assert_called_once_with(workspace,"target",template,mapping,expected_binding="binding")
             self.assertIn("Save separate target project",html)
             self.assertIn('/test/save-project',html)

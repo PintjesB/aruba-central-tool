@@ -39,7 +39,7 @@ def validate_template(template):
             raise ValueError("Invalid review placement")
     return slots
 
-def rebind_project_template(workspace,snapshot,template,mappings):
+def rebind_project_template(workspace,snapshot,template,mappings,*,expected_binding=None):
     """Require one explicit target proposal/destination per slot; reconstruct all gates."""
     slots=validate_template(template)
     if not isinstance(mappings,list) or len(mappings)!=len(slots):
@@ -51,8 +51,11 @@ def rebind_project_template(workspace,snapshot,template,mappings):
         selections.append({"id":mapping["id"],"destination":mapping["destination"]})
     if len({s["id"] for s in selections})!=len(selections):raise ValueError("Duplicate target proposal")
     bundle=workspace.reviewed_snapshot(snapshot)
+    binding=snapshot_binding(workspace,snapshot,bundle)
+    if expected_binding is not None and binding!=expected_binding:
+        raise ValueError("Target snapshot changed; reopen the template mapping")
     manifest={"schema":1,"kind":"consolidation_selection","snapshot":snapshot,
-              "snapshot_binding":snapshot_binding(workspace,snapshot,bundle),"selections":selections}
+              "snapshot_binding":binding,"selections":selections}
     plan=reconstruct_selection(workspace,manifest)
     actual={r["id"]:r for r in plan["recommendations"]}
     for slot,selection in zip(slots,selections):

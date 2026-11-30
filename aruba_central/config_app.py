@@ -1529,7 +1529,7 @@ def handler_for(workspace):
                 self.connection.settimeout(10)
                 values = parse_qs(self.rfile.read(length).decode("utf-8"),
                                   keep_blank_values=True, strict_parsing=True,
-                                  max_num_fields=35 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
+                                  max_num_fields=36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
                 fields = values.pop("field_selection", []) if self.path == root + "save-standard" else []
                 if any(len(v) != 1 for v in values.values()):
                     raise ValueError("Invalid form")
@@ -1547,9 +1547,9 @@ def handler_for(workspace):
                     slots=validate_template(template)
                     if operation=="map" and set(form)=={"snapshot","template"}:
                         self.reply(portable_template_view(workspace,form["snapshot"],template))
-                    elif operation=="preview" and form.get("confirmed")=="yes" and set(form)=={"snapshot","template","confirmed",*("slot_"+str(s["slot"]) for s in slots)}:
+                    elif operation=="preview" and form.get("confirmed")=="yes" and set(form)=={"snapshot","template","confirmed","binding",*("slot_"+str(s["slot"]) for s in slots)}:
                         mappings=[json.loads(form["slot_"+str(s["slot"])]) for s in slots]
-                        self.reply(portable_template_view(workspace,form["snapshot"],template,mappings=mappings))
+                        self.reply(portable_template_view(workspace,form["snapshot"],template,mappings=mappings,expected_binding=form["binding"]))
                     else:raise ValueError("Invalid portable template form")
                     return
                 if self.path in (root+"save-project",root+"delete-project"):

@@ -101,7 +101,7 @@ def projects_view(workspace,query):
     return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects")
 
 
-def portable_template_view(workspace,snapshot,template,*,mappings=None):
+def portable_template_view(workspace,snapshot,template,*,mappings=None,expected_binding=None):
     from .project_review_template import validate_template,template_candidate_options,rebind_project_template
     from .workspace_views import select
     slots=validate_template(template)
@@ -110,8 +110,10 @@ def portable_template_view(workspace,snapshot,template,*,mappings=None):
     hidden=f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(snapshot)}">'
     body=intro("Portable project template","Explicitly map review intent to this capture. No configuration equivalence, deployment or write approval is inferred.")
     if mappings is None:
+        from .review_dispositions import snapshot_binding
+        binding=snapshot_binding(workspace,snapshot,bundle)
         candidates=template_candidate_options(template,workspace.consolidation_snapshot(bundle))
-        body+=f'<section><form method="post" action="{e(root+"project-template")}">{hidden}<input type="hidden" name="template" value="{e(json.dumps(template,ensure_ascii=False))}">'
+        body+=f'<section><form method="post" action="{e(root+"project-template")}">{hidden}<input type="hidden" name="binding" value="{e(binding)}"><input type="hidden" name="template" value="{e(json.dumps(template,ensure_ascii=False))}">'
         for slot,row in zip(slots,candidates):
             body+='<fieldset><legend>'+e("Slot "+str(slot["slot"])+" / "+slot["persona"]+" / "+slot["module"]+" / "+pretty(slot["action"])+" / "+pretty(slot["placement"]))+'</legend>'
             choices=[("","Choose exact target proposal")]+[(json.dumps({"slot":slot["slot"],"id":o["id"],"destination":o["destination"]},separators=(",",":")),o["label"]) for o in row["options"]]
@@ -121,7 +123,7 @@ def portable_template_view(workspace,snapshot,template,*,mappings=None):
             body+='</fieldset>'
         body+='<label><span><input type="checkbox" name="confirmed" value="yes" required> I explicitly selected every target proposal</span></label><button name="operation" value="preview">Validate mapped selection</button></form></section>'
     else:
-        report=rebind_project_template(workspace,snapshot,template,mappings)
+        report=rebind_project_template(workspace,snapshot,template,mappings,expected_binding=expected_binding)
         body+='<section><h2>Independently validated target review</h2>'+property_table(report["validation"])
         body+=f'<form method="post" action="{e(root+"save-project")}">{hidden}<input type="hidden" name="manifest" value="{e(json.dumps(report["selection_manifest"],ensure_ascii=False))}"><label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000"></textarea></label><button>Save separate target project</button></form></section>'
     return page("Configuration assessment",body,workspace.nav(snapshot),context_title="Portable project template")
