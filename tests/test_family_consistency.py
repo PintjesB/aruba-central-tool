@@ -12,6 +12,7 @@ class FamilyConsistencyTests(unittest.TestCase):
         row=report["rows"][0]
         self.assertEqual(len(row["variants"]),2)
         self.assertEqual(row["states"],{"definition_observed":2,"unqualified":1})
+        self.assertEqual(row["other_observations"],[{"device":"5","state":"unqualified","collection_status":"empty_object","individual_status":"not_collected"}])
         self.assertFalse(report["safe_to_apply"])
         data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
         report=family_consistency(data,"ACCESS_SWITCH","layer2-vlan",cohort="2",keyword="10")

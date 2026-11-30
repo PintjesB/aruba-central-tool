@@ -29,14 +29,15 @@ def family_consistency(bundle,persona,module,*,cohort="",keyword="",offset=0,lim
     rows=[]
     for identity in selected:
         groups=defaultdict(list)
-        states=Counter()
+        states=Counter();other=[]
         for sid in sorted(devices):
             target=index.target(persona,sid,module,identity)
             states[target["state"]]+=1
             if target["state"]=="definition_observed":
                 groups[canonical(target["body"])].append(sid)
+            else:other.append({"device":sid,"state":target["state"],"collection_status":target["collection_status"],"individual_status":target["individual_status"]})
         variants=[{"devices":members} for _,members in sorted(groups.items())]
-        rows.append({"identity":identity,"variants":variants,"states":dict(states)})
+        rows.append({"identity":identity,"variants":variants,"states":dict(states),"other_observations":other})
     return {"rows":rows,"total":len(identities),"offset":offset,"limit":limit,"devices":len(devices),"uncertain_membership":len(uncertain),"coverage":dict(coverage),"complete":False,"safe_to_apply":False}
 
 
