@@ -11,6 +11,16 @@ def migration_review_sequence(plan,live):
     global_reasons=[]
     if live["status"]!="selected_collections_unchanged":global_reasons.append("fresh_collection_evidence_not_unchanged")
     if live["budget_exhausted"]:global_reasons.append("read_budget_exhausted")
+    if live.get("assignment_state")=="collection_unqualified":
+        global_reasons.append("assignment_collection_completeness_unverified")
+    if live.get("assignment_state")=="observed_drift":
+        global_reasons.append("assignment_drift_observed")
+    if any(r.get("collection_gap_reason")=="both_empty_uncounted" for r in live.get("observations",[])):
+        global_reasons.append("empty_collections_do_not_establish_absence")
+    if any(r.get("positive_profile_comparison",{}).get("different_observations",0) for r in live.get("observations",[])):
+        global_reasons.append("positive_profile_difference_observed")
+    if live.get("keyed_assignment_evidence",{}).get("outcomes",{}).get("body_different",0):
+        global_reasons.append("keyed_assignment_body_disagreement")
     validation=plan["validation"]
     if validation["uncertain_recipient_pairs"] or validation["possible_recipient_overlap_pairs"]:
         global_reasons.append("recipient_membership_or_overlap_unqualified")
