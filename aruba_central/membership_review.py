@@ -64,7 +64,7 @@ def membership_review(bundle):
     known_scopes = []
     conflicting = set()
     for key, observations in shared.items():
-        signatures = {tuple((field, type((s.get("metadata") or {}).get(field)).__name__,
+        signatures = {tuple((field, field in (s.get("metadata") or {}), type((s.get("metadata") or {}).get(field)).__name__,
                              str((s.get("metadata") or {}).get(field)))
                             for field in ("id", "collectionId")) for s in observations}
         if len(signatures) == 1:
@@ -104,6 +104,8 @@ def membership_review(bundle):
     memberships = scope_memberships([*known_scopes, *devices])
     groups = defaultdict(list)
     unknown = Counter()
+    collection_states = Counter()
+    sites = {s["id"]: s for s in known_scopes if s["kind"] == "site"}
     for device in devices:
         sid = device["id"]
         for kind in ("site", "group", "collection"):
@@ -112,6 +114,23 @@ def membership_review(bundle):
                 unknown[kind] += 1
             else:
                 groups[kind, parent].append(sid)
+        site = memberships[sid]["site"]
+        if memberships[sid]["collection"] is not None:
+            collection_states["resolved"] += 1
+        elif site not in sites:
+            collection_states["site_unresolved"] += 1
+        else:
+            metadata = sites[site].get("metadata") or {}
+            value = metadata.get("collectionId")
+            if "collectionId" not in metadata:
+                state = "parent_field_missing"
+            elif value is None:
+                state = "parent_field_null"
+            elif type(value) not in (str, int) or not str(value).isdigit():
+                state = "parent_field_invalid"
+            else:
+                state = "parent_scope_unresolved"
+            collection_states[state] += 1
     rows = []
     hierarchy = hierarchy_read_context(bundle)
     for (kind, sid), observations in sorted(shared.items()):
@@ -136,7 +155,8 @@ def membership_review(bundle):
                      "hierarchy_read": hierarchy(kind, sid)})
     return {"rows": rows, "inventory_available": isinstance(inventory, list),
             "qualified_inventory_identities": len(devices), "unqualified_inventory_records": unqualified,
-            "unknown_membership_by_kind": dict(unknown), "complete": False, "safe_to_apply": False}
+            "unknown_membership_by_kind": dict(unknown), "collection_membership_evidence": dict(collection_states),
+            "complete": False, "safe_to_apply": False}
 
 
 def inventory_input_qualification(bundle):
@@ -215,6 +235,7 @@ def anonymous_membership_review(bundle):
             "qualified_inventory_identities": report["qualified_inventory_identities"],
             "unqualified_inventory_records": report["unqualified_inventory_records"],
             "unknown_membership_by_kind": report["unknown_membership_by_kind"],
+            "collection_membership_evidence": report["collection_membership_evidence"],
             "inventory_input_qualification": inventory_input_qualification(bundle),
             "scope_count_comparisons": [{"kind": kind, "state": state, "scopes": n}
                                         for (kind, state), n in sorted(counts.items())],

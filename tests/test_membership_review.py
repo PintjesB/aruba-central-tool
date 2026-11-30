@@ -110,3 +110,22 @@ class MembershipReviewTests(unittest.TestCase):
         self.assertEqual(report["literal_field_observations"]["model"], 4)
         self.assertFalse(report["configuration_authority_verified"])
         self.assertNotIn("PRIVATE", json.dumps(report))
+
+
+    def test_collection_parent_null_is_distinct_from_missing_without_proving_absence(self):
+        site = {"id": "10", "kind": "site", "metadata": {"id": 20, "collectionId": None}}
+        bundle = {"inventory": [{"inventory": {"scopeId": "1", "serialNumber": "PRIVATE-1", "siteId": 20}}],
+                  "results": {"ACCESS_SWITCH": {"scopes": [site]}}}
+        report = anonymous_membership_review(bundle)
+        self.assertEqual(report["collection_membership_evidence"], {"parent_field_null": 1})
+        self.assertEqual(report["unknown_membership_by_kind"]["collection"], 1)
+        self.assertFalse(report["complete"])
+        self.assertFalse(report["safe_to_apply"])
+        self.assertNotIn("PRIVATE", json.dumps(report))
+        del site["metadata"]["collectionId"]
+        self.assertEqual(anonymous_membership_review(bundle)["collection_membership_evidence"],
+                         {"parent_field_missing": 1})
+        bundle["results"]["CAMPUS_AP"] = {"scopes": [
+            {"id": "10", "kind": "site", "metadata": {"id": 20, "collectionId": None}}]}
+        self.assertEqual(anonymous_membership_review(bundle)["collection_membership_evidence"],
+                         {"site_unresolved": 1})
