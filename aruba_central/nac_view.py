@@ -103,6 +103,17 @@ def nac_view(workspace, query):
            inspect("Authentication evidence", refs(p["identity_stores"]), "Review stores"))
         for p in policies["authentication"]], search=True) + '</section>'
     body += '<section id="nac-policies"><h2>Authorization policies</h2><p>Capture: ' + e(pretty(policies["policy_capture_status"])) + ' · Observed policy order: ' + e(str(policies["policy_order_verified"])) + ' · Count-confirmed policy order: ' + e(str(policies.get("complete_policy_order_observed",False))) + '. Policy and rule applicability are not evaluated against live clients.</p>'
+    from .nac_condition_review import condition_relationships
+    body+=f'<p><a class="button" href="{url(root,"nac",snapshot=name,condition_review="differences",binding=binding)}#nac-condition-differences">Review matching conditions with different candidate attributes</a></p>'
+    if query.get("condition_review")=="differences":
+        if query.get("binding")!=binding:raise ValueError("NAC evidence or snapshot changed; reopen the worklist")
+        comparisons=condition_relationships(policies,differences_only=True,limit=200)
+        body+='<section id="nac-condition-differences"><h3>Identical literal conditions, different candidate attributes</h3><p>Pairs have identical captured policy/store/rule conditions and different qualified candidate attributes. Disabled or unknown enable states remain separate. No rule selection or behavioral equivalence is established.</p>'
+        def occurrence(row):
+            return f'<a href="{url(root,"nac",snapshot=name,policy=row["policy_id"],rule=row["rule_index"],binding=binding)}">{e(row["policy_id"]+" / "+str(row["rule_index"]+1))}</a>'
+        body+=table(("First occurrence","Second occurrence","Both explicitly enabled"),[tr(occurrence(row["left"]),occurrence(row["right"]),e(str(row["both_explicitly_enabled"]))) for row in comparisons["pairs"]],search=True)
+        if comparisons["truncated"]:body+='<p class="note">Comparison budget reached; additional differences may exist.</p>'
+        body+='</section>'
     policy_rows = []
     for p in policies["policies"]:
         detail = '<h3>Policy preconditions</h3>' + property_table(p["conditions"]) + '<h3>Identity stores</h3>' + refs(p["identity_stores"])
