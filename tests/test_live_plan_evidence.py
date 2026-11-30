@@ -292,3 +292,24 @@ class LivePlanEvidenceTests(unittest.TestCase):
         self.assertEqual(result["conflicting_baseline_identities"],1)
         self.assertEqual(result["attempted"],1)
         self.assertEqual(result["outcomes"],{"body_equal":1})
+
+    def test_keyed_profile_verification_reads_only_observed_source_contexts(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_plan_evidence import bounded_keyed_profile_evidence
+        body={"name":"Guest"}
+        view={"status":"list_parsed","profiles":{"Guest":body}}
+        bundle={"results":{"ACCESS_SWITCH":{"modules":{"roles":{"scope_results":[
+            {"scope":"1","local_view":view,"effective_view":view},
+            {"scope":"2","local_view":view,"effective_view":view}]}}}}}
+        plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"roles","identity":"Guest","sources":[{"scope":"1"}]}]}
+        reader=Mock(limit=20,attempted=19)
+        def read(r,module,key,identity,params,collection_profile):
+            self.assertEqual(params["scope-id"],"1")
+            self.assertEqual(identity,"Guest")
+            r.attempted+=1
+            return {"status":"identity_observed","profile":body}
+        with patch("aruba_central.central_tool.keyed_profile_contracts",return_value={"roles":"name"}),patch("aruba_central.central_tool.keyed_profile_read",side_effect=read):
+            report=bounded_keyed_profile_evidence(reader,bundle,plan,20)
+        self.assertEqual(report["eligible"],2)
+        self.assertEqual(report["attempted"],1)
+        self.assertEqual(report["outcomes"],{"body_equal":1})
