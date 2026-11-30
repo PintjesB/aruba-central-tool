@@ -272,3 +272,16 @@ class ClientAuthorizationTests(unittest.TestCase):
         self.assertEqual(result["counts"]["role_attribute_occurrences"],1)
         self.assertEqual(result["status"],"literal_candidates_observed")
         self.assertFalse(result["authorization_decision_verified"])
+
+    def test_partial_rule_attributes_are_observations_not_qualified_matches(self):
+        from aruba_central.client_authorization_review import policy_attribute_evidence
+        bundle={"nac_configuration":{"authz-policies":{"status":"list_parsed","count_confirmed":False,"profiles":{
+            "p":{"position":1,"enable":True,"rule":[{"enf-profile":[{"profile-id":"x","type":"RADIUS",
+                "unknown-field":"x","radius-profile":{"defined-attr":[{"attr-name":"ATTR_VLAN_ID","value":"20"}]}}]}]}}}}}
+        result=policy_attribute_evidence(bundle,None,"20")
+        self.assertEqual(result["status"],"partial_literal_candidates_observed")
+        self.assertEqual(result["counts"]["qualified_occurrences"],0)
+        self.assertEqual(result["counts"]["partial_attribute_occurrences"],1)
+        self.assertEqual(result["counts"]["partial_literal_matches"],1)
+        self.assertFalse(result["candidates"][0]["enforcement_qualified"])
+        self.assertFalse(result["authorization_decision_verified"])

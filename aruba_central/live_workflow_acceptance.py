@@ -64,10 +64,10 @@ def anonymous_client(result):
             "captured_registrations":len(result.get("registrations",[])),
             "candidate_policy_occurrences":len(result.get("matching_policy_attributes",[])),
             "policy_attribute_evidence":{
-                "status":policy_status if policy_status in ("no_observed_client_attributes","literal_candidates_observed","policy_capture_unqualified","enforcement_coverage_incomplete","no_literal_candidate_in_captured_attributes","not_requested") else "other",
+                "status":policy_status if policy_status in ("no_observed_client_attributes","literal_candidates_observed","partial_literal_candidates_observed","policy_capture_unqualified","enforcement_coverage_incomplete","no_literal_candidate_in_captured_attributes","not_requested") else "other",
                 "capture_status":capture_status if capture_status in ("list_parsed","empty_object","not_collected","count_mismatch","schema_unresolved","request_rejected","read_failed") else "other",
                 "policy_count_confirmed":policy.get("policy_count_confirmed") is True,
-                "counts":{k:policy.get("counts",{}).get(k,0) for k in ("policies","occurrences","qualified_occurrences","unqualified_occurrences","role_attribute_occurrences","vlan_attribute_occurrences","policies_without_rule_list")}},
+                "counts":{k:policy.get("counts",{}).get(k,0) for k in ("policies","occurrences","qualified_occurrences","unqualified_occurrences","role_attribute_occurrences","vlan_attribute_occurrences","policies_without_rule_list","partial_attribute_occurrences","partial_literal_matches")}},
             "fresh_context_states":{k:v if v in evidence_states else "not_requested" for k,v in context_states.items()},
             "fresh_device_context_collected":context.get("status")=="fresh_effective_context_collected",
             "fresh_device_context_requested":context.get("status","not_requested")!="not_requested",
