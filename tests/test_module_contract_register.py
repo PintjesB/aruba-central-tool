@@ -40,3 +40,22 @@ class ModuleContractRegisterTests(unittest.TestCase):
         self.assertEqual(row["individual"]["library"],{"identical":1,"identity_unqualified":1})
         self.assertGreater(row["documented_default_hint_count"],0)
         self.assertFalse(row["defaults_verified"])
+
+
+    def test_reference_evidence_is_anonymous_and_excludes_conditional_nac(self):
+        from aruba_central.module_contract_register import module_reference_evidence
+        rows=[{"source_module":"roles","target_module":"layer2-vlan","source_view":"effective",
+               "source":"PRIVATE-SOURCE","target":"PRIVATE-TARGET","status":"observed"},
+              {"source_module":"roles","target_module":"layer2-vlan","source_view":"effective",
+               "status":"unresolved"},
+              {"source_module":"roles","source_view":"effective","status":"PRIVATE-STATUS"},
+              {"source_module":"roles","source_view":"effective","status":"observed","source_evidence":"nac_enforcement"},
+              {"source_module":"PRIVATE-MODULE","status":"observed"}]
+        report=module_reference_evidence(rows)
+        self.assertEqual(len(report["rows"]),1)
+        self.assertEqual(report["rows"][0]["records"],3)
+        self.assertEqual(report["rows"][0]["observed"],1)
+        self.assertEqual(report["rows"][0]["unresolved"],1)
+        self.assertEqual(report["rows"][0]["other"],1)
+        self.assertFalse(report["complete"])
+        self.assertNotIn("PRIVATE",json.dumps(report))
