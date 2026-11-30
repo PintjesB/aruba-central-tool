@@ -50,3 +50,14 @@ class RoleACLFlowTests(unittest.TestCase):
         self.assertEqual(result["literal_coverage"]["PERMIT"]["prefixes"],["2001:db8::/64"])
         self.assertEqual(result["literal_coverage"]["PERMIT"]["addresses"],2**64)
         self.assertFalse(result["resultant_action_verified"])
+
+    def test_literal_mismatches_keep_role_vrf_and_destination_separate(self):
+        rule={"position":1,"src-role":"guest","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+        body={"acl-type":"ACL_IPV4","rules":[rule]}
+        bundle={"results":{},"library":{"modules":{"role-acls":{"status":"list_parsed","profiles":{"acl":body}}}}}
+        report=role_acl_flow(bundle,"Library","","acl",source_role="staff",vrf="other",destination="192.0.2.10")
+        self.assertEqual(report["rows"][0]["criteria"],{"source_role":"differs","vrf":"differs","destination":"contained"})
+        self.assertEqual(report["rows"][0]["status"],"literal_criteria_differ")
+        report=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="2001:db8::1")
+        self.assertEqual(report["rows"][0]["criteria"]["destination"],"family_differs")
+        self.assertFalse(report["resultant_action_verified"])
