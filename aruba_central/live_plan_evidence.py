@@ -18,11 +18,12 @@ from .review_dispositions import snapshot_binding
 
 class PreflightBlocked(ValueError):
     """Fixed reason and request evidence, never raw selector or response data."""
-    def __init__(self, reason, reader=None):
+    def __init__(self, reason, reader=None, *, selection_counts=None):
         super().__init__(reason)
         self.reason=reason
         self.get_attempts=reader.attempted if reader is not None else 0
         self.budget_exhausted=reader.exhausted if reader is not None else False
+        self.selection_counts=selection_counts
 
 
 def scope_signature(scopes):
@@ -234,33 +235,86 @@ def anonymous_blocked(stage, exc):
              "no_supported_saved_candidate","automatic_selection_unqualified")
     reason=exc.reason if isinstance(exc,PreflightBlocked) and exc.reason in reasons else "unqualified"
     http_status=exc.status if isinstance(exc,APIError) and type(exc.status) is int and 100<=exc.status<=599 else None
-    return {"schema":1,"kind":"anonymous_live_migration_acceptance","status":"blocked",
+    output={"schema":1,"kind":"anonymous_live_migration_acceptance","status":"blocked",
             "stage":stage if stage in stages else "unqualified","reason":reason,
             "http_status":http_status,"get_attempts":exc.get_attempts if isinstance(exc,PreflightBlocked) else None,
             "budget_exhausted":exc.budget_exhausted if isinstance(exc,PreflightBlocked) else None,
             "central_mutations":0,"production_qualified":False,"complete_dependency_graph":False,"safe_to_apply":False}
+    if isinstance(exc,PreflightBlocked) and isinstance(exc.selection_counts,dict):
+        output["selection_counts"]={k:v for k,v in exc.selection_counts.items()
+            if k in ("review_candidates","reconstruction_blocked","uncertain_recipients","unsupported_family",
+                     "unsupported_action","blocked_destination","unbounded_families","eligible_candidates")
+            and type(v) is int and v>=0}
+    return output
 
 
 def automatic_vlan_preflight_selection(directory,snapshot=None):
-    """Select one independently reconstructed, bounded VLAN review candidate.
+    """Select one exportable, bounded VLAN *review* proposal.
 
-    Reuse the existing restricted candidate selection; never generate a
-    laboratory plan, substitute an explicit selection or authorize a change.
+    Read-only preflight does not require writable VLAN bodies or restricted
+    lab-planner mappings. Preserve independent manifest validation and exact
+    recipient coverage; never generate a lab plan or authorize writes.
     """
-    from .vlan_review_qualification import inspect_workspace
-    _,context=inspect_workspace(directory,snapshot)
-    if not context or context[4] is None:
-        raise PreflightBlocked("no_supported_saved_candidate")
-    workspace,name,bundle,binding,request,_=context
-    manifest={"schema":1,"kind":"consolidation_selection","snapshot":name,
-              "snapshot_binding":binding,
-              "selections":[{"id":request["id"],"destination":request["target"]}]}
-    plan=reconstruct_selection(workspace,manifest)
-    if len(plan["recommendations"])!=1 or plan["validation"]["uncertain_recipient_pairs"]:
-        raise PreflightBlocked("automatic_selection_unqualified")
-    if snapshot_binding(workspace,name,bundle)!=binding:
-        raise PreflightBlocked("automatic_selection_unqualified")
-    return workspace,name,bundle,binding,plan
+    from .config_app import Workspace,audit_files
+    workspace=Workspace(directory)
+    files=audit_files(directory)
+    if not files:raise PreflightBlocked("no_supported_saved_candidate")
+    name=snapshot or files[0].name
+    bundle=workspace.reviewed_snapshot(name)
+    binding=snapshot_binding(workspace,name,bundle)
+    counts=Counter()
+    options=[]
+    for proposal in workspace.consolidation_snapshot(bundle):
+        if proposal.get("module")!="layer2-vlan" or proposal.get("preview_selectable") is not True:
+            continue
+        counts["review_candidates"]+=1
+        persona=proposal.get("persona")
+        if persona not in CONFIG_MODULES["layer2-vlan"][1]:
+            counts["unsupported_family"]+=1
+            continue
+        action=proposal.get("action")
+        if action in ("remove_override","reuse_library"):
+            destinations=[None]
+        elif action=="promote_local":
+            destinations=[p["scope"] for p in proposal.get("placement_options",[])
+                if p.get("membership_status")=="exact_observed_recipient_set"
+                and not p.get("unknown_membership") and not p.get("additional_devices")
+                and isinstance(p.get("scope"),str)]
+            destinations.append("library")
+        else:
+            counts["unsupported_action"]+=1
+            continue
+        blocked={p["destination"] for p in proposal.get("blocked_destinations",[])}
+        for target in dict.fromkeys(destinations):
+            if target in blocked or (action=="reuse_library" and "library" in blocked):
+                counts["blocked_destination"]+=1
+                continue
+            options.append((action!="remove_override",action=="promote_local",proposal["id"],target))
+    for _,__,identity,target in sorted(options,key=lambda p:(p[0],p[1],p[2],p[3] or "")):
+        manifest={"schema":1,"kind":"consolidation_selection","snapshot":name,
+                  "snapshot_binding":binding,"selections":[{"id":identity,"destination":target}]}
+        try:
+            plan=reconstruct_selection(workspace,manifest)
+        except (ValueError,KeyError,TypeError):
+            counts["reconstruction_blocked"]+=1
+            continue
+        if len(plan["recommendations"])!=1:
+            counts["reconstruction_blocked"]+=1
+            continue
+        if plan["validation"]["uncertain_recipient_pairs"]:
+            counts["uncertain_recipients"]+=1
+            continue
+        families=selected_families(plan)
+        if not families or len(families)>30:
+            counts["unbounded_families"]+=1
+            continue
+        if any(p not in bundle["results"] or m not in CONFIG_MODULES or p not in CONFIG_MODULES[m][1] for p,m in families):
+            counts["unsupported_family"]+=1
+            continue
+        if snapshot_binding(workspace,name,bundle)!=binding:
+            raise PreflightBlocked("automatic_selection_unqualified",selection_counts=dict(counts))
+        return workspace,name,bundle,binding,plan
+    raise PreflightBlocked("no_supported_saved_candidate",selection_counts=dict(counts))
 
 
 def main():

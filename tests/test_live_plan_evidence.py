@@ -118,14 +118,19 @@ class LivePlanEvidenceTests(unittest.TestCase):
             self.assertEqual(report["status"],"blocked")
             self.assertNotIn(directory,json.dumps(report))
 
-    def test_automatic_vlan_selection_reconstructs_exact_saved_candidate(self):
+    def test_automatic_vlan_selection_reconstructs_exact_saved_review_candidate(self):
         from unittest.mock import Mock,patch
+        from types import SimpleNamespace
         from aruba_central.live_plan_evidence import automatic_vlan_preflight_selection
         workspace=Mock()
-        bundle={"region":"https://example"}
-        request={"id":"private-proposal","target":None}
-        plan={"recommendations":[{}],"validation":{"uncertain_recipient_pairs":0}}
-        with patch("aruba_central.vlan_review_qualification.inspect_workspace",return_value=({},(workspace,"private-snapshot",bundle,"binding",request,{}))),patch("aruba_central.live_plan_evidence.reconstruct_selection",return_value=plan) as reconstruct,patch("aruba_central.live_plan_evidence.snapshot_binding",return_value="binding"):
+        bundle={"region":"https://example","results":{"ACCESS_SWITCH":{}}}
+        workspace.reviewed_snapshot.return_value=bundle
+        workspace.consolidation_snapshot.return_value=[{"id":"private-proposal","module":"layer2-vlan",
+            "persona":"ACCESS_SWITCH","action":"reuse_library","preview_selectable":True,
+            "local":{"unsupported-for-write":"private"}}]
+        plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"layer2-vlan",
+            "destination_prerequisites":{"references":[]}}],"validation":{"uncertain_recipient_pairs":0}}
+        with patch("aruba_central.config_app.Workspace",return_value=workspace),patch("aruba_central.config_app.audit_files",return_value=[SimpleNamespace(name="private-snapshot")]),patch("aruba_central.live_plan_evidence.reconstruct_selection",return_value=plan) as reconstruct,patch("aruba_central.live_plan_evidence.snapshot_binding",return_value="binding"):
             result=automatic_vlan_preflight_selection("directory")
             self.assertEqual(result,(workspace,"private-snapshot",bundle,"binding",plan))
             self.assertEqual(reconstruct.call_args.args[1]["selections"],[{"id":"private-proposal","destination":None}])
@@ -133,12 +138,17 @@ class LivePlanEvidenceTests(unittest.TestCase):
     def test_automatic_selection_without_candidate_stops_before_credentials(self):
         import json,sys,tempfile
         from pathlib import Path
-        from unittest.mock import patch
+        from unittest.mock import patch,Mock
+        from types import SimpleNamespace
         from aruba_central.live_plan_evidence import main
+        workspace=Mock()
+        workspace.reviewed_snapshot.return_value={}
+        workspace.consolidation_snapshot.return_value=[{"id":"PRIVATE","module":"layer2-vlan",
+            "persona":"ACCESS_SWITCH","action":"unsupported","preview_selectable":True}]
         with tempfile.TemporaryDirectory() as directory:
             output=Path(directory)/"anonymous.json"
             args=["preflight","--directory",directory,"--auto-vlan","--anonymous","--output",str(output)]
-            with patch.object(sys,"argv",args),patch("aruba_central.vlan_review_qualification.inspect_workspace",return_value=({},(None,None,None,None,None,None))),patch("aruba_central.live_plan_evidence.Central") as central,patch("aruba_central.live_plan_evidence.getpass.getpass") as prompt:
+            with patch.object(sys,"argv",args),patch("aruba_central.config_app.Workspace",return_value=workspace),patch("aruba_central.config_app.audit_files",return_value=[SimpleNamespace(name="private")]),patch("aruba_central.live_plan_evidence.snapshot_binding",return_value="binding"),patch("aruba_central.live_plan_evidence.Central") as central,patch("aruba_central.live_plan_evidence.getpass.getpass") as prompt:
                 self.assertEqual(main(),1)
             central.assert_not_called()
             prompt.assert_not_called()
@@ -146,6 +156,8 @@ class LivePlanEvidenceTests(unittest.TestCase):
             self.assertEqual(report["stage"],"automatic_selection")
             self.assertEqual(report["reason"],"no_supported_saved_candidate")
             self.assertEqual(report["get_attempts"],0)
+            self.assertEqual(report["selection_counts"]["unsupported_action"],1)
+            self.assertNotIn("PRIVATE",json.dumps(report))
 
     def test_automatic_selection_requires_anonymous_preflight(self):
         import sys
