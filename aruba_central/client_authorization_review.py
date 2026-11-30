@@ -125,22 +125,48 @@ def device_context(bundle,current,serial):
     p,s=saved[0]
     return {"persona":p,"scope":s}
 
-def matching_policy_attributes(bundle,role,vlan):
-    if not role and not vlan:return []
+def policy_attribute_evidence(bundle,role,vlan):
+    """Account for captured policy coverage separately from literal matching.
+
+    Observed output attributes do not establish evaluation or policy selection.
+    """
+    review=policy_review(bundle)
     rows=[]
-    for p in policy_review(bundle)["policies"]:
+    counts={"policies":len(review["policies"]),"occurrences":0,"qualified_occurrences":0,
+            "unqualified_occurrences":0,"role_attribute_occurrences":0,"vlan_attribute_occurrences":0,
+            "policies_without_rule_list":0}
+    for p in review["policies"]:
+        if not p["rules_observed"]:counts["policies_without_rule_list"]+=1
         groups=[(None,p["default_attributes"],p["default_gaps"],None)]
         groups.extend((r["captured_index"],r["combined_candidate_attributes"],r["gaps"],r["enabled"]) for r in p["rules"])
         for occurrence,attrs,gaps,enabled in groups:
-            if gaps:continue
+            counts["occurrences"]+=1
+            if gaps:
+                counts["unqualified_occurrences"]+=1
+                continue
+            counts["qualified_occurrences"]+=1
             roles={a["value"] for a in attrs if a["kind"]=="custom-attr" and a["name"]=="Aruba-User-Role"}
             vlans={a["value"] for a in attrs if a["kind"]=="defined-attr" and a["name"]=="ATTR_VLAN_ID"
                    and isinstance(a["value"],str) and parse_reference_ids(a["value"])=={a["value"]}}
+            counts["role_attribute_occurrences"]+=bool(roles)
+            counts["vlan_attribute_occurrences"]+=bool(vlans)
             role_match=bool(role and roles=={role})
             vlan_match=bool(vlan and vlans=={vlan})
             if role_match or vlan_match:rows.append({"policy_id":p["id"],"rule_index":occurrence,
                 "role_matches":role_match,"vlan_matches":vlan_match,"policy_enabled":p["enabled"],"rule_enabled":enabled})
-    return rows
+    state=("no_observed_client_attributes" if not role and not vlan else
+           "literal_candidates_observed" if rows else
+           "policy_capture_unqualified" if not review["policy_count_confirmed"] else
+           "enforcement_coverage_incomplete" if counts["unqualified_occurrences"] or counts["policies_without_rule_list"] else
+           "no_literal_candidate_in_captured_attributes")
+    return {"status":state,"capture_status":review["policy_capture_status"],
+            "policy_count_confirmed":review["policy_count_confirmed"],"counts":counts,
+            "candidates":rows,"authorization_decision_verified":False}
+
+
+def matching_policy_attributes(bundle,role,vlan):
+    return policy_attribute_evidence(bundle,role,vlan)["candidates"]
+
 
 def client_events(client,mac,site,connection,hours,*,now=None):
     if not isinstance(site,str) or not site.isascii() or not site.isdigit() or connection not in ("Wired","Wireless") or type(hours) is not int or not 1<=hours<=24:
@@ -248,7 +274,9 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
             if identity:
                 evidence=index.target(context["persona"],context["scope"],module,identity)
                 report["captured_visibility"][module]={"identity":identity,"state":evidence["state"]}
-    report["matching_policy_attributes"]=matching_policy_attributes(bundle,role,vid)
+    policy=policy_attribute_evidence(bundle,role,vid)
+    report["matching_policy_attributes"]=policy.pop("candidates")
+    report["policy_attribute_evidence"]=policy
     report["fresh_device_context"]={"status":"not_requested"}
     if fresh_config:
         report["fresh_device_context"]=fresh_client_context(client,bundle,current,context,fields,vid) if context else {"status":"device_identity_unqualified"}

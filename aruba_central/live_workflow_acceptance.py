@@ -47,12 +47,23 @@ def anonymous_client(result):
     attempts=[{"encoding":a["encoding"],"http_status":a["http_status"]} for a in monitoring.get("attempts",[]) if a.get("encoding") in ("literal_colons","encoded_colons") and type(a.get("http_status")) is int and 100<=a["http_status"]<=599]
     shape=monitoring.get("response_shape",{})
     lookup=result.get("scoped_lookup",{})
+    policy=result.get("policy_attribute_evidence",{})
+    policy_status=policy.get("status","not_requested")
+    capture_status=policy.get("capture_status","not_collected")
+    evidence_states=("definition_observed","count_confirmed_absence","selector_not_observed","unqualified")
+    context_states={k:context.get(k,{}).get("state","not_requested") for k in ("role","vlan","port","wlan")}
     return {"monitoring_state":state if state in ("exact_client_observed","response_identity_unqualified","request_rejected","read_failed") else "other",
             "http_attempts":attempts,"scoped_lookup":{"status":lookup.get("status","not_requested"),"http_status":lookup.get("http_status"),"pages":lookup.get("pages",0),"rows_examined":lookup.get("rows_examined",0),"mac_field_rows":lookup.get("mac_field_rows",0),"valid_mac_rows":lookup.get("valid_mac_rows",0),"selectable_clients":lookup.get("selectable_clients",0)},"response_shape":{"object":shape.get("object") is True,"mac_field_returned":shape.get("mac_field_returned") is True,"known_field_count":shape.get("known_field_count",0)},
             "role_returned":"role" in fields,"vlan_returned":"vlanId" in fields,"port_returned":"port" in fields,
             "device_context_matched":result.get("captured_device_context") is not None,
             "captured_registrations":len(result.get("registrations",[])),
             "candidate_policy_occurrences":len(result.get("matching_policy_attributes",[])),
+            "policy_attribute_evidence":{
+                "status":policy_status if policy_status in ("no_observed_client_attributes","literal_candidates_observed","policy_capture_unqualified","enforcement_coverage_incomplete","no_literal_candidate_in_captured_attributes","not_requested") else "other",
+                "capture_status":capture_status if capture_status in ("list_parsed","empty_object","not_collected","count_mismatch","schema_unresolved","request_rejected","read_failed") else "other",
+                "policy_count_confirmed":policy.get("policy_count_confirmed") is True,
+                "counts":{k:policy.get("counts",{}).get(k,0) for k in ("policies","occurrences","qualified_occurrences","unqualified_occurrences","role_attribute_occurrences","vlan_attribute_occurrences","policies_without_rule_list")}},
+            "fresh_context_states":{k:v if v in evidence_states else "not_requested" for k,v in context_states.items()},
             "fresh_device_context_collected":context.get("status")=="fresh_effective_context_collected",
             "event_rows":len(result.get("events",{}).get("rows",[])),
             "authorization_decision_verified":False}

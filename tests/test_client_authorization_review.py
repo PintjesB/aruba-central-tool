@@ -152,3 +152,23 @@ class ClientAuthorizationTests(unittest.TestCase):
             lookup_scope=("ACCESS_SWITCH","3"),choose_client=picker)
         self.assertEqual(cancelled["scoped_lookup"]["status"],"scoped_selection_cancelled")
         self.assertEqual(cancelled["monitoring"]["fields"],{})
+
+
+    def test_no_literal_candidate_distinguishes_missing_capture_and_unqualified_enforcement(self):
+        from aruba_central.client_authorization_review import policy_attribute_evidence
+        from unittest.mock import patch
+        base={"policy_capture_status":"list_parsed","policy_count_confirmed":False,"policies":[]}
+        with patch("aruba_central.client_authorization_review.policy_review",return_value=base):
+            self.assertEqual(policy_attribute_evidence({}, "Guest", "20")["status"],"policy_capture_unqualified")
+        base["policy_count_confirmed"]=True
+        policy={"id":"p","enabled":True,"rules_observed":True,"default_attributes":[],"default_gaps":["unsupported"],"rules":[]}
+        base["policies"]=[policy]
+        with patch("aruba_central.client_authorization_review.policy_review",return_value=base):
+            self.assertEqual(policy_attribute_evidence({}, "Guest", "20")["status"],"enforcement_coverage_incomplete")
+            policy["default_gaps"]=[]
+            self.assertEqual(policy_attribute_evidence({}, "Guest", "20")["status"],"no_literal_candidate_in_captured_attributes")
+            policy["default_attributes"]=[{"kind":"custom-attr","name":"Aruba-User-Role","value":"Guest"}]
+            result=policy_attribute_evidence({}, "Guest", "20")
+            self.assertEqual(result["status"],"literal_candidates_observed")
+            self.assertEqual(result["counts"]["role_attribute_occurrences"],1)
+            self.assertFalse(result["authorization_decision_verified"])
