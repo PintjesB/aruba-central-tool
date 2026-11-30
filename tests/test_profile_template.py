@@ -30,3 +30,11 @@ class ProfileTemplateTests(unittest.TestCase):
         self.assertFalse(result["truncated"])
         self.assertTrue(template_field_choices(data,"Library","","layer2-vlan","30",limit=1)["truncated"])
         self.assertEqual(template_field_choices(data,"ACCESS_SWITCH","5","layer2-vlan","30")["paths"],[])
+
+    def test_explicit_target_identity_does_not_change_source(self):
+        data=fixture()
+        doc=profile_template(data,"Library","","layer2-vlan","30",["name"],"ACCESS_SWITCH",target_identity="20")
+        self.assertEqual(doc["rules"][0]["expected"],"Reuse")
+        self.assertEqual(doc["rules"][0]["identity"],"20")
+        with self.assertRaises(ValueError):
+            profile_template(data,"Library","","layer2-vlan","30",["name"],"ACCESS_SWITCH",target_identity="")
