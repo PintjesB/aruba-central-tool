@@ -106,20 +106,27 @@ def assignment_matrix_xlsx(snapshot,persona,module,report,*,profile_filter="",de
 
 def project_review_xlsx(project,plan):
     import json
-    proposals=[];sources=[];recipients=[];references=[]
+    proposals=[];sources=[];recipients=[];references=[];transitive=[];contexts=[]
+    cleanup={identity:i for i,identity in enumerate(plan["cleanup_review_order"],1)}
     for position,finding in enumerate(plan["recommendations"],1):
         destination=finding.get("selected_destination") or {}
-        proposals.append([position,finding["id"],finding["action"],finding["persona"],finding["module"],finding["identity"],destination.get("kind","inheritance"),destination.get("scope"),"; ".join(finding.get("blockers",[]))])
+        proposals.append([position,finding["id"],finding["action"],finding["persona"],finding["module"],finding["identity"],destination.get("kind","inheritance"),destination.get("scope"),"; ".join(finding.get("blockers",[])),cleanup[finding["id"]],str(finding["destination_prerequisites"].get("truncated",False))])
         for row in finding["sources"]:sources.append([finding["id"],row["scope"],row["kind"]])
         for kind,rows in finding["recipient_evidence"].items():
             for row in rows:recipients.append([finding["id"],kind,row["scope"],row.get("name")])
         for row in finding["destination_prerequisites"]["references"]:
             references.append([finding["id"],row["persona"],row["scope"],row["target_module"],row["target"] if row["target"] is not None else json.dumps(row.get("target_member_ranges")),json.dumps(row["path"]),row["status"]])
-    return workbook([("Overview",["Field","Value"],[["Project",project["name"]],["Notes",project["note"]],["Capture",plan["selection_manifest"]["snapshot"]],["Interpretation","Independently reconstructed offline review only; no deployment approval"]]+[[k,json.dumps(v,ensure_ascii=False)] for k,v in plan["validation"].items()]),
-                     ("Proposals",["Review order","Proposal ID","Action","Function","Family","Identity","Destination kind","Destination scope","Review blockers"],proposals),
+        for row in finding["destination_prerequisites"].get("transitive_prerequisites",{}).get("rows",[]):
+            transitive.append([finding["id"],row["persona"],row["scope"],row["depth"],row["source_module"],row["source"],row["target_module"],row["target"] if row["target"] is not None else json.dumps(row.get("target_member_ranges")),json.dumps(row["path"]),row["status"]])
+        for row in finding["destination_prerequisites"].get("context_observations",[]):
+            contexts.append([finding["id"],row["persona"],row["scope"],"; ".join(row["roles"]),str(row["membership_known"])])
+    return workbook([("Overview",["Field","Value"],[["Project",project["name"]],["Notes",project["note"]],["Capture",plan["selection_manifest"]["snapshot"]],["Project ID",project.get("id","")],["Parent revision",project.get("parent","")],["Interpretation","Independently reconstructed offline review only; no deployment approval"]]+[[k,json.dumps(v,ensure_ascii=False)] for k,v in plan["validation"].items()]),
+                     ("Proposals",["Review order","Proposal ID","Action","Function","Family","Identity","Destination kind","Destination scope","Review blockers","Cleanup review order","Prerequisites truncated"],proposals),
                      ("Sources",["Proposal ID","Scope","Scope kind"],sources),
                      ("Recipients",["Proposal ID","Membership evidence","Device scope","Device name"],recipients),
-                     ("Prerequisites",["Proposal ID","Function","Scope","Target family","Target","Field path","Evidence"],references)])
+                     ("Prerequisites",["Proposal ID","Function","Scope","Target family","Target","Field path","Evidence"],references),
+                     ("Transitive prerequisites",["Proposal ID","Function","Scope","Depth","Source family","Source","Target family","Target","Field path","Evidence"],transitive),
+                     ("Review contexts",["Proposal ID","Function","Scope","Context roles","Membership known"],contexts)])
 
 
 def consistency_xlsx(snapshot,persona,module,report,*,cohort="",keyword=""):
