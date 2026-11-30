@@ -51,3 +51,19 @@ class ProfileTemplateTests(unittest.TestCase):
         self.assertNotIn("auth/password",choices)
         self.assertNotIn("array",choices)
         self.assertIn("auth/mode",choices)
+
+    def test_cross_customer_rebinding_is_explicit_and_preserves_literal_checks(self):
+        from aruba_central.audit_rule_collections import rebind_collection
+        from copy import deepcopy
+        data=fixture()
+        original=profile_template(data,"Library","","layer2-vlan","30",["name"],"ACCESS_SWITCH",cohort="1")
+        saved=deepcopy(original)
+        key=original["rules"][0]["name"]
+        mapping={key:{"persona":"ACCESS_SWITCH","scope":"2","identity":"20"}}
+        result=rebind_collection(data,original,mapping,"Customer B")
+        self.assertEqual(result["rules"][0]["identity"],"20")
+        self.assertEqual(result["rules"][0]["scope"],"2")
+        self.assertEqual(result["rules"][0]["expected"],"Reuse")
+        self.assertEqual(original,saved)
+        with self.assertRaises(ValueError):rebind_collection(data,original,{},"Customer B")
+        with self.assertRaises(ValueError):rebind_collection(data,original,{key:{**mapping[key],"scope":"missing"}},"Customer B")
