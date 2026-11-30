@@ -52,3 +52,19 @@ class FlowTests(unittest.TestCase):
         self.assertEqual([r["identity"] for r in result["rows"]],["20"])
         self.assertTrue(result["collection_count_confirmed"])
         self.assertFalse(result["operational_attachment_verified"])
+
+
+    def test_fresh_flow_never_falls_back_to_saved_policy(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.security_flow_review import fresh_flow_review
+        saved={"results":{"ACCESS_SWITCH":{"scopes":[{"id":"3","kind":"device","metadata":{"serialNumber":"S"}}],
+                "modules":{"policies":{"scope_results":[{"scope":"3","effective_view":{"status":"list_parsed",
+                "profiles":{"p":policy([rule(10,destination=(443,443))])}}}]}}}}}
+        fresh={"records":[{"module":"policies","effective":{"after_status":"read_failed","count_confirmed":False,"fresh_profiles":{}}}],
+               "logical_get_attempts":4,"budget_exhausted":False,"started_at":"start","finished_at":"end"}
+        with patch("aruba_central.targeted_device_review.targeted_review",return_value=fresh):
+            result=fresh_flow_review(Mock(),saved,"ACCESS_SWITCH","3","p",source_role="Guest",destination_role="Staff",
+                protocol="IP_TCP",source_port=1234,destination_port=443,established=False)
+        self.assertNotEqual(result["definition_state"],"definition_observed")
+        self.assertEqual(result["rows"],[])
+        self.assertFalse(result["resultant_action_verified"])
