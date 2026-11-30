@@ -124,3 +124,31 @@ class ClientAuthorizationTests(unittest.TestCase):
                 self.assertEqual(result["scoped_lookup"]["status"],"detail_failure_not_eligible")
                 self.assertEqual(client.get.call_count,2)
                 client.change.assert_not_called()
+
+
+    def test_select_client_from_actual_scoped_list(self):
+        bundle=fixture()
+        bundle["region"]="https://de2.api.central.arubanetworks.com"
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"serialNumber":"PRIVATE-A"}
+        client=Mock(base=bundle["region"])
+        client.get.return_value={"items":[
+            {"macAddress":"00:11:22:33:44:55","connectedDeviceSerial":"PRIVATE-A","role":"Guest","clientName":"chosen"},
+            {"macAddress":"00:11:22:33:44:66","connectedDeviceSerial":"PRIVATE-A","role":"UNRELATED","clientName":"unrelated"},
+            {"macAddress":"00:11:22:33:44:77","connectedDeviceSerial":"OTHER"},
+            {"name":"missing MAC"}]}
+        picker=Mock(return_value=0)
+        result=investigate_client(client,bundle,None,discover=Mock(return_value=deepcopy(bundle["results"])),
+            lookup_scope=("ACCESS_SWITCH","3"),choose_client=picker)
+        self.assertEqual(result["monitoring"]["status"],"exact_client_observed")
+        self.assertEqual(result["monitoring"]["fields"]["role"],"Guest")
+        self.assertEqual(result["scoped_lookup"]["valid_mac_rows"],3)
+        self.assertEqual(result["scoped_lookup"]["selectable_clients"],2)
+        self.assertNotIn("UNRELATED",str(result))
+        self.assertEqual(client.get.call_count,1)
+        self.assertEqual(len(picker.call_args.args[0]),2)
+        client.change.assert_not_called()
+        picker.return_value=None
+        cancelled=investigate_client(client,bundle,None,discover=Mock(return_value=deepcopy(bundle["results"])),
+            lookup_scope=("ACCESS_SWITCH","3"),choose_client=picker)
+        self.assertEqual(cancelled["scoped_lookup"]["status"],"scoped_selection_cancelled")
+        self.assertEqual(cancelled["monitoring"]["fields"],{})
