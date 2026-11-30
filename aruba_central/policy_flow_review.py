@@ -55,6 +55,17 @@ def inbound_attachments(index,persona,scope,identity):
     return {"rows":rows,"collection_count_confirmed":collection_count_qualified(view),
             "operational_attachment_verified":False,"complete":False}
 
+def action_evidence(rule):
+    """Separate the literal action type from additional unevaluated side effects."""
+    action = rule.get("action") if isinstance(rule, dict) else None
+    if not isinstance(action, dict) or not isinstance(action.get("type"), str) or not action["type"]:
+        return {"state": "action_unqualified", "type": None, "additional_fields": [],
+                "side_effects_verified": False}
+    fields = sorted(set(action) - {"type"})
+    return {"state": "additional_action_fields" if fields else "literal_action_type_observed",
+            "type": action["type"], "additional_fields": fields, "side_effects_verified": False}
+
+
 def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,protocol,source_port,destination_port,established=None,source_ip=None,destination_ip=None):
     if protocol not in ("IP_TCP","IP_UDP") or not source_role or not destination_role:
         raise ValueError("Choose explicit source/destination roles and protocol")
@@ -122,11 +133,13 @@ def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,pro
         result["rows"].append({"index":rule_index,"position":positions[rule_index],"status":state,
                                "criteria":{k:"matches" if v else "differs" for k,v in criteria.items()},
                                "references":references.get(rule_index,[]),
+                               "action_evidence":action_evidence(rule),
                                "action":rule.get("action") if isinstance(rule,dict) else None})
     result["counts"]=dict(Counter(r["status"] for r in result["rows"]))
     # These are observed literal candidates, not an inferred first-match rule.
     result["literal_candidate_positions"]=[r["position"] for r in result["rows"] if r["status"]=="literal_candidate_match"]
     result["unqualified_predicate_positions"]=[r["position"] for r in result["rows"] if r["status"]=="predicate_unqualified"]
+    result["action_evidence_counts"]=dict(Counter(r["action_evidence"]["state"] for r in result["rows"]))
     result["component_counts"]=dict(Counter(ref[k] for r in result["rows"] for ref in r["references"]
         for k in ("destination_port_membership","membership") if k in ref))
     result["role_evidence"]={role:index.target(persona,scope,"roles",role)["state"] for role in (source_role,destination_role)}
