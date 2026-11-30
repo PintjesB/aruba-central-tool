@@ -260,7 +260,7 @@ Full behavior simulation, authoritative tenant identity, customer-snapshot usabi
 - [x] Read-only live acceptance of targeted switch refresh, interface monitoring, scoped client selection and observed NAC event/extra-attribute response envelopes (2026-11-30). This does not qualify every monitoring adapter or actual authorization.
 - [ ] Qualify additional migration mappings, actual policy attachment/enforcement, address-group predicate semantics and authorization outcomes with authoritative evidence.
 - [ ] Isolated lab execution and rollback qualification; production changes remain unauthorized.
-- [ ] Consolidate the practical workflows into a coherent UI with minimal required selectors, clear evidence, progress and next actions.
+- [x] Consolidate the practical workflows into a coherent UI with minimal required selectors, clear evidence, progress and next actions. #832 and #836 deliver the shared guided browser entry point for targeted device review, client investigation and migration preflight, exact captured selectors, bounded local PowerShell handoff, explicit stages and links to qualification and manual verification. The local reports are stored in the selected workspace and opened only by explicit selection; bounded status/count evidence and private snapshot-binding status are displayed separately from anonymous unbound results. Desktop/mobile browser and regression CI passed. The browser does not execute Central operations itself; real customer usability, all live source qualification and isolated execution/rollback remain separate gates.
 
 Treat these as engineering workflows, not additional independent generic workbenches. Implementation acceptance and live qualification are separate.
 
