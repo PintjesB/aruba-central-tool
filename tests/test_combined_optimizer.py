@@ -53,3 +53,17 @@ class CombinedOptimizerTests(unittest.TestCase):
         self.assertEqual(scenario_findings(bundle,rows,"ACCESS_SWITCH","roles"),rows[:1])
         self.assertEqual(scenario_findings(bundle,rows,module="roles"),[rows[0],rows[2]])
         with self.assertRaises(ValueError):scenario_findings(bundle,rows,"CAMPUS_AP","layer2-vlan")
+
+    def test_alternative_search_budget_is_explicit_and_expandable(self):
+        from unittest.mock import Mock
+        options=[{"kind":"group","scope":str(i),"label":str(i),"unknown":int(i<4),"reference_gaps":0,
+                  "truncated":False,"conditional_reduction":1} for i in range(1,5)]
+        row={"id":"a","module":"roles","identity":"a","persona":"ACCESS_SWITCH","action":"promote_local","options":options}
+        ranked={"rows":[row],"eligible":1,"truncated":False}
+        with patch("aruba_central.combined_optimizer.placement_optimizer",return_value=ranked),patch("aruba_central.combined_optimizer.snapshot_binding",return_value="binding"),patch("aruba_central.combined_optimizer.validate_selection",return_value={"review_export_gates_passed":True,"possible_recipient_overlap_pairs":0}),patch("aruba_central.combined_optimizer.reconstruct_selection",return_value={"validation":{"review_export_gates_passed":True}}):
+            limited=combined_optimization(Mock(),"capture",{})
+            expanded=combined_optimization(Mock(),"capture",{},alternative_limit=5)
+        self.assertEqual(limited["excluded_with_unexamined_alternatives"],1)
+        self.assertEqual(limited["skipped"][0]["unexamined_ranked_alternatives"],1)
+        self.assertEqual(expanded["manifest"]["selections"],[{"id":"a","destination":"4"}])
+        self.assertFalse(expanded["safe_to_apply"])
