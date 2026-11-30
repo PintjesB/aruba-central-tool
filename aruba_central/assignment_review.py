@@ -75,6 +75,13 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
                 else:
                     known[kind, ancestor].append(device)
         memberships[persona] = (known, unknown)
+    # Group by exact assignment identity; repeated identical records are
+    # harmless duplicates, but distinct bodies must never disappear silently.
+    inventory_by_identity = defaultdict(list)
+    for record in assignment_view.get("rows", []):
+        key = assignment_identity(record)
+        if key is not None:
+            inventory_by_identity[key].append(record)
     seen = set()
     rows = []
     invalid = []
@@ -91,6 +98,8 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
         if key in seen:
             continue
         seen.add(key)
+        inventory_records=inventory_by_identity[(sid, persona, module, identity)]
+        inventory_variants=len({canonical(record) for record in inventory_records})
         individual_records = keyed[(sid, persona, module, identity)]
         if len(individual_records) > 1:
             assignment_state = "multiple_observations"
@@ -188,7 +197,12 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
                      "scope_resolution":scope_state,"other_scope_contexts":other_contexts,
                      "function_context": function_context(persona),
                      "assignment_evidence_state": assignment_state, "individual_assignment_observations": individual_records,
+                     "inventory_observation_count":len(inventory_records),
+                     "inventory_body_variants":inventory_variants,
+                     "inventory_body_conflict":inventory_variants>1,
                      "recipients": recipients, "known_count": len(known), "unknown_count": len(unknown)}
+        if inventory_variants>1:
+            row["conflicting_inventory_observations"]=inventory_records
         if library_conflict:
             row["library_individual_conflict"] = library_conflict
         rows.append(row)
@@ -208,6 +222,7 @@ ASSIGNMENT_FILTERS = {
     "overlap": "Overlapping assignments",
     "assignment_identity_observed": "Individual assignment identity observed",
     "assignment_body_difference": "Individual assignment body differs",
+    "inventory_body_conflict": "Conflicting assignment inventory bodies",
     "assignment_identity_unverified": "Individual assignment identity unverified",
     "library_unobserved": "Library definition not observed",
     "different_body": "Different effective settings",
@@ -257,7 +272,9 @@ def filter_assignment_review(report, module="", persona="", identity="", state="
         if state == "attention":
             return (operational_attention or unresolved or overlap or not row["library_present"] or no_recipients
                     or assignment_state in ("body_difference_observed", "multiple_observations")
-                    or conflict or bool(states - {"matching_shared"}))
+                    or conflict or row.get("inventory_body_conflict",False) or bool(states - {"matching_shared"}))
+        if state == "inventory_body_conflict":
+            return row.get("inventory_body_conflict",False)
         if state == "assignment_identity_observed":
             return assignment_state == "identity_observed"
         if state == "assignment_body_difference":
