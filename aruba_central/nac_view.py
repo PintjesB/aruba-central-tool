@@ -104,7 +104,7 @@ def nac_view(workspace, query):
         for p in policies["authentication"]], search=True) + '</section>'
     body += '<section id="nac-policies"><h2>Authorization policies</h2><p>Capture: ' + e(pretty(policies["policy_capture_status"])) + ' · Observed policy order: ' + e(str(policies["policy_order_verified"])) + ' · Count-confirmed policy order: ' + e(str(policies.get("complete_policy_order_observed",False))) + '. Policy and rule applicability are not evaluated against live clients.</p>'
     from .nac_condition_review import condition_relationships
-    body+=f'<p><a class="button" href="{url(root,"nac",snapshot=name,condition_review="differences",binding=binding)}#nac-condition-differences">Review matching conditions with different candidate attributes</a></p>'
+    body+=f'<p><a class="button" href="{url(root,"nac",snapshot=name,condition_review="differences",binding=binding)}#nac-condition-differences">Review condition differences</a></p>'
     if query.get("condition_review")=="differences":
         if query.get("binding")!=binding:raise ValueError("NAC evidence or snapshot changed; reopen the worklist")
         comparisons=condition_relationships(policies,differences_only=True,limit=200)
