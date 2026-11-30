@@ -172,3 +172,19 @@ class ClientAuthorizationTests(unittest.TestCase):
             self.assertEqual(result["status"],"literal_candidates_observed")
             self.assertEqual(result["counts"]["role_attribute_occurrences"],1)
             self.assertFalse(result["authorization_decision_verified"])
+
+
+    def test_correlated_event_site_requires_stable_entity_not_scope_id(self):
+        from aruba_central.client_authorization_review import correlated_client_site
+        bundle=fixture()
+        scopes=bundle["results"]["ACCESS_SWITCH"]["scopes"]
+        scopes[1]["metadata"]={"id":55}
+        scopes[2]["metadata"]={"serialNumber":"PRIVATE-A","siteId":55}
+        current=deepcopy(bundle["results"])
+        context={"persona":"ACCESS_SWITCH","scope":"3"}
+        self.assertEqual(correlated_client_site(bundle,current,context),"55")
+        current["ACCESS_SWITCH"]["scopes"][2]["metadata"]["siteId"]=56
+        self.assertIsNone(correlated_client_site(bundle,current,context))
+        current=deepcopy(bundle["results"])
+        current["ACCESS_SWITCH"]["scopes"][1]["metadata"]={}
+        self.assertIsNone(correlated_client_site(bundle,current,context))

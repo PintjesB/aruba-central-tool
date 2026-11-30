@@ -168,6 +168,25 @@ def matching_policy_attributes(bundle,role,vlan):
     return policy_attribute_evidence(bundle,role,vlan)["candidates"]
 
 
+def correlated_client_site(bundle,current,context):
+    """Use explicit stable device siteId, not a guessed configuration scope ID."""
+    if not context:return None
+    from .targeted_device_review import target_scope
+    persona,sid=context["persona"],context["scope"]
+    old,old_serial=target_scope(bundle["results"],persona,sid)
+    new,new_serial=target_scope(current,persona,sid)
+    if old_serial!=new_serial:return None
+    def site_id(device,entries):
+        value=(device.get("metadata") or {}).get("siteId")
+        if type(value) not in (int,str) or not str(value).isascii() or not str(value).isdigit():return None
+        # Require a unique observed site entity, distinct from configuration scope.
+        matches=[s for s in entries[persona]["scopes"] if s["kind"]=="site"
+                 and str((s.get("metadata") or {}).get("id",""))==str(value)]
+        return str(value) if len(matches)==1 else None
+    a,b=site_id(old,bundle["results"]),site_id(new,current)
+    return a if a is not None and a==b else None
+
+
 def client_events(client,mac,site,connection,hours,*,now=None):
     if not isinstance(site,str) or not site.isascii() or not site.isdigit() or connection not in ("Wired","Wireless") or type(hours) is not int or not 1<=hours<=24:
         raise ValueError("Choose one site and wired/wireless client, up to 24 hours")
@@ -211,7 +230,7 @@ def fresh_client_context(client,bundle,current,context,fields,vid,*,budget=100):
             "wlan":exact("wlan-ssids",fields.get("wlanName")),"refresh":refresh,
             "authorization_decision_verified":False}
 
-def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False,lookup_scope=None,choose_client=None):
+def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False,lookup_scope=None,choose_client=None,auto_events=False):
     normalized=normalized_mac(mac)
     if choose_client is None and normalized is None:raise ValueError("Enter exactly one MAC address")
     if choose_client is not None and (mac is not None or lookup_scope is None):raise ValueError("Picker requires one selected device")
@@ -281,12 +300,19 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
     if fresh_config:
         report["fresh_device_context"]=fresh_client_context(client,bundle,current,context,fields,vid) if context else {"status":"device_identity_unqualified"}
     report["events"]={"status":"not_requested","complete":False,"rows":[]}
+    if auto_events:
+        if site is not None:raise ValueError("Choose automatic or explicit site selection")
+        site=correlated_client_site(bundle,current,context)
+        if site is None:
+            report["events"]={"status":"site_identity_unqualified","complete":False,"rows":[]}
     if site is not None:
         old_sites={str(s["id"]) for entry in bundle["results"].values() for s in entry["scopes"] if s["kind"]=="site"}
         new_sites={str(s["id"]) for entry in current.values() for s in entry["scopes"] if s["kind"]=="site"}
-        if site not in old_sites&new_sites:raise ValueError("Site context not observed in both captures")
+        if not auto_events and site not in old_sites&new_sites:raise ValueError("Site context not observed in both captures")
         if fields.get("clientConnectionType") in ("Wired","Wireless"):
-            report["events"]=client_events(client,selector,site,fields["clientConnectionType"],hours)
+            try:report["events"]=client_events(client,selector,site,fields["clientConnectionType"],hours)
+            except APIError as exc:report["events"]={"status":"request_rejected","http_error":exc.status,"rows":[],"complete":False}
+            except (RuntimeError,OSError,ValueError):report["events"]={"status":"read_failed","rows":[],"complete":False}
         else:report["events"]={"status":"client_connection_type_unqualified","complete":False,"rows":[]}
     return report
 

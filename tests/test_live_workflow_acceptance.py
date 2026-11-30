@@ -58,3 +58,11 @@ class WorkflowAcceptanceTests(unittest.TestCase):
         self.assertEqual(result["fresh_context_states"]["role"],"definition_observed")
         self.assertEqual(result["fresh_context_states"]["vlan"],"count_confirmed_absence")
         self.assertNotIn("PRIVATE",json.dumps(result))
+
+
+    def test_event_status_preserves_rejection_without_raw_event_data(self):
+        result=anonymous_client({"monitoring":{"status":"exact_client_observed","fields":{}},
+            "events":{"status":"request_rejected","http_error":403,"rows":[],"raw":"PRIVATE"}})
+        self.assertEqual(result["event_evidence"]["http_status"],403)
+        self.assertEqual(result["event_evidence"]["status"],"request_rejected")
+        self.assertNotIn("PRIVATE",json.dumps(result))
