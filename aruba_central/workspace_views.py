@@ -2082,6 +2082,9 @@ def library_view(workspace, query):
 
 
 def inventory_view(workspace, query):
+    if query.get("mode") == "practical":
+        from .practical_review_view import practical_review_view
+        return practical_review_view(workspace, query)
     if query.get("mode") == "prospective":
         from .prospective_inheritance_view import prospective_view
         return prospective_view(workspace,query)

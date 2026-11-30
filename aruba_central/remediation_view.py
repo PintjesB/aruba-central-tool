@@ -15,6 +15,7 @@ def remediation_view(workspace, query):
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
     body = intro("Remediation verification", "Compare an earlier consolidation opportunity with a newer capture after manual changes.", picker)
+    body += f'<p><a class="button" href="{url(root,"scopes",snapshot=name,mode="practical",workflow="migration")}">Prepare live migration preflight</a></p>'
     from .plan_verification_view import plan_form
     body += plan_form(workspace, root, name)
     others = [(p.name, p.name) for p in audit_files(workspace.directory) if p.name != name]
