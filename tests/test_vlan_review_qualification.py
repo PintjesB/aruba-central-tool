@@ -161,3 +161,23 @@ class VlanReviewQualificationTests(unittest.TestCase):
         proposal["placement_options"][0]["unknown_membership"]=[{"scope":"5"}]
         rows,_=candidate_requests([proposal])
         self.assertEqual(rows,[])
+
+
+    def test_explicit_library_readiness_never_emits_executable_plan(self):
+        from aruba_central.vlan_review_qualification import reconstruct_live_candidate
+        proposal={**self.finding(),"action":"reuse_library"}
+        self.assertEqual(candidate_requests([proposal])[0],[])
+        request=candidate_requests([proposal],include_library=True)[0][0]
+        self.assertIsNone(request["target"])
+        current=state("promote")
+        current["library"]["100"]=BODY.copy()
+        current["scope_identity"]["3"]["serialNumber"]="PRIVATE-A"
+        current["scope_identity"]["4"]["serialNumber"]="PRIVATE-B"
+        identity={"region":current["region"],"global_ids":{"1"},"devices":{"3":"PRIVATE-A","4":"PRIVATE-B"}}
+        with patch("aruba_central.vlan_change.perform") as write:
+            report,plan=reconstruct_live_candidate(Mock(),request,identity,reader=Mock(return_value=current))
+            self.assertEqual(report["status"],"baseline_qualified_lab_required")
+            self.assertIsNone(plan)
+            self.assertNotIn("PRIVATE",json.dumps(report))
+            self.assertFalse(report["coexistence_verified"])
+            write.assert_not_called()

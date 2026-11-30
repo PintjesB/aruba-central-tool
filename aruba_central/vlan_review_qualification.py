@@ -17,7 +17,7 @@ from .review_manifest import reconstruct_selection
 from .vlan_change import LabEvidenceError, capture, exact, prepare, writable
 
 
-def candidate_requests(findings):
+def candidate_requests(findings, *, include_library=False):
     counts = Counter()
     candidates = []
     for finding in findings:
@@ -31,7 +31,7 @@ def candidate_requests(findings):
             counts["review_blocked"] += 1
             continue
         action = finding.get("action")
-        if action not in ("remove_override", "promote_local"):
+        if action not in ("remove_override", "promote_local") and not (include_library and action=="reuse_library"):
             counts["unsupported_lab_mapping"] += 1
             continue
         sources = finding.get("sources") or []
@@ -61,13 +61,16 @@ def candidate_requests(findings):
             and p["scope"] not in {d["destination"] for d in finding.get("blocked_destinations", [])}]
         if action == "promote_local" and len(source_ids) < 2:
             options = []
+        if include_library and action in ("promote_local","reuse_library") and not any(d["destination"]=="library" for d in finding.get("blocked_destinations",[])):
+            if action=="reuse_library":options=[None]
+            elif len(source_ids)>=2:options.append("library")
         if not options:
             counts["no_exact_supported_destination"] += 1
             continue
         for target in options:
             candidates.append({"id": finding["id"], "persona": finding["persona"],
                                "vlan": vid, "sources": source_ids, "body": body, "target": target,
-                               "mode": "remove" if action == "remove_override" else "promote"})
+                               "mode": "library_source_reuse" if action=="reuse_library" else "library_source_create_or_reuse" if target=="library" else "remove" if action == "remove_override" else "promote"})
         counts["supported_findings"] += 1
     candidates.sort(key=lambda row: (row["mode"] != "remove", -len(row["sources"]), row["id"], row["target"] or ""))
     return candidates, dict(counts)
@@ -112,6 +115,16 @@ def reconstruct_live_candidate(client, request, identity, *, reader=capture):
                for sid in request["sources"]):
             report["status"] = "saved_source_body_changed"
             return report, None
+        if request["mode"] in ("library_source_reuse","library_source_create_or_reuse"):
+            from .library_vlan_review import library_source_review
+            result=library_source_review(current,request["sources"],request["body"],reuse=request["mode"]=="library_source_reuse")
+            report["status"]=result["status"]
+            report["library_definition"]=result["library_definition"]
+            report["existing_assignment_count"]=len(result["existing_assignments"])
+            report["blocked_source_count"]=sum(bool(row["reasons"]) for row in result["sources"])
+            report["block_reasons"]=dict(Counter(result["reasons"]+[reason for row in result["sources"] for reason in row["reasons"]]))
+            report["coexistence_verified"]=False
+            return report,None
         plan = prepare(current, request["mode"], request["sources"], request["target"])
     except LabEvidenceError as exc:
         report["status"] = "live_plan_blocked"
@@ -130,7 +143,7 @@ def qualify_candidate(client, request, identity, *, reader=capture):
     report, _ = reconstruct_live_candidate(client, request, identity, reader=reader)
     return report
 
-def inspect_workspace(directory, snapshot=None, *, selection_manifest=None):
+def inspect_workspace(directory, snapshot=None, *, selection_manifest=None, include_library=False):
     workspace = Workspace(directory)
     files = audit_files(Path(directory))
     if not files:
@@ -147,7 +160,7 @@ def inspect_workspace(directory, snapshot=None, *, selection_manifest=None):
     bundle = workspace.reviewed_snapshot(name)
     binding = snapshot_binding(workspace, name, bundle)
     findings = workspace.consolidation_snapshot(bundle)
-    candidates, counts = candidate_requests(findings)
+    candidates, counts = candidate_requests(findings,include_library=explicit and include_library)
     selected_review = None
     if explicit:
         # Ignore all supplied proposal bodies, destinations outside the original
@@ -226,11 +239,13 @@ def main():
     parser.add_argument("--live", action="store_true", help="Read fresh VLAN discovery evidence and optionally qualify one supported proposal; no writes")
     parser.add_argument("--max-scopes", type=int, choices=range(1, 41), default=20, help="Bound independent live VLAN discovery scope reads")
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--library-readiness",action="store_true",help="Review exact explicitly selected Library source-scope readiness; never generate a lab write plan")
     parser.add_argument("--lab-plan-output", type=Path, help="Private fresh laboratory plan; requires --live and one explicit --preview. No writes.")
     args = parser.parse_args()
     if args.lab_plan_output is not None:
         if not args.live or args.preview is None:parser.error("Lab handoff requires an explicit selection and live reads")
         if args.lab_plan_output.exists() or args.lab_plan_output.is_symlink() or args.lab_plan_output.resolve()==args.output.resolve():parser.error("Choose a separate new private plan filename")
+    if args.library_readiness and (args.preview is None or not args.live or args.lab_plan_output is not None):parser.error("Library readiness requires an explicit selection and live reads, without plan output")
     lab_plan = None
     if args.output.exists() or args.output.is_symlink():
         parser.error("Output already exists")
@@ -242,7 +257,7 @@ def main():
             if not isinstance(payload, dict) or not isinstance(payload.get("selection_manifest"), dict):
                 raise ValueError("Original selection manifest required")
             manifest = payload["selection_manifest"]
-        report, context = inspect_workspace(args.directory, args.snapshot, selection_manifest=manifest)
+        report, context = inspect_workspace(args.directory, args.snapshot, selection_manifest=manifest,include_library=args.library_readiness)
         if args.live and args.preview is not None and (context is None or context[4] is None):
             report["live_qualification"] = "selected_proposal_blocked_no_live_requests"
         elif args.live and context is not None:
