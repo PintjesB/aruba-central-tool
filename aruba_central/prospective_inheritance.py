@@ -61,12 +61,15 @@ def prospective_cohort(bundle,persona,module,identity,destination,*,offset=0,lim
     from .consolidation import placement_index
     if persona not in bundle["results"] or module not in ADDITIVE or not identity or type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=100:
         raise ValueError("Invalid cohort review")
-    _,scopes,_,recipients=placement_index(bundle["results"][persona]["scopes"])
-    if destination not in scopes or scopes[destination]["kind"] not in PRECEDENCE:raise ValueError("Choose a captured ancestor")
+    captured_scopes=bundle["results"][persona]["scopes"]
+    if sum(s["id"]==destination for s in captured_scopes)!=1:
+        raise ValueError("Choose an exact unambiguous captured ancestor")
+    membership,scopes,_,recipients=placement_index(captured_scopes)
+    if scopes[destination]["kind"] not in PRECEDENCE:raise ValueError("Choose a captured ancestor")
     known,unknown=recipients[destination]
     devices=sorted(known)
     rows=[]
-    context=(DestinationEvidence(bundle),scope_memberships(bundle["results"][persona]["scopes"]),
+    context=(DestinationEvidence(bundle),membership,
              positive_svi_index(bundle,persona) if module=="layer2-vlan" else {})
     for device in devices[offset:offset+limit]:
         result=prospective_inheritance(bundle,persona,device,module,identity,destination,_context=context)

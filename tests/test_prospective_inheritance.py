@@ -48,3 +48,15 @@ class ProspectiveInheritanceTests(unittest.TestCase):
         self.assertEqual(choices["device"],[("2","Switch")])
         self.assertEqual(choices["destination"],[("1","global / 1")])
         self.assertEqual(choices["identity"],[("Guest","Guest")])
+
+    def test_cohort_rejects_ambiguous_destination_before_indexing(self):
+        from unittest.mock import patch
+        from aruba_central.prospective_inheritance import prospective_cohort
+        from test_consolidation import fixture
+        data=fixture()
+        scopes=data["results"]["ACCESS_SWITCH"]["scopes"]
+        scopes.append(dict(scopes[0]))
+        with patch("aruba_central.prospective_inheritance.DestinationEvidence") as index:
+            with self.assertRaises(ValueError):
+                prospective_cohort(data,"ACCESS_SWITCH","layer2-vlan","20",scopes[0]["id"])
+            index.assert_not_called()

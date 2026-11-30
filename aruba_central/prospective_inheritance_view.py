@@ -40,8 +40,11 @@ def prospective_view(workspace,query):
         return page("Scopes",body,workspace.nav(name),context_title="Prospective inheritance review")
     if not device and destination and identity:
         report=prospective_cohort(bundle,persona,module,identity,destination,offset=int(query.get("offset","0")))
-        body+='<section><h2>Ancestor recipient review</h2><p>'+str(report["total"])+' known recipients; '+str(report["uncertain_membership"])+' uncertain memberships excluded. Results describe conditional literal candidates only.</p>'
-        body+=table(("Device","Review state","Inspect"),[tr(e(row["device"]),e(pretty(row["status"])),f'<a href="{url(root,"scopes",snapshot=name,mode="prospective",persona=persona,module=module,identity=identity,destination=destination,device=row["device"])}">Inspect source chain</a>') for row in report["rows"]])
+        from .workspace_ui import metrics
+        names=dict(choices["device"])
+        body+=metrics([("Known recipients",report["total"],"Captured membership"),("Uncertain membership",report["uncertain_membership"],"Excluded from preview"),("Matching candidates",report["counts"].get("matching_literal_candidate",0),"Current page only"),("Different candidates",report["counts"].get("different_literal_candidate",0),"Current page only")])
+        body+='<section><h2>Ancestor recipient review</h2><p>Results describe conditional literal candidates only. Showing '+str(len(report["rows"]))+' devices at offset '+str(report["offset"])+'.</p>'
+        body+=table(("Device","Review state","Inspect"),[tr(e(names.get(row["device"],row["device"]))+"<small>"+e(row["device"])+"</small>",e(pretty(row["status"])),f'<a href="{url(root,"scopes",snapshot=name,mode="prospective",persona=persona,module=module,identity=identity,destination=destination,device=row["device"])}">Inspect source chain</a>') for row in report["rows"]])
         for label,offset in (("Previous",report["offset"]-report["limit"]),("Next",report["offset"]+report["limit"])):
             if 0<=offset<report["total"]:body+=f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="prospective",persona=persona,module=module,identity=identity,destination=destination,offset=offset)}">{label}</a> '
         body+='</section>'
