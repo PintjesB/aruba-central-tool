@@ -19,3 +19,14 @@ class ProfileTemplateTests(unittest.TestCase):
             (Path(d)/name).write_text(json.dumps(data))
             html=Workspace(d).assessment({"snapshot":name,"mode":"profile-template","identity":"30","fields":"name"})
             self.assertIn("Save reusable field template",html)
+
+
+    def test_field_picker_lists_paths_not_values(self):
+        from aruba_central.profile_template import template_field_choices
+        data=fixture()
+        result=template_field_choices(data,"Library","","layer2-vlan","30")
+        self.assertIn("name",result["paths"])
+        self.assertNotIn("Reuse",result["paths"])
+        self.assertFalse(result["truncated"])
+        self.assertTrue(template_field_choices(data,"Library","","layer2-vlan","30",limit=1)["truncated"])
+        self.assertEqual(template_field_choices(data,"ACCESS_SWITCH","5","layer2-vlan","30")["paths"],[])

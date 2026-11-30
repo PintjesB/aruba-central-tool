@@ -1,6 +1,6 @@
 """Build private literal review templates from explicitly selected fields."""
 import json
-from .profile_template import profile_template
+from .profile_template import profile_template,template_field_choices
 from .audit_rule_collections import evaluate_collection
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty
@@ -19,13 +19,30 @@ def profile_template_view(workspace,query):
     module=query.get("module","layer2-vlan")
     scope=query.get("source_scope","");identity=query.get("identity","")
     cohort=query.get("cohort","");fields=query.get("fields","")
-    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="profile-template">'
+    body+=f'<section><form method="get" id="profile-template-form" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="profile-template">'
     body+=select("source_persona",[("Library","Library")]+[(p,p) for p in personas],source,"Source function")
     body+=select("target_persona",[(p,p) for p in personas],target,"Target function")
     for key,label,value in (("source_scope","Source scope ID (empty for Library)",scope),("module","Exact configuration family",module),("identity","Exact profile identity",identity),("cohort","Target scope ID (optional)",cohort)):
         body+=f'<label>{e(label)}<input name="{key}" value="{e(value)}" maxlength="256" {"required" if key in ("module","identity") else ""}></label>'
-    body+=f'<label>Explicit field paths, one per line<textarea name="fields" rows="4" maxlength="4096" required>{e(fields)}</textarea></label><label>Template name<input name="name" maxlength="100" value="{e(query.get("name","Profile field review"))}" required></label><button>Build review template</button></form></section>'
-    if fields and identity:
+    body+=f'<label>Explicit field paths, one per line<textarea name="fields" rows="4" maxlength="4096">{e(fields)}</textarea></label><label>Template name<input name="name" maxlength="100" value="{e(query.get("name","Profile field review"))}" required></label><button name="operation" value="inspect">Inspect source fields</button><button name="operation" value="build">Build review template</button></form></section>'
+    if identity and query.get("operation")=="inspect":
+        if source not in ("Library",*personas) or source=="Library" and scope:raise ValueError("Invalid source context")
+        choices=template_field_choices(bundle,source,scope,module,identity)
+        body+='<section><h2>Captured field paths</h2><p>'+e(pretty(choices["state"]))+'. Select only settings intended for reuse. Values are not displayed here.</p>'
+        body+=table(("Field path","Select"),[tr(e(path),f'<button type="button" data-template-field="{e(path)}">Add field</button>') for path in choices["paths"]])
+        if choices["truncated"]:body+='<p class="note">Field list is bounded; type other exact paths manually.</p>'
+        body+="""<script>
+        (()=>{
+          const input=document.querySelector('#profile-template-form textarea[name=fields]');
+          document.querySelectorAll('[data-template-field]').forEach(button=>button.addEventListener('click',()=>{
+            const paths=input.value.split(/\\r?\\n/).map(p=>p.trim()).filter(Boolean);
+            const next=Array.from(new Set([...paths,button.dataset.templateField]));
+            if(next.length>30||next.join('\\n').length>4096){button.textContent='Limit reached';return;}
+            input.value=next.join('\\n');button.textContent='Added';
+          }));
+        })();
+        </script></section>"""
+    if fields and identity and query.get("operation")!="inspect":
         if len(fields)>4096:raise ValueError("Field selection too large")
         document=profile_template(bundle,source,scope,module,identity,[p.strip() for p in fields.splitlines() if p.strip()],target,cohort=cohort,name=query.get("name","Profile field review"))
         report=evaluate_collection(bundle,document)

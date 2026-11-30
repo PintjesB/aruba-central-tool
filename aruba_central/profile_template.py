@@ -31,3 +31,26 @@ def profile_template(bundle,source_persona,source_scope,module,identity,fields,t
     if len(json.dumps(document,ensure_ascii=False,allow_nan=False).encode("utf-8"))>16000:
         raise ValueError("Template exceeds reusable collection limit")
     return document
+
+
+def template_field_choices(bundle,persona,scope,module,identity,*,limit=200):
+    if type(limit) is not int or not 1<=limit<=500:raise ValueError("Invalid field limit")
+    target=DestinationEvidence(bundle).target(persona,scope,module,identity)
+    if target["state"]!="definition_observed":
+        return {"state":target["state"],"paths":[],"truncated":False}
+    paths=[];truncated=False
+    def visit(value,parts):
+        nonlocal truncated
+        if len(paths)>=limit:
+            truncated=True;return
+        if len(parts)>20:return
+        if parts and len("/".join(parts))>512:return
+        if isinstance(value,dict) and value:
+            for key,child in sorted(value.items()):
+                if not isinstance(key,str) or not key or "/" in key or any(ord(c)<32 for c in key):continue
+                visit(child,parts+[key])
+                if truncated:break
+        elif parts:
+            paths.append("/".join(parts))
+    visit(target["body"],[])
+    return {"state":target["state"],"paths":paths,"truncated":truncated}
