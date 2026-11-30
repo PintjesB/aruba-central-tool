@@ -94,3 +94,26 @@ class ConfigurationHealthTests(unittest.TestCase):
             html=Workspace(d).assessment({"snapshot":name,"mode":"health",**query})
             self.assertIn("scope-health-xlsx",html)
             self.assertIn("drill=scope%3A2",html)
+
+    def test_unknown_parent_drilldown_retains_uncertain_membership_in_export(self):
+        import io,zipfile
+        from aruba_central.configuration_health import health_selection
+        from aruba_central.private_xlsx import scope_health_xlsx
+        bundle=fixture()
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"siteId":2}
+        query={"persona":"ACCESS_SWITCH","group_by":"device","parent_kind":"site","drill":"unknown"}
+        persona,grouping,selected,records=health_selection(bundle,query)
+        self.assertTrue(selected["membership_unknown"])
+        self.assertEqual(selected["kind"],"site")
+        self.assertEqual({sid for row in records for sid in row["device_ids"]},{"4","5"})
+        with zipfile.ZipFile(io.BytesIO(scope_health_xlsx("capture",persona,grouping,records,selected=selected))) as archive:
+            sheet=archive.read("xl/worksheets/sheet2.xml").decode()
+            recipients=archive.read("xl/worksheets/sheet3.xml").decode()
+            self.assertIn("membership_unknown",sheet)
+            self.assertIn("membership_unknown",recipients)
+            self.assertNotIn("Switch A",recipients)
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-example.json"
+            (Path(d)/name).write_text(json.dumps(bundle))
+            html=Workspace(d).assessment({"snapshot":name,"mode":"health",**query})
+            self.assertIn("no established membership",html)
