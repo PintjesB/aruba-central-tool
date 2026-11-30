@@ -79,3 +79,43 @@ class LabVlanRecoveryTests(unittest.TestCase):
             drift=copy.deepcopy(sim.state)
             drift["local"]["3"]["999"]={"name":"unexpected"}
             self.assertEqual(anonymous_lab_acceptance(replay,current=drift,live_requested=True)["fresh_terminal_state"],"review_required")
+
+
+    def test_new_restoration_records_include_exact_baseline_and_legacy_remains_unqualified(self):
+        initial=state("library")
+        plan=prepare(initial,"library",["3","4"],"2")
+        sim=Simulator(initial,fail_verification=True)
+        journal=Mock()
+        with patch("aruba_central.vlan_change.perform",side_effect=sim.write):
+            self.assertEqual(execute(Mock(),plan,journal,reader=sim.read,attempts=1),"restored")
+        records=[{"status":c.args[0],**c.kwargs} for c in journal.record.call_args_list]
+        self.assertEqual(recovery_report(replay_journal(records))["journal_restoration_evidence"],"recorded_baseline_match")
+        legacy=copy.deepcopy(records)
+        legacy[-1]={"status":"restored"}
+        self.assertEqual(recovery_report(replay_journal(legacy))["journal_restoration_evidence"],"not_recorded")
+        altered=copy.deepcopy(records)
+        altered[-1]["observed"]["operational"]["3"]["name"]="Unexpected"
+        with self.assertRaisesRegex(ValueError,"Restoration observation differs"):
+            replay_journal(altered)
+
+    def test_lost_response_at_each_forward_step_never_triggers_a_further_write(self):
+        for mode in ("remove","promote","library"):
+            initial=state(mode)
+            plan=prepare(initial,mode,["3","4"],None if mode=="remove" else "2")
+            for fail_at in range(1,len(plan["operations"])+1):
+                with self.subTest(mode=mode,fail_at=fail_at):
+                    sim=Simulator(initial)
+                    journal=Mock()
+                    def write(*args):
+                        sim.write(*args)
+                        if len(sim.calls)==fail_at:
+                            raise TimeoutError("lost response after commit")
+                    with patch("aruba_central.vlan_change.perform",side_effect=write):
+                        outcome=execute(Mock(),plan,journal,reader=sim.read,attempts=1)
+                    self.assertEqual(outcome,"manual_recovery_required")
+                    self.assertEqual(len(sim.calls),fail_at)
+                    replay=replay_journal([{"status":c.args[0],**c.kwargs} for c in journal.record.call_args_list])
+                    report=recovery_report(replay,current=sim.state,live_requested=True)
+                    self.assertTrue(report["pending_operation_uncertain"])
+                    self.assertIn("if_pending_operation_applied",report["matching_direct_state_candidates"])
+                    self.assertFalse(report["write_authorized"])
