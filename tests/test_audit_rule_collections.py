@@ -70,3 +70,15 @@ class AuditCollectionTests(unittest.TestCase):
         result["rules"][0]["expected"]=99
         self.assertEqual(a["rules"][0]["expected"],20)
         with self.assertRaises(ValueError):compose_collections([a,a],"Duplicate")
+
+    def test_ambiguous_saved_cohort_is_context_unavailable(self):
+        data=fixture()
+        entry=data["results"]["ACCESS_SWITCH"]
+        scope=entry["scopes"][0]
+        entry["scopes"].append(dict(scope))
+        doc=deepcopy(EXAMPLE)
+        doc["rules"][0]["scope"]=scope["id"]
+        result=evaluate_collection(data,doc)
+        self.assertEqual(result["rule_states"],{"context_unavailable":1})
+        self.assertEqual(result["rules"][0]["rows"],[])
+        self.assertFalse(result["safe_to_apply"])

@@ -97,3 +97,11 @@ class ProfileTemplateTests(unittest.TestCase):
         self.assertEqual(choices["source_scope"],[])
         self.assertIn(("layer2-vlan","layer2-vlan"),choices["module"])
         self.assertEqual(template_selector_choices(data,"ACCESS_SWITCH","missing","layer2-vlan","ACCESS_SWITCH")["identity"],[])
+
+    def test_ambiguous_target_cohort_cannot_be_saved_as_template(self):
+        data=fixture()
+        entry=data["results"]["ACCESS_SWITCH"]
+        scope=entry["scopes"][0]
+        entry["scopes"].append(dict(scope))
+        with self.assertRaises(ValueError):
+            profile_template(data,"Library","","layer2-vlan","30",["name"],"ACCESS_SWITCH",cohort=scope["id"])
