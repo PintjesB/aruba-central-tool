@@ -236,3 +236,13 @@ Cross-customer template portability, full prospective semantics, live tenant acc
 - [x] Export bounded consistency evidence and support visible qualified port bulk selection.
 
 Cross-customer selector portability, live operational validation, full prospective simulation and write/rollback qualification remain open.
+
+### Cohort and dependency review acceptance
+
+- [x] Review known recipients of existing ancestor candidates, preserving per-device source chains and uncertain membership.
+- [x] Inspect exact field paths in the bounded dependency graph.
+- [x] Explicitly map source and target profile identities in reusable field checks; compose and exchange audit rule definitions.
+- [x] Export aggregate assessment Excel reports and inspect exact nonqualified consistency contexts.
+- [x] Expose collapsed qualified ACL prefixes and current assignment matrix window summaries.
+
+Full behavior simulation, authoritative tenant identity, customer-snapshot usability acceptance and production mutation qualification remain open.
