@@ -242,6 +242,7 @@ Cross-customer selector portability, live operational validation, full prospecti
 - [x] Review known recipients of existing ancestor candidates, preserving per-device source chains and uncertain membership.
 - [x] Inspect exact field paths in the bounded dependency graph.
 - [x] Explicitly map source and target profile identities in reusable field checks; compose and exchange audit rule definitions.
+- [x] Reject obvious credential fields and nested credential-bearing objects in reusable profile templates.
 - [x] Export aggregate assessment Excel reports and inspect exact nonqualified consistency contexts.
 - [x] Expose collapsed qualified ACL prefixes and current assignment matrix window summaries.
 
