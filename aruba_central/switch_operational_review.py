@@ -1,0 +1,66 @@
+"""Targeted New Central switch monitoring, without claiming forwarding.
+
+https://developer.arubanetworks.com/new-central/reference/listinterfacesv1
+https://developer.arubanetworks.com/new-central/reference/getlagsummaryv1
+"""
+from urllib.parse import quote
+from .central_tool import APIError,health_serial
+
+FIELDS=("name","port","status","operStatus","adminStatus","speed","duplex","lag","nativeVlan","vlanMode","poeStatus","poeClass","alias","mtu","ipv4","neighbourFamily","neighbourRole","connector","members")
+def monitor_switch(client,metadata,*,max_pages=5):
+    serial=health_serial(metadata)
+    if not serial or len(serial)>16:raise ValueError("Switch serial selector unqualified")
+    base="/network-monitoring/v1/switches/"+quote(serial,safe="")
+    def read(path,**params):
+        try:return client.get(base+path,**params)
+        except APIError as exc:
+            if exc.status in (401,429):raise
+            return None
+        except (RuntimeError,ValueError,OSError):return None
+    def records(payload,expected):
+        if not isinstance(payload,dict):return None
+        candidates=[payload[k] for k in expected if k in payload]
+        if len(candidates)!=1 or not isinstance(candidates[0],list) or any(not isinstance(row,dict) for row in candidates[0]):return None
+        return candidates[0]
+    interface={"state":"unqualified","rows":[],"count_confirmed":False}
+    seen=set();total=None
+    for page in range(max_pages):
+        payload=read("/interfaces",limit=200,offset=len(interface["rows"]))
+        rows=records(payload,("interfaces","items"))
+        if rows is None or len(rows)>200:break
+        names=[row.get("name") for row in rows]
+        if any(not isinstance(n,str) or not n for n in names) or len(set(names))!=len(names) or seen.intersection(names):
+            interface["state"]="ambiguous_identity";break
+        n=payload.get("total")
+        if n is not None and (type(n) is not int or n<0 or total is not None and total!=n):
+            interface["state"]="count_conflict";break
+        if n is not None:total=n
+        seen.update(names)
+        interface["rows"].extend({k:row[k] for k in FIELDS if k in row} for row in rows)
+        if total is not None and len(seen)>total:
+            interface["state"]="count_conflict";break
+        if total is not None and len(seen)==total:
+            interface.update(state="observed",count_confirmed=True);break
+        if len(rows)<200:
+            interface["state"]="partial_observation" if total is not None else "observed_count_unqualified";break
+        interface["state"]="page_limit_reached"
+    lag_payload=read("/lag")
+    lags=records(lag_payload,("lags","items","lag"))
+    lag={"state":"schema_unqualified","rows":[],"count_confirmed":False}
+    if lags is not None:
+        lag={"state":"observed_count_unqualified","rows":[{k:row[k] for k in FIELDS if k in row} for row in lags],"count_confirmed":False}
+    return {"interfaces":interface,"lags":lag,"selector_identity":serial,"forwarding_verified":False,"response_device_identity_verified":False}
+
+def correlate_switch(records,monitoring):
+    config={}
+    for record in records:
+        if record["module"] not in ("ethernet-interfaces","portchannels"):continue
+        for identity,body in record["effective"]["fresh_profiles"].items():
+            config.setdefault(identity,[]).append({"module":record["module"],"body":body})
+    rows=[]
+    for observed in monitoring["interfaces"]["rows"]:
+        name=observed["name"]
+        matched=config.get(name,[])
+        rows.append({"interface":name,"monitoring":observed,"configuration":matched,
+                    "state":"exact_literal_identity" if len(matched)==1 else "ambiguous_identity" if matched else "configuration_unqualified"})
+    return rows
