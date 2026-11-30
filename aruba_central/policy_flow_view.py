@@ -3,6 +3,30 @@ from .policy_flow_review import flow_review
 from .workspace_views import load,url,scope_filter_form,select
 from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
 
+def policy_context_choices(bundle,persona,scope,family):
+    """Positive captured selectors in exactly one context, not inferred matches."""
+    from collections import Counter
+    from .destination_review import DestinationEvidence
+    index=DestinationEvidence(bundle)
+    scopes=[]
+    if persona!="Library":
+        rows=bundle["results"][persona]["scopes"]
+        counts=Counter(str(s["id"]) for s in rows)
+        scopes=sorted((str(s["id"]),s["kind"]+" / "+(s.get("name") or str(s["id"])))
+                      for s in rows if counts[str(s["id"])]==1)
+    def choices(module):
+        view=index.view(persona,scope,module)
+        if view.get("status")!="list_parsed":return []
+        return [(i,i) for i in sorted(view.get("profiles",{}))[:500]
+                if index.target(persona,scope,module,i)["state"]=="definition_observed"]
+    roles=choices("roles")
+    return {"scope":scopes,"identity":choices(family),"source_role":roles,
+            "destination_role":roles,"vrf":choices("vrfs")}
+
+def captured_input(key,label,value,choices,required=True):
+    return (f'<label>{e(label)}<input name="{e(key)}" list="policy-{e(key)}" value="{e(value)}" maxlength="256" {"required" if required else ""}></label>'
+            +f'<datalist id="policy-{e(key)}">'+"".join(f'<option value="{e(i)}" label="{e(label)}"></option>' for i,label in choices)+'</datalist>')
+
 def policy_flow_view(workspace,query):
     loaded,empty=load(workspace,query,"Engineering review","advanced")
     if empty:return empty
@@ -16,10 +40,14 @@ def policy_flow_view(workspace,query):
     protocol=query.get("protocol","IP_TCP")
     body+=f'<section><form class="filter-bar" method="get" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="flow">'
     body+=select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
+    choices=policy_context_choices(bundle,persona,scope,"policies")
     for key,label,default in (("scope","Exact scope ID",""),("identity","Policy name",""),("source_role","Source role",""),("destination_role","Destination role",""),("source_port","Source port","49152"),("destination_port","Destination port","443"),("source_ip","Source IP (optional)",""),("destination_ip","Destination IP (optional)","")):
-        body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,default))}" maxlength="256" {"required" if key not in ("scope","source_ip","destination_ip") else ""}></label>'
-    body+=select("protocol",[("IP_TCP","TCP"),("IP_UDP","UDP")],protocol,"Protocol")+select("established",[("false","False"),("true","True")],query.get("established","false"),"TCP established")+'<button>Review flow</button></form></section>'
-    if identity and query.get("source_role") and query.get("destination_role"):
+        if key in choices:
+            body+=captured_input(key,label,query.get(key,default),choices[key],key!="scope")
+        else:
+            body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,default))}" maxlength="256" {"required" if key not in ("source_ip","destination_ip") else ""}></label>'
+    body+=select("protocol",[("IP_TCP","TCP"),("IP_UDP","UDP")],protocol,"Protocol")+select("established",[("false","False"),("true","True")],query.get("established","false"),"TCP established")+'<button name="operation" value="context" formnovalidate>Refresh context choices</button><button name="operation" value="review">Review flow</button><p class="muted">Up to 500 observed identities per family. Other exact identities may be entered manually.</p></form></section>'
+    if query.get("operation")!="context" and identity and query.get("source_role") and query.get("destination_role"):
         from .destination_review import DestinationEvidence
         if persona!="Library" and not scope:raise ValueError("Choose exact captured scope")
         established=query.get("established","false")
