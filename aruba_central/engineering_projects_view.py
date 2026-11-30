@@ -106,7 +106,7 @@ def portable_template_view(workspace,snapshot,template,*,mappings=None):
     from .workspace_views import select
     slots=validate_template(template)
     bundle=workspace.reviewed_snapshot(snapshot)
-    root=workspace.root
+    root="/"+workspace.token+"/"
     hidden=f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(snapshot)}">'
     body=intro("Portable project template","Explicitly map review intent to this capture. No configuration equivalence, deployment or write approval is inferred.")
     if mappings is None:
