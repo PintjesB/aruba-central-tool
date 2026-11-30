@@ -188,14 +188,19 @@ def customer_assessment_xlsx(report):
 
 
 def scope_health_xlsx(snapshot,persona,grouping,records,*,selected=None):
-    rows=[]
+    rows=[]; recipients=[]
+    parent=selected or {}
     for row in records:
         counts=row["counts"]
-        rows.append([row["persona"],row["scope"],row["name"],
-            "ambiguous" if row["scope_ambiguous"] else "membership_unknown" if row["membership_unknown"] else "observed",
+        state="ambiguous" if row["scope_ambiguous"] else "membership_unknown" if row["membership_unknown"] or parent.get("membership_unknown") else "observed"
+        rows.append([row["persona"],row["scope"],row["name"],state,
             row["devices"],*[counts.get(k,0) for k in ("module_observations","qualified_modules","expected_views","parsed_views","count_confirmed_views","ambiguous_views","source_disagreements","global_matches","local_definitions")]])
+        for device in row["device_ids"]:
+            recipients.append([row["persona"],row["scope"],row["name"],device,state])
     return workbook([("Overview",["Field","Value"],[["Capture",snapshot],["Function",persona or "All captured functions"],
-        ["Grouping",grouping],["Parent scope",(selected or {}).get("name") or "All selected scopes"],
+        ["Grouping",grouping],["Parent scope",parent.get("name") or "All selected scopes"],
+        ["Parent scope ID",parent.get("scope")],["Parent type",parent.get("kind")],
         ["Device/function pairs",sum(row["devices"] for row in records)],
-        ["Interpretation","Captured evidence only. Not a compliance or deployment health score. Ambiguous views are included in unparsed observations."]]),
-        ("Scope evidence",["Function","Scope ID","Scope","Identity / membership","Device pairs","Module observations","Comparable modules","Expected views","Parsed views","Count-confirmed views","Ambiguous views","Source disagreements","Global matches","Local definitions"],rows)])
+        ["Interpretation","Captured evidence only. Not a compliance or deployment health score. Ambiguous views are included in unparsed observations. Recipient rows identify captured selectors, not verified deployment."]]),
+        ("Scope evidence",["Function","Scope ID","Scope","Identity / membership","Device pairs","Module observations","Comparable modules","Expected views","Parsed views","Count-confirmed views","Ambiguous views","Source disagreements","Global matches","Local definitions"],rows),
+        ("Captured recipients",["Function","Cohort scope ID","Cohort","Device scope ID","Cohort evidence"],recipients)])
