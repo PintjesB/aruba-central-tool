@@ -1433,7 +1433,8 @@ def handler_for(workspace):
                     return
                 if parsed.path == root+"customer-assessment-xlsx":
                     from .private_xlsx import customer_assessment_xlsx
-                    data=customer_assessment_xlsx(workspace.assessment_snapshot(workspace.reviewed_snapshot(query["snapshot"])))
+                    bundle=workspace.reviewed_snapshot(query["snapshot"])
+                    data=customer_assessment_xlsx(workspace.assessment_snapshot(bundle),bundle=bundle)
                     self.send_response(200)
                     self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
                     self.send_header("Content-Disposition",'attachment; filename="private-customer-assessment.xlsx"')
