@@ -56,10 +56,12 @@ def scoped_client_lookup(client,normalized,*,site=None,serial=None,max_pages=5):
     No undocumented MAC filter, no tenant-wide query, no absence inference
     from a bounded list or server default connected status.
     """
-    if bool(site)==bool(serial) or not 1<=max_pages<=5:
+    if bool(site)==bool(serial) or type(max_pages) is not int or not 1<=max_pages<=5:
         raise ValueError("Select exactly one site or device for scoped lookup")
     if normalized_mac(normalized)!=normalized or len(normalized)!=12:
         raise ValueError("Invalid MAC")
+    if site and (not isinstance(site,str) or not site.isascii() or not site.isdigit()):raise ValueError("Invalid site selector")
+    if serial and health_serial({"serialNumber":serial})!=serial:raise ValueError("Invalid device selector")
     selector={"site-id":site} if site else {"serial-number":serial}
     result={"status":"scoped_lookup_unqualified","fields":{},"pages":0,
             "rows_examined":0,"http_status":None,"complete":False}
@@ -78,6 +80,8 @@ def scoped_client_lookup(client,normalized,*,site=None,serial=None,max_pages=5):
         result["rows_examined"]+=len(rows)
         for row in rows:
             if normalized_mac(row.get("macAddress"))==normalized:
+                if serial and row.get("connectedDeviceSerial") not in (None,"",serial):
+                    return {**result,"status":"scoped_lookup_device_conflict"}
                 matches.append(observed_client(row,normalized)["fields"])
         if len(matches)>1:return {**result,"status":"scoped_lookup_ambiguous"}
         next_cursor=payload.get("next")
