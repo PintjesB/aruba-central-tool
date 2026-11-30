@@ -235,7 +235,7 @@ Cross-customer template portability, full prospective semantics, live tenant acc
 - [x] Partition literal ACL destination coverage without inferring enforcement.
 - [x] Export bounded consistency evidence and support visible qualified port bulk selection.
 
-Cross-customer selector portability, live operational validation, full prospective simulation and write/rollback qualification remain open.
+Explicit per-rule cross-customer selector rebinding and independent browser preview are implemented (#772). Actual cross-customer usability acceptance, live operational validation, full prospective simulation and write/rollback qualification remain open.
 
 ### Cohort and dependency review acceptance
 
@@ -257,7 +257,7 @@ Full behavior simulation, authoritative tenant identity, customer-snapshot usabi
 - [x] Correlate fresh literal monitored interface names with effective VLAN references and LAG/profile dependency observations.
 - [x] Opt-in single-client NAC evidence using reported role, VLAN, saved registration, conditional policy attributes and bounded event metadata.
 - [x] Extend the existing policy flow analyzer with exact-context named service and network-group evidence, without inferring full predicate or enforcement semantics.
-- [ ] Read-only live acceptance of targeted refresh, monitoring and NAC event schemas.
+- [x] Read-only live acceptance of targeted switch refresh, interface monitoring, scoped client selection and observed NAC event/extra-attribute response envelopes (2026-11-30). This does not qualify every monitoring adapter or actual authorization.
 - [ ] Qualify additional migration mappings, actual policy attachment/enforcement, address-group predicate semantics and authorization outcomes with authoritative evidence.
 - [ ] Isolated lab execution and rollback qualification; production changes remain unauthorized.
 - [ ] Consolidate the practical workflows into a coherent UI with minimal required selectors, clear evidence, progress and next actions.
@@ -278,9 +278,9 @@ Treat these as engineering workflows, not additional independent generic workben
 - [ ] Obtain authoritative rule-selection and authorization outcome evidence from supported Central contracts; complete policy attachment and enforcement semantics.
 - [ ] Qualify direct source-scope Library migration and additional family-specific mutation/rollback adapters in an isolated lab.
 
-The UI redesign is deferred until functional acceptance. Read-only observations and simulated laboratory tests are not production authorization.
+UI integration is in progress independently of remaining live qualification: task-oriented dashboard paths (#775), captured prospective selectors (#776), and revision lineage (#777). Read-only observations and simulated laboratory tests are not production authorization.
 
-- [x] One bounded anonymous live workflow qualification command for targeted device monitoring, optional client context, and explicit migration preflight (#729). Actual tenant acceptance is still pending.
+- [x] One bounded anonymous live workflow qualification command for targeted device monitoring, optional client context, and explicit migration preflight (#729). Targeted switch, scoped client/event and automatic selected-family migration workflows have been exercised on a real tenant; incomplete count evidence and explicit operator-selected migration remain distinct gates.
 
 
 ### Additional functional acceptance
@@ -327,3 +327,16 @@ Generalized automatic review selected an exportable saved proposal and completed
 ### Migration evidence limitation confirmed (2026-11-30)
 
 The enhanced targeted preflight reproduced the same 27-GET result. Saved and fresh collections each contained six uncounted empty local responses, six uncounted empty effective responses, and one uncounted empty Library response. Four local and four effective comparisons were count-qualified and unchanged. No positive differences were observed. The saved assignment inventory was a partial response; the fresh assignment inventory had no confirmed count. Repeating this unchanged diagnostic is not a remediation. The generalized read-only preflight acceptance is complete; complete collection absence/equality and migration readiness remain blocked pending authoritative count or independently qualified evidence. Do not interpret empty objects as confirmed absence or enable writes based on repeated empty responses. Explicit selected-proposal and isolated lab acceptance remain separate.
+
+
+### Integrated engineering sprint acceptance (2026-11-30)
+
+- [x] Preserve conflicting assignment bodies in collection and review; do not select a conflicting inventory body for keyed comparison (#768, #770).
+- [x] Reuse tenant-wide scope discovery and prospective cohort evidence indexes (#767, #771).
+- [x] Provide bounded opt-in individual assignment and selected-profile GET verification, without claiming complete collections or authorizing writes (#769, #774).
+- [x] Explicitly rebind reusable declarative rule selectors and preview a separate customer-specific copy (#772).
+- [x] Explain distinct migration preparation blockers, including paired uncounted empty collections and keyed assignment disagreements (#773).
+- [x] Group existing workbenches into task-oriented dashboard paths and suggest captured prospective scope/profile identities (#775, #776).
+- [x] Show complete saved project revision lineage and export transitive prerequisites, recipient contexts and cleanup order in private project workbooks (#777, #778).
+
+These are merged implementation milestones. Customer usability, live qualification of newly added optional keyed profile reads, authoritative policy enforcement and lab mutation/rollback remain separate. The automatic selected-family preflight is already live accepted; do not repeat it solely to recreate the same empty collection results.
