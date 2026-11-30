@@ -43,3 +43,12 @@ class LivePlanEvidenceTests(unittest.TestCase):
         records.pop()
         result=postchange_review(data,plan,report)
         self.assertEqual(result["reports"][0]["report"]["rows"][0]["status"],"verification_required")
+
+
+    def test_exact_reverse_dependencies_refresh_consumer_families(self):
+        plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"20",
+              "destination_prerequisites":{"references":[]},"dependency_review":{"dependencies":[
+              {"persona":"ACCESS_SWITCH","source_module":"ethernet-interfaces","source_view":"effective","status":"definition_observed","target_module":"layer2-vlan","target":"20"},
+              {"persona":"ACCESS_SWITCH","source_module":"portchannels","source_view":"effective","status":"definition_observed","target_module":"layer2-vlan","target":"30"},
+              {"persona":"ACCESS_SWITCH","source_module":"roles","source_view":"local","status":"definition_observed","target_module":"layer2-vlan","target":"20"}]}}]}
+        self.assertEqual(selected_families(plan),[("ACCESS_SWITCH","ethernet-interfaces"),("ACCESS_SWITCH","layer2-vlan")])
