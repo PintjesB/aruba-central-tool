@@ -215,3 +215,36 @@ class LivePlanEvidenceTests(unittest.TestCase):
         self.assertEqual(result["assignment_collection_states"]["baseline"],"merged_scope_observations")
         self.assertNotIn("PRIVATE",json.dumps(result))
         self.assertFalse(result["safe_to_apply"])
+
+    def test_positive_profile_comparison_never_infers_absence_or_complete_equality(self):
+        from aruba_central.live_plan_evidence import positive_profile_comparison
+        a={"status":"list_parsed","count_confirmed":False,"profiles":{
+            "same":{"name":"same"},"changed":{"name":"changed","enable":True},
+            "annotation":{"name":"annotation","@":{"aruba-annotation:inherited":True}},
+            "old-only":{"name":"old-only"}}}
+        b={"status":"list_parsed","count_confirmed":False,"profiles":{
+            "same":{"name":"same"},"changed":{"name":"changed","enable":False},
+            "annotation":{"name":"annotation","@":{"aruba-annotation:inherited":False}},
+            "new-only":{"name":"new-only"}}}
+        self.assertEqual(positive_profile_comparison(a,b),{"shared_identities":3,"equal_observations":1,
+            "different_observations":2,"invalid_observations":0,"baseline_only_observations":1,"fresh_only_observations":1})
+        self.assertEqual(compare_read(a,b),"collection_unqualified")
+        self.assertEqual(positive_profile_comparison(a,{"status":"empty_object"})["shared_identities"],0)
+
+    def test_partial_positive_profile_counts_are_anonymous_and_separate(self):
+        import json
+        from aruba_central.live_plan_evidence import anonymous_preflight
+        report={"status":"review_required","counts":{"collection_unqualified":1},
+                "assignment_state":"collection_unqualified","get_attempts":27,"budget_exhausted":False,
+                "observations":[{"persona":"PRIVATE","module":"PRIVATE","scope":"PRIVATE","side":"effective",
+                    "status":"collection_unqualified","positive_profile_comparison":{
+                        "shared_identities":3,"equal_observations":2,"different_observations":1,"PRIVATE":999}},
+                    {"persona":"PRIVATE","module":"PRIVATE","scope":"PRIVATE","side":"effective",
+                    "status":"observed_unchanged","positive_profile_comparison":{"shared_identities":999}}]}
+        result=anonymous_preflight(report)
+        counts=result["partial_collection_positive_observations"]["effective"]
+        self.assertEqual(counts["shared_identities"],3)
+        self.assertEqual(counts["different_observations"],1)
+        self.assertEqual(result["counts"]["collection_unqualified"],1)
+        self.assertNotIn("PRIVATE",json.dumps(result))
+        self.assertFalse(result["safe_to_apply"])

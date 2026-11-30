@@ -509,3 +509,6 @@ Offline NAC requalification recovered 14/14 RADIUS attributes across seven rule 
 
 
 If no VLAN finding has an exportable migration action, use `python -m aruba_central.live_plan_evidence --directory <workspace> --auto-review --anonymous --output <new-anonymous-report.json>` to consider other supported configuration families. This does not turn conflict, default-review or create-Library findings into migration actions. It retains exact independent selection reconstruction, recipient coverage and collection-family gates. A blocked report distinguishes unsupported action categories without exporting any configuration identities.
+
+
+Live migration reports distinguish count qualification on saved and fresh collections. For unqualified parsed collections they also compare shared positive profile identities and observed bodies/annotations, without treating unmatched identities as additions or removals. Anonymous reports contain counts by collection side only; neither positive equality nor uncounted observations can establish complete collection equality.

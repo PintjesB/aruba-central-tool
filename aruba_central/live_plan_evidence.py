@@ -93,6 +93,35 @@ def assignment_collection_state(view):
            or not row["profile-type"] for row in records):return "schema_unresolved"
     return "count_qualified"
 
+def positive_profile_comparison(old,new):
+    """Compare shared positive profile identities without requiring complete lists.
+
+    This deliberately does not count unmatched identities as additions/removals.
+    Collection equality still requires both sides to be count-qualified.
+    """
+    if any(v.get("status")!="list_parsed" or not isinstance(v.get("profiles"),dict)
+           for v in (old,new)):
+        return {"shared_identities":0,"equal_observations":0,"different_observations":0,
+                "invalid_observations":0,"baseline_only_observations":0,"fresh_only_observations":0}
+    a,b=old["profiles"],new["profiles"]
+    counts={"shared_identities":len(a.keys()&b.keys()),"equal_observations":0,
+            "different_observations":0,"invalid_observations":0,
+            "baseline_only_observations":len(a.keys()-b.keys()),
+            "fresh_only_observations":len(b.keys()-a.keys())}
+    def observed(body):
+        annotations=body.get("@")
+        return {"body":profile_body(body),"source":{k:annotations[k] for k in (
+            "aruba-annotation:object_type","aruba-annotation:inherited","aruba-annotation:scope_id",
+            "aruba-annotation:device_function","aruba-annotation:is_default") if k in annotations}
+            if isinstance(annotations,dict) else {}}
+    for identity in a.keys()&b.keys():
+        if not isinstance(a[identity],dict) or not isinstance(b[identity],dict):
+            counts["invalid_observations"]+=1
+            continue
+        state="equal_observations" if canonical(observed(a[identity]))==canonical(observed(b[identity])) else "different_observations"
+        counts[state]+=1
+    return counts
+
 def compare_read(old,new):
     a,b=normalized_view(old),normalized_view(new)
     if not a["qualified"] or not b["qualified"]:return "collection_unqualified"
@@ -144,7 +173,8 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
                 if conflicting_profiles(bundle,persona,module,sid,saved,side=side):state="baseline_individual_conflict"
                 observations.append({"persona":persona,"scope":sid,"module":module,"side":side,
                     "status":state,"fresh":normalized_view(new),
-                    "baseline_collection_state":collection_state(saved),"fresh_collection_state":collection_state(new)})
+                    "baseline_collection_state":collection_state(saved),"fresh_collection_state":collection_state(new),
+                    "positive_profile_comparison":positive_profile_comparison(saved,new)})
     for module in sorted({m for _,m in families if m in CONFIG_MODULES}):
         if reader.exhausted:
             observations.append({"persona":"Library","module":module,"status":"budget_exhausted"})
@@ -154,7 +184,8 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
         state=compare_read(old,fresh)
         if conflicting_profiles(bundle,"Library",module,"",old,side="library"):state="baseline_individual_conflict"
         observations.append({"persona":"Library","module":module,"side":"library","status":state,"fresh":normalized_view(fresh),
-            "baseline_collection_state":collection_state(old),"fresh_collection_state":collection_state(fresh)})
+            "baseline_collection_state":collection_state(old),"fresh_collection_state":collection_state(fresh),
+            "positive_profile_comparison":positive_profile_comparison(old,fresh)})
     assignments=assignment_reader(reader,"config-assignments","config-assignment") if not reader.exhausted else {}
     old=bundle.get("library",{}).get("assignments",{})
     modules={m for _,m in families}
@@ -252,11 +283,21 @@ def anonymous_preflight(report):
         if observed:
             coverage[side]={"baseline":dict(Counter(safe_state(r.get("baseline_collection_state")) for r in observed)),
                             "fresh":dict(Counter(safe_state(r.get("fresh_collection_state")) for r in observed))}
+    positive_keys=("shared_identities","equal_observations","different_observations","invalid_observations",
+                   "baseline_only_observations","fresh_only_observations")
+    positive={}
+    for side in ("local","effective","library"):
+        observed=[r["positive_profile_comparison"] for r in rows if r.get("side")==side
+                  and r.get("status")=="collection_unqualified" and isinstance(r.get("positive_profile_comparison"),dict)]
+        if observed:
+            positive[side]={k:sum(v[k] for v in observed if type(v.get(k)) is int and v[k]>=0)
+                            for k in positive_keys}
     assignment_states=report.get("assignment_collection_states",{})
     return {"schema":1,"kind":"anonymous_live_migration_acceptance","central_mutations":0,
             "production_qualified":False,"status":report["status"] if report["status"] in ("selected_collections_unchanged","review_required") else "unqualified",
             "counts":{k:counts.get(k,0) for k in states},
             "collection_coverage":coverage,
+            "partial_collection_positive_observations":positive,
             "assignment_collection_states":{k:safe_state(assignment_states[k]) for k in ("baseline","fresh") if k in assignment_states},
             "configuration_families":len({r["module"] for r in rows}),
             "scope_pairs":len({(r["persona"],r["scope"]) for r in rows if "scope" in r}),
