@@ -263,4 +263,7 @@ All ten changes passed PR CI and merged. Configuration consistency is literal bo
 - #696: directional historical audit outcome comparisons.
 - #698: explicit captured profile-field path picker.
 
-These seven PRs passed CI and merged. All capabilities remain offline and review-only; literal comparisons do not qualify behavior or deployment.
+- #699: exact consistency variant to reusable field review navigation.
+- #700: prioritize audit differences and correctly count missing required fields.
+
+These nine PRs passed CI and merged. All capabilities remain offline and review-only; literal comparisons do not qualify behavior or deployment.
