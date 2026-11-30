@@ -668,22 +668,33 @@ def diagnostics(bundle):
     }
 
 
+def supplemental_count_qualified(view):
+    """Do not treat a count flag on a partial response as completeness."""
+    return (view.get("status") == "response_received"
+            and view.get("collection_count_verified") is True
+            and view.get("pagination_status") in (None, "complete", "pagination_exhausted"))
+
 def compare_coverage(previous, current):
     """Compare exact private selectors locally; export only aggregate counts.
 
     A changed or missing observation may reflect tenant drift, not lost
     coverage. Never infer that equal counts prove equal configuration.
     """
+    from .standard_evidence import collection_count_qualified
     def index(bundle):
         if bundle.get("schema") != 1 or bundle.get("kind") != "configuration_audit":
             raise ValueError("Expected configuration audit")
         selectors = {}
         duplicate = Counter()
+        ambiguous = set()
         def add(kind, key, view, positive, counted=False):
             full = (kind, *key)
             if full in selectors:
                 duplicate[kind] += 1
-            selectors[full] = (positive, counted, view.get("status"))
+                ambiguous.add(full)
+                selectors[full] = (False, False, "ambiguous_selector")
+            else:
+                selectors[full] = (positive, counted, view.get("status"))
         for persona, entry in bundle.get("results", {}).items():
             for module, data in entry.get("modules", {}).items():
                 for scope in data.get("scope_results", []):
@@ -691,21 +702,21 @@ def compare_coverage(previous, current):
                         view = scope.get(side + "_view", {})
                         add("structured", (persona, module, str(scope["scope"]), side), view,
                             view.get("status") == "list_parsed",
-                            view.get("count_confirmed") is True)
+                            collection_count_qualified(view))
         for module, data in (bundle.get("unadapted_profiles") or {}).items():
             for scope in data.get("source_views", []):
                 for side in ("committed", "effective"):
                     view = scope.get(side, {})
                     add("supplemental", (scope.get("persona"), module, str(scope.get("scope")), side),
                         view, view.get("status") == "response_received",
-                        view.get("collection_count_verified") is True)
+                        supplemental_count_qualified(view))
             view = data.get("library", {})
             add("supplemental_library", (module,), view,
                 view.get("status") == "response_received",
-                view.get("collection_count_verified") is True)
+                supplemental_count_qualified(view))
         for module, view in (bundle.get("library") or {}).get("modules", {}).items():
             add("library", (module,), view, view.get("status") == "list_parsed",
-                view.get("count_confirmed") is True)
+                collection_count_qualified(view))
         for persona, scopes in (bundle.get("keyed_profile_details") or {}).get("profiles", {}).items():
             for scope, modules in scopes.items():
                 for module, identities in modules.items():
@@ -713,34 +724,40 @@ def compare_coverage(previous, current):
                         for side, view in views.items():
                             add("keyed", (persona, str(scope), module, identity, side), view,
                                 view.get("status") in ("identity_observed", "collection_only_sampled"))
-        return selectors, duplicate
+        return selectors, duplicate, ambiguous
 
-    old, old_duplicates = index(previous)
-    new, new_duplicates = index(current)
+    old, old_duplicates, old_ambiguous = index(previous)
+    new, new_duplicates, new_ambiguous = index(current)
     result = {}
     for kind in ("structured", "supplemental", "supplemental_library", "library", "keyed"):
         a = {key for key in old if key[0] == kind}
         b = {key for key in new if key[0] == kind}
         common = a & b
+        comparable = common - old_ambiguous - new_ambiguous
         result[kind] = {
             "previous": len(a), "current": len(b), "matched": len(common),
             "previous_only": len(a - b), "current_only": len(b - a),
             "previous_duplicate_selectors": old_duplicates[kind],
             "current_duplicate_selectors": new_duplicates[kind],
+            "matched_unambiguous": len(comparable),
+            "matched_ambiguous": len(common - comparable),
             "previous_positive_now_missing": sum(old[key][0] for key in a - b),
-            "previous_positive_now_unqualified": sum(old[key][0] and not new[key][0] for key in common),
-            "previous_count_confirmed_now_unqualified": sum(old[key][1] and not new[key][1] for key in common),
-            "status_changed": sum(old[key][2] != new[key][2] for key in common),
+            "previous_positive_now_ambiguous": sum(old[key][0] for key in common & new_ambiguous),
+            "previous_count_confirmed_now_ambiguous": sum(old[key][1] for key in common & new_ambiguous),
+            "previous_positive_now_unqualified": sum(old[key][0] and not new[key][0] for key in comparable),
+            "previous_count_confirmed_now_unqualified": sum(old[key][1] and not new[key][1] for key in comparable),
+            "status_changed": sum(old[key][2] != new[key][2] for key in comparable),
         }
         if kind == "keyed":
             result[kind]["direct_to_sampled"] = sum(
-                old[key][2] == "identity_observed" and new[key][2] == "collection_only_sampled" for key in common)
+                old[key][2] == "identity_observed" and new[key][2] == "collection_only_sampled" for key in comparable)
             result[kind]["sampled_to_direct"] = sum(
-                old[key][2] == "collection_only_sampled" and new[key][2] == "identity_observed" for key in common)
+                old[key][2] == "collection_only_sampled" and new[key][2] == "identity_observed" for key in comparable)
     return {"same_region": bool(previous.get("region") and previous.get("region") == current.get("region")),
             "same_collection_strategy": bool(previous.get("collection_strategy") and previous.get("collection_strategy") == current.get("collection_strategy")),
             "mixed_capture_times": any((b.get("collection_checkpoint") or {}).get("mixed_capture_times") is True for b in (previous, current)),
-            "selectors": result, "complete": False, "safe_to_apply": False}
+            "selectors": result, "authoritative_tenant_continuity_verified": False,
+            "complete": False, "safe_to_apply": False}
 
 
 def main():

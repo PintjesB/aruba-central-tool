@@ -15,6 +15,7 @@ def numeric(value, *, integer=False, positive=False):
 def topology(bundle):
     """Private selector identities and explicit device membership, never exported."""
     scopes = set()
+    identities = set()
     for function, entry in bundle["results"].items():
         for scope in entry["scopes"]:
             metadata = scope.get("metadata") or {}
@@ -24,8 +25,10 @@ def topology(bundle):
             fields = tuple((key, str(metadata[key]) if metadata[key] is not None else None)
                            for key in ("siteId", "deviceGroupId", "collectionId") if key in metadata)
             selector = (function, str(scope["id"]), scope["kind"], serial, fields)
-            if selector in scopes:
-                raise ValueError("Duplicate scope selector")
+            identity = (function, str(scope["id"]))
+            if identity in identities:
+                raise ValueError("Duplicate scope identity")
+            identities.add(identity)
             scopes.add(selector)
     if not scopes:
         raise ValueError("No topology")
