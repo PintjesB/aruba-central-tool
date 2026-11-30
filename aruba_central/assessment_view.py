@@ -5,6 +5,9 @@ from .history_view import private_export
 
 
 def assessment_view(workspace, query):
+    if query.get("mode") == "profile-template":
+        from .profile_template_view import profile_template_view
+        return profile_template_view(workspace,query)
     if query.get("mode") == "consistency":
         from .family_consistency_view import consistency_view
         return consistency_view(workspace,query)
@@ -56,7 +59,7 @@ def assessment_view(workspace, query):
     body = intro("Configuration assessment", "Prioritize evidence gaps and optimization opportunities.", picker)
     body += '<nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
-        for mode, label in (("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
+        for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
                             ("history", "Workload history"), ("customer-report", "Customer report"),
                             ("optimizer", "Placement optimizer"), ("combined-optimizer", "Combined scenario"), ("audit-rules", "Custom audit"), ("audit-collections", "Audit collections"), ("projects", "Engineering projects"), ("architecture", "Architecture documentation"))) + '</nav>'
     body += metrics([("Device/function pairs", report["device_function_pairs"], "Captured inventory"),
