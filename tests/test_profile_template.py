@@ -88,3 +88,12 @@ class ProfileTemplateTests(unittest.TestCase):
                 self.assertIn("Customer B",result)
                 with self.assertRaises(ValueError):
                     collection_view(workspace,{**query,"rebind":"preview"})
+
+    def test_template_selector_suggestions_are_captured_and_context_bound(self):
+        from aruba_central.profile_template_view import template_selector_choices
+        data=fixture()
+        choices=template_selector_choices(data,"Library","","layer2-vlan","ACCESS_SWITCH")
+        self.assertIn(("30","30"),choices["identity"])
+        self.assertEqual(choices["source_scope"],[])
+        self.assertIn(("layer2-vlan","layer2-vlan"),choices["module"])
+        self.assertEqual(template_selector_choices(data,"ACCESS_SWITCH","missing","layer2-vlan","ACCESS_SWITCH")["identity"],[])
