@@ -27,7 +27,7 @@ class LivePlanEvidenceTests(unittest.TestCase):
         candidate={"id":"x","action":"remove_override","persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"20",
             "sources":[{"kind":"device","scope":"3","name":"A"}],"local":body,
             "selected_destination":None,"recipient_evidence":{"known":[{"scope":"3"}],"unknown":[]},
-            "destination_prerequisites":{"references":[],"context_observations":[]}}
+            "destination_prerequisites":{"references":[],"context_observations":[],"truncated":False}}
         plan={"selection_manifest":{},"recommendations":[candidate]}
         def view(profiles):
             return normalized_view({"status":"list_parsed","count_confirmed":True,"profiles":profiles})
