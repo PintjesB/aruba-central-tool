@@ -81,3 +81,20 @@ class ProspectiveInheritanceTests(unittest.TestCase):
         self.assertEqual(prospective_inheritance(data,"ACCESS_SWITCH","3","dns","old","2")["status"],"atomic_device_identity_or_cardinality_unverified")
         with self.assertRaises(ValueError):
             prospective_inheritance(data,"ACCESS_SWITCH","3","bgp","old","2")
+
+
+    def test_all_ancestor_alternatives_preserve_unknown_membership_and_precedence(self):
+        from aruba_central.prospective_inheritance import prospective_alternatives
+        direct={"name":"r","@":{"aruba-annotation:inherited":False,"aruba-annotation:object_type":"LOCAL"}}
+        inherited={"name":"r","@":{"aruba-annotation:inherited":True}}
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"group"},{"id":"3","kind":"device","metadata":{"deviceGroupId":2}}]
+        def row(sid,body):
+            return {"scope":sid,"effective_view":{"status":"list_parsed","count_confirmed":True,"profiles":{"r":body}}}
+        bundle={"results":{"ACCESS_SWITCH":{"scopes":scopes,"modules":{"roles":{"scope_results":[row("1",direct),row("2",direct),row("3",inherited)]}}}}}
+        result=prospective_alternatives(bundle,"ACCESS_SWITCH","3","roles","r")
+        self.assertEqual([r["kind"] for r in result["rows"]],["group","site","collection","global"])
+        self.assertEqual([r["status"] for r in result["rows"]],["matching_literal_candidate","membership_unverified","membership_unverified","higher_precedence_unverified"])
+        self.assertEqual(result["rows"][0]["field_difference_count"],0)
+        self.assertIsNone(result["rows"][1]["field_difference_count"])
+        self.assertFalse(result["global_optimum_verified"])
+        self.assertFalse(result["safe_to_apply"])

@@ -99,3 +99,36 @@ def prospective_cohort(bundle,persona,module,identity,destination,*,offset=0,lim
         result=prospective_inheritance(bundle,persona,device,module,identity,destination,_context=context)
         rows.append({"device":device,"status":result["status"],"chain":result["chain"]})
     return {"rows":rows,"counts":dict(Counter(r["status"] for r in rows)),"total":len(devices),"uncertain_membership":len(unknown-known),"offset":offset,"limit":limit,"behavior_verified":False,"safe_to_apply":False}
+
+
+def prospective_alternatives(bundle, persona, device, module, identity):
+    """Compare every captured ancestor of one device using the same evidence index.
+
+    This is a bounded comparison of existing literal definitions, not an
+    optimization of proposed changes, assignments or resultant behavior.
+    """
+    if persona not in bundle["results"] or module not in REVIEW_FAMILIES or not identity:
+        raise ValueError("Choose a supported review family and identity")
+    entry = bundle["results"][persona]
+    index = DestinationEvidence(bundle)
+    members = scope_memberships(entry["scopes"])
+    if device not in members or len(index.scopes[persona, device]) != 1:
+        raise ValueError("Unknown or ambiguous device")
+    context = (index, members, positive_svi_index(bundle, persona) if module == "layer2-vlan" else {})
+    rows = []
+    for kind in PRECEDENCE:
+        sid = members[device][kind]
+        if sid is None or len(index.scopes[persona, sid]) != 1:
+            rows.append({"kind": kind, "scope": None, "status": "membership_unverified",
+                         "candidate_identity": None, "field_difference_count": None})
+            continue
+        if index.scopes[persona, sid][0]["kind"] != kind:
+            rows.append({"kind": kind, "scope": sid, "status": "scope_kind_unqualified",
+                         "candidate_identity": None, "field_difference_count": None})
+            continue
+        result = prospective_inheritance(bundle, persona, device, module, identity, sid, _context=context)
+        rows.append({"kind": kind, "scope": sid, "status": result["status"],
+                     "candidate_identity": result["candidate_identity"],
+                     "field_difference_count": len(result["differences"]) if result["differences"] is not None else None})
+    return {"rows": rows, "behavior_verified": False, "global_optimum_verified": False,
+            "complete": False, "safe_to_apply": False}

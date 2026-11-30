@@ -1,5 +1,5 @@
 """Conditional existing-ancestor source preview, without simulating a write."""
-from .prospective_inheritance import prospective_inheritance,prospective_cohort
+from .prospective_inheritance import prospective_inheritance,prospective_cohort,prospective_alternatives
 from .prospective_inheritance import REVIEW_FAMILIES
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,property_table,diff_table
@@ -31,11 +31,11 @@ def prospective_view(workspace,query):
     body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in sorted(REVIEW_FAMILIES)],module,"Profile family")
     choices=prospective_choices(bundle["results"][persona],module)
     for key,label,value in (("device","Device (name or scope ID)",device),("destination","Ancestor (name or scope ID)",destination),("identity","Profile identity",identity)):
-        body+=f'<label>{e(label)}<input name="{key}" list="prospective-{key}" value="{e(value)}" maxlength="256" {"required" if key!="device" else ""}></label>'
+        body+=f'<label>{e(label)}<input name="{key}" list="prospective-{key}" value="{e(value)}" maxlength="256" {"required" if key=="identity" else ""}></label>'
         body+=f'<datalist id="prospective-{key}">'+"".join(f'<option value="{e(sid)}" label="{e(name)}"></option>' for sid,name in choices[key])+'</datalist>'
     if choices["truncated"]:body+='<p class="muted">First 500 captured identities suggested; other exact identities can be entered manually.</p>'
     body+='<button name="operation" value="context" formnovalidate>Refresh context choices</button>'
-    body+='<button>Review candidate source</button><p class="muted">Leave device empty to review known recipients of the selected ancestor.</p></form></section>'
+    body+='<button>Review candidate source</button><p class="muted">Leave destination empty to compare all existing ancestors of a device. Leave device empty to review known recipients of the selected ancestor.</p></form></section>'
     if query.get("operation")=="context":
         return page("Scopes",body,workspace.nav(name),context_title="Prospective inheritance review")
     if not device and destination and identity:
@@ -48,6 +48,13 @@ def prospective_view(workspace,query):
         for label,offset in (("Previous",report["offset"]-report["limit"]),("Next",report["offset"]+report["limit"])):
             if 0<=offset<report["total"]:body+=f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="prospective",persona=persona,module=module,identity=identity,destination=destination,offset=offset)}">{label}</a> '
         body+='</section>'
+    if device and identity:
+        alternatives=prospective_alternatives(bundle,persona,device,module,identity)
+        body+='<section><h2>Compare existing ancestor alternatives</h2><p>All four precedence levels are shown, including unknown membership. These are conditional source comparisons, not a global optimum or a proposed scope write.</p>'+table(
+            ("Precedence","Scope","Evidence","Candidate identity","Field differences","Inspect"),[
+            tr(e(pretty(r["kind"])),e(r["scope"] or "Unavailable"),e(pretty(r["status"])),
+               e(r["candidate_identity"] or "Unavailable"),e(r["field_difference_count"] if r["field_difference_count"] is not None else "Unavailable"),
+               f'<a href="{url(root,"scopes",snapshot=name,mode="prospective",persona=persona,module=module,identity=identity,destination=r["scope"],device=device)}">Review</a>' if r["scope"] and r["status"]!="scope_kind_unqualified" else "") for r in alternatives["rows"]])+'</section>'
     if device and destination and identity:
         result=prospective_inheritance(bundle,persona,device,module,identity,destination)
         body+='<section><h2>'+e(pretty(result["status"]))+'</h2>'+table(("Precedence","Scope","Evidence"),[tr(e(pretty(r["kind"])),e(r["scope"] or "Unavailable"),e(pretty(r["state"]))) for r in result["chain"]])
