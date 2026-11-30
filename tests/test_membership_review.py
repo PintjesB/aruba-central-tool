@@ -129,3 +129,22 @@ class MembershipReviewTests(unittest.TestCase):
             {"id": "10", "kind": "site", "metadata": {"id": 20, "collectionId": None}}]}
         self.assertEqual(anonymous_membership_review(bundle)["collection_membership_evidence"],
                          {"site_unresolved": 1})
+
+
+    def test_invalid_scope_duplicate_serial_cannot_qualify_membership(self):
+        bundle = self.fixture()
+        bundle["inventory"].append({"inventory": {"serialNumber": "PRIVATE-1"}})
+        report = membership_review(bundle)
+        self.assertEqual(report["unqualified_inventory_records"], 2)
+        row = next(r for r in report["rows"] if r["scope"] == "6")
+        self.assertEqual(row["observed"], 1)
+
+    def test_duplicate_shared_scope_within_persona_is_not_merged(self):
+        bundle = self.fixture()
+        scopes = bundle["results"]["ACCESS_SWITCH"]["scopes"]
+        group = next(s for s in scopes if s["kind"] == "group")
+        scopes.append(dict(group))
+        report = membership_review(bundle)
+        row = next(r for r in report["rows"] if r["scope"] == group["id"])
+        self.assertEqual(row["state"], "scope_identity_conflict")
+        self.assertIsNone(row["observed"])
