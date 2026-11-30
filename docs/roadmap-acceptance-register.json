@@ -1,0 +1,442 @@
+{
+  "schema": 1,
+  "baseline": {
+    "accepted": 131,
+    "total": 162
+  },
+  "status_definitions": {
+    "delivered": "Software for the current supported scope is delivered; original acceptance is still open.",
+    "partial": "Substantive work remains before the full original scope is implemented or qualified.",
+    "external": "Remaining acceptance is external evidence or unavailable environment; not a claim of full product implementation."
+  },
+  "gates": [
+    {
+      "id": "G01",
+      "title": "Collection envelopes, keyed bodies and counts",
+      "state": "needs_authoritative_evidence",
+      "next": "Existing saved captures and bounded GETs show unqualified empty/partial responses. Qualify specific changed selectors or documented count contracts; no indiscriminate repeat."
+    },
+    {
+      "id": "G02",
+      "title": "Tenant and membership authority",
+      "state": "needs_authoritative_evidence",
+      "next": "Documented authenticated tenant identifier and membership/authority semantics; exact region/serial continuity is not enough."
+    },
+    {
+      "id": "G03",
+      "title": "Inheritance, defaults, references and applicability",
+      "state": "needs_authoritative_evidence",
+      "next": "Family-specific contract and behavior evidence; use lab where state changes are needed. Do not equate body equality with behavior."
+    },
+    {
+      "id": "G04",
+      "title": "Refreshed vendor catalog",
+      "state": "blocked_vendor",
+      "next": "New complete public sanitized catalog; compare against pinned revision and qualify useful candidates."
+    },
+    {
+      "id": "G05",
+      "title": "VLAN IGMP/MLD",
+      "state": "blocked_access_or_contract",
+      "next": "IGMP stream HTTP 403; Foundation switches, no documented MLD field. Revisit only when entitlement or source changes."
+    },
+    {
+      "id": "G06",
+      "title": "Isolated execution, mutation and rollback",
+      "state": "blocked_lab",
+      "next": "Owner has no isolated lab. Further executable adapters require authoritative contracts and an isolated environment; no production writes."
+    },
+    {
+      "id": "G07",
+      "title": "Policy and NAC decision semantics",
+      "state": "needs_authoritative_evidence",
+      "next": "Authoritative policy attachment, predicate/side-effect and actual rule-selection/authorization evidence; output attributes are not proof."
+    },
+    {
+      "id": "G08",
+      "title": "Client detail identity",
+      "state": "needs_authoritative_evidence",
+      "next": "Exact individual client detail contract and identity-qualified result; existing scoped list/event evidence does not substitute."
+    },
+    {
+      "id": "G09",
+      "title": "Operational adapter counts and identities",
+      "state": "needs_authoritative_evidence",
+      "next": "Specific LAG and deployment issue envelopes and identity/count evidence; independently qualify each adapter."
+    },
+    {
+      "id": "G10",
+      "title": "Operator report usability",
+      "state": "needs_operator",
+      "next": "Review the existing customer printable report and Excel output; confirm useful, readable and correct or report concrete defects."
+    }
+  ],
+  "entries": [
+    {
+      "id": "R01",
+      "title": "Collection views",
+      "implementation": "partial",
+      "gates": [
+        "G01"
+      ],
+      "evidence": "Named adapter matrix, count/pagination guards (#814, #820, #824, #849)",
+      "remaining": "Qualify each remaining view with authoritative counts, completeness and supported selectors.",
+      "original": "Qualify each module and its local, effective and Library views separately; distinguish empty, unsupported, incomplete, and forbidden responses. #849 rejects malformed counted live-preflight collections and omits inapplicable device-only non-device/Library selectors; an otherwise positive count flag cannot qualify a malformed map. Live module/view applicability and counts remain open."
+    },
+    {
+      "id": "R02",
+      "title": "Membership and platform authority",
+      "implementation": "partial",
+      "gates": [
+        "G02"
+      ],
+      "evidence": "61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850)",
+      "remaining": "Resolve site collection null semantics, New/Classic authority and actual supported function/model/firmware.",
+      "original": "Resolve actual device membership (site, site collection and device group), configuration authority (New versus Classic), persona and supported model/firmware. #849 and #850 preserve literal scope membership field presence (including explicit null versus missing), model, firmware, device function, provisioning and deployment changes during live and saved-plan review. These are drift guards, not authoritative membership or support claims."
+    },
+    {
+      "id": "R03",
+      "title": "Inheritance and replacement",
+      "implementation": "partial",
+      "gates": [
+        "G03",
+        "G06"
+      ],
+      "evidence": "Existing precedence and prospective comparisons (#838, #847)",
+      "remaining": "Qualify remaining module cardinality, all scope levels and Library restoration with authoritative behavior evidence.",
+      "original": "Qualify inheritance and replacement/cardinality semantics across remaining modules and all scope levels, including restoration of Library assignments. Validate against live Central."
+    },
+    {
+      "id": "R04",
+      "title": "Module contracts",
+      "implementation": "partial",
+      "gates": [
+        "G01",
+        "G03",
+        "G07"
+      ],
+      "evidence": "86 named adapters; 13,279 matching identities; module contract/reference register (#842, #845)",
+      "remaining": "Qualify schemas, defaults, applicability, cardinality and reference completeness for every supported module.",
+      "original": "Establish profile schema, identity, cardinality (additive versus replacement), default semantics, applicability and references for each supported module. Read-only inference must not authorize writes. #842 exposes all named parser contracts, documented keyed identities, per-view captured identity/cardinality and literal default annotation counts. #845 adds existing source-module reference graph evidence, separate from completeness. These are aggregate evidence registers, not qualification of all module semantics. Customer saved-capture acceptance on 2026-11-30: 86 named modules, 2,355 parsed collection observations (62 counted zero, 1,077 counted single, 1,006 counted multiple, 210 cardinality unverified); all 13,279 reported profile identities matched. Literal default annotations: 7,231 true, 4,748 false, 1,300 unverified. These counts do not establish replacement/additive or default behavior."
+    },
+    {
+      "id": "R05",
+      "title": "Snapshot continuity",
+      "implementation": "delivered",
+      "gates": [
+        "G02",
+        "G01"
+      ],
+      "evidence": "Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849)",
+      "remaining": "Authoritative tenant identity and verified continuity; retain scope/assignment completeness limits.",
+      "original": "Preserve snapshots and compare changes within a verified tenant. Report incomplete scope and assignment coverage explicitly. #849 includes default annotation and captured platform metadata drift in snapshot comparisons. Authoritative tenant identity remains unverified."
+    },
+    {
+      "id": "R06",
+      "title": "VLAN snooping",
+      "implementation": "external",
+      "gates": [
+        "G05"
+      ],
+      "evidence": "29 VLAN stream candidates; HTTP 403; Foundation 6100 tier; no documented MLD stream field",
+      "remaining": "Changed Central entitlement or supported contract for IGMP and MLD.",
+      "original": "**Deferred: complete VLAN IGMP and MLD snooping retrieval through Central.** Existing command/configuration evidence is insufficient. The documented VLAN stream was tested on 2026-11-30 with 29 captured VLAN identities and returned HTTP 403 before any event was received. All four captured 6100 switches subsequently reported the exact tier FOUNDATION_SWITCH_6100. This is consistent with the documented Advanced-tier streaming requirement and the access denial; the server's precise rejection reason remains unconfirmed. IGMP stream availability is externally blocked; MLD has no documented stream field. Retry only after permissions/entitlement or supported source changes."
+    },
+    {
+      "id": "R07",
+      "title": "Keyed and specialized reads",
+      "implementation": "partial",
+      "gates": [
+        "G01",
+        "G04",
+        "G08",
+        "G09"
+      ],
+      "evidence": "Pinned catalog, keyed capture, scoped operational and firmware review; adapter budget ledger (#815, #833, #835)",
+      "remaining": "Reconcile remaining documented operations and qualify response semantics without sensitive collection.",
+      "original": "Reconcile the remaining documented keyed and specialized GET operations, including singleton/non-name-keyed resources, configuration health, firmware policy, scope metadata, NAC configuration and operational context. Do not collect credential exports, private keys or unrelated client records merely because an endpoint exists. Qualify response semantics and individual-object completeness."
+    },
+    {
+      "id": "R08",
+      "title": "Refreshed vendor catalog",
+      "implementation": "external",
+      "gates": [
+        "G04"
+      ],
+      "evidence": "April catalog pinned; May–November change register; public revision checked November 29",
+      "remaining": "Obtain newer complete sanitized vendor collection when published, diff and qualify candidates in tenant.",
+      "original": "Obtain and diff a refreshed complete sanitized vendor collection when published, qualify useful candidates and verify availability in the actual tenant. The April collection and supplemental release-note paths are not proof of exhaustive coverage."
+    },
+    {
+      "id": "R09",
+      "title": "Expanded collection acceptance",
+      "implementation": "partial",
+      "gates": [
+        "G01",
+        "G03",
+        "G04"
+      ],
+      "evidence": "Real saved Deep report reconciled (#834); 7,137 expected views, 2,145 counted, 4,782 unqualified empty, 208 parsed uncounted, 2 partial",
+      "remaining": "Fresh expanded tenant duration/rate/completeness and envelope, identity, reference and applicability qualification.",
+      "original": "Qualify response envelopes, individual-object reads and reference semantics. Resolve catalog-only module applicability and unsupported device functions. Validate expanded collection duration, rate limits and completeness on a live tenant."
+    },
+    {
+      "id": "R10",
+      "title": "Additional executable operations",
+      "implementation": "partial",
+      "gates": [
+        "G06",
+        "G03"
+      ],
+      "evidence": "Private original-state review baseline (#852); limited VLAN lab adapter",
+      "remaining": "Implement and independently qualify additional family write/inverse adapters and before/after evidence.",
+      "original": "Construct qualified executable operations, before/expected-after verification and rollback journal for modules beyond the lab-only VLAN adapter. Block execution when any prerequisite is unknown. #852 exports a private original-state review baseline for independently reconstructed engineering projects: exact local/effective/Library contexts, source and recipient roles, observed assignments and explicit verification goals. It produces no executable operations or authorized rollback."
+    },
+    {
+      "id": "R11",
+      "title": "Fresh execution preflight",
+      "implementation": "delivered",
+      "gates": [
+        "G06"
+      ],
+      "evidence": "Existing VLAN executable path reconstructs from fresh capture and rejects stale plans; generic read-only preflight (#849, #850)",
+      "remaining": "Qualify real preflight immediately before actual isolated execution; additional executable paths must inherit the gate.",
+      "original": "Capture fresh evidence just before execution, detect drift and reject stale plans. #849/#850 strengthen live and saved-plan revalidation with literal scope/platform metadata, reject malformed counted views, and support the same bounded original manifest import for captured revalidation and verification. Only the existing laboratory VLAN adapter can execute; generic fresh execution acceptance remains open."
+    },
+    {
+      "id": "R12",
+      "title": "Approval and write engine",
+      "implementation": "partial",
+      "gates": [
+        "G06"
+      ],
+      "evidence": "Lab VLAN approval digest, journal, simulated failure handling (#853)",
+      "remaining": "Additional write adapters, least privilege, live idempotence and phased failure qualification.",
+      "original": "Implement explicit approval, per-module write adapters, least-privilege authentication, idempotent operations, phased verification and failure handling. #852 preserves the original reconstructed review evidence and explicit verification goals separately from approvals. #853 extends simulator fault injection to lost responses after commit at every forward step of the three VLAN lab modes. No additional write adapters, credential permissions or isolated lab authorization have been qualified."
+    },
+    {
+      "id": "R13",
+      "title": "Phased execution verification",
+      "implementation": "partial",
+      "gates": [
+        "G06",
+        "G03",
+        "G09"
+      ],
+      "evidence": "Lab creates/assignments before removal; exact simulated state and postchange guards (#849, #851, #852)",
+      "remaining": "Verify real target coexistence and every affected device including operational behavior.",
+      "original": "Create/reuse and verify target configuration before removing local definitions. Verify every affected device after changes, including operational checks where meaningful. #849 rejects duplicate or unbound fresh observations before post-change reconstruction and surfaces conflicting assignment bodies; #852 identifies captured original sources, selected destination and each known/uncertain/additional recipient separately. Actual target coexistence, operational preservation and live phased verification remain open."
+    },
+    {
+      "id": "R14",
+      "title": "Rollback operations",
+      "implementation": "partial",
+      "gates": [
+        "G06"
+      ],
+      "evidence": "Limited VLAN inverse engine and simulated source restoration/journal tests (#851, #853)",
+      "remaining": "Prove live inverse operations and restoration for each supported workflow; no guarantee.",
+      "original": "Restore prior bodies and assignments on failure using validated rollback operations. Never claim rollback is guaranteed without proving the inverse operations. #851 requires observed original direct-local source, matching effective/operational/SVI and dependency baseline before undoing prepared lab destinations; synthetic fault injection retains destinations on unverified restoration. #853 records exact terminal restoration observations and distinguishes legacy missing evidence from contradictory journal records. Real isolated-lab rollback and additional families remain unqualified."
+    },
+    {
+      "id": "R15",
+      "title": "Editing qualification",
+      "implementation": "external",
+      "gates": [
+        "G06"
+      ],
+      "evidence": "Production editing remains disabled; lab-only VLAN adapter",
+      "remaining": "Mutation contracts, approval and rollback qualification before enabling editing.",
+      "original": "Qualify Central mutation contracts, approval and rollback before enabling editing."
+    },
+    {
+      "id": "R16",
+      "title": "Actual client authorization",
+      "implementation": "partial",
+      "gates": [
+        "G07",
+        "G08",
+        "G06"
+      ],
+      "evidence": "Scoped client picker, reported role/VLAN and event observations, no matched-rule inference",
+      "remaining": "Authoritative actual authorization and resultant behavior; separate write qualification for bulk administration.",
+      "original": "Qualify actual client authorization results and resultant role/VLAN behavior in a live tenant. Controlled bulk administration requires separate write qualification."
+    },
+    {
+      "id": "R17",
+      "title": "ACL and policy semantics",
+      "implementation": "partial",
+      "gates": [
+        "G03",
+        "G07"
+      ],
+      "evidence": "Literal predicates, qualified service/group observations and action side-effect disclosure (#839); three sampled policies",
+      "remaining": "Qualify additional criteria, resultant role-specific behavior and live reference/inheritance semantics.",
+      "original": "Extend semantic ACL and policy analysis to services, address objects, rule side effects and resultant role-specific policies. Extend reference schemas and inheritance qualification; validate against live customer coverage. #839 separates observed action type from unevaluated side effects in the flow analyzer. Actual policy behavior, unsupported predicates and live customer semantic qualification remain open. Customer offline sample: three qualified security policy bodies and 17 literal action types; no additional action fields were reported in this bounded sample. This is not live ACL/enforcement qualification."
+    },
+    {
+      "id": "R18",
+      "title": "Authoritative tenant identity",
+      "implementation": "external",
+      "gates": [
+        "G02"
+      ],
+      "evidence": "Conservative region/Global/common-serial guard is not tenant authority",
+      "remaining": "Documented authenticated tenant identity and live continuity validation.",
+      "original": "Authoritative tenant identity; validate continuity in live environments."
+    },
+    {
+      "id": "R19",
+      "title": "Full prospective simulation",
+      "implementation": "partial",
+      "gates": [
+        "G03"
+      ],
+      "evidence": "Four ancestor levels and exact bounded objective differences (#838, #843, #847); 2/32 matching literal candidates",
+      "remaining": "Full module-specific behavior and global optimization comparison beyond bounded literal evidence.",
+      "original": "Qualify full module-specific prospective inheritance simulation and compare global optimization alternatives. #838 compares all four existing ancestor levels per selected captured device, retaining unverified membership. #843 compares exact proposal/destination selections across all three bounded objectives with search coverage. Full prospective module behavior and global optimality are not established. Customer offline sample: eight contexts over five families, 32 ancestor alternatives; two matching literal candidates, nine destination-source unverified, eight membership unverified, five higher-precedence unverified and eight otherwise unqualified. All three bounded optimization objectives ran three validation attempts in total, selected the same exact proposal and did not exhaust a budget. Global optimality remains unverified. #847 adds explicit prospective blocker reasons without weakening the qualification gates."
+    },
+    {
+      "id": "R20",
+      "title": "Policy and NAC criteria",
+      "implementation": "partial",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "evidence": "Full literal condition inspection (#840), 11 occurrences in nine sampled contexts",
+      "remaining": "Qualify supported operators, criteria and explicit operational evidence without inferred outcomes.",
+      "original": "Extend supported policy and NAC criteria and explicit operational evidence. #840 inspects all captured criterion occurrences, including non-tag attributes, malformed groups and additional fields. Boolean/operator semantics and authoritative operational outcomes remain unqualified. Customer offline acceptance: nine NAC condition contexts, eleven literal criterion occurrences, zero truncated contexts. No actual rule-selection, Boolean/operator or authorization outcome verified."
+    },
+    {
+      "id": "R21",
+      "title": "Professional exports and usability",
+      "implementation": "delivered",
+      "gates": [
+        "G10"
+      ],
+      "evidence": "Printable report and five-sheet XLSX generated on actual customer capture; 86 module rows and reconciled totals (#841, #844, #848)",
+      "remaining": "Operator usability acceptance of the actual report and workbook, not another automated rerun.",
+      "original": "Extend professional exports and customer-snapshot usability acceptance. #841 adds named-adapter totals to printable customer assessment and per-module accounting to Excel. #844 adds bounded offline customer-report rendering and worksheet accounting verification, plus aggregate acceptance of the other four workbench areas. Actual customer-snapshot execution and user usability remain separate acceptance gates. Run python -m aruba_central.workbench_sprint_acceptance against the existing private saved capture; no new Central requests are needed for this offline check. Customer-snapshot programmatic acceptance on 2026-11-30 passed: printable report and five-sheet XLSX generated, 86 module rows, worksheet totals reconciled, unchanged capture, zero Central API requests and mutations. Actual operator usability remains unverified; no repeat of the same offline report is required."
+    },
+    {
+      "id": "R22",
+      "title": "Migration mappings and policy enforcement",
+      "implementation": "partial",
+      "gates": [
+        "G03",
+        "G06",
+        "G07"
+      ],
+      "evidence": "Read-only migration mappings and exact policy predicate evidence",
+      "remaining": "Additional mappings, actual attachment/enforcement, address-group semantics and authoritative authorization.",
+      "original": "Qualify additional migration mappings, actual policy attachment/enforcement, address-group predicate semantics and authorization outcomes with authoritative evidence."
+    },
+    {
+      "id": "R23",
+      "title": "Isolated lab execution",
+      "implementation": "external",
+      "gates": [
+        "G06"
+      ],
+      "evidence": "Restricted VLAN adapter and simulator tests; owner has no isolated lab",
+      "remaining": "Real isolated execution and rollback qualification before any production changes.",
+      "original": "Isolated lab execution and rollback qualification; production changes remain unauthorized."
+    },
+    {
+      "id": "R24",
+      "title": "Live adapter acceptance",
+      "implementation": "partial",
+      "gates": [
+        "G01",
+        "G08",
+        "G09"
+      ],
+      "evidence": "Targeted switch/client/migration workflows exercised; incomplete counts and identity remain",
+      "remaining": "Actual tenant response/count acceptance of all added live adapters.",
+      "original": "Qualify all added live adapters against actual tenant responses and counts."
+    },
+    {
+      "id": "R25",
+      "title": "Rule selection and enforcement",
+      "implementation": "external",
+      "gates": [
+        "G07"
+      ],
+      "evidence": "Client event metadata and extra attributes; no actual matched rule established",
+      "remaining": "Authoritative rule selection, authorization result and policy attachment/enforcement contract.",
+      "original": "Obtain authoritative rule-selection and authorization outcome evidence from supported Central contracts; complete policy attachment and enforcement semantics."
+    },
+    {
+      "id": "R26",
+      "title": "Direct source Library migration",
+      "implementation": "partial",
+      "gates": [
+        "G06",
+        "G03"
+      ],
+      "evidence": "Read-only direct-source readiness; VLAN lab adapter limited to supported cases",
+      "remaining": "Implement and qualify direct source-scope Library and additional family-specific mutation/inverse operations in isolated lab.",
+      "original": "Qualify direct source-scope Library migration and additional family-specific mutation/rollback adapters in an isolated lab."
+    },
+    {
+      "id": "R27",
+      "title": "Same-scope coexistence",
+      "implementation": "external",
+      "gates": [
+        "G06",
+        "G03"
+      ],
+      "evidence": "Simulation and guarded recovery tests only",
+      "remaining": "Actual local/shared coexistence and safe migration order in isolated lab.",
+      "original": "Qualify actual same-scope local/shared coexistence and safe migration ordering in an isolated lab."
+    },
+    {
+      "id": "R28",
+      "title": "NAC decision evidence",
+      "implementation": "external",
+      "gates": [
+        "G07"
+      ],
+      "evidence": "Literal rule candidates and observed outcome attributes remain separate",
+      "remaining": "Authoritative Central decision evidence identifying actual matched rule.",
+      "original": "Qualify authoritative Central NAC authorization decision evidence; do not infer a matched rule from output attributes."
+    },
+    {
+      "id": "R29",
+      "title": "Client detail and individual evidence",
+      "implementation": "partial",
+      "gates": [
+        "G01",
+        "G07",
+        "G08"
+      ],
+      "evidence": "Scoped list and event qualified; keyed preflight five exact bodies matched",
+      "remaining": "Separately qualify direct client detail identity, individual fresh observations and authoritative NAC event/rule.",
+      "original": "Qualify direct client-detail response, individual fresh definition observations and authoritative NAC event/rule evidence separately."
+    },
+    {
+      "id": "R30",
+      "title": "Local count and operational gaps",
+      "implementation": "partial",
+      "gates": [
+        "G01",
+        "G09"
+      ],
+      "evidence": "Known empty/count and operational response gaps tracked",
+      "remaining": "Independent count/identity acceptance for local empty, LAG and deployment issue responses.",
+      "original": "Qualify count/identity evidence gaps for local empty collections, LAG monitoring and deployment issue responses independently."
+    },
+    {
+      "id": "R31",
+      "title": "Lab deployment and rollback",
+      "implementation": "external",
+      "gates": [
+        "G06"
+      ],
+      "evidence": "VLAN simulations, journal inspection and independent read-only postcheck",
+      "remaining": "Isolated live deployment and restoration evidence.",
+      "original": "Isolated lab deployment and rollback qualification."
+    }
+  ]
+}
