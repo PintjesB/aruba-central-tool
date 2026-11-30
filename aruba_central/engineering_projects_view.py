@@ -1,6 +1,6 @@
 """Private saved engineering project worklist."""
 import json
-from .engineering_projects import list_projects,project_review,compare_projects
+from .engineering_projects import list_projects,project_review,compare_projects,revision_lineage
 from .workspace_views import load,url
 from .workspace_ui import e,page,intro,table,tr,pretty,property_table
 
@@ -42,6 +42,10 @@ def projects_view(workspace,query):
         if selected is None:raise ValueError("Unknown project")
         report=project_review(workspace,selected)
         body+='<section><h2>'+e(selected["name"])+'</h2><p>'+e(pretty(report["state"]))+'</p><p style="white-space:pre-wrap">'+e(selected["note"])+'</p>'+property_table(report["validation"])
+        lineage=revision_lineage(records,identity)
+        if len(lineage["chain"])>1 or lineage["state"]!="complete":
+            body+='<h3>Revision history</h3><p class="muted">Saved lineage: '+e(pretty(lineage["state"]))+'. Each revision remains independently bound to its capture.</p>'+table(("Revision","Project","Capture"),[
+                tr(str(i),f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project=r["id"])}">{e(r["name"])}</a>',e(r["manifest"].get("snapshot","Unknown"))) for i,r in enumerate(lineage["chain"],1)])
         related=[r for r in records if r["id"]==selected.get("parent") or r.get("parent")==identity]
         if selected.get("parent") and not any(r["id"]==selected["parent"] for r in related):body+='<p class="muted">Parent project no longer available.</p>'
         if related:

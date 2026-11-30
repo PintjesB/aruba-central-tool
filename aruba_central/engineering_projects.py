@@ -88,3 +88,18 @@ def compare_projects(workspace,baseline,candidate):
     result["counts"]=dict(Counter(row["state"] for row in result["rows"]))
     result["state"]="literal_selection_comparison"
     return result
+
+
+def revision_lineage(records,identity):
+    """Trace saved parent links without trusting lineage as selection evidence."""
+    index={r["id"]:r for r in records}
+    if identity not in index:raise ValueError("Unknown project")
+    chain=[];seen=set();current=identity
+    while current:
+        if current in seen:return {"state":"cycle","chain":list(reversed(chain))}
+        if current not in index:return {"state":"missing_parent","chain":list(reversed(chain))}
+        seen.add(current)
+        record=index[current]
+        chain.append(record)
+        current=record.get("parent","")
+    return {"state":"complete","chain":list(reversed(chain))}
