@@ -59,3 +59,20 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(counts["reference_conflict_server_count_consistent_omission"],2)
         self.assertEqual(counts["reference_conflict_server_count_list_unavailable"],1)
         self.assertFalse(report["safe_to_apply"])
+
+    def test_assessment_counts_ambiguous_selector_once_and_rejects_partial_pagination(self):
+        import copy
+        data=fixture()
+        entry=data["results"]["ACCESS_SWITCH"]
+        rows=entry["modules"]["layer2-vlan"]["scope_results"]
+        row=next(r for r in rows if r["scope"]=="3")
+        row["local_view"]["count_confirmed"]=True
+        row["effective_view"]["count_confirmed"]=True
+        row["effective_view"]["pagination_status"]="request_failed"
+        base=assessment(data)["coverage"]
+        rows.append(copy.deepcopy(row))
+        result=assessment(data)["coverage"]
+        self.assertEqual(result["expected"],base["expected"])
+        self.assertEqual(result["ambiguous_views"],2)
+        self.assertEqual(result["parsed"],base["parsed"]-2)
+        self.assertEqual(result["count_confirmed"],base["count_confirmed"]-1)

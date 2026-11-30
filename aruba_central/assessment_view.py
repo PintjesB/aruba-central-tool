@@ -73,6 +73,8 @@ def assessment_view(workspace, query):
         linked("Individual profile discrepancies", "Review", "Inspect unresolved schemas and exact field differences", "assessment", mode="keyed"),
         linked("Similar exact profile identities", report["identity_collisions"]["groups"], "Inspect case or whitespace collisions without merging names", "assessment", mode="identities"),
         linked("Unparsed scope views", expected-parsed, "Collect or interpret configuration evidence", "coverage"),
+        linked("Ambiguous collection views",coverage.get("ambiguous_views",0),"Resolve duplicate scope or collection identities; included in unparsed views","coverage"),
+        linked("Individual-only identity mismatches",report["identity_collisions"].get("individual_only_groups",0),"Inspect returned names without assuming collection aliases","assessment",mode="identities",state="individual_only"),
         linked("Parsed views without confirmed count", parsed-confirmed, "Verify missing collection counts", "coverage"),
         linked("Unresolved dependency records", engineering["unresolved_references"], "Compact VLAN sets count once; individual membership evidence is retained", "advanced", workflow="references"),
         linked("Conditional NAC enforcement observations", engineering["conditional_nac_observations"], "Review potential role and VLAN consumers separately from device references", "nac"),

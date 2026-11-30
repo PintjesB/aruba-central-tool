@@ -51,3 +51,25 @@ class ConfigurationHealthTests(unittest.TestCase):
         selected = configuration_health(bundle, persona="ACCESS_SWITCH", group_by="device", device_ids={"3"})
         self.assertEqual(selected, [row for row in full if row["scope"] == "3"])
         self.assertEqual(configuration_health(bundle, group_by="device", device_ids=set()), [])
+
+    def test_duplicate_collection_and_device_scope_do_not_supply_health_evidence(self):
+        import copy
+        data=fixture()
+        entry=data["results"]["ACCESS_SWITCH"]
+        rows=entry["modules"]["layer2-vlan"]["scope_results"]
+        row=next(r for r in rows if r["scope"]=="3")
+        row["local_view"]["count_confirmed"]=True
+        row["effective_view"]["count_confirmed"]=True
+        row["effective_view"]["pagination_status"]="request_failed"
+        before=configuration_health(data,group_by="device",device_ids={"3"})[0]["counts"]
+        self.assertEqual(before["count_confirmed_views"],1)
+        rows.append(copy.deepcopy(row))
+        after=configuration_health(data,group_by="device",device_ids={"3"})[0]["counts"]
+        self.assertEqual(after["expected_views"],before["expected_views"])
+        self.assertEqual(after["ambiguous_views"],2)
+        self.assertEqual(after.get("parsed_views",0),0)
+        rows.pop()
+        entry["scopes"].append(copy.deepcopy(next(s for s in entry["scopes"] if s["id"]=="3")))
+        result=configuration_health(data,group_by="device",device_ids={"3"})[0]
+        self.assertTrue(result["scope_ambiguous"])
+        self.assertEqual(result["counts"]["ambiguous_views"],2)

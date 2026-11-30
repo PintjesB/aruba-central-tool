@@ -29,6 +29,8 @@ def report_view(workspace, query):
         tr("Divergent policy variants", str(report["variants"]["groups"]), "Distinguish intentional exceptions from inconsistent configuration.")]) + '</section>'
     body += '<section><h2>Evidence gaps and validation</h2>' + table(("Observation", "Count", "Required review"), [
         tr("Unparsed structured scope views", str(expected - parsed), "Resolve failed or unqualified reads."),
+        tr("Ambiguous structured views",str(coverage.get("ambiguous_views",0)),"Included in unparsed views; resolve duplicate scope or collection identities."),
+        tr("Individual-only name mismatches",str(report["identity_collisions"].get("individual_only_groups",0)),"Review individual responses without inferring aliases."),
         tr("Parsed views without count confirmation", str(parsed - confirmed), "Validate collection completeness."),
         tr("Unresolved references", str(engineering["unresolved_references"]), "Establish target identity and dependency visibility."),
         tr("Conditional NAC enforcement observations",str(engineering["conditional_nac_observations"]),"Review potential consumers; client authorization and device applicability are unverified."),

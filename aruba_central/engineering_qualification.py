@@ -27,7 +27,7 @@ FIELDS={
                    "both_ends","source_only","target_only","other_conflict","unknown_identity","named_target_not_observed","named_target_unqualified",
                    "reference_absent_set_source_fields","compact_membership","compact_membership_fields","compact_membership_members",
                    "compact_membership_unresolved_fields","compact_membership_absent_fields","compact_membership_conflicting_fields","unresolved_member_equivalents") + tuple("reference_absence_"+key for key in REFERENCE_SEMANTICS) + tuple("reference_conflict_"+key for key in CONFLICT_KINDS),
-    "identity_collisions":("groups","same_context_groups","linked_individual_responses","linked_same_context_responses"),
+    "identity_collisions":("groups","individual_only_groups","same_context_groups","linked_individual_responses","linked_same_context_responses"),
     "variants":("groups","explicit","groups_with_conflicts","mixed_site_groups"),
     "policy_rules":("groups","groups_with_findings","observations","groups_with_unsupported_rules","unsupported_schema_groups","unsupported_rule_occurrences","unsupported_order_occurrences",
                     "conditional_preview_groups","conditional_preview_order_verified","conditional_preview_rules",
