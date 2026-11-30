@@ -29,9 +29,10 @@ def safe_status(value):
 
 
 def view_summary(view):
+    from .standard_evidence import collection_count_qualified
     return {
         "status": safe_status(view.get("status")),
-        "count_confirmed": view.get("count_confirmed") is True or view.get("collection_count_verified") is True,
+        "count_confirmed": (collection_count_qualified(view) if view.get("status") == "list_parsed" else supplemental_count_qualified(view)),
         "profiles": len(view["profiles"]) if isinstance(view.get("profiles"), dict) else None,
         "http_error": view.get("http_error") if type(view.get("http_error")) is int and 400 <= view["http_error"] <= 599 else None,
     }
@@ -396,6 +397,92 @@ def endpoint_review_diagnostics(bundle, groups):
             "paths": records, "complete": False, "safe_to_apply": False}
 
 
+def structured_qualification_matrix(bundle):
+    """Reconcile the current named-adapter candidate matrix with saved evidence.
+
+    Expected selectors are based on captured scope inventory and current
+    adapter policy, not a claim of platform support or historical intent.
+    Export only known module/function labels and aggregate counts.
+    """
+    from .central_tool import CONFIG_MODULES, NETWORK_PERSONAS
+    from .standard_evidence import collection_count_qualified
+    from collections import defaultdict
+    kinds = {"global", "collection", "site", "group", "device"}
+    output = []
+    def classify(view):
+        if not isinstance(view, dict):
+            return "missing_view"
+        status = view.get("status")
+        error = view.get("http_error")
+        if error == 403:
+            return "forbidden"
+        if error in (400, 404, 405, 422):
+            return "selector_or_contract_rejected"
+        if status == "list_parsed":
+            if not isinstance(view.get("profiles"), dict):
+                return "schema_unqualified"
+            if collection_count_qualified(view):
+                return "counted_positive" if view["profiles"] else "counted_empty"
+            return "parsed_uncounted"
+        if status in ("empty_object", "empty_response"):
+            return "empty_unqualified"
+        if status in ("schema_unresolved", "identity_unresolved", "count_mismatch"):
+            return "schema_unqualified"
+        if status in ("request_rejected", "read_failed"):
+            return "read_failed"
+        return "unqualified"
+    for persona, entry in sorted(bundle.get("results", {}).items()):
+        if persona not in NETWORK_PERSONAS:
+            continue
+        scope_rows = defaultdict(list)
+        for scope in entry.get("scopes", []):
+            if isinstance(scope, dict) and type(scope.get("id")) in (str, int):
+                scope_rows[str(scope["id"])].append(scope)
+        captured_modules = entry.get("modules", {})
+        for module, (_, functions, device_only) in sorted(CONFIG_MODULES.items()):
+            if module == "auth-profiles" or (persona not in functions and module not in captured_modules):
+                continue
+            data = captured_modules.get(module, {})
+            observed = defaultdict(list)
+            for row in data.get("scope_results", []):
+                if isinstance(row, dict) and type(row.get("scope")) in (str, int):
+                    observed[str(row["scope"])].append(row)
+            totals = defaultdict(Counter)
+            for sid, scopes in scope_rows.items():
+                scope_kinds = {s.get("kind") for s in scopes}
+                if device_only and "device" not in scope_kinds:
+                    continue
+                kind = next(iter(scope_kinds)) if len(scope_kinds) == 1 else "other"
+                kind = kind if kind in kinds else "other"
+                for side in ("local", "effective"):
+                    counter = totals[kind, side]
+                    counter["expected"] += 1
+                    rows = observed.get(sid, [])
+                    if len(scopes) != 1 or len(rows) > 1:
+                        state = "ambiguous_selector"
+                    elif not rows:
+                        state = "missing_selector"
+                    elif rows[0].get("scope_kind") != kind or kind == "other":
+                        state = "scope_kind_unqualified"
+                    else:
+                        state = classify(rows[0].get(side + "_view"))
+                    counter[state] += 1
+            for sid, rows in observed.items():
+                if sid not in scope_rows or (device_only and not any(s.get("kind") == "device" for s in scope_rows[sid])):
+                    for side in ("local", "effective"):
+                        totals["other", side]["unexpected_observations"] += len(rows)
+            for (kind, side), counts in sorted(totals.items()):
+                output.append({"persona": persona, "module": module, "scope_kind": kind,
+                               "view": side, **dict(counts)})
+    library = (bundle.get("library") or {}).get("modules", {})
+    for module in sorted(CONFIG_MODULES):
+        state = classify(library.get(module))
+        output.append({"persona": "Library", "module": module, "scope_kind": "library",
+                       "view": "library", "expected": 1, state: 1})
+    return {"basis": "current_named_adapter_candidates_and_captured_scope_inventory",
+            "rows": output, "applicability_qualified": False, "complete": False}
+
+
 def diagnostics(bundle):
     if bundle.get("schema") != 1 or bundle.get("kind") != "configuration_audit":
         raise ValueError("Expected a configuration audit")
@@ -645,6 +732,7 @@ def diagnostics(bundle):
         "keyed_comparison_counts": [{"module": m, "view": v, "comparison": c, "reads": n}
                                     for (m, v, c), n in sorted(keyed_differences.items())],
         "scoped_status_totals": dict(scope_totals),
+        "structured_qualification_matrix": structured_qualification_matrix(bundle),
         "library_views": library_summary,
         "library_visibility": visibility,
         "keyed_read_outcomes": [{"persona": p, "module": m, "view": v, "status": s, "reads": n}
