@@ -36,3 +36,15 @@ class NACEnforcementShapeTests(unittest.TestCase):
         result=anonymous_enforcement_shape(bundle)
         self.assertEqual(result["default_shapes"]["known_attribute:ATTR_ARUBA_ROLE"],1)
         self.assertNotIn("private",json.dumps(result))
+
+    def test_live_shape_recovers_fourteen_attributes_without_qualifying_unknown_wrappers(self):
+        profiles={}
+        for p,number in (("a",3),("b",4)):
+            profiles[p]={"rule":[{"enf-profile":[{"profile-id":"private","type":"RADIUS","unknown-field":"private",
+              "radius-profile":{"defined-attr":[{"attr-name":"UNKNOWN_A","value":"private"},{"attr-name":"UNKNOWN_B","value":"private"}]}}]}
+                for _ in range(number)]}
+        result=anonymous_enforcement_shape({"nac_configuration":{"authz-policies":{"status":"list_parsed","profiles":profiles}}})
+        self.assertEqual(result["rule_shapes"]["extracted_attributes"],14)
+        self.assertEqual(result["rule_shapes"]["partial_attribute_occurrences"],7)
+        self.assertEqual(result["default_shapes"]["parser_unqualified"],2)
+        self.assertNotIn("private",json.dumps(result))

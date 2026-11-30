@@ -28,7 +28,9 @@ def key_counts(obj,known,counts,prefix):
 
 def shape(value,counts):
     counts["container:"+kind(value)]+=1
-    if value is MISSING:return
+    if value is MISSING:
+        counts["parser_unqualified"]+=1
+        return
     # Inspect both single-object and list forms without qualifying alternatives.
     profiles=value if isinstance(value,list) else [value]
     for profile in profiles:
@@ -49,9 +51,12 @@ def shape(value,counts):
                     key_counts(item,ATTRIBUTE_KEYS,counts,attr+"_field:")
                     if isinstance(item,dict):
                         name=item.get("attr-name" if attr=="defined-attr" else "custom-attr-name")
-                        if name in ("ATTR_VLAN_ID","ATTR_ARUBA_ROLE","ATTR_VLAN_NAME","ATTR_POLICY_ACTION","ATTR_REAUTH_TIMER","Aruba-User-Role"):counts["known_attribute:"+name]+=1
-    _,gaps=enforcement_attributes(value)
+                        if name in ("ATTR_SSID","ATTR_VLAN_ID","ATTR_ARUBA_ROLE","ATTR_VLAN_NAME","ATTR_POLICY_ACTION","ATTR_REAUTH_TIMER","Aruba-User-Role"):counts["known_attribute:"+name]+=1
+    attributes,gaps=enforcement_attributes(value)
     counts["parser_qualified" if not gaps else "parser_unqualified"]+=1
+    counts["extracted_attributes"]+=len(attributes)
+    counts["partial_attribute_occurrences"]+=bool(attributes and gaps)
+    counts["fully_qualified_attribute_occurrences"]+=bool(attributes and not gaps)
 
 def anonymous_enforcement_shape(bundle):
     view=nac_collection(bundle,"authz-policies")

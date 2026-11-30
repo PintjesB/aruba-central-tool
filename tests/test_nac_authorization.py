@@ -93,3 +93,24 @@ class NACAuthorizationTests(unittest.TestCase):
         self.assertEqual(rows["missing"]["state"],"not_observed")
         self.assertEqual(rows["unused"]["references"],[])
         self.assertFalse(rows["store"]["pairing_verified"])
+
+    def test_captured_wrapper_retains_observed_radius_attributes_without_claiming_complete(self):
+        profile={"profile-id":"p","type":"RADIUS","unqualified-field":"private",
+                 "radius-profile":{"defined-attr":[{"attr-name":"ATTR_VLAN_ID","value":"20"},
+                                                  {"attr-name":"ATTR_ARUBA_ROLE","value":"Guest"}]}}
+        attrs,gaps=enforcement_attributes([profile])
+        self.assertEqual(len(attrs),2)
+        self.assertTrue(gaps)
+        del profile["unqualified-field"]
+        self.assertEqual(enforcement_attributes([profile])[1],[])
+        bundle={"nac_configuration":{"authz-policies":captured({"p":{"position":1,"rule":[{"enf-profile":[profile]}]}})}}
+        policy=policy_review(bundle)["policies"][0]
+        self.assertFalse(policy["default_returned"])
+        self.assertEqual(len(policy["rules"][0]["attributes"]),2)
+        self.assertEqual(policy["rules"][0]["combined_candidate_attributes"],[])
+        self.assertTrue(policy["rules"][0]["gaps"])
+
+    def test_repeated_attribute_never_leaves_arbitrary_first_value(self):
+        attrs,gaps=enforcement_attributes(radius(("ATTR_VLAN_ID","20"),("ATTR_VLAN_ID","30"),("ATTR_VLAN_ID","40")))
+        self.assertFalse(attrs)
+        self.assertTrue(gaps)

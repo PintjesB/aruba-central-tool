@@ -62,13 +62,21 @@ def explicit_state(value):
 
 def enforcement_attributes(profiles):
     """Extract explicit RADIUS attributes; retain unsupported/ambiguous evidence."""
-    attributes, gaps = {}, []
+    attributes, gaps, repeated = {}, [], set()
     if not isinstance(profiles, list):
         return attributes, ["Enforcement profile not returned as a list"]
     for i, profile in enumerate(profiles):
-        if not isinstance(profile, dict) or set(profile) != {"radius-profile"}:
+        if not isinstance(profile, dict) or "radius-profile" not in profile:
             gaps.append(f"Profile {i+1}: unsupported enforcement structure")
             continue
+        # Retain valid RADIUS observations in captured response wrappers.
+        # Unknown sibling fields still block full enforcement qualification.
+        extras=set(profile)-{"radius-profile","profile-id","type"}
+        if extras:
+            gaps.append(f"Profile {i+1}: unsupported enforcement wrapper fields")
+        if any(k in profile and (not isinstance(profile[k],str) or not profile[k])
+               for k in ("profile-id","type")):
+            gaps.append(f"Profile {i+1}: invalid enforcement wrapper metadata")
         radius = profile["radius-profile"]
         if not isinstance(radius, dict) or set(radius) - {"defined-attr", "custom-attr"}:
             gaps.append(f"Profile {i+1}: unsupported RADIUS structure")
@@ -84,8 +92,10 @@ def enforcement_attributes(profiles):
                     gaps.append(f"Profile {i+1}: unqualified {kind} attribute")
                     continue
                 key = (kind, item[field])
-                if key in attributes:
+                if key in attributes or key in repeated:
                     gaps.append(f"Repeated {kind} attribute: {item[field]}")
+                    attributes.pop(key,None)
+                    repeated.add(key)
                 else:
                     attributes[key] = item["value"]
     return attributes, gaps
@@ -124,7 +134,8 @@ def policy_review(bundle):
         report = {"id": identity, "name": body.get("name"), "type": body.get("policy-type"),
                   "position": body.get("position"), "enabled": explicit_state(body.get("enable")),
                   "identity_stores": identity_store_refs(body, stores), "conditions": body.get("conditions"),
-                  "default_attributes": attribute_rows(defaults, {}), "default_gaps": gaps, "rules": [],
+                  "default_attributes": attribute_rows(defaults, {}), "default_gaps": gaps,
+                  "default_returned": "default-enf-profile" in body, "rules": [],
                   "rules_observed": isinstance(rules, list), "rule_order_verified": False}
         if isinstance(rules, list):
             pos = [r.get("position") if isinstance(r, dict) else None for r in rules]
@@ -143,6 +154,7 @@ def policy_review(bundle):
                 report["rules"].append({"position": rule.get("position"), "captured_index":occurrence, "enabled": explicit_state(rule.get("enable")),
                     "conditions": rule.get("conditions"), "attributes": attribute_rows({}, overrides),
                     "combined_candidate_attributes": combined, "gaps": [*gaps, *issues],
+                    "rule_attribute_gaps":issues,
                     "status": "candidate_if_rule_matches" if not gaps and not issues else "enforcement_unqualified"})
         reports.append(report)
     if order_verified:

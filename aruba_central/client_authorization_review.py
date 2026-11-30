@@ -135,28 +135,35 @@ def policy_attribute_evidence(bundle,role,vlan):
     rows=[]
     counts={"policies":len(review["policies"]),"occurrences":0,"qualified_occurrences":0,
             "unqualified_occurrences":0,"role_attribute_occurrences":0,"vlan_attribute_occurrences":0,
-            "policies_without_rule_list":0}
+            "policies_without_rule_list":0,"partial_attribute_occurrences":0,"partial_literal_matches":0}
     for p in review["policies"]:
         if not p["rules_observed"]:counts["policies_without_rule_list"]+=1
         groups=[(None,p["default_attributes"],p["default_gaps"],None)]
-        groups.extend((r["captured_index"],r["combined_candidate_attributes"],r["gaps"],r["enabled"]) for r in p["rules"])
+        groups.extend((r["captured_index"],r.get("attributes",[]) if r["gaps"] else r["combined_candidate_attributes"],r["gaps"],r["enabled"]) for r in p["rules"])
         for occurrence,attrs,gaps,enabled in groups:
             counts["occurrences"]+=1
             if gaps:
                 counts["unqualified_occurrences"]+=1
-                continue
-            counts["qualified_occurrences"]+=1
+                counts["partial_attribute_occurrences"]+=bool(attrs)
+            else:
+                counts["qualified_occurrences"]+=1
             roles={a["value"] for a in attrs if explicit_role_attribute(a)}
             vlans={a["value"] for a in attrs if a["kind"]=="defined-attr" and a["name"]=="ATTR_VLAN_ID"
                    and isinstance(a["value"],str) and parse_reference_ids(a["value"])=={a["value"]}}
-            counts["role_attribute_occurrences"]+=bool(roles)
-            counts["vlan_attribute_occurrences"]+=bool(vlans)
+            # Keep fully qualified counts distinct from partial observations.
+            if not gaps:
+                counts["role_attribute_occurrences"]+=bool(roles)
+                counts["vlan_attribute_occurrences"]+=bool(vlans)
             role_match=bool(role and roles=={role})
             vlan_match=bool(vlan and vlans=={vlan})
-            if role_match or vlan_match:rows.append({"policy_id":p["id"],"rule_index":occurrence,
-                "role_matches":role_match,"vlan_matches":vlan_match,"policy_enabled":p["enabled"],"rule_enabled":enabled})
+            if role_match or vlan_match:
+                counts["partial_literal_matches"]+=bool(gaps)
+                rows.append({"policy_id":p["id"],"rule_index":occurrence,
+                    "role_matches":role_match,"vlan_matches":vlan_match,"policy_enabled":p["enabled"],"rule_enabled":enabled,
+                    "enforcement_qualified":not gaps})
     state=("no_observed_client_attributes" if not role and not vlan else
-           "literal_candidates_observed" if rows else
+           "literal_candidates_observed" if any(r["enforcement_qualified"] for r in rows) else
+           "partial_literal_candidates_observed" if rows else
            "policy_capture_unqualified" if not review["policy_count_confirmed"] else
            "enforcement_coverage_incomplete" if counts["unqualified_occurrences"] or counts["policies_without_rule_list"] else
            "no_literal_candidate_in_captured_attributes")
