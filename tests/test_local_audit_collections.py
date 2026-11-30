@@ -32,3 +32,17 @@ class LocalAuditCollectionsTests(unittest.TestCase):
             doc=deepcopy(EXAMPLE)
             doc["rules"]=[{**doc["rules"][0],"name":"Rule"+str(i),"expected":"é"*600} for i in range(20)]
             with self.assertRaises(ValueError):save_collection(d,doc)
+
+
+    def test_saved_definition_can_be_exported_without_result_rows(self):
+        import json
+        from test_consolidation import fixture
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(fixture()))
+            identity=save_collection(d,deepcopy(EXAMPLE))
+            html=Workspace(d).assessment({"snapshot":name,"mode":"audit-collections","collection_id":identity})
+            self.assertIn("private-audit-rule-collection",html)
+            self.assertIn('id="audit-collection-file"',html)
+            self.assertIn("private-audit-collection-result",html)
