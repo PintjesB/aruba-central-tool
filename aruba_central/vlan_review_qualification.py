@@ -53,7 +53,7 @@ def candidate_requests(findings):
             continue
         options = [None] if action == "remove_override" else [
             p["scope"] for p in finding.get("placement_options", [])
-            if p.get("kind") in ("site", "group", "collection")
+            if p.get("kind") in ("site", "group", "collection", "global")
             and isinstance(p.get("scope"), str) and p["scope"].isdigit()
             and p.get("membership_status") == "exact_observed_recipient_set"
             and not p.get("additional_devices") and not p.get("unknown_membership")

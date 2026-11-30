@@ -220,7 +220,7 @@ def prepare(state, mode, sources, target=None):
     else:
         require(len(sources) >= 2, "Promotion requires repeated device-local profiles")
         kind = state["kinds"].get(target)
-        require(kind in ("site", "group", "collection") or mode == "library" and kind == "global",
+        require(kind in ("site", "group", "collection", "global"),
                 "Unsupported destination scope")
         require(all(m["complete"] for m in state["memberships"].values()), "Destination membership incomplete")
         recipients = {sid for sid, m in state["memberships"].items() if m[kind] == target}
