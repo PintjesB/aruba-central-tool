@@ -474,3 +474,10 @@ Targeted device review supports applicable WLAN, access profile and authenticati
 The policy flow analyzer reports captured inbound SVI policy references in the selected context; configured attachment is distinct from runtime enforcement. The existing anonymous qualification command is the preferred next step for live contract validation.
 
 Use `python -m aruba_central.security_flow_review --live` with the existing exact device, policy and flow selectors to perform the investigation against freshly retrieved definitions. Missing live collections never fall back to the saved snapshot. The anonymous `live_workflow_acceptance` command also includes fixed deployment issue qualification categories, without returning raw issue data.
+
+
+### Live qualification follow-up
+
+The targeted switch refresh and interface monitoring were exercised against a real tenant. The selected effective VLAN, interface, LAG, role and AAA collections returned count-qualified observations; all returned monitored interface identities correlated with the fresh configuration. Some local collections returned uncounted empty objects. LAG monitoring returned positive observations but no independently confirmed count, and configuration-health returned a device-scoped response without independently returned device identity. These are separate evidence limits, not configuration defects.
+
+The client detail request was rejected in the first run; the HTTP status was not retained by that diagnostic version. The next qualification must retain the HTTP status and distinguish selector rejection from authorization or service failure. No automatic fallback to tenant-wide client enumeration is justified. Migration preflight and isolated writes were not exercised.
