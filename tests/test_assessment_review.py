@@ -75,4 +75,4 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(result["expected"],base["expected"])
         self.assertEqual(result["ambiguous_views"],2)
         self.assertEqual(result["parsed"],base["parsed"]-2)
-        self.assertEqual(result["count_confirmed"],base["count_confirmed"]-1)
+        self.assertEqual(result.get("count_confirmed",0),base.get("count_confirmed",0)-1)

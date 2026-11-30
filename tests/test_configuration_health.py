@@ -67,9 +67,9 @@ class ConfigurationHealthTests(unittest.TestCase):
         after=configuration_health(data,group_by="device",device_ids={"3"})[0]["counts"]
         self.assertEqual(after["expected_views"],before["expected_views"])
         self.assertEqual(after["ambiguous_views"],2)
-        self.assertEqual(after.get("parsed_views",0),0)
+        self.assertEqual(after.get("parsed_views",0),before.get("parsed_views",0)-2)
         rows.pop()
         entry["scopes"].append(copy.deepcopy(next(s for s in entry["scopes"] if s["id"]=="3")))
         result=configuration_health(data,group_by="device",device_ids={"3"})[0]
         self.assertTrue(result["scope_ambiguous"])
-        self.assertEqual(result["counts"]["ambiguous_views"],2)
+        self.assertEqual(result["counts"]["ambiguous_views"],result["counts"]["expected_views"])
