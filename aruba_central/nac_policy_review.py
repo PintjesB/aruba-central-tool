@@ -4,6 +4,13 @@ from .workspace_ui import e, page, intro, table, tr, badge, property_table, pret
 from .workspace_views import list_items, url
 
 
+def role_evidence_label(target):
+    label=pretty(target["status"])
+    if target.get("enforcement_qualified") is not True:
+        return label+" (partial enforcement)"
+    return label
+
+
 def policy_context_link(root, snapshot, binding, row, default_label="Policy precondition"):
     label = context_label(row, default_label)
     if not binding:
@@ -82,7 +89,10 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
         body += '<h2>Rule context: captured #' + str(rule["captured_index"]+1) + '</h2><p>Position: ' + e(rule["position"]) + ' · Enabled: ' + e(str(rule["enabled"])) + '</p>'
         body += '<h3>Rule conditions</h3>' + property_table(rule["conditions"])
         body += '<h3>Explicit rule attributes</h3>' + attrs(rule["attributes"])
-        body += '<h3>Conditional default and rule attributes</h3>' + attrs(rule["combined_candidate_attributes"]) + list_items(rule["gaps"])
+        if rule["gaps"]:
+            body += '<p class="note">Combined enforcement unqualified. Explicit attributes above are partial observations.</p>' + list_items(rule["gaps"])
+        else:
+            body += '<h3>Conditional default and rule attributes</h3>' + attrs(rule["combined_candidate_attributes"])
     if rule is not None:
         from .nac_condition_review import condition_relationships
         comparisons=condition_relationships(authorization,focus=(identity,rule["captured_index"]))
@@ -109,7 +119,7 @@ def policy_review_view(root, snapshot, binding, picker, nav, authorization, bind
     for target in result["roles"]:
         evidence = bindings["role_enforcement"]["visibility"][target["role_identity"]]
         counts = visibility_summary(evidence["devices"])
-        rows.append(tr("Role",e(target["role_identity"]),badge(pretty(target["status"])),
+        rows.append(tr("Role",e(target["role_identity"]),badge(role_evidence_label(target)),
                        str(counts["observed"]),str(counts["absent"]),str(counts["other"])))
     body += table(("Target","Configured value","Evidence","Observed","Count-confirmed absent","Other evidence"),rows,search=True)
     joint=[r for r in bindings.get("joint_target_visibility",[]) if r["policy_id"]==identity and
