@@ -35,6 +35,8 @@ def consistency_view(workspace,query):
         for i,group in enumerate(row["variants"],1):
             source=group["devices"][0]
             content+=f'<p><a href="{url(root,"assessment",snapshot=name,mode="profile-template",source_persona=persona,source_scope=source,target_persona=persona,module=module,identity=row["identity"],cohort=cohort)}">Build field review from variant {i}</a></p>'
+        if row["other_observations"]:
+            content+='<h4>Other device observations</h4>'+table(("Scope","Definition","Collection"),[tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,module=module,scope=obs["device"],identity=row["identity"],view="all")}">{e(obs["device"])}</a>',e(pretty(obs["state"])),e(pretty(obs["collection_status"]))) for obs in row["other_observations"]])
         return content+'</details>'
     body+=table(("Identity","Literal variants","Qualified devices","Other observations","Review"),[tr(e(row["identity"]),str(len(row["variants"])),str(row["states"].get("definition_observed",0)),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items() if k!="definition_observed")),details(row)) for row in report["rows"]],search=True)
     for label,offset in (("Previous",report["offset"]-report["limit"]),("Next",report["offset"]+report["limit"])):
