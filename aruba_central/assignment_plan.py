@@ -83,6 +83,7 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
     unresolved = []
     invalid_records = 0
     seen = set()
+    variants = defaultdict(set)
     for row in (library.get("assignments") or {}).get("rows", []):
         selector = assignment_identity(row)
         if selector is None:
@@ -91,6 +92,7 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
         sid, function, resource, name = selector
         if function != persona or resource != module or (name != identity and module not in ATOMIC):
             continue
+        variants[selector].add(canonical(row))
         if selector in seen:
             continue
         seen.add(selector)
@@ -105,6 +107,7 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
             existing_unknown.update(unknown)
         for device in known:
             existing_placements[device].append({"scope": sid, "identity": name})
+    conflicting_assignments = [list(selector) for selector,bodies in sorted(variants.items()) if len(bodies)>1]
     target_rows = []
     recipient_targets = defaultdict(list)
     unknown_members = set()
@@ -163,6 +166,7 @@ def assignment_plan_preview(bundle, persona, module, identity, targets):
             "existing_same_profile_unknown": sorted(existing_unknown),
             "additional_observed_recipients": sorted(set(recipient_targets) - existing_devices),
             "unresolved_existing_placements": unresolved, "invalid_assignment_records": invalid_records,
+            "conflicting_assignment_identities": conflicting_assignments,
             "library_individual_conflict": library_conflict,
             "module_scope_support_verified": False, "assignment_completeness": False,
             "effective_behavior_verified": False, "safe_to_apply": False}
