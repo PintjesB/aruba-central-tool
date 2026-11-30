@@ -129,3 +129,21 @@ class MembershipReviewTests(unittest.TestCase):
             {"id": "10", "kind": "site", "metadata": {"id": 20, "collectionId": None}}]}
         self.assertEqual(anonymous_membership_review(bundle)["collection_membership_evidence"],
                          {"site_unresolved": 1})
+
+
+    def test_collection_parent_evidence_visible_in_workbench(self):
+        import tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        bundle = self.fixture()
+        site = next(s for s in bundle["results"]["ACCESS_SWITCH"]["scopes"] if s["kind"] == "site")
+        site.setdefault("metadata", {})["collectionId"] = None
+        for record in bundle["inventory"]:
+            record["inventory"]["siteId"] = site["metadata"].get("id", site["id"])
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            html = Workspace(directory).scopes({"snapshot": name, "mode": "membership"})
+            self.assertIn("Site collection parent evidence", html)
+            self.assertIn("Explicit null parent field", html)
+            self.assertIn("not authoritative proof of absence", html)

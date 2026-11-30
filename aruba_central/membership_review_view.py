@@ -43,6 +43,13 @@ def membership_review_view(workspace, query):
                      ("Unqualified scope comparisons", counts["count_unavailable"]+counts["scope_identity_conflict"], "Review missing or contradictory evidence")])
     if report["inventory_available"]:
         body += '<p>Unresolved inventory membership by kind: ' + e(", ".join(pretty(k)+": "+str(report["unknown_membership_by_kind"].get(k,0)) for k in kinds)) + '.</p>'
+        states = report["collection_membership_evidence"]
+        labels = {"resolved": "Resolved parent scope", "parent_field_null": "Explicit null parent field",
+                  "parent_field_missing": "Parent field missing", "parent_field_invalid": "Invalid parent field",
+                  "parent_scope_unresolved": "Parent scope unresolved", "site_unresolved": "Site unresolved"}
+        if states:
+            body += '<section><h2>Site collection parent evidence</h2><p>Counts describe captured device membership observations. Explicit null is not authoritative proof of absence and does not qualify inheritance or removal.</p>' + table(
+                ("Evidence", "Inventory devices"), [tr(e(labels[state]), str(count)) for state, count in sorted(states.items())]) + '</section>'
     else:
         body += '<p class="note">Inventory was not saved in this capture. Membership counts are unavailable, not zero.</p>'
     def number(value):
