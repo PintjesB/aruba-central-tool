@@ -56,3 +56,14 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(compare_projects(Mock(),before,record([],"other"))["state"],"different_snapshot_bindings")
         with patch("aruba_central.engineering_projects.validate_selection",side_effect=ValueError):
             self.assertEqual(compare_projects(Mock(),before,after)["state"],"selection_unverified")
+
+    def test_revision_lineage_reports_missing_parents_and_cycles(self):
+        from aruba_central.engineering_projects import revision_lineage
+        records=[{"id":"a"},{"id":"b","parent":"a"},{"id":"c","parent":"b"}]
+        report=revision_lineage(records,"c")
+        self.assertEqual(report["state"],"complete")
+        self.assertEqual([r["id"] for r in report["chain"]],["a","b","c"])
+        self.assertEqual(revision_lineage(records[1:],"c")["state"],"missing_parent")
+        records[0]["parent"]="c"
+        self.assertEqual(revision_lineage(records,"c")["state"],"cycle")
+        with self.assertRaises(ValueError):revision_lineage(records,"unknown")
