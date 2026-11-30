@@ -44,3 +44,22 @@ class ScopeTopologyTests(unittest.TestCase):
             parser=Links();parser.feed(html)
             self.assertTrue(any(q.get("mode")==["audit-rules"] and q.get("scope")==["2"] for q in parser.urls))
             self.assertTrue(any(q.get("mode")==["vlan-lifecycle"] and q.get("cohort")==["2"] for q in parser.urls))
+
+    def test_assignment_counts_distinguish_identities_and_conflicting_records(self):
+        data=fixture()
+        row={"scope-id":"2","device-function":"ACCESS_SWITCH","profile-type":"roles","profile-instance":"r"}
+        data["library"]["assignments"]={"rows":[row,dict(row),{**row,"description":"different"}]}
+        node=next(n for n in scope_topology(data,"ACCESS_SWITCH")["nodes"] if n["id"]=="2")
+        self.assertEqual(node["assignments"],3)
+        self.assertEqual(node["assignment_identities"],1)
+        self.assertEqual(node["conflicting_assignment_identities"],1)
+        data["results"]["ACCESS_SWITCH"]["scopes"].append({"id":"2","kind":"site","name":"Duplicate"})
+        report=scope_topology(data,"ACCESS_SWITCH",selected="2")
+        self.assertEqual(report["cohort"]["scope_state"],"ambiguous_scope")
+        self.assertEqual(report["cohort"]["known"],[])
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(data))
+            html=Workspace(d).scopes({"snapshot":name,"mode":"topology","persona":"ACCESS_SWITCH","selected":"2"})
+            self.assertIn("This scope ID is ambiguous",html)
+            self.assertNotIn("Audit this cohort",html)
