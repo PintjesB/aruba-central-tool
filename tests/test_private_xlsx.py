@@ -64,6 +64,10 @@ class PrivateXlsxTests(unittest.TestCase):
                 for filename in z.namelist():ET.fromstring(z.read(filename))
                 self.assertIn("Test project",z.read("xl/worksheets/sheet1.xml").decode())
                 self.assertIn("Prerequisites",z.read("xl/workbook.xml").decode())
+                self.assertIn("Transitive prerequisites",z.read("xl/workbook.xml").decode())
+                self.assertIn("Review contexts",z.read("xl/workbook.xml").decode())
+                self.assertIn("Cleanup review order",z.read("xl/worksheets/sheet2.xml").decode())
+                self.assertIn("Prerequisites truncated",z.read("xl/worksheets/sheet2.xml").decode())
 
 
     def test_consistency_workbook_preserves_evidence_and_variant_membership(self):
