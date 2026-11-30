@@ -2256,7 +2256,8 @@ def coverage_view(workspace, query):
                     for module in entry["modules"].values() for s in module["scope_results"]
                     for key in ("local", "effective") if key + "_view" in s]
     parsed = sum(v.get("status") == "list_parsed" for v in scoped_reads)
-    counted = sum(v.get("status") == "list_parsed" and v.get("count_confirmed") is True for v in scoped_reads)
+    from .standard_evidence import collection_count_qualified
+    counted = sum(collection_count_qualified(v) for v in scoped_reads)
     body = intro("Coverage", "Identify what was collected, what could be interpreted and what remains unavailable.", picker)
     body += '<section class="review-decision"><div><strong>Full configuration coverage is not verified</strong><p>Parsed responses do not prove that Central returned every setting, profile type or scope. Missing values remain unavailable.</p></div></section>'
     body += metrics([("Scoped reads parsed", f"{parsed}/{len(scoped_reads)}", f"{counted} with explicit count evidence"),
@@ -2274,6 +2275,31 @@ def coverage_view(workspace, query):
             ("Server error responses", transport.get("http_get_5xx", "Unavailable"), "HTTP 5xx"),
             ("Repeated retry sequences avoided", transport.get("custom_500_retry_sequences_suppressed", "Unavailable"), "Custom GET API only"),
         ]) + '<p class="note">Counts cover GET attempts during this audit, including failed attempts. Authentication and troubleshooting POST requests are excluded. A resumed audit counts only this run, not earlier checkpoint requests.</p></section>'
+    from .coverage_diagnostics import structured_qualification_matrix
+    matrix = structured_qualification_matrix(bundle)
+    matrix_rows = matrix["rows"]
+    totals = Counter()
+    dimensions = {"persona", "module", "scope_kind", "view"}
+    for record in matrix_rows:
+        totals.update({k: v for k, v in record.items() if k not in dimensions})
+    body += '<section id="coverage-qualification"><h2>Expected collection qualification</h2><p>Current named adapter candidates compared against captured scope inventory. Count evidence does not establish semantic completeness or device applicability.</p>' + metrics([
+        ("Expected views", totals["expected"], "Current adapter and scope candidates"),
+        ("Count-confirmed", totals["counted_positive"] + totals["counted_empty"], "Positive and empty collections"),
+        ("Parsed uncounted", totals["parsed_uncounted"], "Count not established"),
+        ("Unqualified empty", totals["empty_unqualified"], "Absence not established"),
+        ("Partial collections", totals["partial_collection"], "Initial evidence retained"),
+        ("Missing selectors or views", totals["missing_selector"] + totals["missing_view"], "Expected evidence not recorded"),
+    ])
+    batch, controls = coverage_batch(root, name, query, "qualification", matrix_rows,
+        lambda r: " ".join((r["persona"], r["module"], module_label(r["module"]), r["scope_kind"], r["view"],
+            *(pretty(k) for k, v in r.items() if k not in dimensions and k != "expected" and v))))
+    def matrix_outcomes(record):
+        return ", ".join(pretty(k) + ": " + str(v) for k, v in sorted(record.items())
+                         if k not in dimensions and k != "expected" and v)
+    body += controls + table(("Function", "Module", "Scope kind", "View", "Expected", "Observed outcomes"), [
+        tr(e(persona_label(r["persona"])), e(module_label(r["module"])), e(pretty(r["scope_kind"])),
+           e(pretty(r["view"])), str(r.get("expected", 0)), e(matrix_outcomes(r))) for r in batch], search=True)
+    body += '<p class="note">Device-only Library exclusions: ' + e(", ".join(matrix["device_only_library_exclusions"]) or "None") + '. No excluded view is treated as verified absence.</p></section>'
     gaps = collection_gap_rows(bundle)
     reason = query.get("gap_reason", "")
     reason_counts = Counter(g["reason"] for g in gaps)
