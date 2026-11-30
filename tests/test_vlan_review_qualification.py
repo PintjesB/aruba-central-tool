@@ -151,3 +151,13 @@ class VlanReviewQualificationTests(unittest.TestCase):
             self.assertIsNone(plan)
             self.assertEqual(report["status"],"saved_source_body_changed")
             write.assert_not_called()
+
+
+    def test_global_selection_remains_exact(self):
+        proposal=self.finding()
+        proposal["placement_options"][0].update(kind="global",scope="1")
+        rows,_=candidate_requests([proposal])
+        self.assertEqual(rows[0]["target"],"1")
+        proposal["placement_options"][0]["unknown_membership"]=[{"scope":"5"}]
+        rows,_=candidate_requests([proposal])
+        self.assertEqual(rows,[])
