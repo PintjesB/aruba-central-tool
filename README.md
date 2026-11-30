@@ -463,3 +463,12 @@ The targeted device review's `--operational` option additionally uses the docume
 Live qualification is the next functional milestone. Do not use production writes to test these workflows. Existing synthetic tests validate parsing, identity, evidence boundaries and review behavior, not tenant response contracts.
 
 Run `python -m aruba_central.live_workflow_acceptance --directory <workspace> --client --output <new-anonymous-report.json>` for one bounded read-only switch and client workflow diagnostic. Omit `--client` to skip the private MAC prompt. Use `--persona` and `--scope` together to select a particular switch, `--site` for optional client events, and `--preview` for an explicit existing migration selection. The default automatically selects one captured switch. Only fixed status categories and counts are exported; no full Deep capture is created. The logical GET budget is shared across the diagnostic.
+
+
+### Additional live engineering checks
+
+Use `python -m aruba_central.vlan_review_qualification --directory <workspace> --preview <selection.json> --live --library-readiness --output <new-anonymous.json>` to check a single explicit source-scope VLAN Library migration or reuse selection. The report checks exact Library/source bodies, assignment conflicts, membership, SVI protection and operational evidence. It cannot produce a write plan: local/shared coexistence and safe transition ordering require isolated lab qualification.
+
+Targeted device review supports applicable WLAN, access profile and authentication dependency families in addition to switch families. Optional `--deployment-health` retrieves the existing Central configuration-health active issue response for the exact selected device serial. Missing or ambiguous response identity never implies successful deployment.
+
+The policy flow analyzer reports captured inbound SVI policy references in the selected context; configured attachment is distinct from runtime enforcement. The existing anonymous qualification command is the preferred next step for live contract validation.
