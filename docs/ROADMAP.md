@@ -6,7 +6,7 @@ Reduce configuration duplication and unnecessary scope overrides in New Central 
 
 ## Priority 0: reliable inputs
 
-- [ ] Validate browser connection, automatic region discovery, transient credentials and read-only refresh on a real tenant.
+- [ ] Validate browser connection, automatic region discovery, transient credentials and read-only refresh on a real tenant. Prior operator browser refresh succeeded on 2026-11-26; automatic region discovery is not independently qualified. The bounded connection-test action allows verification without another full audit.
 - [ ] Qualify each module and its local, effective and Library views separately; distinguish empty, unsupported, incomplete, and forbidden responses.
 - [ ] Resolve actual device membership (site, site collection and device group), configuration authority (New versus Classic), persona and supported model/firmware.
 - [x] Device override worklist evaluates the nearest directly observed higher-scope definition in documented precedence order for selected additive families. Distinguish Global matches from prospective fallback matches; missing membership, unverified absence and unknown sources block conclusions.

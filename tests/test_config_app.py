@@ -581,3 +581,66 @@ class DashboardCaptureReuseTests(unittest.TestCase):
                     self.assertEqual(read.call_count, 3)
                     self.assertEqual(workspace.reviewed_snapshot(two.name)["tenant_name"], "Updated")
                     self.assertEqual(read.call_count, 3)
+
+    def test_browser_connection_probe_is_private_and_single_flight(self):
+        from aruba_central.config_app import credential_connection_test
+        from aruba_central.central_tool import EU_REGIONS,APIError
+        from unittest.mock import Mock,patch
+        client=Mock(base=EU_REGIONS[1],client_id="PRIVATE-ID",client_secret="PRIVATE-SECRET",token="PRIVATE-TOKEN")
+        client.get_transport_metrics.return_value={"http_get_attempts":3}
+        with patch("aruba_central.config_app.credential_client",return_value=client),patch("aruba_central.central_tool.detect_region",return_value=EU_REGIONS[1]):
+            report=credential_connection_test("id","secret","")
+        self.assertEqual(report["status"],"connected")
+        self.assertEqual(report["selection"],"automatic")
+        self.assertTrue(report["inventory_probe_qualified"])
+        self.assertTrue(report["credential_fields_cleared"])
+        self.assertEqual(report["http_get_attempts"],3)
+        self.assertFalse(report["snapshot_written"])
+        self.assertNotIn("PRIVATE",json.dumps(report))
+        self.assertIsNone(client.token)
+        with patch("aruba_central.config_app.credential_client",return_value=client),patch("aruba_central.central_tool.detect_region",side_effect=APIError("PRIVATE",403)):
+            report=credential_connection_test("id","secret","")
+        self.assertEqual(report["http_status"],403)
+        self.assertNotIn("PRIVATE",json.dumps(report))
+        with tempfile.TemporaryDirectory() as d:
+            workspace=Workspace(d)
+            workspace.connection_test_active=True
+            self.assertFalse(workspace.start_refresh(lambda:None))
+            self.assertIsNone(workspace.test_connection("id","secret",""))
+            workspace.connection_test_active=False
+            with patch("aruba_central.config_app.credential_connection_test",return_value=report):
+                self.assertEqual(workspace.test_connection("id","secret",""),report)
+            self.assertFalse(workspace.connection_test_active)
+            self.assertFalse(audit_files(Path(d)))
+
+    def test_connection_test_http_route_keeps_credentials_out_of_response(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            workspace=Workspace(d)
+            server=ThreadingHTTPServer(("127.0.0.1",0),handler_for(workspace))
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            root="/"+workspace.token+"/"
+            form=urlencode({"csrf":workspace.csrf,"client_id":"PRIVATE-ID","client_secret":"PRIVATE-SECRET","region":"",
+                            "tenant_name":"PRIVATE-LABEL","depth":"deep","checkpoint":""})
+            def request(origin):
+                conn=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=3)
+                try:
+                    conn.request("POST",root+"test-connection",body=form,headers={"Origin":origin,"Content-Type":"application/x-www-form-urlencoded"})
+                    res=conn.getresponse()
+                    return res.status,res.read()
+                finally:conn.close()
+            try:
+                report={"status":"connected","credential_fields_cleared":True}
+                with patch("aruba_central.config_app.credential_connection_test",return_value=report) as probe:
+                    self.assertEqual(request("https://example.com")[0],403)
+                    probe.assert_not_called()
+                    status,body=request(f"http://127.0.0.1:{server.server_port}")
+                    self.assertEqual(status,200)
+                    self.assertIn(b"Connection test",body)
+                    self.assertIn(b"anonymous_browser_connection_acceptance",body)
+                    self.assertNotIn(b"PRIVATE",body)
+                    probe.assert_called_once_with("PRIVATE-ID","PRIVATE-SECRET","")
+                    self.assertFalse(audit_files(Path(d)))
+            finally:
+                server.shutdown();server.server_close();thread.join()

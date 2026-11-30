@@ -107,14 +107,43 @@ def module_coverage(bundle):
     return result
 
 
-def credential_refresh(client_id, client_secret, region, *, deep_catalog=False, exhaustive_details=False, targeted_catalog=False, checkpoint_path=None, resume=False, identity_guard=None):
-    """One-shot credentials captured in a worker closure, not a workspace or file."""
-    from .central_tool import Central, EU_REGIONS, detect_region, configuration_audit, audit_progress
+def credential_client(client_id,client_secret,region):
+    from .central_tool import Central,EU_REGIONS
     if region and region not in EU_REGIONS:
         raise ValueError("Choose an official EU region")
-    if not client_id.strip() or not client_secret or len(client_id) > 1024 or len(client_secret) > 4096:
+    if not client_id.strip() or not client_secret or len(client_id)>1024 or len(client_secret)>4096:
         raise ValueError("Invalid credentials")
-    client = Central(region or EU_REGIONS[0], None, client_id, client_secret)
+    return Central(region or EU_REGIONS[0],None,client_id,client_secret)
+
+def credential_connection_test(client_id,client_secret,region):
+    """Use the same official region discovery path as refresh, without collection."""
+    from .central_tool import detect_region,APIError,EU_REGIONS
+    client=credential_client(client_id,client_secret,region)
+    report={"schema":1,"kind":"anonymous_browser_connection_acceptance",
+            "selection":"explicit" if region else "automatic","status":"unqualified",
+            "inventory_probe_qualified":False,"central_mutations":0,"snapshot_written":False,
+            "authoritative_tenant_identity_verified":False,"safe_to_apply":False}
+    try:
+        selected=detect_region(client,region or None)
+        if selected not in EU_REGIONS or client.base!=selected:raise ValueError("Region unqualified")
+        report.update(status="connected",inventory_probe_qualified=True,
+                      selected_region=urlsplit(selected).hostname.split(".")[0])
+    except APIError as exc:
+        report["status"]="http_error"
+        report["http_status"]=exc.status if type(exc.status) is int and 400<=exc.status<=599 else None
+    except (ValueError,RuntimeError,OSError):
+        report["status"]="connection_unqualified"
+    finally:
+        client.client_id=client.client_secret=client.token=None
+        report["credential_fields_cleared"]=all(getattr(client,k) is None for k in ("client_id","client_secret","token"))
+    attempts=client.get_transport_metrics().get("http_get_attempts",0)
+    report["http_get_attempts"]=attempts if type(attempts) is int and attempts>=0 else None
+    return report
+
+def credential_refresh(client_id, client_secret, region, *, deep_catalog=False, exhaustive_details=False, targeted_catalog=False, checkpoint_path=None, resume=False, identity_guard=None):
+    """One-shot credentials captured in a worker closure, not a workspace or file."""
+    from .central_tool import detect_region, configuration_audit, audit_progress
+    client=credential_client(client_id,client_secret,region)
     def run(progress=None, module_completed=None):
         try:
             audit_progress(progress, "Connection", 0, 0, "Authenticating and detecting region")
@@ -414,6 +443,7 @@ class Workspace:
         self.csrf = secrets.token_urlsafe(32)
         self.refresh = refresh
         self.lock = threading.Lock()
+        self.connection_test_active=False
         # Keep at most one reviewed snapshot per local workspace. Separate
         # this lock from progress reporting so expensive parsing never blocks
         # the collection status endpoint.
@@ -490,11 +520,20 @@ class Workspace:
                     "done": self.done, "total": self.total, "elapsed": int(elapsed),
                     "snapshot": self.snapshot, "live_module_count": len(self.live_modules)}
 
+    def test_connection(self,client_id,client_secret,region):
+        with self.lock:
+            if self.state=="running" or self.connection_test_active:return None
+            self.connection_test_active=True
+        try:
+            return credential_connection_test(client_id,client_secret,region)
+        finally:
+            with self.lock:self.connection_test_active=False
+
     def start_refresh(self, one_shot=None, *, checkpoint_path=None, tenant_name=None):
         label = tenant_label(tenant_name)
         with self.lock:
             refresh = one_shot if one_shot is not None else self.refresh
-            if refresh is None or self.state == "running":
+            if refresh is None or self.state == "running" or self.connection_test_active:
                 return False
             self.state = "running"
             self.phase = "Connection"
@@ -898,7 +937,9 @@ class Workspace:
                    f'<label>Tenant name (optional)<input name="tenant_name" type="text" maxlength="100" value="{e(name_label)}" placeholder="Customer or tenant name"></label>'
                    '<label>Collection depth<select name="depth"><option value="deep">Deep catalog (optimized individual verification)</option><option value="fast">Fast catalog (observed modules; limited discovery)</option><option value="exhaustive">Deep catalog (exhaustive individual verification)</option><option value="standard">Standard (observed functions and Global)</option></select></label>'
                    '<label>Collection recovery<select name="checkpoint">' + checkpoint_options + '</select></label>'
-                   f'<button type="submit"{disabled}>Connect and refresh</button></form>'
+                   f'<button type="submit"{disabled}>Connect and refresh</button> '
+                   f'<button type="submit" class="quiet" formaction="{root}test-connection"{disabled}>Test connection only</button></form>'
+                   '<p><small>Connection test uses the same regional inventory probe without collecting or saving a configuration snapshot.</small></p>'
                    '<p><small>Deep collection can take substantially longer on large tenants. API coverage gaps and rejected reads remain visible.</small></p>'
                    '<p><small>Resume only an interrupted collection with the same tenant, depth and inventory. Resumed evidence has mixed capture times; use a fresh collection for change verification.</small></p>'
                    '<p><small>Use a separate directory per customer. Existing captures require matching region, Global scope and overlapping device serial evidence before collecting configuration.</small></p>'
@@ -1518,7 +1559,7 @@ def handler_for(workspace):
             # form pages or privacy settings may send an opaque/null Origin;
             # permit that only with same-origin fetch metadata and a CSRF token.
             origin_ok = origin == expected or (origin in (None, "null") and fetch_site == "same-origin")
-            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection", root + "save-project", root + "delete-project", root + "port-template", root + "project-template")
+            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "test-connection", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection", root + "save-project", root + "delete-project", root + "port-template", root + "project-template")
                     or not origin_ok or fetch_site not in (None, "same-origin")):
                 self.reply("Forbidden: local session or origin check failed. Reopen the application.", 403)
                 return
@@ -1717,6 +1758,24 @@ def handler_for(workspace):
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
+                    return
+                if self.path == root + "test-connection":
+                    values.pop("depth",None)
+                    values.pop("checkpoint",None)
+                    values.pop("tenant_name",None)
+                    if set(values)!={"client_id","client_secret","region"}:raise ValueError("Invalid connection form")
+                    report=workspace.test_connection(values["client_id"][0],values["client_secret"][0],values["region"][0])
+                    values.clear()
+                    if report is None:
+                        self.reply("Connection test or refresh already running",409)
+                        return
+                    from .history_view import private_export
+                    from .workspace_ui import property_table
+                    body=intro("Connection test","Bounded read-only regional inventory probe. No configuration snapshot or credentials are saved.")
+                    body+=property_table(report)
+                    body+=private_export("anonymous_browser_connection_acceptance",report)
+                    body+=f'<p><a class="button" href="{root}">Return to workspace</a></p>'
+                    self.reply(page("Connection test",body,workspace.nav()))
                     return
                 if self.path == root + "credentials":
                     depth = values.pop("depth", ["standard"])[0]

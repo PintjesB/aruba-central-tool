@@ -527,3 +527,6 @@ Configuration sources supports an exact cohort/profile source review from the so
 ### Explicit local migration preflight selection
 
 Use `python -m aruba_central.live_plan_evidence --directory <workspace> --choose-review --keyed-profiles 5 --keyed-assignments 5 --anonymous --output <new-report.json>` to choose a supported saved proposal locally. Up to 100 sorted options are reconstructed and up to 20 eligible candidates shown; this is not an exhaustive search. Cancellation stops before Central authentication. Only anonymous counts and fixed outcomes are exported. No configuration mutations are performed.
+
+
+Use **Test connection only** on the workspace connection form to verify the selected or automatically discovered EU region through the same read-only inventory probe as refresh. This does not save a capture or authenticate the tenant identity. Credentials and token fields are cleared when the test ends. Export the anonymous connection result if troubleshooting; no customer inventory or credentials are included.
