@@ -279,8 +279,9 @@ All ten implementation PRs and the additional browser acceptance PR passed CI an
 - #706: compose validated saved audit collections without mutating originals.
 - #707: aggregate customer assessment Excel workbook.
 - #708: exact consistency evidence for unqualified and absent device contexts.
+- #709: prevent obvious credential fields and nested credential-bearing objects from entering reusable profile templates.
 - #710: standalone reusable audit definition import/export.
 - #711: collapsed literal ACL prefix evidence and private query export.
 - #712: per-profile assignment matrix window summaries.
 
-These nine PRs passed CI and merged. All observations remain subject to existing captured evidence and qualification boundaries.
+All ten implementation PRs passed CI and merged. All observations remain subject to existing captured evidence and qualification boundaries.
