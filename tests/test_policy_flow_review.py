@@ -45,3 +45,21 @@ class PolicyFlowTests(unittest.TestCase):
         choices=policy_context_choices(data,"ACCESS_SWITCH","1","policies")
         self.assertEqual(choices["identity"],[])
         self.assertEqual(choices["scope"],[])
+
+    def test_explicit_predicate_reports_independent_literal_criteria(self):
+        rule={"position":1,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_TCP",
+             "source":{"type":"ADDRESS_ROLE","role":"staff"},"destination":{"type":"ADDRESS_ANY"},
+             "ip-header":{"protocol":"IP_TCP"},"transport-fields":{"established":False,
+             "source-port":{"operator":"COMPARISON_EQ","min":100},
+             "destination-port":{"operator":"COMPARISON_EQ","min":443}}},"action":{"type":"ALLOW"}}
+        body={"name":"p","type":"POLICY_TYPE_SECURITY","security-policy":{"type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":[rule]}}
+        bundle={"results":{},"library":{"modules":{"policies":{"status":"list_parsed","profiles":{"p":body}}}}}
+        report=flow_review(bundle,"Library","","p",source_role="guest",destination_role="any",
+            protocol="IP_TCP",source_port=100,destination_port=80,established=False)
+        row=report["rows"][0]
+        self.assertEqual(row["status"],"literal_criteria_differ")
+        self.assertEqual({k for k,v in row["criteria"].items() if v=="differs"},{"source_role","destination_port"})
+        self.assertFalse(report["resultant_action_verified"])
+        with self.assertRaises(ValueError):
+            flow_review(bundle,"Library","","p",source_role="guest",destination_role="any",
+                protocol="IP_UDP",source_port=100,destination_port=80,established=False)
