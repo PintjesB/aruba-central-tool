@@ -134,3 +134,11 @@ def consistency_xlsx(snapshot,persona,module,report,*,cohort="",keyword=""):
                      ("Variant membership",["Identity","Variant","Device scope"],variants),
                      ("Profile evidence",["Identity","Evidence state","Observations"],states),
                      ("Collection coverage",["Collection state","Devices"],sorted(report["coverage"].items()))])
+
+
+def customer_assessment_xlsx(report):
+    coverage=report["coverage"];actions=report["actions"];engineering=report["engineering"]
+    expected,parsed,confirmed=(coverage.get(k,0) for k in ("expected","parsed","count_confirmed"))
+    return workbook([("Overview",["Metric","Value"],[["Capture",report.get("captured_at")],["Device/function pairs",report["device_function_pairs"]],["Expected structured scope views",expected],["Parsed views",parsed],["Count-confirmed views",confirmed],["Mixed capture times",str(bool((report.get("checkpoint") or {}).get("mixed_capture_times")))],["Interpretation","Aggregate captured review only; counts overlap and do not establish deployment readiness"]]),
+                     ("Optimization",["Opportunity","Observed groups"],[["Matching local overrides",actions.get("remove_override",0)],["Repeated local profiles",actions.get("promote_local",0)],["Matching Library profiles",actions.get("reuse_library",0)],["Duplicate Library definitions",engineering["duplicate_groups"]],["Repeated port settings",engineering["repeated_port_groups"]],["Divergent policy variants",report["variants"]["groups"]]]),
+                     ("Evidence gaps",["Observation","Count"],[["Unparsed structured scope views",expected-parsed],["Parsed without count confirmation",parsed-confirmed],["Unresolved references",engineering["unresolved_references"]],["Conditional NAC observations",engineering["conditional_nac_observations"]],["Similar exact identity groups",report["identity_collisions"]["groups"]],["Contradictory policy bodies",report["policy_rules"]["individual_conflict_groups"]],["Unresolved assignment scopes",report["assignments"]["unknown_scopes"]],["Unsupported policy groups",report["policy_rules"]["groups_with_unsupported_rules"]]])])
