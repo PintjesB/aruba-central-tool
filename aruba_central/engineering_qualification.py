@@ -86,6 +86,8 @@ def engineering_qualification(bundle, *, include_reference_patterns=False):
               "explicit_predicate_qualification":report.get("explicit_predicate_qualification",{}),
               "literal_exclusion_qualification":report.get("literal_exclusion_qualification",{})}
     if include_reference_patterns:
+        from .module_contract_register import module_reference_evidence
+        result["module_reference_evidence"] = module_reference_evidence(engineering["references"])
         result["policy_predicate_patterns"] = report["policy_predicate_patterns"]
         result["reference_identity_patterns"] = reference_identity_patterns(engineering["references"])
         result["named_reference_gaps"] = named_reference_gaps(engineering["references"])

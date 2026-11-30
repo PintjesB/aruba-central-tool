@@ -2320,6 +2320,20 @@ def coverage_view(workspace, query):
         tr(e(r["module"]),e(r["identity_field"]),e(r["documented_keyed_identity"] or "Not qualified"),
            e(pretty(r["inheritance_review_mode"])),e(side_summary(r,"local")),
            e(side_summary(r,"effective")),e(side_summary(r,"library"))) for r in batch], search=True)+'</section>'
+    body += '<section id="coverage-module-references"><h2>Named module reference evidence</h2><p>Existing graph records by source family and captured view; compact VLAN member records count once. Counts describe references, not deployment or complete dependency coverage.</p>'
+    if query.get("coverage_table") == "module-references":
+        from .module_contract_register import module_reference_evidence
+        reference_rows = module_reference_evidence(workspace.advanced_snapshot(bundle)["references"])["rows"]
+        batch, controls = coverage_batch(root,name,query,"module-references",reference_rows,
+            lambda r: " ".join((r["module"],r["view"],*(pretty(k) for k,v in r.items() if k not in ("module","view") and v))))
+        body += controls + table(("Module","Source view","Graph records","Observed or definition","Not observed","Unresolved","Conflicting","Compact member records"),[
+            tr(e(r["module"]),e(pretty(r["view"])),str(r["records"]),
+               str(r.get("observed",0)+r.get("definition_observed",0)),str(r.get("not_observed",0)),
+               str(r.get("unresolved",0)),str(r.get("conflicting_observation",0)),str(r.get("compact_member_records",0)))
+            for r in batch],search=True)
+    else:
+        body += f'<p><a class="button" href="{url(root,"coverage",snapshot=name,coverage_table="module-references")}#coverage-module-references">Open module reference evidence</a> (compute graph only when requested)</p>'
+    body += '</section>'
     from .qualification_gaps import unavailable_evidence_register
     unavailable = unavailable_evidence_register()["entries"]
     body += '<section id="coverage-unavailable"><h2>Known unavailable evidence</h2><p>Maintained Central-only qualification backlog, separate from this snapshot. Entries describe known source limitations and required evidence, not exhaustive platform support.</p>' + table(
