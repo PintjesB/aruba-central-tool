@@ -252,3 +252,21 @@ All ten implementation PRs passed PR CI and merged. Cross-capture audit comparis
 - #689: typed field comparison between qualified consistency variants.
 
 All ten changes passed PR CI and merged. Configuration consistency is literal body comparison, not an approved standard or behavioral simulation. Template reuse requires fresh review of the selected context; no production writes are authorized.
+
+### Profile field review sprint
+
+- #691: reusable literal profile-field audit templates across captured configuration families.
+- #692: retain unparsed device contexts in exact profile audits.
+- #693: literal ACL destination coverage partition and family mismatch disclosure.
+- #694: native private configuration consistency workbook.
+- #695: bounded qualified visible-port bulk selection.
+- #696: directional historical audit outcome comparisons.
+- #698: explicit captured profile-field path picker.
+
+- #699: exact consistency variant to reusable field review navigation.
+- #700: prioritize audit differences and correctly count missing required fields.
+
+- #697: NAC condition differences worklist with exact rule occurrence links.
+- #701: expanded desktop/mobile and light/dark browser acceptance for planning and profile review workbenches.
+
+All ten implementation PRs and the additional browser acceptance PR passed CI and merged. All capabilities remain offline and review-only; literal comparisons do not qualify behavior or deployment.

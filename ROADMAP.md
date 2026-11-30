@@ -224,3 +224,15 @@ These items establish offline review capabilities only. Reusable cross-customer 
 - [x] Summarize literal ACL destination coverage, preserving overlapping actions and unknown enforcement semantics.
 
 Cross-customer template portability, full prospective semantics, live tenant acceptance and deployment qualification remain open.
+
+### Profile field review acceptance
+
+- [x] Build reusable literal field audit templates from qualified Library or captured effective profiles using explicitly chosen paths and target cohorts.
+- [x] Preserve unavailable exact audit contexts and direction of comparable outcome transitions; prioritize audit differences and count missing required fields correctly.
+- [x] Link qualified consistency variants directly to field review templates.
+- [x] Review NAC candidate attribute differences for identical literal conditions.
+- [x] Qualify new profile and planning workbenches at desktop/mobile widths in both themes with synthetic evidence.
+- [x] Partition literal ACL destination coverage without inferring enforcement.
+- [x] Export bounded consistency evidence and support visible qualified port bulk selection.
+
+Cross-customer selector portability, live operational validation, full prospective simulation and write/rollback qualification remain open.
