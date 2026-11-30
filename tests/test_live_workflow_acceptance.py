@@ -37,3 +37,12 @@ class WorkflowAcceptanceTests(unittest.TestCase):
             "scoped_lookup":{"status":"exact_client_observed","http_status":200,"pages":1,"rows_examined":2,"raw":"PRIVATE"}})
         self.assertEqual(result["scoped_lookup"]["rows_examined"],2)
         self.assertNotIn("PRIVATE",json.dumps(result))
+
+
+    def test_picker_failure_retains_anonymous_shape_counts(self):
+        result=anonymous_client({"monitoring":{"status":"scoped_no_selectable_clients","fields":{}},
+            "scoped_lookup":{"status":"scoped_no_selectable_clients","http_status":200,"pages":1,"rows_examined":11,
+                             "mac_field_rows":0,"valid_mac_rows":0,"selectable_clients":0,"raw":"PRIVATE"}})
+        self.assertEqual(result["scoped_lookup"]["rows_examined"],11)
+        self.assertEqual(result["scoped_lookup"]["valid_mac_rows"],0)
+        self.assertNotIn("PRIVATE",json.dumps(result))

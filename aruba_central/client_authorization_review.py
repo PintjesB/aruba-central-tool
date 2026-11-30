@@ -4,7 +4,7 @@ Vendor contracts:
 https://developer.arubanetworks.com/new-central/reference/getclientdetails
 https://developer.arubanetworks.com/new-central/reference/listunifiedclients
 https://developer.arubanetworks.com/new-central/reference/eventlistv1
-No client enumeration, writes, inferred authentication decision or raw event payload export.
+No tenant-wide client enumeration, writes, inferred authentication decision or raw event payload export.
 """
 import argparse,getpass,os
 from datetime import datetime,timedelta,timezone
@@ -50,7 +50,7 @@ def read_client_details(client,normalized):
     raise AssertionError("Unreachable selector state")
 
 
-def scoped_client_lookup(client,normalized,*,site=None,serial=None,max_pages=5):
+def scoped_client_lookup(client,normalized,*,site=None,serial=None,max_pages=5,choose=None):
     """Documented scoped list, retain only the exact selected MAC.
 
     No undocumented MAC filter, no tenant-wide query, no absence inference
@@ -58,14 +58,15 @@ def scoped_client_lookup(client,normalized,*,site=None,serial=None,max_pages=5):
     """
     if bool(site)==bool(serial) or type(max_pages) is not int or not 1<=max_pages<=5:
         raise ValueError("Select exactly one site or device for scoped lookup")
-    if normalized_mac(normalized)!=normalized or len(normalized)!=12:
+    if choose is None and (not isinstance(normalized,str) or normalized_mac(normalized)!=normalized or len(normalized)!=12):
         raise ValueError("Invalid MAC")
+    if choose is not None and normalized is not None:raise ValueError("Select a MAC or use the local picker")
     if site and (not isinstance(site,str) or not site.isascii() or not site.isdigit()):raise ValueError("Invalid site selector")
     if serial and health_serial({"serialNumber":serial})!=serial:raise ValueError("Invalid device selector")
     selector={"site-id":site} if site else {"serial-number":serial}
     result={"status":"scoped_lookup_unqualified","fields":{},"pages":0,
-            "rows_examined":0,"http_status":None,"complete":False}
-    cursor="1";seen=set();matches=[]
+            "rows_examined":0,"http_status":None,"complete":False,"mac_field_rows":0,"valid_mac_rows":0,"selectable_clients":0}
+    cursor="1";seen=set();matches=[];candidates={};seen_macs=set();duplicate=set()
     for _ in range(max_pages):
         try:payload=client.get("/network-monitoring/v1/clients",**selector,limit=100,next=cursor,
                                filter="status eq 'Connected'",sort="macAddress asc")
@@ -79,13 +80,32 @@ def scoped_client_lookup(client,normalized,*,site=None,serial=None,max_pages=5):
         rows=lists[0]
         result["rows_examined"]+=len(rows)
         for row in rows:
-            if normalized_mac(row.get("macAddress"))==normalized:
+            mac=normalized_mac(row.get("macAddress"))
+            result["mac_field_rows"]+=int("macAddress" in row)
+            result["valid_mac_rows"]+=int(mac is not None)
+            if choose is not None and mac is not None:
+                if mac in seen_macs:duplicate.add(mac)
+                seen_macs.add(mac)
+                if not serial or row.get("connectedDeviceSerial") in (None,"",serial):
+                    candidates[mac]={"mac":mac,"name":row.get("clientName") if isinstance(row.get("clientName"),str) else "",
+                                     "fields":observed_client(row,mac)["fields"]}
+                continue
+            if mac is not None and mac==normalized:
                 if serial and row.get("connectedDeviceSerial") not in (None,"",serial):
                     return {**result,"status":"scoped_lookup_device_conflict"}
                 matches.append(observed_client(row,normalized)["fields"])
         if len(matches)>1:return {**result,"status":"scoped_lookup_ambiguous"}
         next_cursor=payload.get("next")
         if next_cursor in (None,""):
+            if choose is not None:
+                choices=[v for k,v in sorted(candidates.items()) if k not in duplicate]
+                result["selectable_clients"]=len(choices)
+                if not choices:return {**result,"status":"scoped_no_selectable_clients"}
+                selected=choose(tuple({"mac":v["mac"],"name":v["name"]} for v in choices))
+                if type(selected) is not int or not 0<=selected<len(choices):
+                    return {**result,"status":"scoped_selection_cancelled"}
+                chosen=choices[selected]
+                return {**result,"status":"exact_client_observed","fields":chosen["fields"],"selected_mac":chosen["mac"]}
             if len(matches)==1:return {**result,"status":"exact_client_observed","fields":matches[0]}
             return {**result,"status":"scoped_client_not_observed"}
         if type(next_cursor) not in (str,int) or not str(next_cursor).isascii() or not str(next_cursor).isdigit() or int(next_cursor)<=int(cursor) or str(next_cursor) in seen:return result
@@ -165,16 +185,32 @@ def fresh_client_context(client,bundle,current,context,fields,vid,*,budget=100):
             "wlan":exact("wlan-ssids",fields.get("wlanName")),"refresh":refresh,
             "authorization_decision_verified":False}
 
-def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False,lookup_scope=None):
+def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False,lookup_scope=None,choose_client=None):
     normalized=normalized_mac(mac)
-    if normalized is None:raise ValueError("Enter exactly one MAC address")
+    if choose_client is None and normalized is None:raise ValueError("Enter exactly one MAC address")
+    if choose_client is not None and (mac is not None or lookup_scope is None):raise ValueError("Picker requires one selected device")
     if client.base!=bundle["region"]:raise ValueError("Region mismatch")
-    selector=":".join(normalized[i:i+2] for i in range(0,12,2))
+    selector=":".join(normalized[i:i+2] for i in range(0,12,2)) if normalized else None
     current=discover(client,bundle)
     report={"schema":1,"kind":"private_client_authorization_review","mac":selector,
             "captured_at":datetime.now(timezone.utc).isoformat(),"configuration_capture_time":bundle.get("captured_at"),
             "central_mutations":0,"authorization_decision_verified":False,"same_tenant_authoritative":False}
-    report["monitoring"]=read_client_details(client,normalized)
+    if choose_client is not None:
+        from .targeted_device_review import target_scope
+        persona,sid=lookup_scope
+        _,saved_serial=target_scope(bundle["results"],persona,sid)
+        _,live_serial=target_scope(current,persona,sid)
+        if saved_serial!=live_serial:raise ValueError("Lookup device identity changed")
+        selected=scoped_client_lookup(client,None,serial=live_serial,choose=choose_client)
+        report["scoped_lookup"]={k:v for k,v in selected.items() if k not in ("fields","selected_mac")}
+        report["monitoring"]={"status":selected["status"],"fields":selected["fields"],"source":"scoped_list","attempts":[]}
+        if selected["status"]!="exact_client_observed":
+            return report
+        normalized=selected["selected_mac"]
+        selector=":".join(normalized[i:i+2] for i in range(0,12,2))
+        report["mac"]=selector
+    else:
+        report["monitoring"]=read_client_details(client,normalized)
     # Preserve the primary not-found evidence if the alternate encoding
     # is rejected as malformed. Never bypass a later permission, throttling
     # or service failure.
@@ -184,9 +220,9 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
                       and monitoring.get("http_error") in (400,404)
                       and 404 in selector_rejections
                       and all(status in (400,404) for status in selector_rejections))
-    if lookup_scope is not None:
+    if lookup_scope is not None and choose_client is None:
         report["scoped_lookup"]={"status":"not_needed" if monitoring["status"]=="exact_client_observed" else "detail_failure_not_eligible"}
-    if lookup_scope is not None and fallback_allowed:
+    if lookup_scope is not None and choose_client is None and fallback_allowed:
         persona,sid=lookup_scope
         from .targeted_device_review import target_scope
         _,saved_serial=target_scope(bundle["results"],persona,sid)
