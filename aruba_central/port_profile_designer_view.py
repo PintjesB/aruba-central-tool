@@ -40,11 +40,25 @@ def port_designer_view(workspace,query):
     if device:
         found=port_choices(bundle,persona,device,keyword=keyword)
         body+='<p>'+e(pretty(found["collection_state"]))+' · '+str(found["total"])+' matching captured ports</p>'+table(("Port","Evidence","Select"),[tr(e(row["identity"]),e(pretty(row["state"])),f'<button type="button" data-add-port="{e(device+":"+row["identity"])}">Add port</button>' if row["state"]=="definition_observed" else "Review required") for row in found["rows"]])
+        if any(row["state"]=="definition_observed" for row in found["rows"]):body+='<p><button type="button" id="add-visible-ports">Add visible qualified ports</button> <span id="port-selection-status" role="status"></span></p>'
         if found["truncated"]:body+='<p class="note">Refine the search to view remaining captured ports.</p>'
     body+="""<script>
     (()=>{
     const designForm=document.getElementById('port-design-form'), searchForm=document.getElementById('port-search-form');
-    document.querySelectorAll('[data-add-port]').forEach(button=>button.addEventListener('click',()=>{const input=designForm.elements.ports;const rows=input.value.split(/\\r?\\n/).filter(Boolean);if(!rows.includes(button.dataset.addPort)){rows.push(button.dataset.addPort);input.value=rows.join('\\n');}button.textContent='Added';}));
+    const candidates=Array.from(document.querySelectorAll('[data-add-port]'));
+    function addPorts(buttons){
+      const input=designForm.elements.ports;
+      const rows=input.value.split(/\\r?\\n/).map(row=>row.trim()).filter(Boolean);
+      const next=Array.from(new Set([...rows,...buttons.map(button=>button.dataset.addPort)]));
+      const status=document.getElementById('port-selection-status');
+      if(next.length>50||next.join('\\n').length>4096){if(status)status.textContent='Selection exceeds 50 ports or 4096 characters. Refine the selection.';return;}
+      input.value=next.join('\\n');
+      buttons.forEach(button=>button.textContent='Added');
+      if(status)status.textContent=next.length+' selected ports';
+    }
+    candidates.forEach(button=>button.addEventListener('click',()=>addPorts([button])));
+    const bulk=document.getElementById('add-visible-ports');
+    if(bulk)bulk.addEventListener('click',()=>addPorts(candidates));
     searchForm.addEventListener('submit',()=>{searchForm.elements.ports.value=designForm.elements.ports.value;searchForm.elements.fields.value=designForm.elements.fields.value;searchForm.elements.template.value=designForm.elements.template.value;});
     })();
     </script>"""
