@@ -115,8 +115,9 @@ def main():
     if args.output.exists() or args.output.is_symlink():
         parser.error("Output already exists; choose a new filename")
     try:
-        payload = json.loads(args.preview.read_text(encoding="utf-8"))
-        report = verify_plan(Workspace(args.directory), payload["selection_manifest"], args.after,
+        from .plan_preflight import load_private_manifest
+        manifest = load_private_manifest(args.preview)
+        report = verify_plan(Workspace(args.directory), manifest, args.after,
                              confirmed=args.confirm_same_tenant)
         write_private(args.output, report)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

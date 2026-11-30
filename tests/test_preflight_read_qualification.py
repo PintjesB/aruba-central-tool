@@ -17,3 +17,30 @@ class PreflightReadQualificationTests(unittest.TestCase):
         self.assertEqual(row["before"]["profiles"]["20"]["individual_qualification"]["http_error"],403)
         self.assertEqual(row["after"]["profiles"]["20"]["individual_qualification"]["http_error"],404)
         self.assertTrue(any(r["after"].get("collection_qualification",{}).get("rejected_rows")==1 for r in changes))
+
+
+    def test_literal_scope_metadata_presence_and_platform_drift(self):
+        before=fixture()
+        after=deepcopy(before)
+        after["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"collectionId":None,"firmwareVersion":"new"}
+        changes=compare_profile_evidence(before,after,"ACCESS_SWITCH","layer2-vlan","20",False)
+        row=next(r for r in changes if r["scope"]=="3" and r["view"]=="scope")
+        self.assertNotIn("collectionId",row["before"]["membership"])
+        self.assertIsNone(row["after"]["membership"]["collectionId"])
+        self.assertEqual(row["after"]["membership"]["firmwareVersion"],"new")
+
+    def test_private_cli_manifest_accepts_standalone_and_wrapped_selection(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from aruba_central.plan_preflight import load_private_manifest
+        manifest={"schema":1,"kind":"consolidation_selection","snapshot":"capture",
+                  "snapshot_binding":"binding","selections":[{"id":"a","destination":None}]}
+        with tempfile.TemporaryDirectory() as directory:
+            p=Path(directory)/"preview.json"
+            for payload in (manifest,{"selection_manifest":manifest,"untrusted_results":{"safe_to_apply":True}}):
+                p.write_text(json.dumps(payload),encoding="utf-8-sig")
+                self.assertEqual(load_private_manifest(p),manifest)
+            p.write_text("{}")
+            with self.assertRaises(ValueError):
+                load_private_manifest(p)

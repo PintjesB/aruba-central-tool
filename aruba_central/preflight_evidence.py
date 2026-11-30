@@ -44,7 +44,9 @@ def profile_evidence(bundle, persona, module, identity, library_destination):
         for scope in entry.get("scopes",[]):
             scopes[str(scope["id"])].append({"kind":scope["kind"],
                 "serial":health_serial(scope.get("metadata")) if scope["kind"]=="device" else None,
-                "membership": {key:(scope.get("metadata") or {}).get(key) for key in ("id","siteId","deviceGroupId","collectionId")}})
+                "membership": {key:(scope.get("metadata") or {})[key] for key in
+                    ("id","siteId","deviceGroupId","collectionId","deviceFunction","model","firmwareVersion","isProvisioned","deployment")
+                    if key in (scope.get("metadata") or {})}})
         for sid,scope_observations in scopes.items():
             rows = views.get(sid,[])
             result[function,sid,"scope"] = (scope_observations[0] if len(scope_observations)==1 else
