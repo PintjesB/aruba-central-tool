@@ -12,7 +12,9 @@ from .review_dispositions import snapshot_binding
 from .optimization_dependencies import attach_dependency_review
 from .bulk_review import source_recipient_evidence, source_recipient_index
 
-ACTIONS = {"remove_override", "promote_local", "reuse_library"}
+from .consolidation import PREVIEW_ACTIONS
+
+ACTIONS = PREVIEW_ACTIONS
 
 
 def validate_selection(workspace, manifest):

@@ -243,7 +243,7 @@ def anonymous_blocked(stage, exc):
     if isinstance(exc,PreflightBlocked) and isinstance(exc.selection_counts,dict):
         output["selection_counts"]={k:v for k,v in exc.selection_counts.items()
             if k in ("review_candidates","reconstruction_blocked","uncertain_recipients","unsupported_family",
-                     "unsupported_action","blocked_destination","unbounded_families","eligible_candidates",
+                     "unsupported_action","blocked_destination","unbounded_families","eligible_candidates","preview_blocked",
                      "action_default_review","action_conflict","action_create_library","action_unassigned_library","action_other")
             and type(v) is int and v>=0}
     return output
@@ -269,7 +269,7 @@ def automatic_vlan_preflight_selection(directory,snapshot=None,*,any_family=Fals
     options=[]
     for proposal in workspace.consolidation_snapshot(bundle):
         module=proposal.get("module")
-        if (not any_family and module!="layer2-vlan") or proposal.get("preview_selectable") is not True:
+        if not any_family and module!="layer2-vlan":
             continue
         counts["review_candidates"]+=1
         persona=proposal.get("persona")
@@ -288,6 +288,9 @@ def automatic_vlan_preflight_selection(directory,snapshot=None,*,any_family=Fals
         else:
             counts["unsupported_action"]+=1
             counts["action_"+(action if action in ("default_review","conflict","create_library","unassigned_library") else "other")]+=1
+            continue
+        if proposal.get("preview_selectable") is not True:
+            counts["preview_blocked"]+=1
             continue
         blocked={p["destination"] for p in proposal.get("blocked_destinations",[])}
         for target in dict.fromkeys(destinations):
