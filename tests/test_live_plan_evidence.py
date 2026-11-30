@@ -72,3 +72,17 @@ class LivePlanEvidenceTests(unittest.TestCase):
         a={"status":"list_parsed","count_confirmed":True,"profiles":{"x":{"name":"x","@":{"aruba-annotation:is_default":True}}}}
         b={"status":"list_parsed","count_confirmed":True,"profiles":{"x":{"name":"x","@":{"aruba-annotation:is_default":False}}}}
         self.assertEqual(compare_read(a,b),"observed_drift")
+
+
+    def test_anonymous_migration_acceptance_never_exports_selections_or_bodies(self):
+        import json
+        from aruba_central.live_plan_evidence import anonymous_preflight
+        report={"status":"review_required","counts":{"observed_drift":1},"assignment_state":"collection_unqualified",
+                "get_attempts":12,"budget_exhausted":False,"selection_manifest":{"id":"PRIVATE"},
+                "observations":[{"persona":"PRIVATE","scope":"PRIVATE","module":"PRIVATE","fresh":{"profiles":{"PRIVATE":{}}}}]}
+        result=anonymous_preflight(report)
+        self.assertEqual(result["counts"]["observed_drift"],1)
+        self.assertEqual(result["configuration_families"],1)
+        self.assertEqual(result["scope_pairs"],1)
+        self.assertFalse(result["safe_to_apply"])
+        self.assertNotIn("PRIVATE",json.dumps(result))
