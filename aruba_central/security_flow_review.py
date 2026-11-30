@@ -5,27 +5,16 @@ from pathlib import Path
 from .destination_review import DestinationEvidence
 from .policy_rule_review import simple_match,unsupported_security_reason,policy_schema_state
 from .policy_predicate_review import explicit_predicate
-from .policy_transport_review import port_clause
+from .policy_service_review import literal_service
 from .advanced_review import explicit_references
 from .central_tool import write_private
 
 def service_membership(body,protocol,port):
-    allowed={"name","description","protocol","ports","port-range","http-proxy","https-proxy"}
-    if not isinstance(body,dict) or set(body)-allowed or any(body.get(k,False) is not False for k in ("http-proxy","https-proxy")):
+    parsed=literal_service(body) if isinstance(body,dict) else None
+    if parsed is None:
         return "unqualified_service_shape"
-    raw=body.get("protocol")
-    proto=raw if isinstance(raw,str) else {6:"IP_TCP",17:"IP_UDP"}.get(raw) if type(raw) is int else None
-    if proto not in ("IP_TCP","IP_UDP"):return "unqualified_service_protocol"
-    if ("ports" in body)==("port-range" in body):return "unqualified_service_ports"
-    if "ports" in body:
-        ports=body["ports"]
-        if not isinstance(ports,list) or not ports or any(type(p) is not int or not 0<=p<=65535 for p in ports):return "unqualified_service_ports"
-        contains=port in ports
-    else:
-        clause=port_clause(body["port-range"])
-        if clause is None:return "unqualified_service_ports"
-        contains=clause["min"]<=port<=clause.get("max",clause["min"])
-    return "literal_service_port_match" if proto==protocol and contains else "literal_service_criteria_differ"
+    contains=any(lo<=port<=hi for lo,hi in parsed["port_ranges"])
+    return "literal_service_port_match" if parsed["protocol"]==protocol.removeprefix("IP_").lower() and contains else "literal_service_criteria_differ"
 
 def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,protocol,source_port,destination_port,established=None):
     if protocol not in ("IP_TCP","IP_UDP") or not source_role or not destination_role or any(type(p) is not int or not 0<=p<=65535 for p in (source_port,destination_port)):
