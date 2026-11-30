@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 from .central_tool import (
-    APIError, Central, CONFIG_MODULES, NETWORK_PERSONAS, discover_scopes,
+    APIError, Central, CONFIG_MODULES, NETWORK_PERSONAS, discover_scopes, discover_shared_scopes,
     health_serial, inventory, inventory_capabilities, keyed_profile_read,
     keyed_profile_contracts, read_module_view,
 )
@@ -28,8 +28,10 @@ def qualified_scopes(client, previous):
     records = inventory_capabilities(devices)
     present = {record["identity"]["persona"] for record in records}
     results = {}
-    for persona in sorted(set(previous["results"]) & present & NETWORK_PERSONAS):
-        scopes, _ = discover_scopes(client, persona, devices)
+    personas=sorted(set(previous["results"]) & present & NETWORK_PERSONAS)
+    shared=discover_shared_scopes(client) if personas else []
+    for persona in personas:
+        scopes, _ = discover_scopes(client, persona, devices, shared_scopes=shared)
         results[persona] = {"scopes": scopes}
     snapshot_identity_checks(previous, {"region": client.base, "results": results, "inventory": records})
     # Do not sample a device merely because its scope ID was reused.
