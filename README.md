@@ -429,3 +429,26 @@ The printable customer assessment also exports aggregate Excel evidence. The ACL
 Reusable profile-field templates reject obvious credential-like paths and nested credential-bearing values. This is defense in depth, not a complete secret detector.
 
 The optional existing browser benchmark also opens selected real-capture VLAN lifecycle, consistency, consolidation scenario, assignment matrix and port-picker views, together with saved projects and the aggregate customer assessment. The anonymous `workflow_checks` section records whether the expected review screen rendered, desktop/mobile overflow flags, or no qualified captured context. This is a bounded usability diagnostic, not a live Central or deployment acceptance test. Run the browser benchmark directly with `--repeat 1` to avoid repeating the full offline qualification suite.
+
+
+## Guided migration and targeted troubleshooting
+
+The following workflows are available through the existing private workspace and command-line tools. Run them locally from the repository, using an existing customer workspace. All new live reads use Central only. Outputs can contain private configuration or client identities; keep them outside the repository. Use a new output filename on each run.
+
+| Workflow | Command (run with `--help` for selectors) |
+|---|---|
+| Fresh VLAN proposal qualification and laboratory handoff | `python -m aruba_central.vlan_review_qualification` |
+| Independent post-change verification | `python -m aruba_central.vlan_change postcheck` |
+| Targeted device configuration and monitoring refresh | `python -m aruba_central.targeted_device_review` |
+| Single-client NAC troubleshooting | `python -m aruba_central.client_authorization_review` |
+| Captured effective security policy flow evidence | `python -m aruba_central.security_flow_review` or the existing Policy flow analyzer |
+
+To prepare a migration, export exactly one supported consolidation selection from the existing advisor. Supply its manifest using `--preview`, with `--live`, the existing workspace `--directory`, a new anonymous `--output`, and a separate private `--lab-plan-output`. A private plan is produced only if the selected proposal passes fresh read-only qualification. Supported handoff mappings are device-local VLAN override removal and explicitly selected site/group/collection promotion. Library and Global mappings are not inferred. The plan is laboratory-only. The existing apply command requires explicit digest approval and the lab-only gate; it is not authorized for production. Independent postcheck compares observed final configuration, inheritance, dependencies and operational evidence to the reconstructed expectation. It does not verify traffic.
+
+For a targeted refresh, select `--persona`, `--scope` and one or more `--module` values. Optional `--vlan` collects VLAN monitoring and correlates literal reported interface names with freshly observed Ethernet, LAG, port-profile and other selected-family references. The report distinguishes absent observations, unavailable collections and ambiguous interface names. No full snapshot is replaced. The logical GET budget is bounded; transport retries are separate.
+
+For NAC troubleshooting, supply `--directory` and `--output`; enter one MAC address locally when prompted. Optional `--site` and `--hours` request one bounded client-scoped event page. The report correlates returned client monitoring, exact saved registration and configured role/VLAN candidates. It does not identify the actual matched authorization rule. Live API response and event attribution qualification remain outstanding.
+
+The existing policy flow analyzer retains rule order, explicit transport predicates, captured actions and named service/group evidence. Service-port membership is a separate literal comparison; unresolved group membership, policy attachment and resultant enforcement remain unqualified.
+
+No production write, traffic equivalence, or rollback qualification follows from these workflows. Live acceptance must be conducted separately using read-only access, followed by isolated lab qualification before any production deployment is considered.
