@@ -60,3 +60,24 @@ class ProspectiveInheritanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prospective_cohort(data,"ACCESS_SWITCH","layer2-vlan","20",scopes[0]["id"])
             index.assert_not_called()
+
+    def test_atomic_singleton_review_requires_counted_cardinality_and_preserves_identity_change(self):
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"group"},{"id":"3","kind":"device","metadata":{"deviceGroupId":2}}]
+        def row(sid,name,inherited):
+            return {"scope":sid,"effective_view":{"status":"list_parsed","count_confirmed":True,
+                "profiles":{name:{"name":name,"servers":["192.0.2.1"],"@":{"aruba-annotation:inherited":inherited,"aruba-annotation:object_type":"LOCAL"}}}}}
+        current=row("3","old",True);target=row("2","new",False)
+        data={"results":{"ACCESS_SWITCH":{"scopes":scopes,"modules":{"dns":{"scope_results":[current,target]}}}}}
+        result=prospective_inheritance(data,"ACCESS_SWITCH","3","dns","old","2")
+        self.assertEqual(result["status"],"atomic_identity_changed")
+        self.assertEqual(result["candidate_identity"],"new")
+        self.assertEqual(result["setting_differences"],[])
+        self.assertFalse(result["behavior_verified"])
+        target["effective_view"]["pagination_status"]="partial"
+        result=prospective_inheritance(data,"ACCESS_SWITCH","3","dns","old","2")
+        self.assertIsNone(result["candidate"])
+        target["effective_view"].pop("pagination_status")
+        current["effective_view"]["profiles"]["second"]={"name":"second"}
+        self.assertEqual(prospective_inheritance(data,"ACCESS_SWITCH","3","dns","old","2")["status"],"atomic_device_identity_or_cardinality_unverified")
+        with self.assertRaises(ValueError):
+            prospective_inheritance(data,"ACCESS_SWITCH","3","bgp","old","2")
