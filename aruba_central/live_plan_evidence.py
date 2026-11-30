@@ -432,11 +432,11 @@ def anonymous_preflight(report):
 def anonymous_blocked(stage, exc):
     """Return useful failure diagnostics without exporting exception messages."""
     stages=("selection_load","workspace_open","selection_reconstruction","snapshot_binding",
-            "central_connection","live_preflight","snapshot_revalidation","automatic_selection")
+            "central_connection","live_preflight","snapshot_revalidation","automatic_selection","operator_selection")
     reasons=("invalid_budget_or_region","mixed_capture_baseline","selection_unbounded",
              "unknown_inventory_function","scope_identity_unqualified",
              "scope_membership_or_identity_changed","scope_selector_unqualified",
-             "no_supported_saved_candidate","automatic_selection_unqualified")
+             "no_supported_saved_candidate","automatic_selection_unqualified","operator_selection_cancelled")
     reason=exc.reason if isinstance(exc,PreflightBlocked) and exc.reason in reasons else "unqualified"
     http_status=exc.status if isinstance(exc,APIError) and type(exc.status) is int and 100<=exc.status<=599 else None
     output={"schema":1,"kind":"anonymous_live_migration_acceptance","status":"blocked",
@@ -453,7 +453,7 @@ def anonymous_blocked(stage, exc):
     return output
 
 
-def automatic_vlan_preflight_selection(directory,snapshot=None,*,any_family=False):
+def automatic_vlan_preflight_selection(directory,snapshot=None,*,any_family=False,choose=None):
     """Select one exportable, bounded configuration review proposal.
 
     Default to VLAN; optionally consider other supported families.
@@ -502,7 +502,9 @@ def automatic_vlan_preflight_selection(directory,snapshot=None,*,any_family=Fals
                 counts["blocked_destination"]+=1
                 continue
             options.append((action!="remove_override",action=="promote_local",proposal["id"],target))
-    for _,__,identity,target in sorted(options,key=lambda p:(p[0],p[1],p[2],p[3] or "")):
+    eligible=[]
+    ordered=sorted(options,key=lambda p:(p[0],p[1],p[2],p[3] or ""))
+    for _,__,identity,target in (ordered[:100] if choose is not None else ordered):
         manifest={"schema":1,"kind":"consolidation_selection","snapshot":name,
                   "snapshot_binding":binding,"selections":[{"id":identity,"destination":target}]}
         try:
@@ -525,8 +527,32 @@ def automatic_vlan_preflight_selection(directory,snapshot=None,*,any_family=Fals
             continue
         if snapshot_binding(workspace,name,bundle)!=binding:
             raise PreflightBlocked("automatic_selection_unqualified",selection_counts=dict(counts))
-        return workspace,name,bundle,binding,plan
+        if choose is None:
+            return workspace,name,bundle,binding,plan
+        eligible.append(plan)
+        if len(eligible)>=20:break
+    if eligible:
+        counts["eligible_candidates"]=len(eligible)
+        choice=choose(eligible)
+        if type(choice) is not int or not 0<=choice<len(eligible):
+            raise PreflightBlocked("operator_selection_cancelled",selection_counts=dict(counts))
+        if snapshot_binding(workspace,name,bundle)!=binding:
+            raise PreflightBlocked("automatic_selection_unqualified",selection_counts=dict(counts))
+        return workspace,name,bundle,binding,eligible[choice]
     raise PreflightBlocked("no_supported_saved_candidate",selection_counts=dict(counts))
+
+
+def local_review_picker(plans):
+    """Display private proposal labels locally; never choose on the operator\'s behalf."""
+    print("Select an exact saved proposal (read-only; maximum 20 candidates):")
+    for i,plan in enumerate(plans,1):
+        p=plan["recommendations"][0]
+        dest=p.get("selected_destination") or {}
+        print(f'{i}. {p["persona"]} / {p["module"]} / {p.get("identity","")} / {p.get("action","")} -> {dest.get("scope",dest.get("kind","existing inheritance"))}')
+    try:
+        return int(input("Number (0 cancels): ").strip())-1
+    except (ValueError,EOFError,KeyboardInterrupt):
+        return None
 
 
 def main():
@@ -536,7 +562,8 @@ def main():
     selection.add_argument("--preview",type=Path)
     selection.add_argument("--auto-vlan",action="store_true",help="Select one bounded saved VLAN candidate for anonymous read-only qualification")
     selection.add_argument("--auto-review",action="store_true",help="Select one exportable review candidate across supported configuration families")
-    parser.add_argument("--snapshot",help="Optional saved snapshot for automatic selection")
+    selection.add_argument("--choose-review",action="store_true",help="Explicitly choose one independently reconstructed saved review candidate locally")
+    parser.add_argument("--snapshot",help="Optional saved snapshot for automatic or operator selection")
     parser.add_argument("--get-budget",type=int,default=500)
     parser.add_argument("--keyed-profiles",type=int,choices=range(0,21),default=0,help="Optionally verify up to 20 exact previously observed source profile contexts")
     parser.add_argument("--keyed-assignments",type=int,choices=range(0,21),default=0,help="Optionally verify up to 20 previously observed exact selected-profile assignment identities")
@@ -547,15 +574,16 @@ def main():
     if args.anonymous and args.postcheck:parser.error("Anonymous mode qualifies preflight only")
     automatic=args.auto_vlan or args.auto_review
     if automatic and not args.anonymous:parser.error("Automatic selection requires anonymous preflight")
-    if args.snapshot and not automatic:parser.error("Snapshot selection requires automatic mode")
+    if args.choose_review and args.postcheck:parser.error("Operator selection qualifies preflight only")
+    if args.snapshot and not (automatic or args.choose_review):parser.error("Snapshot selection requires automatic or operator selection")
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
     from .config_app import Workspace
     client=None
     stage="selection_load"
     try:
-        if automatic:
-            stage="automatic_selection"
-            workspace,name,bundle,binding,plan=automatic_vlan_preflight_selection(args.directory,args.snapshot,any_family=args.auto_review)
+        if automatic or args.choose_review:
+            stage="operator_selection" if args.choose_review else "automatic_selection"
+            workspace,name,bundle,binding,plan=automatic_vlan_preflight_selection(args.directory,args.snapshot,any_family=args.auto_review or args.choose_review,choose=local_review_picker if args.choose_review else None)
         else:
             payload=json.loads(args.preview.read_text(encoding="utf-8"))
             manifest=payload.get("selection_manifest",payload)
@@ -582,7 +610,7 @@ def main():
             report["postchange_review"]=postchange_review(bundle,plan,report)
             report["status"]="postchange_evidence_collected"
         output=anonymous_preflight(report) if args.anonymous else report
-        if args.anonymous:output["selection_mode"]="automatic_review" if args.auto_review else "automatic_vlan" if args.auto_vlan else "explicit_manifest"
+        if args.anonymous:output["selection_mode"]="automatic_review" if args.auto_review else "automatic_vlan" if args.auto_vlan else "operator_selected" if args.choose_review else "explicit_manifest"
         write_private(args.output,output)
         print("Anonymous live migration review:" if args.anonymous else "Private live migration review:",report["status"])
         return 0 if not report["budget_exhausted"] and report["status"] in ("selected_collections_unchanged","postchange_evidence_collected") else 1
