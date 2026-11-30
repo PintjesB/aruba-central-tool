@@ -8,11 +8,13 @@ from pathlib import Path
 from .central_tool import (Central,CONFIG_MODULES,PERSONAS,health_serial,read_module_view,
     recover_local_view,probe_operational_vlans,configuration_operational_vlan,write_private,parse_reference_ids)
 from .configuration_history import view_changes
+from .standard_evidence import collection_count_qualified
 from .live_collection_probe import qualified_scopes
 
 MODULES=("layer2-vlan","vlan-interfaces","ethernet-interfaces","portchannels","sw-port-profiles",
          "interface-profiles","roles","role-acls","policies","net-groups","net-services","aliases",
-         "aaa-profile","named-vlan","vrfs","static-route")
+         "aaa-profile","named-vlan","vrfs","static-route","wlan-ssids","ap-port-profiles","gw-port-profiles",
+         "auth-servers","server-groups","object-groups","role-gpids")
 class ReadBudget:
     """Limit logical GET calls, including discovery and pagination."""
     def __init__(self,client,limit):
@@ -44,6 +46,7 @@ def targeted_review(client,bundle,persona,scope,modules,*,vlan=None,budget=150,d
         raise ValueError("Select one to twelve distinct configuration families")
     if persona not in bundle["results"] or any(m not in MODULES or persona not in CONFIG_MODULES[m][1] for m in modules):
         raise ValueError("Unknown or inapplicable configuration family")
+    if operational and persona not in PERSONAS:raise ValueError("Operational switch review requires a switch")
     if vlan is not None and (persona not in PERSONAS or parse_reference_ids(vlan)!={vlan}):
         raise ValueError("Select a switch VLAN")
     if client.base!=bundle["region"]:raise ValueError("Region mismatch")
@@ -65,7 +68,7 @@ def targeted_review(client,bundle,persona,scope,modules,*,vlan=None,budget=150,d
             old_view=baseline.get(side+"_view",{})
             changes=view_changes(old_view,view,include_source=side=="effective")
             return {"before_status":old_view.get("status","not_collected"),"after_status":view["status"],
-                    "count_confirmed":view.get("count_confirmed") is True,
+                    "count_confirmed":collection_count_qualified(view),
                     "observed_profiles":len(view.get("profiles",{})),
                     "changes":changes,"counts":dict(Counter(r["status"] for r in changes)),
                     "fresh_profiles":view.get("profiles",{})}

@@ -32,3 +32,11 @@ class TargetedReviewTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):reader.get("/two")
         self.assertTrue(reader.exhausted)
         client.get.assert_called_once_with("/one")
+
+
+    def test_wireless_refresh_accepts_applicable_wlan_family(self):
+        from aruba_central.targeted_device_review import MODULES
+        from aruba_central.central_tool import CONFIG_MODULES
+        self.assertIn("wlan-ssids",MODULES)
+        self.assertIn("CAMPUS_AP",CONFIG_MODULES["wlan-ssids"][1])
+        self.assertIn("server-groups",MODULES)
