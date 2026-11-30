@@ -247,6 +247,10 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
     keyed=bounded_keyed_assignment_evidence(reader,old,plan,keyed_assignment_limit)
     counts=dict(Counter(r["status"] for r in observations))
     unchanged=bool(observations) and set(counts)=={"observed_unchanged"} and assignment_state=="observed_unchanged" and not reader.exhausted
+    # An exact keyed contradiction cannot coexist with a successful unchanged
+    # preflight even when both collection comparisons are count-qualified.
+    if keyed["outcomes"].get("body_different",0):
+        unchanged=False
     return {"schema":1,"kind":"private_live_plan_evidence","selection_manifest":plan["selection_manifest"],
             "status":"selected_collections_unchanged" if unchanged else "review_required",
             "observations":observations,"counts":counts,"assignment_state":assignment_state,
