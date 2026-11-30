@@ -16,11 +16,12 @@ def combined_optimization(workspace,name,bundle,*,objective="minimize_propagatio
     if type(allow_additional) is not bool:raise ValueError("Invalid propagation choice")
     if type(search_width) is not int or not 1<=search_width<=5:raise ValueError("Invalid search width")
     if type(validation_budget) is not int or not 1<=validation_budget<=500:raise ValueError("Invalid validation budget")
+    binding=snapshot_binding(workspace,name,bundle)
     findings=workspace.consolidation_snapshot(bundle)
     if persona or module:findings=scenario_findings(bundle,findings,persona,module)
     ranked=placement_optimizer(bundle,findings,objective=objective,limit=limit)
     manifest={"schema":1,"kind":"consolidation_selection","snapshot":name,
-              "snapshot_binding":snapshot_binding(workspace,name,bundle),"selections":[]}
+              "snapshot_binding":binding,"selections":[]}
     if search_width>1:
         return bounded_scenarios(workspace,name,bundle,ranked,manifest,objective=objective,limit=limit,
             alternative_limit=alternative_limit,allow_additional=allow_additional,search_width=search_width,validation_budget=validation_budget)
@@ -29,7 +30,8 @@ def combined_optimization(workspace,name,bundle,*,objective="minimize_propagatio
         reason="no_qualified_alternative"
         omitted=max(0,len(row["options"])-alternative_limit)
         search_limited=bool(omitted or row.get("options_truncated"))
-        for option in row["options"][:alternative_limit]:
+        options=row["options"][:alternative_limit]
+        for position,option in enumerate(options):
             if option["truncated"] or option["unknown"] or option["reference_gaps"]:
                 reason="unqualified_prerequisite_or_membership";continue
             if not allow_additional and option.get("additional",0):
@@ -38,7 +40,9 @@ def combined_optimization(workspace,name,bundle,*,objective="minimize_propagatio
             selection={"id":row["id"],"destination":destination}
             proposal={**manifest,"selections":[*manifest["selections"],selection]}
             if attempts>=validation_budget:
-                reason="validation_budget_exhausted";search_limited=True;break
+                reason="validation_budget_exhausted";search_limited=True
+                omitted+=len(options)-position
+                break
             attempts+=1
             result=validate_selection(workspace,proposal)
             if not result["review_export_gates_passed"] or result["possible_recipient_overlap_pairs"] or result.get("uncertain_recipient_pairs",0):
@@ -51,6 +55,8 @@ def combined_optimization(workspace,name,bundle,*,objective="minimize_propagatio
             skipped.append({"id":row["id"],"module":row["module"],"identity":row["identity"],"reason":reason,
                              "unexamined_ranked_alternatives":omitted,"alternative_search_limited":search_limited})
     plan=reconstruct_selection(workspace,manifest) if accepted else None
+    if snapshot_binding(workspace,name,bundle)!=binding:
+        raise ValueError("Snapshot changed during scenario search")
     return {"selected":accepted,"skipped":skipped,"attempts":attempts,"eligible":ranked["eligible"],
             "truncated":ranked["truncated"],"manifest":manifest if accepted else None,
             "validation":plan["validation"] if plan else None,"conditional_reduction":sum(r["conditional_reduction"] for r in accepted),
