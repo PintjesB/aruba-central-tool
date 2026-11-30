@@ -61,3 +61,21 @@ class VlanStreamTests(unittest.TestCase):
         from uuid import UUID
         self.assertEqual(UUID(connect.call_args.kwargs["additional_headers"]["Subscriber-Id"]).version,4)
         self.assertEqual(connect.call_args.kwargs["additional_headers"]["Authorization"],"Bearer PRIVATE-TOKEN")
+
+    def test_inventory_only_does_not_prompt_or_authenticate(self):
+        import json,sys,tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from aruba_central.vlan_stream_evidence import main
+        workspace=Mock()
+        workspace.reviewed_snapshot.return_value={"inventory":[{"inventory":{"serialNumber":"PRIVATE-SERIAL","tier":"Foundation"}}]}
+        choices=[("ACCESS_SWITCH","1","PRIVATE-SERIAL","PRIVATE-LABEL",{"20"})]
+        with tempfile.TemporaryDirectory() as d:
+            output=Path(d)/"report.json"
+            with patch.object(sys,"argv",["stream","--directory",d,"--inventory-only","--output",str(output)]),patch("aruba_central.config_app.Workspace",return_value=workspace),patch("aruba_central.config_app.audit_files",return_value=[SimpleNamespace(name="capture")]),patch("aruba_central.review_dispositions.snapshot_binding",return_value="binding"),patch("aruba_central.vlan_stream_evidence.selected_switches",return_value=choices),patch("aruba_central.central_tool.Central") as central,patch("builtins.input") as prompt,patch("aruba_central.vlan_stream_evidence.message_types") as proto:
+                self.assertEqual(main(),0)
+                central.assert_not_called();prompt.assert_not_called();proto.assert_not_called()
+            report=json.loads(output.read_text())
+            self.assertEqual(report["tier_observations"],{"foundation":1})
+            self.assertNotIn("PRIVATE",str(report))

@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 
 from .consolidation import scope_memberships
+from .subscription_evidence import tier_index,captured_tier,TIER_LABELS
 from .standard_evidence import collection_count_qualified
 from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty, persona_label, tool_launcher
 from .workspace_views import select, url
@@ -18,6 +19,7 @@ EVIDENCE = {
 
 def inventory_rows(bundle):
     rows = []
+    tiers=tier_index(bundle)
     for persona, entry in sorted(bundle["results"].items()):
         scope_records = defaultdict(list)
         for scope in entry["scopes"]:
@@ -58,6 +60,7 @@ def inventory_rows(bundle):
             member = membership.get(sid, {})
             rows.append({"persona":persona, "scope":sid, "name":scope.get("name") or sid,
                          "kind":scope["kind"] if len(values) == 1 else "ambiguous",
+                         "subscription_tier":captured_tier(tiers,scope.get("metadata")) if len(values)==1 and scope["kind"]=="device" else "not_applicable",
                          "scope_records":len(values), "observed_pairs":totals, "reviewable_pairs":reviewable,
                          "counted_pairs":counted, "ambiguous_pairs":ambiguous, "evidence":evidence,
                          "membership":{kind:{"scope":member.get(kind),
@@ -69,12 +72,15 @@ def inventory_rows(bundle):
 def inventory_explorer(workspace,root,name,bundle,picker,query):
     all_rows = inventory_rows(bundle)
     persona, kind, state = (query.get(key,"") for key in ("persona","kind","inventory_evidence"))
+    tier=query.get("tier","")
+    if tier not in ("",*TIER_LABELS):raise ValueError("Unknown subscription tier filter")
     personas = sorted(bundle["results"])
     kinds = sorted({"device", "global", "site", "group", "collection"} | {row["kind"] for row in all_rows})
     if persona not in ("",*personas) or kind not in ("",*kinds) or state not in ("",*EVIDENCE):
         raise ValueError("Unknown inventory filter")
     rows = [row for row in all_rows if (not persona or row["persona"]==persona)
-            and (not kind or row["kind"]==kind) and (not state or row["evidence"]==state)]
+            and (not kind or row["kind"]==kind) and (not state or row["evidence"]==state)
+            and (not tier or row["subscription_tier"]==tier)]
     counts = Counter(row["kind"] for row in rows)
     body = intro("Inventory", "Explore captured scopes, device membership and configuration read coverage.", picker)
     body += '<nav class="assessment-nav" aria-label="Inventory workbenches">' + " ".join(
@@ -89,10 +95,11 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("persona",[("","All device functions")]+[(p,persona_label(p)) for p in personas],persona,"Device function")
              + select("kind",[("","All scope kinds")]+[(k,pretty(k)) for k in kinds],kind,"Scope kind")
+             + select("tier",[("","All captured tiers")]+list(TIER_LABELS.items()),tier,"Subscription tier")
              + select("inventory_evidence",[("","All evidence states")]+list(EVIDENCE.items()),state,"Read evidence")
              + '<button type="submit">Filter inventory</button>'
              + f'<a href="{url(root,"scopes",snapshot=name)}">Clear filters</a></form>'
-             '<details class="context-help"><summary>Reviewable pairs may have incomplete counts</summary><p>Count-qualified pairs require counted committed and effective collections. Totals describe observed pairs, not expected API coverage.</p></details>')
+             '<details class="context-help"><summary>Reviewable pairs may have incomplete counts</summary><p>Count-qualified pairs require counted committed and effective collections. Totals describe observed pairs, not expected API coverage. Subscription tiers are captured inventory observations, not live entitlement checks.</p></details>')
     def member(row, key):
         if row["kind"]!="device":
             return '<span class="muted">Not applicable</span>'
@@ -115,7 +122,8 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
         evidence=badge(label,"good" if row["evidence"]=="complete_observed_pairs" else "neutral")
         if row["ambiguous_pairs"]:
             evidence += '<small>'+str(row["ambiguous_pairs"])+' ambiguous module pair(s)</small>'
-        listing.append(tr(f'<strong>{e(row["name"])}</strong><small>{e(row["scope"])}</small>',
+        tier_label=TIER_LABELS.get(row["subscription_tier"],"Not applicable")
+        listing.append(tr(f'<strong>{e(row["name"])}</strong><small>{e(row["scope"])}</small><small>{e(tier_label)}</small>',
             e(pretty(row["kind"])),e(persona_label(row["persona"])),member(row,"site"),member(row,"group"),
             str(row["reviewable_pairs"])+"/"+str(total) if total else "Not collected",
             str(row["counted_pairs"])+"/"+str(total) if total else "Not collected",evidence,action(row)))
