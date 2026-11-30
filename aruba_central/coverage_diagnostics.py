@@ -858,7 +858,15 @@ def compare_coverage(previous, current):
                 old[key][2] == "identity_observed" and new[key][2] == "collection_only_sampled" for key in comparable)
             result[kind]["sampled_to_direct"] = sum(
                 old[key][2] == "collection_only_sampled" and new[key][2] == "identity_observed" for key in comparable)
-    return {"same_region": bool(previous.get("region") and previous.get("region") == current.get("region")),
+    from .configuration_history import snapshot_identity_checks
+    try:
+        continuity = snapshot_identity_checks(previous, current)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        continuity = None
+    return {"comparison_basis": "exact_selector_overlap_not_configuration_drift",
+            "continuity_guard": {"passed": continuity is not None,
+                                 "common_unambiguous_serials": continuity["common_serial_count"] if continuity else None},
+            "same_region": bool(previous.get("region") and previous.get("region") == current.get("region")),
             "same_collection_strategy": bool(previous.get("collection_strategy") and previous.get("collection_strategy") == current.get("collection_strategy")),
             "mixed_capture_times": any((b.get("collection_checkpoint") or {}).get("mixed_capture_times") is True for b in (previous, current)),
             "selectors": result, "authoritative_tenant_continuity_verified": False,
