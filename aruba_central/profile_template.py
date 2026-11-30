@@ -1,0 +1,33 @@
+"""Explicitly selected captured fields become reusable literal audit checks."""
+import json
+from .destination_review import DestinationEvidence
+from .config_audit_rules import parse_path,read_path,MISSING
+from .audit_rule_collections import validate_collection
+
+def profile_template(bundle,source_persona,source_scope,module,identity,fields,target_persona,*,cohort="",name="Profile field review"):
+    if target_persona not in bundle["results"] or module not in bundle["results"][target_persona]["modules"]:
+        raise ValueError("Choose a captured target function and family")
+    if source_persona=="Library":
+        if source_scope:raise ValueError("Library has no device scope")
+    elif source_persona not in bundle["results"] or not source_scope:
+        raise ValueError("Choose an exact source context")
+    if not isinstance(fields,list) or not 1<=len(fields)<=30 or len(set(fields))!=len(fields):
+        raise ValueError("Select one to thirty distinct field paths")
+    if not isinstance(identity,str) or not identity or len(identity)>256:
+        raise ValueError("Choose an exact profile identity")
+    entry=bundle["results"][target_persona]
+    if cohort and not any(s["id"]==cohort for s in entry["scopes"]):
+        raise ValueError("Unknown target cohort")
+    source=DestinationEvidence(bundle).target(source_persona,source_scope,module,identity)
+    if source["state"]!="definition_observed":raise ValueError("Source definition is not qualified")
+    rules=[]
+    for i,path in enumerate(fields,1):
+        value=read_path(source["body"],parse_path(path))
+        if value is MISSING:raise ValueError("Selected source field was not returned: "+path)
+        rule={"name":f"Field {i}: "+path[:85],"persona":target_persona,"module":module,"identity":identity,"field":path,"operator":"equals","expected":value}
+        if cohort:rule["scope"]=cohort
+        rules.append(rule)
+    document=validate_collection({"schema":1,"kind":"configuration_audit_rules","name":name,"rules":rules})
+    if len(json.dumps(document,ensure_ascii=False,allow_nan=False).encode("utf-8"))>16000:
+        raise ValueError("Template exceeds reusable collection limit")
+    return document
