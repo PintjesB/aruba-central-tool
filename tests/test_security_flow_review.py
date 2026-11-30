@@ -22,3 +22,21 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(service_membership({"protocol":6,"ports":[443]},"IP_TCP",443),"literal_service_port_match")
         self.assertEqual(service_membership({"protocol":6,"ports":[443],"alg-service":"x"},"IP_TCP",443),"unqualified_service_shape")
         self.assertEqual(service_membership({"protocol":6,"ports":[443],"port-range":{}},"IP_TCP",443),"unqualified_service_shape")
+
+
+    def test_address_group_membership_respects_exclusions_and_unknown_settings(self):
+        from aruba_central.policy_flow_review import group_membership
+        from aruba_central.destination_review import DestinationEvidence
+        def group(prefix):
+            return {"netdestination-type":"IPV4_ONLY","invert":False,"preemptive-failover":False,
+                    "items":[{"index":1,"type":"NETWORK","prefix":prefix}]}
+        root={**group("192.0.2.0/24"),"exclude":"excluded"}
+        profiles={"root":root,"excluded":group("192.0.2.0/25")}
+        bundle={"results":{},"library":{"modules":{"net-groups":{"status":"list_parsed","profiles":profiles}}}}
+        idx=DestinationEvidence(bundle)
+        self.assertEqual(group_membership(idx,"Library","","root","192.0.2.50"),"literal_group_nonmember")
+        self.assertEqual(group_membership(idx,"Library","","root","192.0.2.200"),"literal_group_member")
+        profiles["excluded"]["exclude"]="root"
+        self.assertEqual(group_membership(DestinationEvidence(bundle),"Library","","root","192.0.2.200"),"exclusion_unqualified")
+        root.pop("invert")
+        self.assertEqual(group_membership(DestinationEvidence(bundle),"Library","","root","192.0.2.200"),"group_settings_unqualified")
