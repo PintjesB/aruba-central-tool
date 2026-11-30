@@ -12,6 +12,49 @@ from .central_tool import write_private
 from .config_app import Workspace, audit_files, handler_for
 
 
+def planning_routes(bundle):
+    """Select bounded, real captured contexts; labels and skip reasons are public."""
+    from .destination_review import DestinationEvidence
+    index=DestinationEvidence(bundle)
+    routes=[]; checks={}
+    def add(label,route,params,heading):
+        routes.append((label,route,params))
+        checks[label]={"heading":heading,"state":"requested"}
+    add("engineering_projects","assessment",{"mode":"projects"},"Engineering projects")
+    add("customer_assessment","assessment",{"mode":"customer-report"},"Network configuration assessment")
+    vlan=None;port=None
+    for persona,entry in sorted(bundle["results"].items()):
+        if persona not in ("ACCESS_SWITCH","AGG_SWITCH","CORE_SWITCH"):continue
+        for sid in sorted({str(s["id"]) for s in entry["scopes"] if s["kind"]=="device"}):
+            if vlan is None:
+                view=index.view(persona,sid,"layer2-vlan")
+                if view.get("status")=="list_parsed":
+                    for identity in sorted(view.get("profiles",{})):
+                        if identity.isascii() and identity.isdecimal() and 1<=len(identity)<=4 and 1<=int(identity)<=4094 and str(int(identity))==identity and index.target(persona,sid,"layer2-vlan",identity)["state"]=="definition_observed":
+                            vlan=(persona,identity);break
+            if port is None:
+                view=index.view(persona,sid,"ethernet-interfaces")
+                if view.get("status")=="list_parsed" and view.get("profiles"):
+                    port=(persona,sid)
+            if vlan and port:break
+        if vlan and port:break
+    if vlan:
+        persona,identity=vlan
+        base={"persona":persona,"module":"layer2-vlan"}
+        add("vlan_lifecycle","scopes",{"mode":"vlan-lifecycle","persona":persona,"identity":identity},"Device lifecycle evidence")
+        add("configuration_consistency","assessment",{"mode":"consistency",**base,"keyword":identity},"Captured consistency evidence")
+        add("vlan_combined_scenario","assessment",{"mode":"combined-optimizer",**base},"Selected review scenario")
+        library=index.view("Library","","layer2-vlan")
+        if library.get("status")=="list_parsed" and library.get("profiles"):
+            add("vlan_assignment_matrix","library",{"mode":"assignment-matrix",**base},"Profile × device evidence")
+    if port:
+        persona,sid=port
+        add("captured_port_picker","advanced",{"workflow":"port-designer","persona":persona,"device":sid,"action":"search"},"Find captured ports")
+    for label in ("vlan_lifecycle","configuration_consistency","vlan_combined_scenario","vlan_assignment_matrix","captured_port_picker"):
+        checks.setdefault(label,{"state":"no_qualified_captured_context"})
+    return routes,checks
+
+
 def browser_benchmark(directory, snapshot, *, repeat=3, executable=None, previous=None):
     if type(repeat) is not int or not 1 <= repeat <= 5:
         raise ValueError("Repeat must be between 1 and 5")
@@ -42,6 +85,8 @@ def browser_benchmark(directory, snapshot, *, repeat=3, executable=None, previou
         ("scope_precedence","advanced",{"workflow":"shadow"}),
         ("remediation","remediation",{}),
     ]
+    planning,workflow_checks=planning_routes(bundle)
+    routes.extend(planning)
     target=next((r for r in engineering["references"] if isinstance(r.get("target"),str) and r["target"]
                  and r["status"] in ("observed","definition_observed")),None)
     if target:
@@ -90,6 +135,9 @@ def browser_benchmark(directory, snapshot, *, repeat=3, executable=None, previou
                             raise ValueError("Local page unavailable: " + label)
                         if label == "history_drift" and not tab.get_by_role("heading", name="Change worklist").is_visible():
                             raise ValueError("Historical comparison unavailable")
+                        if label in workflow_checks:
+                            if not tab.get_by_role("heading",name=workflow_checks[label]["heading"],exact=True).is_visible():
+                                raise ValueError("Expected workflow evidence unavailable: "+label)
                         # Two animation frames give synchronous grid initialization and
                         # the next render opportunity; not an actual paint measurement.
                         tab.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
@@ -115,6 +163,15 @@ def browser_benchmark(directory, snapshot, *, repeat=3, executable=None, previou
                             tab.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
                             samples.setdefault(label + "_inspector", []).append({"navigation_seconds": perf_counter()-start})
                             tab.locator("#workspace-close").click()
+                        if label in workflow_checks:
+                            desktop=tab.evaluate("document.documentElement.scrollWidth")
+                            tab.set_viewport_size({"width":390,"height":900})
+                            try:
+                                tab.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                                mobile=tab.evaluate("document.documentElement.scrollWidth")
+                                workflow_checks[label].update(state="rendered",desktop_overflow=desktop>1442,mobile_overflow=mobile>392)
+                            finally:
+                                tab.set_viewport_size({"width":1440,"height":900})
                         if errors:
                             raise ValueError("Browser script failed: " + label)
                     if workspace.reviewed_snapshot(snapshot) is not bundle:
@@ -133,6 +190,7 @@ def browser_benchmark(directory, snapshot, *, repeat=3, executable=None, previou
             "search_index": index_summary,
             "viewport": {"width": 1440, "height": 900}, "warm_reviewed_snapshot": True,
             "central_api_requests": 0,
+            "workflow_checks":{k:{a:b for a,b in v.items() if a!="heading"} for k,v in workflow_checks.items()},
             "stages": {name: {"samples": values,
                               "first_navigation_seconds": values[0]["navigation_seconds"],
                               "warm_median_navigation_seconds": median(v["navigation_seconds"] for v in values[1:]) if len(values) > 1 else None,
