@@ -13,7 +13,7 @@ def role_acl_flow(bundle,persona,scope,identity,*,source_role,vrf,destination):
     rules=body.get("rules")
     family={"ACL_IPV4":4,"ACL_IPV6":6}.get(body.get("acl-type")) if isinstance(body.get("acl-type"),str) else None
     result={"definition_state":evidence["state"],"family":family,"destination":str(address),"destination_kind":"network" if network_query else "address","rows":[],"counts":{},"order_verified":False,
-            "literal_coverage":{},"resultant_action_verified":False,"complete":False,"safe_to_apply":False}
+            "literal_coverage":{},"query_family_matches":address.version==family if family is not None else None,"resultant_action_verified":False,"complete":False,"safe_to_apply":False}
     if evidence["state"]!="definition_observed" or not isinstance(rules,list) or family is None:return result
     positions=[r.get("position") if isinstance(r,dict) else None for r in rules]
     result["order_verified"]=all(type(p) is int and 0<=p<=4294967295 for p in positions) and len(set(positions))==len(positions)
@@ -51,4 +51,7 @@ def role_acl_flow(bundle,persona,scope,identity,*,source_role,vrf,destination):
         else:j+=1
     result["literal_coverage"]["overlap_addresses"]=overlap
     result["literal_coverage"]["query_addresses"]=query.num_addresses
+    permit=result["literal_coverage"]["PERMIT"]["addresses"]
+    deny=result["literal_coverage"]["DENY"]["addresses"]
+    result["literal_coverage"]["partition"]={"permit_only":permit-overlap,"deny_only":deny-overlap,"both":overlap,"no_qualified_predicate_observed":query.num_addresses-permit-deny+overlap}
     return result

@@ -30,3 +30,13 @@ class RoleACLFlowTests(unittest.TestCase):
         self.assertEqual(coverage["DENY"]["addresses"],128)
         self.assertEqual(coverage["overlap_addresses"],128)
         self.assertFalse(result["resultant_action_verified"])
+
+    def test_partition_includes_uncovered_addresses_without_default_action(self):
+        rule={"position":1,"src-role":"guest","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":26}}
+        deny={**rule,"position":2,"action":"DENY","destination":{**rule["destination"],"ipv4-prefix":27}}
+        bundle={"results":{},"library":{"modules":{"role-acls":{"status":"list_parsed","profiles":{"acl":{"acl-type":"ACL_IPV4","rules":[rule,deny]}}}}}}
+        result=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="192.0.2.0/24")
+        self.assertEqual(result["literal_coverage"]["partition"],{"permit_only":32,"deny_only":0,"both":32,"no_qualified_predicate_observed":192})
+        self.assertFalse(result["resultant_action_verified"])
+        result=role_acl_flow(bundle,"Library","","acl",source_role="guest",vrf="default",destination="2001:db8::/64")
+        self.assertFalse(result["query_family_matches"])
