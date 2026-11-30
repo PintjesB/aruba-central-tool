@@ -451,3 +451,22 @@ class UnavailableEvidenceRegisterTests(unittest.TestCase):
         self.assertFalse(report["exhaustive"])
         self.assertIn("vlan_mld", {r["id"] for r in entries})
         self.assertIn("system_info_pages", {r["id"] for r in entries})
+
+
+class CoverageContinuityDisclosureTests(unittest.TestCase):
+    def test_comparison_distinguishes_selector_overlap_from_tenant_continuity(self):
+        from copy import deepcopy
+        from aruba_central.coverage_diagnostics import compare_coverage
+        from test_configuration_history import snapshot
+        old = snapshot()
+        new = deepcopy(old)
+        report = compare_coverage(old, new)
+        self.assertEqual(report["comparison_basis"], "exact_selector_overlap_not_configuration_drift")
+        self.assertTrue(report["continuity_guard"]["passed"])
+        self.assertEqual(report["continuity_guard"]["common_unambiguous_serials"], 3)
+        self.assertFalse(report["authoritative_tenant_continuity_verified"])
+        new["inventory"] = [{"inventory": {"serial": "PRIVATE-OTHER"}}]
+        report = compare_coverage(old, new)
+        self.assertFalse(report["continuity_guard"]["passed"])
+        self.assertIsNone(report["continuity_guard"]["common_unambiguous_serials"])
+        self.assertNotIn("PRIVATE", json.dumps(report))
