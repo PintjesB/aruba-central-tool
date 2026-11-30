@@ -280,7 +280,7 @@ Treat these as engineering workflows, not additional independent generic workben
 
 UI integration is in progress independently of remaining live qualification: task-oriented dashboard paths (#775), captured prospective selectors (#776), and revision lineage (#777). Read-only observations and simulated laboratory tests are not production authorization.
 
-- [x] One bounded anonymous live workflow qualification command for targeted device monitoring, optional client context, and explicit migration preflight (#729). Targeted switch, scoped client/event and automatic selected-family migration workflows have been exercised on a real tenant; incomplete count evidence and explicit operator-selected migration remain distinct gates.
+- [x] One bounded anonymous live workflow qualification command for targeted device monitoring, optional client context, and explicit migration preflight (#729). Targeted switch, scoped client/event and automatic selected-family migration workflows have been exercised on a real tenant; incomplete count evidence remains a separate gate; explicit operator-selected migration preflight subsequently exercised successfully.
 
 
 ### Additional functional acceptance
@@ -303,7 +303,7 @@ UI integration is in progress independently of remaining live qualification: tas
 - [x] Device-scoped connected-client list and exact client picker live-qualified; reported role, VLAN, port, captured device and registration correlated; targeted configuration refresh completed.
 - [ ] Qualify direct client-detail response, individual fresh definition observations and authoritative NAC event/rule evidence separately.
 - [ ] Qualify count/identity evidence gaps for local empty collections, LAG monitoring and deployment issue responses independently.
-- [ ] Execute explicit selected migration preflight on a real tenant.
+- [x] Execute explicit selected migration preflight on a real tenant: operator-selected read-only proposal, 32 GETs, zero mutations, five of five exact keyed profile bodies equal. Collection and assignment completeness remain unqualified.
 - [ ] Isolated lab deployment and rollback qualification.
 
 No customer identifiers, raw configurations or tenant reports are included in the repository.
@@ -326,7 +326,7 @@ Generalized automatic review selected an exportable saved proposal and completed
 
 ### Migration evidence limitation confirmed (2026-11-30)
 
-The enhanced targeted preflight reproduced the same 27-GET result. Saved and fresh collections each contained six uncounted empty local responses, six uncounted empty effective responses, and one uncounted empty Library response. Four local and four effective comparisons were count-qualified and unchanged. No positive differences were observed. The saved assignment inventory was a partial response; the fresh assignment inventory had no confirmed count. Repeating this unchanged diagnostic is not a remediation. The generalized read-only preflight acceptance is complete; complete collection absence/equality and migration readiness remain blocked pending authoritative count or independently qualified evidence. Do not interpret empty objects as confirmed absence or enable writes based on repeated empty responses. Explicit selected-proposal and isolated lab acceptance remain separate.
+The enhanced targeted preflight reproduced the same 27-GET result. Saved and fresh collections each contained six uncounted empty local responses, six uncounted empty effective responses, and one uncounted empty Library response. Four local and four effective comparisons were count-qualified and unchanged. No positive differences were observed. The saved assignment inventory was a partial response; the fresh assignment inventory had no confirmed count. Repeating this unchanged diagnostic is not a remediation. The generalized read-only preflight acceptance is complete; complete collection absence/equality and migration readiness remain blocked pending authoritative count or independently qualified evidence. Do not interpret empty objects as confirmed absence or enable writes based on repeated empty responses. Explicit selected-proposal preflight was subsequently exercised; isolated lab acceptance remains separate.
 
 
 ### Integrated engineering sprint acceptance (2026-11-30)
@@ -339,9 +339,14 @@ The enhanced targeted preflight reproduced the same 27-GET result. Saved and fre
 - [x] Group existing workbenches into task-oriented dashboard paths and suggest captured prospective scope/profile identities (#775, #776).
 - [x] Show complete saved project revision lineage and export transitive prerequisites, recipient contexts and cleanup order in private project workbooks (#777, #778).
 
-These are merged implementation milestones. Customer usability, live qualification of newly added optional keyed profile reads, authoritative policy enforcement and lab mutation/rollback remain separate. The automatic selected-family preflight is already live accepted; do not repeat it solely to recreate the same empty collection results.
+These are merged implementation milestones. Customer usability, authoritative policy enforcement and lab mutation/rollback remain separate. Bounded selected keyed profile reads have now been exercised successfully in one live configuration family; assignment reads remain unqualified. The automatic selected-family preflight is already live accepted; do not repeat it solely to recreate the same empty collection results.
 
 
 ### External qualification boundary (2026-11-30)
 
 The operator has no isolated Central lab. Live mutation, coexistence and rollback qualification remain deferred, not completed; the read-only product remains the delivery priority. The bounded VLAN streaming probe returned HTTP 403, zero events and zero configuration mutations. No repeated identical probe, additional subscription purchase or production configuration change is required. Existing Central-only read paths remain unchanged.
+
+
+### Operator-selected migration preflight acceptance (2026-11-30)
+
+The anonymous operator-selected report confirms 32 GET attempts, zero mutations, one family and ten scope pairs. Eight collection comparisons were unchanged; zero drift, baseline individual conflicts, adapter failures or budget exhaustion. Thirteen paired empty objects remain uncounted (six local, six effective, one Library). Five of eight eligible exact keyed profile contexts were read, all five body-equal. No eligible captured assignment identity was available, so zero keyed assignment requests were attempted; saved assignment collection partial, fresh count unconfirmed. This closes explicit read-only selection/preflight and validates the tested keyed profile path. It does not establish assignment completeness, empty collection absence, full family coverage, dependency completeness, behavioral equivalence or migration safety. No repeat of this diagnostic is required.
