@@ -523,3 +523,7 @@ For a deliberately selected migration investigation, optional `--keyed-assignmen
 
 
 Configuration sources supports an exact cohort/profile source review from the source workbench or focused configuration topology. It groups observed sources for the current bounded page, retains uncertain recipients separately, links to individual device evidence and exports a private report. Duplicate scope views and incomplete pagination do not establish profile absence. Portable review templates exported from validated engineering projects transfer intent categories only; explicit target mapping is required and validated against the target capture.
+
+### Explicit local migration preflight selection
+
+Use `python -m aruba_central.live_plan_evidence --directory <workspace> --choose-review --keyed-profiles 5 --keyed-assignments 5 --anonymous --output <new-report.json>` to choose a supported saved proposal locally. Up to 100 sorted options are reconstructed and up to 20 eligible candidates shown; this is not an exhaustive search. Cancellation stops before Central authentication. Only anonymous counts and fixed outcomes are exported. No configuration mutations are performed.

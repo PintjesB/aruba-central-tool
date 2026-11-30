@@ -313,3 +313,26 @@ class LivePlanEvidenceTests(unittest.TestCase):
         self.assertEqual(report["eligible"],2)
         self.assertEqual(report["attempted"],1)
         self.assertEqual(report["outcomes"],{"body_equal":1})
+
+    def test_operator_selects_second_reconstructed_candidate_and_can_cancel(self):
+        from unittest.mock import Mock,patch
+        from types import SimpleNamespace
+        from aruba_central.live_plan_evidence import automatic_vlan_preflight_selection,PreflightBlocked,anonymous_blocked
+        workspace=Mock()
+        bundle={"results":{"ACCESS_SWITCH":{}}}
+        workspace.reviewed_snapshot.return_value=bundle
+        workspace.consolidation_snapshot.return_value=[
+            {"id":name,"module":"roles","persona":"ACCESS_SWITCH","action":"reuse_library","preview_selectable":True}
+            for name in ("a","b")]
+        def reconstruct(w,manifest):
+            return {"recommendations":[{"persona":"ACCESS_SWITCH","module":"roles","identity":manifest["selections"][0]["id"],
+                "destination_prerequisites":{"references":[]}}],"validation":{"uncertain_recipient_pairs":0}}
+        with patch("aruba_central.config_app.Workspace",return_value=workspace),patch("aruba_central.config_app.audit_files",return_value=[SimpleNamespace(name="snapshot")]),patch("aruba_central.live_plan_evidence.reconstruct_selection",side_effect=reconstruct),patch("aruba_central.live_plan_evidence.snapshot_binding",return_value="binding"):
+            chosen=automatic_vlan_preflight_selection("directory",any_family=True,choose=lambda plans:1)[-1]
+            self.assertEqual(chosen["recommendations"][0]["identity"],"b")
+            with self.assertRaises(PreflightBlocked) as blocked:
+                automatic_vlan_preflight_selection("directory",any_family=True,choose=lambda plans:None)
+            report=anonymous_blocked("operator_selection",blocked.exception)
+            self.assertEqual(report["reason"],"operator_selection_cancelled")
+            self.assertEqual(report["get_attempts"],0)
+            self.assertEqual(report["selection_counts"]["eligible_candidates"],2)

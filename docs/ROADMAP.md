@@ -100,7 +100,7 @@ Laboratory-only initial VLAN write adapter implemented in `aruba_central/vlan_ch
 
 - [x] Select candidates individually or by exact repeated-profile group, preserving all observed source scopes.
 - [x] Preview candidate destination scope membership from captured IDs, distinguishing intended, additional and unknown recipients; verified effective blast radius and protected-exception handling remain pending.
-- [ ] Choose reuse existing Library profile, create Library profile plus assign, create supported local profile at a higher scope, or remove redundant override.
+- [x] Choose reuse existing Library profile, create Library profile plus assign, create supported local profile at a higher scope, or remove redundant override as independently reconstructed review intent. Execution and inverse operations remain separately gated.
 - [x] Group browser consolidation previews into preparation, verification and cleanup phases; count known and uncertain recipients and block export on overlapping selections or missing destinations. Library migration worklists show recipient-specific retained-profile visibility.
 - [ ] Construct qualified executable operations, before/expected-after verification and rollback journal for modules beyond the lab-only VLAN adapter. Block execution when any prerequisite is unknown.
 - [x] Compare saved-capture destination context, direct and downstream proposed-body prerequisites, read qualification and exact assignment evidence; report unresolved recipient overlap separately from confirmed export conflicts.
