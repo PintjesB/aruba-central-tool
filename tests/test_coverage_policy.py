@@ -132,3 +132,18 @@ class CoveragePolicyTests(unittest.TestCase):
         self.assertIn("Privacy excluded pending schema review",gap_handling(row,context))
         row={"path":ALPHA+"/roles/:name","attempted":1,"received":1}
         self.assertEqual(endpoint_disposition(row,context),"response_observed")
+
+
+    def test_non_nac_raw_candidates_are_not_reported_as_no_candidates(self):
+        from aruba_central.coverage_policy import endpoint_disposition, keyed_gap_context, gap_handling
+        row = {"path": ALPHA + "/roles/:name", "attempted": 0}
+        bundle = {"keyed_profile_details": {"supported_modules": ["roles"], "candidate_reads_by_module": {}},
+                  "unadapted_profiles": {"roles": {"library": {"status": "response_received",
+                       "raw": {"roles": [{"name": "PRIVATE-ROLE"}]}}}}}
+        context = keyed_gap_context(bundle)
+        self.assertEqual(endpoint_disposition(row, context), "planned_not_read")
+        self.assertIn("1 collection views contain candidate identities", gap_handling(row, context))
+        self.assertNotIn("PRIVATE-ROLE", gap_handling(row, context))
+        bundle["unadapted_profiles"]["roles"]["library"] = {"status": "empty_response", "raw": {}}
+        self.assertEqual(endpoint_disposition(row, keyed_gap_context(bundle)), "no_candidates")
+        self.assertIn("absence not established", gap_handling(row, keyed_gap_context(bundle)))
