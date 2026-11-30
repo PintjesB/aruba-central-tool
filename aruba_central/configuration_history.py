@@ -197,6 +197,10 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
             raise ValueError("Confirm the baseline and current snapshots belong to the same tenant")
         snapshot_identity_checks(baseline, bundle)
     baseline_entry = (baseline if historical else bundle)["results"].get(persona, {})
+    scope_counts = Counter(s["id"] for s in entry["scopes"])
+    baseline_scope_counts = Counter(s["id"] for s in baseline_entry.get("scopes", []))
+    if scope_counts[target_scope] > 1 or baseline_scope_counts[reference] > 1:
+        raise ValueError("Ambiguous reference or target scope")
     scopes = {s["id"]: s for s in entry["scopes"]}
     baseline_devices = {s["id"]: s for s in baseline_entry.get("scopes", []) if s["kind"] == "device"}
     available = STANDARD_MODULES & (entry["modules"].keys() | baseline_entry.get("modules", {}).keys())
@@ -223,8 +227,12 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
         targets.discard(reference)
         unknown.discard(reference)
     def effective_views(entry, name):
-        return {v["scope"]: v.get("effective_view", {}) for v in
-                entry.get("modules", {}).get(name, {}).get("scope_results", [])}
+        views = {}
+        for record in entry.get("modules", {}).get(name, {}).get("scope_results", []):
+            sid = record["scope"]
+            views[sid] = ({"status": "ambiguous_collection"} if sid in views
+                          else record.get("effective_view", {}))
+        return views
 
     current_views = {name: effective_views(entry, name) for name in modules}
     expected_views = {name: effective_views(baseline_entry, name).get(reference, {}) for name in modules}
@@ -250,7 +258,7 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
                 expected,actual=exclude(expected),exclude(actual)
             if expected.get("status") != "list_parsed":
                 observations = [{"identity": "", "status": "reference_unavailable"}]
-            elif not expected.get("profiles") and not expected.get("count_confirmed"):
+            elif not expected.get("profiles") and not collection_count_qualified(expected):
                 observations = [{"identity": "", "status": "reference_unavailable"}]
             elif field_rules is not None:
                 from .field_standards import compare_fields
@@ -269,7 +277,7 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
             differences = any(r["status"] in ("added", "removed", "changed", "field_profile_absent") for r in observations)
             gaps = any(r["status"] not in ("added", "removed", "changed", "field_profile_absent") for r in observations)
             # A difference and an evidence gap may coexist in one profile.
-            gaps = gaps or expected.get("count_confirmed") is not True or actual.get("count_confirmed") is not True
+            gaps = gaps or not collection_count_qualified(expected) or not collection_count_qualified(actual)
             gaps = gaps or any(d["kind"] in ("missing_local", "missing_reference", "null_vs_value")
                                for row in observations for d in row.get("fields", []))
             if differences:
@@ -292,6 +300,6 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
                          "status": "membership_unverified", "differences": []})
     return {"findings": findings, "historical_baseline": historical,
             "reference_scope": reference, "reference_name": baseline_devices[reference].get("name") or reference,
-            "reference_count_confirmed": all(v.get("count_confirmed") is True for v in expected_views.values()),
+            "reference_count_confirmed": all(collection_count_qualified(v) for v in expected_views.values()),
             "modules": modules,
             "target_count": len(targets), "unknown_membership": len(unknown), "safe_to_apply": False}
