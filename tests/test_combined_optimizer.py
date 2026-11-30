@@ -118,3 +118,23 @@ class CombinedOptimizerTests(unittest.TestCase):
         self.assertEqual(result["attempts"], 1)
         self.assertEqual(result["skipped"][0]["unexamined_ranked_alternatives"], 4)
         self.assertTrue(result["validation_budget_exhausted"])
+
+
+    def test_exact_objective_selection_differences_distinguish_none_and_absence(self):
+        from aruba_central.combined_optimizer import objective_selection_differences
+        from aruba_central.placement_optimizer import OBJECTIVES
+        choices=[{"a":"library","b":None,"c":"2"},{"a":"library","c":"3"},{"a":"library","b":None,"c":"2"}]
+        scenarios={}
+        for objective, selection in zip(OBJECTIVES,choices):
+            scenarios[objective]={"manifest":{"selections":[{"id":i,"destination":d} for i,d in selection.items()]},
+                                  "selected":[{"id":i,"module":"roles","identity":i,"persona":"ACCESS_SWITCH"} for i in selection]}
+        report=objective_selection_differences(scenarios)
+        rows={r["id"]:r for r in report["rows"]}
+        self.assertEqual(rows["a"]["state"],"same_exact_selection")
+        self.assertEqual(rows["b"]["state"],"different_proposal_selection")
+        self.assertTrue(rows["b"]["objectives"][0]["selected"])
+        self.assertIsNone(rows["b"]["objectives"][0]["destination"])
+        self.assertFalse(rows["b"]["objectives"][1]["selected"])
+        self.assertEqual(rows["c"]["state"],"different_exact_destination")
+        self.assertFalse(report["global_optimum_verified"])
+        self.assertFalse(report["safe_to_apply"])
