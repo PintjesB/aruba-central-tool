@@ -414,6 +414,13 @@ def structured_qualification_matrix(bundle):
             return "missing_view"
         status = view.get("status")
         error = view.get("http_error")
+        # A failed continuation is not rejection of the original response.
+        # Keep parsed positive evidence separate from count qualification.
+        if status == "list_parsed" and view.get("pagination_status") in (
+                "request_failed", "read_failed", "schema_changed", "count_changed",
+                "count_or_offset_changed", "duplicate_records", "duplicate_or_invalid_identity",
+                "initial_response_changed", "page_limit_reached"):
+            return "partial_collection"
         if error == 403:
             return "forbidden"
         if error in (400, 404, 405, 422):
