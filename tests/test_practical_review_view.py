@@ -66,3 +66,16 @@ class PracticalReviewTests(unittest.TestCase):
             self.assertNotIn("PRIVATE-BODY", html)
             with self.assertRaises(ValueError):
                 read_result(root, "device", "../" + report_name)
+
+
+    def test_anonymous_migration_status_and_counts_remain_unbound(self):
+        from aruba_central.practical_result_review import summarize_result
+        report = {"schema": 1, "kind": "anonymous_live_workflow_acceptance",
+                  "central_mutations": 0, "logical_get_attempts": 32, "budget_exhausted": False,
+                  "migration": {"status": "selected_collections_unchanged",
+                                "counts": {"observed_unchanged": 8, "collection_unqualified": 13}}}
+        result = summarize_result(report, "migration", "any-binding")
+        self.assertIn(("Workflow status", "selected collections unchanged"), result["rows"])
+        self.assertIn(("Collection unqualified", "13"), result["rows"])
+        self.assertFalse(result["binding_matches"])
+        self.assertFalse(result["safe_to_apply"])
