@@ -22,16 +22,24 @@ def role_acl_flow(bundle,persona,scope,identity,*,source_role,vrf,destination):
         predicate,reason=acl_qualification(rule,family)
         state="predicate_unqualified"
         network=None
+        criteria={}
         if predicate:
             role,context,prefix=predicate
             network=str(prefix)
             state="literal_criteria_differ"
-            if address.version==family and role==source_role and context==vrf:
+            relation="family_differs"
+            if address.version==family:
                 if network_query:
-                    if address.subnet_of(prefix):state="literal_candidate_match"
-                    elif address.overlaps(prefix):state="literal_partial_destination_overlap"
-                elif address in prefix:state="literal_candidate_match"
-        result["rows"].append({"index":i,"position":positions[i],"status":state,"reason":reason,"network":network,
+                    relation="contained" if address.subnet_of(prefix) else "partial_overlap" if address.overlaps(prefix) else "disjoint"
+                else:
+                    relation="contained" if address in prefix else "disjoint"
+            criteria={"source_role":"matches" if role==source_role else "differs",
+                      "vrf":"matches" if context==vrf else "differs",
+                      "destination":relation}
+            if criteria["source_role"]==criteria["vrf"]=="matches":
+                if relation=="contained":state="literal_candidate_match"
+                elif relation=="partial_overlap":state="literal_partial_destination_overlap"
+        result["rows"].append({"index":i,"position":positions[i],"status":state,"reason":reason,"network":network,"criteria":criteria,
                                "action":rule.get("action") if isinstance(rule,dict) else None})
     result["counts"]=dict(Counter(r["status"] for r in result["rows"]))
     query=address if network_query else ip_network(f"{address}/{address.max_prefixlen}")
