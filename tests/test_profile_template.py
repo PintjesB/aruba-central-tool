@@ -67,3 +67,24 @@ class ProfileTemplateTests(unittest.TestCase):
         self.assertEqual(original,saved)
         with self.assertRaises(ValueError):rebind_collection(data,original,{},"Customer B")
         with self.assertRaises(ValueError):rebind_collection(data,original,{key:{**mapping[key],"scope":"missing"}},"Customer B")
+
+    def test_saved_collection_rebind_browser_workflow(self):
+        from unittest.mock import patch
+        from aruba_central.audit_rule_collection_view import collection_view
+        data=fixture()
+        document=profile_template(data,"Library","","layer2-vlan","30",["name"],"ACCESS_SWITCH",cohort="1")
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(data))
+            workspace=Workspace(d)
+            with patch("aruba_central.local_audit_collections.read_collection",return_value=document):
+                query={"snapshot":name,"collection_id":"private"}
+                html=collection_view(workspace,query)
+                self.assertIn("Preview rebound collection",html)
+                result=collection_view(workspace,{**query,"rebind":"preview","rebind_confirmed":"yes",
+                    "target_persona_0":"ACCESS_SWITCH","target_scope_0":"2","identity_mode_0":"exact",
+                    "target_identity_0":"20","rebind_name":"Customer B"})
+                self.assertIn("Rebound review prepared",result)
+                self.assertIn("Customer B",result)
+                with self.assertRaises(ValueError):
+                    collection_view(workspace,{**query,"rebind":"preview"})
