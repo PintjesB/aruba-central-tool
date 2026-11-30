@@ -138,7 +138,44 @@ def compare_read(old,new):
     if not a["qualified"] or not b["qualified"]:return "collection_unqualified"
     return "observed_unchanged" if canonical(a)==canonical(b) else "observed_drift"
 
-def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,scope_reader=discover_scopes,view_reader=read_module_view,assignment_reader=profile_inventory_view):
+def bounded_keyed_assignment_evidence(reader,baseline,plan,limit):
+    """Read only previously observed exact assignment identities.
+
+    Positive keyed evidence cannot establish assignment collection completeness.
+    Prefer the exact selected profile and device function; do not guess an
+    assignment for a new destination or probe unobserved identities.
+    """
+    from .scope_evidence import assignment_identity,assignment_selector_rejection,keyed_assignment_capture
+    if type(limit) is not int or not 0<=limit<=20:raise ValueError("Invalid keyed assignment limit")
+    if not limit:return {"status":"not_requested","eligible":0,"attempted":0,"outcomes":{}}
+    targets={(p["persona"],p["module"],p["identity"]) for p in plan["recommendations"]}
+    candidates={}
+    for row in baseline.get("rows",[]):
+        if assignment_selector_rejection(row):continue
+        identity=assignment_identity(row)
+        if (identity[1],identity[2],identity[3]) not in targets:continue
+        candidates.setdefault(identity,[]).append(row)
+    unique=[rows[0] for key,rows in sorted(candidates.items()) if len({canonical(r) for r in rows})==1]
+    selected=unique[:max(0,min(limit,reader.limit-reader.attempted))]
+    if not selected:
+        return {"status":"no_eligible_observed_assignment" if not unique else "budget_exhausted",
+                "eligible":len(unique),"attempted":0,"conflicting_baseline_identities":len(candidates)-len(unique),"outcomes":{}}
+    before=reader.attempted
+    capture=keyed_assignment_capture(reader,{"rows":selected},workers=1)
+    outcomes=Counter()
+    for record in capture["records"]:
+        state=record.get("status")
+        if state=="identity_observed":
+            state=("body_equal" if record.get("body_matches_inventory") is True else
+                   "body_different" if record.get("body_matches_inventory") is False else "identity_only")
+        elif state not in ("scope_only_observed","identity_unresolved","count_mismatch",
+                           "schema_unresolved","request_rejected","read_failed","empty_response"):
+            state="other_unqualified"
+        outcomes[state]+=1
+    return {"status":"observed","eligible":len(unique),"attempted":reader.attempted-before,
+            "conflicting_baseline_identities":len(candidates)-len(unique),"outcomes":dict(outcomes)}
+
+def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,scope_reader=discover_scopes,view_reader=read_module_view,assignment_reader=profile_inventory_view,keyed_assignment_limit=0):
     if type(budget) is not int or not 20<=budget<=2000 or client.base!=bundle["region"]:
         raise PreflightBlocked("invalid_budget_or_region")
     if bundle.get("collection_checkpoint",{}).get("mixed_capture_times"):raise PreflightBlocked("mixed_capture_baseline")
@@ -207,12 +244,14 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
     assignment_states={"baseline":assignment_collection_state(old),"fresh":assignment_collection_state(assignments)}
     assignment_state=("collection_unqualified" if any(s!="count_qualified" for s in assignment_states.values())
                       else "observed_unchanged" if rows(old)==rows(assignments) else "observed_drift")
+    keyed=bounded_keyed_assignment_evidence(reader,old,plan,keyed_assignment_limit)
     counts=dict(Counter(r["status"] for r in observations))
     unchanged=bool(observations) and set(counts)=={"observed_unchanged"} and assignment_state=="observed_unchanged" and not reader.exhausted
     return {"schema":1,"kind":"private_live_plan_evidence","selection_manifest":plan["selection_manifest"],
             "status":"selected_collections_unchanged" if unchanged else "review_required",
             "observations":observations,"counts":counts,"assignment_state":assignment_state,
             "assignment_collection_states":assignment_states,
+            "keyed_assignment_evidence":keyed,
             "fresh_assignments":rows(assignments),"fresh_assignment_qualified":assignment_states["fresh"]=="count_qualified","scope_signatures":{p:scope_signature(s) for p,s in scopes.items()},
             "get_attempts":reader.attempted,"budget_exhausted":reader.exhausted,
             "complete_dependency_graph":False,"same_tenant_authoritative":False,"central_mutations":0,"safe_to_apply":False}
@@ -313,10 +352,18 @@ def anonymous_preflight(report):
             reason=row.get("collection_gap_reason")
             gaps[reason if reason in gap_keys else "other"]+=1
     assignment_states=report.get("assignment_collection_states",{})
+    keyed=report.get("keyed_assignment_evidence",{})
+    keyed_status=keyed.get("status")
+    keyed_safe={"status":keyed_status if keyed_status in ("not_requested","no_eligible_observed_assignment","budget_exhausted","observed") else "unqualified",
+                **{k:keyed[k] for k in ("eligible","attempted","conflicting_baseline_identities") if type(keyed.get(k)) is int and keyed[k]>=0},
+                "outcomes":{k:v for k,v in keyed.get("outcomes",{}).items() if k in ("body_equal","body_different","identity_only",
+                    "scope_only_observed","identity_unresolved","count_mismatch","schema_unresolved","request_rejected","read_failed",
+                    "empty_response","other_unqualified") and type(v) is int and v>=0}}
     return {"schema":1,"kind":"anonymous_live_migration_acceptance","central_mutations":0,
             "production_qualified":False,"status":report["status"] if report["status"] in ("selected_collections_unchanged","review_required") else "unqualified",
             "counts":{k:counts.get(k,0) for k in states},
             "collection_coverage":coverage,
+            "keyed_assignment_evidence":keyed_safe,
             "collection_gap_reasons":dict(gaps),
             "partial_collection_positive_observations":positive,
             "assignment_collection_states":{k:safe_state(assignment_states[k]) for k in ("baseline","fresh") if k in assignment_states},
@@ -436,6 +483,7 @@ def main():
     selection.add_argument("--auto-review",action="store_true",help="Select one exportable review candidate across supported configuration families")
     parser.add_argument("--snapshot",help="Optional saved snapshot for automatic selection")
     parser.add_argument("--get-budget",type=int,default=500)
+    parser.add_argument("--keyed-assignments",type=int,choices=range(0,21),default=0,help="Optionally verify up to 20 previously observed exact selected-profile assignment identities")
     parser.add_argument("--anonymous",action="store_true",help="Export only fixed categories and counts for preflight acceptance")
     parser.add_argument("--postcheck",action="store_true",help="Review observed manual migration results, not an unchanged preflight")
     parser.add_argument("--output",required=True,type=Path)
@@ -468,7 +516,7 @@ def main():
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,cid,secret)
         stage="live_preflight"
-        report=live_preflight(client,bundle,plan,budget=args.get_budget)
+        report=live_preflight(client,bundle,plan,budget=args.get_budget,keyed_assignment_limit=args.keyed_assignments)
         stage="snapshot_revalidation"
         if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
         if not args.postcheck and not args.anonymous:

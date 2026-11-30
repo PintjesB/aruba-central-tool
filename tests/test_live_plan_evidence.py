@@ -273,3 +273,22 @@ class LivePlanEvidenceTests(unittest.TestCase):
         self.assertEqual(result["collection_gap_reasons"],{"both_empty_uncounted":1,"other":1})
         self.assertNotIn("PRIVATE",json.dumps(result))
         self.assertFalse(result["safe_to_apply"])
+
+    def test_bounded_keyed_assignment_review_only_uses_observed_exact_selected_identities(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_plan_evidence import bounded_keyed_assignment_evidence
+        base={"profile-type":"roles","profile-instance":"Guest","device-function":"ACCESS_SWITCH","scope-id":"1"}
+        rows=[base,dict(base),{**base,"scope-id":"2","extra":"a"},{**base,"scope-id":"2","extra":"b"},
+              {**base,"scope-id":"3","profile-instance":"Different"}]
+        plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"roles","identity":"Guest"}]}
+        reader=Mock(limit=20,attempted=19)
+        def capture(r,assignments,workers):
+            self.assertEqual(assignments["rows"],[base])
+            r.attempted+=1
+            return {"records":[{"status":"identity_observed","body_matches_inventory":True}]}
+        with patch("aruba_central.scope_evidence.keyed_assignment_capture",side_effect=capture):
+            result=bounded_keyed_assignment_evidence(reader,{"rows":rows},plan,20)
+        self.assertEqual(result["eligible"],1)
+        self.assertEqual(result["conflicting_baseline_identities"],1)
+        self.assertEqual(result["attempted"],1)
+        self.assertEqual(result["outcomes"],{"body_equal":1})
