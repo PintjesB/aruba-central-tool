@@ -162,6 +162,8 @@ def inspect_workspace(directory, snapshot=None, *, selection_manifest=None, incl
     findings = workspace.consolidation_snapshot(bundle)
     candidates, counts = candidate_requests(findings,include_library=explicit and include_library)
     selected_review = None
+    if include_library:
+        candidates=[r for r in candidates if r["mode"] in ("library_source_reuse","library_source_create_or_reuse")]
     if explicit:
         # Ignore all supplied proposal bodies, destinations outside the original
         # selection and browser summaries. Never replace an unsupported explicit
@@ -300,6 +302,9 @@ def main():
         if args.lab_plan_output is not None and lab_plan is None:
             print("Lab handoff blocked; no plan created.")
             return 1
+        if args.library_readiness:
+            qualification=report["live_qualification"]
+            return 0 if isinstance(qualification,dict) and qualification.get("status")=="baseline_qualified_lab_required" else 1
         return 0
     except (ValueError, KeyError, TypeError, OSError, RuntimeError):
         parser.error("Qualification blocked; verify the private capture and Central access")
