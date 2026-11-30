@@ -38,6 +38,11 @@ def report_view(workspace, query):
         tr("Contradictory policy bodies",str(report["policy_rules"]["individual_conflict_groups"]),"Resolve conflicting observations before rule interpretation."),
         tr("Assignments with unresolved scope", str(assignments["unknown_scopes"]), "Validate scope membership and intended recipients."),
         tr("Unsupported policy rule evidence", str(report["policy_rules"]["groups_with_unsupported_rules"]), "Qualify rule schema and predicate interpretation.")]) + '</section>'
+    from .customer_qualification_report import customer_qualification
+    qualification = customer_qualification(bundle)
+    body += '<section><h2>Named adapter collection qualification</h2><p>' + e(qualification["basis"]) + '</p>'
+    body += table(qualification["headers"], [tr(*(e(v) for v in qualification["totals"]))])
+    body += '<p>' + e(qualification["limitation"]) + ' Detailed module rows are included in Excel.</p></section>'
     body += '<section><h2>Recommended execution approach</h2><ol><li>Resolve evidence gaps relevant to each proposed change.</li><li>Review intended recipients, inherited configuration and dependencies.</li><li>Approve the desired configuration and validate individual change previews.</li><li>Perform separately authorized changes and verify a fresh capture.</li></ol><p>Counts can overlap and must not be summed as unique defects or safe removals. This report contains aggregate observations only, not device names, profile bodies, addresses or credentials.</p>'
     if (report.get("checkpoint") or {}).get("mixed_capture_times"):
         body += '<p><strong>Evidence limitation:</strong> this capture reuses observations from different collection times. It is not valid for remediation verification.</p>'

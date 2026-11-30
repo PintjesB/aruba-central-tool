@@ -106,3 +106,18 @@ class PrivateXlsxTests(unittest.TestCase):
             self.assertEqual(columns[0].get("width"),"60")
             self.assertEqual(sheet.find(".//{"+NS+"}c").get("s"),"1")
             self.assertIn("styles.xml",archive.read("xl/_rels/workbook.xml.rels").decode())
+
+
+    def test_customer_qualification_export_separates_current_candidates_from_scope_only_totals(self):
+        from aruba_central.customer_qualification_report import customer_qualification
+        from aruba_central.private_xlsx import customer_assessment_xlsx
+        from aruba_central.assessment_review import assessment
+        bundle=fixture()
+        detail=customer_qualification(bundle)
+        self.assertEqual(detail["totals"][1],sum(row[1] for row in detail["rows"]))
+        self.assertEqual(detail["totals"][1],sum(detail["totals"][2:8]))
+        with zipfile.ZipFile(io.BytesIO(customer_assessment_xlsx(assessment(bundle),bundle=bundle))) as z:
+            self.assertIn("Module qualification",z.read("xl/workbook.xml").decode())
+            self.assertIn("historical observed scope-only denominator",z.read("xl/worksheets/sheet4.xml").decode())
+            self.assertIn("Unqualified empty",z.read("xl/worksheets/sheet5.xml").decode())
+            self.assertNotIn("Switch A",str([z.read(n) for n in z.namelist()]))
