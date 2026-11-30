@@ -23,3 +23,15 @@ class NACConditionReviewTests(unittest.TestCase):
         self.assertEqual(report["pairs"][0]["left"]["policy_id"],"selected")
         self.assertEqual(report["pairs"][0]["right"]["rule_index"],1)
         self.assertFalse(report["truncated"])
+
+
+    def test_difference_filter_does_not_spend_result_budget_on_same_attributes(self):
+        def rule(i,value):
+            return {"captured_index":i,"position":i,"enabled":True,"conditions":[{"attr":"a","value":"x"}],"status":"candidate_if_rule_matches","combined_candidate_attributes":[{"value":value}]}
+        p={"id":"p","position":1,"enabled":True,"type":"type","conditions":{"pre":"x"},"identity_stores":{"references":[]},"rules":[rule(0,"one"),rule(1,"one"),rule(2,"two")]}
+        report=condition_relationships({"policies":[p]},differences_only=True,limit=1)
+        self.assertEqual(len(report["pairs"]),1)
+        self.assertFalse(report["pairs"][0]["same_candidate_attributes"])
+        self.assertEqual(report["pairs"][0]["right"]["rule_index"],2)
+        self.assertTrue(report["truncated"])
+        self.assertFalse(report["selection_verified"])
