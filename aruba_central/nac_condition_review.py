@@ -2,7 +2,7 @@
 from collections import defaultdict
 from .central_tool import canonical
 
-def condition_relationships(authorization,*,limit=1000,comparison_limit=50000,focus=None):
+def condition_relationships(authorization,*,limit=1000,comparison_limit=50000,focus=None,differences_only=False):
     if not 1<=limit<=5000 or not 1<=comparison_limit<=100000:raise ValueError("Invalid comparison limit")
     if focus is not None and (not isinstance(focus,tuple) or len(focus)!=2 or not isinstance(focus[0],str) or type(focus[1]) is not int):raise ValueError("Invalid condition focus")
     groups=defaultdict(list)
@@ -39,6 +39,7 @@ def condition_relationships(authorization,*,limit=1000,comparison_limit=50000,fo
                 same=None
                 if a["status"]==b["status"]=="candidate_if_rule_matches":
                     same=canonical(a["attributes"])==canonical(b["attributes"])
+                if differences_only and same is not False:continue
                 pairs.append({"left":a,"right":b,"status":"identical_captured_condition_bodies",
                               "same_candidate_attributes":same,"both_explicitly_enabled":all(x["policy_enabled"] is True and x["rule_enabled"] is True for x in (a,b))})
     return result(False)
