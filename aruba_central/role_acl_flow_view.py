@@ -22,6 +22,9 @@ def role_acl_flow_view(workspace,query):
         coverage=report["literal_coverage"]
         if coverage:
             body+='<section><h2>Literal destination coverage</h2><p>Counts describe addresses covered by observed predicates for this role and VRF. Actions may overlap. No resultant permission is inferred.</p>'+metrics([("Permit predicates",coverage["PERMIT"]["addresses"],"Addresses"),("Deny predicates",coverage["DENY"]["addresses"],"Addresses"),("Both actions",coverage["overlap_addresses"],"Overlapping addresses"),("Query size",coverage["query_addresses"],"Addresses")])+'</section>'
+        if report["query_family_matches"] is False:body+='<p class="note">Query address family differs from the captured ACL family.</p>'
+        if coverage:
+            body+='<section><h2>Literal coverage partition</h2><p>Uncovered addresses may be affected by unsupported predicates or other policy. They are not implicitly allowed or denied.</p>'+table(("Observed predicate coverage","Addresses"),[tr(e(pretty(k)),str(v)) for k,v in coverage["partition"].items()])+'<p>'+str(report["counts"].get("predicate_unqualified",0))+' unqualified rule occurrences.</p></section>'
         body+='<section><h2>Captured rule occurrences</h2><p>Network input must be an exact CIDR. Partial overlap is not a match for every address, and no resulting action is inferred.</p>'+table(("Position / index","Predicate","Destination prefix","Captured action","Unqualified reason"),[
             tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),e(r["network"] or "Unavailable"),e(r["action"]),e(pretty(r["reason"]))) for r in report["rows"]],search=True)+'</section>'
     return page("Engineering review",body,workspace.nav(name),context_title="Role ACL destination analyzer")
