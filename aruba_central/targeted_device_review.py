@@ -127,6 +127,7 @@ def main():
         client=Central(bundle["region"],token,client_id,secret)
         report=targeted_review(client,bundle,args.persona,args.scope,args.module,vlan=args.vlan,budget=args.get_budget,operational=args.operational,deployment_health=args.deployment_health)
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Saved capture changed")
+        report["baseline_snapshot_binding"] = binding
         write_private(args.output,report)
         print("Private targeted device review saved; no full snapshot or production changes.")
         return 1 if report["budget_exhausted"] else 0

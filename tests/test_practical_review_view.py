@@ -36,3 +36,46 @@ class PracticalReviewTests(unittest.TestCase):
             self.assertIn("--get-budget 150", html)
             with self.assertRaises(ValueError):
                 w.scopes({**base, "persona": "ACCESS_SWITCH", "scope": "999"})
+
+
+    def test_explicit_report_selection_and_private_data_boundaries(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        from aruba_central.review_dispositions import snapshot_binding
+        from aruba_central.practical_result_review import read_result
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            name = "config-audit-example.json"
+            (root/name).write_text(json.dumps(snapshot()))
+            w = Workspace(directory)
+            binding = snapshot_binding(w, name, w.reviewed_snapshot(name))
+            report_name = "central-device-20261130-120000.json"
+            report = {"schema": 1, "kind": "private_targeted_device_review", "central_mutations": 0,
+                      "logical_get_attempts": 14, "budget_exhausted": False, "baseline_snapshot_binding": binding,
+                      "records": [{"module": "layer2-vlan",
+                                  "local": {"after_status": "list_parsed", "observed_profiles": 1,
+                                            "count_confirmed": True, "changes": ["PRIVATE-BODY"]},
+                                  "effective": {"after_status": "list_parsed", "observed_profiles": 1}}]}
+            (root/report_name).write_text(json.dumps(report))
+            html = w.scopes({"snapshot": name, "mode": "practical", "review_report": report_name})
+            self.assertIn("Snapshot binding", html)
+            self.assertIn("Matched", html)
+            self.assertIn("1 profiles; count confirmed", html)
+            self.assertNotIn("PRIVATE-BODY", html)
+            with self.assertRaises(ValueError):
+                read_result(root, "device", "../" + report_name)
+
+
+    def test_anonymous_migration_status_and_counts_remain_unbound(self):
+        from aruba_central.practical_result_review import summarize_result
+        report = {"schema": 1, "kind": "anonymous_live_workflow_acceptance",
+                  "central_mutations": 0, "logical_get_attempts": 32, "budget_exhausted": False,
+                  "migration": {"status": "selected_collections_unchanged",
+                                "counts": {"observed_unchanged": 8, "collection_unqualified": 13}}}
+        result = summarize_result(report, "migration", "any-binding")
+        self.assertIn(("Workflow status", "selected collections unchanged"), result["rows"])
+        self.assertIn(("Collection unqualified", "13"), result["rows"])
+        self.assertFalse(result["binding_matches"])
+        self.assertFalse(result["safe_to_apply"])

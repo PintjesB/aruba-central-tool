@@ -1,6 +1,6 @@
 """Guided local handoff for bounded, explicitly selected Central read-only workflows."""
 from .workspace_views import load, url, select
-from .workspace_ui import e, page, intro, metrics, persona_label
+from .workspace_ui import e, page, intro, metrics, persona_label, table, tr, pretty
 from .targeted_device_review import MODULES, target_scope
 from .central_tool import CONFIG_MODULES, PERSONAS
 
@@ -48,7 +48,7 @@ def command(directory, snapshot, workflow, persona="", scope="", module=""):
         raise ValueError("Unknown practical workflow")
     base = prefix + executable + " " + " ".join(
         arg + " " + powershell_literal(value) for arg, value in zip(args[::2], args[1::2]))
-    setup = '$report = Join-Path (Get-Location) ("central-' + workflow + '-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".json")\n'
+    setup = '$report = Join-Path ' + powershell_literal(directory) + ' ("central-' + workflow + '-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".json")\n'
     if workflow == "migration":
         setup += '$preview = Read-Host "Path to exported private selection manifest"\n'
     return setup + base + flags + " --output $report"
@@ -96,6 +96,26 @@ def practical_review_view(workspace, query):
         body += '<section><h2>Run bounded review locally</h2><p>Run the following PowerShell in the repository with its Python environment. Keep the output private. A failure or exhausted budget is not proof of absence.</p><pre>' + e(cmd) + '</pre></section>'
     else:
         body += '<p class="note">Select the required captured context before preparing a command.</p>'
+    from .practical_result_review import result_files, read_result, summarize_result
+    from .review_dispositions import snapshot_binding
+    available = result_files(workspace.directory, workflow)
+    selected_report = query.get("review_report", "")
+    body += '<section><h2>Inspect a saved local result</h2><p>Only bounded report files in this private workspace are listed. Reload after the command finishes; no report is opened automatically.</p>'
+    body += f'<form class="filter-bar" method="get" action="{e(root+"scopes")}">'
+    for key, value in (("snapshot", name), ("mode", "practical"), ("workflow", workflow),
+                       ("persona", persona), ("scope", scope), ("module", module)):
+        body += f'<input type="hidden" name="{e(key)}" value="{e(value)}">'
+    body += select("review_report", [("", "Choose report")] + [(p.name, p.name) for p in available], selected_report, "Saved result")
+    body += '<button>Inspect result</button></form>'
+    if selected_report:
+        report = read_result(workspace.directory, workflow, selected_report)
+        summary = summarize_result(report, workflow, snapshot_binding(workspace, name, bundle))
+        body += metrics([("Logical GET attempts", summary["attempts"], "Reported by local command"),
+                         ("Budget exhausted", "Yes" if summary["exhausted"] else "No", "Not proof of completeness"),
+                         ("Snapshot binding", "Matched" if summary["binding_matches"] else "Unverified", "Not authoritative tenant identity")])
+        body += '<p class="note">Only reported evidence states are displayed. Anonymous client and migration results do not prove an exact snapshot binding. Do not use any result to authorize changes.</p>'
+        body += table(("Evidence", "Observed result"), [tr(e(label), e(value)) for label, value in summary["rows"]])
+    body += '</section>'
     body += '<section><h2>Review results and next action</h2><p>Compare the returned evidence with the saved snapshot. The command does not overwrite that snapshot, infer authorization, apply a migration or certify rollback.</p>'
     body += f'<p><a href="{url(root,"coverage",snapshot=name)}">Collection qualification</a> · <a href="{url(root,"remediation",snapshot=name)}">Manual change verification</a></p></section>'
     return page("Scopes", body, workspace.nav(name), context_title="Guided practical review")
