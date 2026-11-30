@@ -405,3 +405,18 @@ class StructuredQualificationMatrixTests(unittest.TestCase):
         self.assertFalse(view_summary(read(pagination_status="request_failed"))["count_confirmed"])
         self.assertFalse(report["complete"])
         self.assertNotIn("PRIVATE", json.dumps(report))
+
+
+class LibraryCandidateQualificationTests(unittest.TestCase):
+    def test_device_only_modules_are_not_missing_library_views(self):
+        from aruba_central.coverage_diagnostics import structured_qualification_matrix
+        from aruba_central.central_tool import CONFIG_MODULES
+        report = structured_qualification_matrix({})
+        expected = {module for module, spec in CONFIG_MODULES.items() if not spec[2]}
+        self.assertEqual({row["module"] for row in report["rows"]}, expected)
+        self.assertIn("ethernet-interfaces", report["device_only_library_exclusions"])
+        report = structured_qualification_matrix({"library": {"modules": {"ethernet-interfaces": {}}}})
+        row = next(r for r in report["rows"] if r["module"] == "ethernet-interfaces")
+        self.assertEqual(row["expected"], 0)
+        self.assertEqual(row["unexpected_observations"], 1)
+        self.assertNotIn("missing_view", row)

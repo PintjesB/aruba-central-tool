@@ -475,12 +475,20 @@ def structured_qualification_matrix(bundle):
                 output.append({"persona": persona, "module": module, "scope_kind": kind,
                                "view": side, **dict(counts)})
     library = (bundle.get("library") or {}).get("modules", {})
-    for module in sorted(CONFIG_MODULES):
+    excluded_library = []
+    for module, (_, _, device_only) in sorted(CONFIG_MODULES.items()):
+        if device_only:
+            excluded_library.append(module)
+            if module in library:
+                output.append({"persona": "Library", "module": module, "scope_kind": "library",
+                               "view": "library", "expected": 0, "unexpected_observations": 1})
+            continue
         state = classify(library.get(module))
         output.append({"persona": "Library", "module": module, "scope_kind": "library",
                        "view": "library", "expected": 1, state: 1})
     return {"basis": "current_named_adapter_candidates_and_captured_scope_inventory",
-            "rows": output, "applicability_qualified": False, "complete": False}
+            "rows": output, "device_only_library_exclusions": excluded_library,
+            "applicability_qualified": False, "complete": False}
 
 
 def diagnostics(bundle):
