@@ -2300,6 +2300,12 @@ def coverage_view(workspace, query):
         tr(e(persona_label(r["persona"])), e(module_label(r["module"])), e(pretty(r["scope_kind"])),
            e(pretty(r["view"])), str(r.get("expected", 0)), e(matrix_outcomes(r))) for r in batch], search=True)
     body += '<p class="note">Device-only Library exclusions: ' + e(", ".join(matrix["device_only_library_exclusions"]) or "None") + '. No excluded view is treated as verified absence.</p></section>'
+    from .qualification_gaps import unavailable_evidence_register
+    unavailable = unavailable_evidence_register()["entries"]
+    body += '<section id="coverage-unavailable"><h2>Known unavailable evidence</h2><p>Maintained Central-only qualification backlog, separate from this snapshot. Entries describe known source limitations and required evidence, not exhaustive platform support.</p>' + table(
+        ("Module", "Field or evidence", "State", "Recorded basis", "Required qualification"), [
+            tr(e(r["module"]), e(r["field"]), e(pretty(r["state"])), e(r["basis"]), e(r["qualification_required"]))
+            for r in unavailable], search=True) + '</section>'
     gaps = collection_gap_rows(bundle)
     reason = query.get("gap_reason", "")
     reason_counts = Counter(g["reason"] for g in gaps)
