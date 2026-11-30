@@ -541,6 +541,7 @@ def main():
     j.add_argument("journal", type=Path)
     j.add_argument("--output", type=Path, required=True)
     j.add_argument("--live", action="store_true", help="Compare with fresh read-only Central evidence")
+    j.add_argument("--anonymous", action="store_true", help="Export only bounded lab acceptance outcomes and counts")
     a = sub.add_parser("apply")
     a.add_argument("plan", type=Path)
     a.add_argument("--approve", required=True, help="Exact SHA256 of reviewed plan")
@@ -551,12 +552,12 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "inspect-journal":
-            from .vlan_recovery import read_journal, recovery_report
+            from .vlan_recovery import read_journal, recovery_report, anonymous_lab_acceptance
             require(not args.output.exists() and not args.output.is_symlink(), "Recovery output already exists")
             replay = read_journal(args.journal)
             plan = replay["plan"]
             if not args.live:
-                report = recovery_report(replay)
+                report = anonymous_lab_acceptance(replay) if args.anonymous else recovery_report(replay)
                 write_private(args.output, report)
                 print("Read-only laboratory journal inspection:", report["journal_status"])
                 return 0
@@ -594,7 +595,8 @@ def main():
                     current = capture(client, plan["persona"], plan["vlan"], plan["sources"])
                 except (ValueError, KeyError, TypeError, OSError, RuntimeError):
                     current = None
-                report = recovery_report(replay, current=current, live_requested=True)
+                report = (anonymous_lab_acceptance(replay, current=current, live_requested=True) if args.anonymous
+                          else recovery_report(replay, current=current, live_requested=True))
                 write_private(args.output, report)
                 print("Read-only laboratory journal inspection:", report["live_comparison"])
                 return 0 if current is not None else 1

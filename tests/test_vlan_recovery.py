@@ -57,3 +57,25 @@ class LabVlanRecoveryTests(unittest.TestCase):
             self.assertEqual(report["journal_status"], "truncated_record")
             self.assertTrue(report["pending_operation_uncertain"])
             self.assertFalse(report["write_authorized"])
+
+
+    def test_anonymous_terminal_acceptance_requires_fresh_evidence_and_does_not_claim_isolation(self):
+        from aruba_central.vlan_recovery import anonymous_lab_acceptance
+        for fail in (False,True):
+            initial=state("library")
+            plan=prepare(initial,"library",["3","4"],"2")
+            sim=Simulator(initial,fail_verification=fail)
+            journal=Mock()
+            with patch("aruba_central.vlan_change.perform",side_effect=sim.write):
+                execute(Mock(),plan,journal,reader=sim.read,attempts=1)
+            replay=replay_journal([{"status":c.args[0],**c.kwargs} for c in journal.record.call_args_list])
+            self.assertEqual(anonymous_lab_acceptance(replay)["fresh_terminal_state"],"not_requested")
+            result=anonymous_lab_acceptance(replay,current=sim.state,live_requested=True)
+            self.assertEqual(result["fresh_terminal_state"],"observed_baseline_restored" if fail else "observed_final_state_matches")
+            self.assertFalse(result["isolated_lab_environment_verified"])
+            self.assertFalse(result["traffic_verified"])
+            self.assertNotIn("plan_sha256",result)
+            self.assertEqual(result["central_mutations"],0)
+            drift=copy.deepcopy(sim.state)
+            drift["local"]["3"]["999"]={"name":"unexpected"}
+            self.assertEqual(anonymous_lab_acceptance(replay,current=drift,live_requested=True)["fresh_terminal_state"],"review_required")
