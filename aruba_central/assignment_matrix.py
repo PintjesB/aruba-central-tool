@@ -42,7 +42,7 @@ def assignment_matrix(bundle,persona,module,*,offset=0,limit=20,device_offset=0,
                 state="library_unqualified"
             refs=by_pair[identity,sid]
             cells.append({"scope":sid,"state":state,"assignments":refs})
-        rows.append({"identity":identity,"cells":cells})
+        rows.append({"identity":identity,"cells":cells,"states":dict(Counter(c["state"] for c in cells)),"devices_with_assignment_observations":sum(bool(c["assignments"]) for c in cells)})
     return {"rows":rows,"devices":[{"id":sid,"name":devices[sid]} for sid in device_ids],
-            "profile_total":len(profile_ids),"device_total":len(matching_devices),"all_profiles":len(profiles),"all_devices":len(devices),"uncertain_membership":len(unknown),"offset":offset,"device_offset":device_offset,
+            "profile_total":len(profile_ids),"device_total":len(matching_devices),"all_profiles":len(profiles),"all_devices":len(devices),"uncertain_membership":len(unknown-set(devices)),"offset":offset,"device_offset":device_offset,
             "complete":False,"safe_to_apply":False}
