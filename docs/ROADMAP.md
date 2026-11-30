@@ -20,7 +20,7 @@ Reduce configuration duplication and unnecessary scope overrides in New Central 
 
 - [x] Verify retrieval of VLAN voice state, DHCPv4 and DHCPv6 snooping on a sampled switch (29/29 VLANs). Retain actual observed values and their sources; broader tenant coverage still requires validation.
 - [x] Recognize valid empty IGMP/MLD routed-interface responses without treating them as Layer 2 snooping state.
-- [ ] **Deferred: complete VLAN IGMP and MLD snooping retrieval through Central.** The tested Central command allowlist does not expose the snooping-specific commands, and supported multicast commands returned no routed-interface records. Configuration reads did not supply the missing fields. Revisit when Central exposes a suitable API, command or documented default-expansion mechanism.
+- [ ] **Deferred: complete VLAN IGMP and MLD snooping retrieval through Central.** Existing command/configuration evidence is insufficient. The documented VLAN stream was tested on 2026-11-30 with 29 captured VLAN identities and returned HTTP 403 before any event was received. IGMP stream availability is blocked by access or entitlement (cause unconfirmed); MLD has no documented stream field. Retry only after permissions/entitlement or supported source changes.
 - [ ] Track other unavailable configuration fields and module types during Central-only coverage work. Qualify each newly available source before using its values.
 
 ### Collection completeness milestones
@@ -340,3 +340,8 @@ The enhanced targeted preflight reproduced the same 27-GET result. Saved and fre
 - [x] Show complete saved project revision lineage and export transitive prerequisites, recipient contexts and cleanup order in private project workbooks (#777, #778).
 
 These are merged implementation milestones. Customer usability, live qualification of newly added optional keyed profile reads, authoritative policy enforcement and lab mutation/rollback remain separate. The automatic selected-family preflight is already live accepted; do not repeat it solely to recreate the same empty collection results.
+
+
+### External qualification boundary (2026-11-30)
+
+The operator has no isolated Central lab. Live mutation, coexistence and rollback qualification remain deferred, not completed; the read-only product remains the delivery priority. The bounded VLAN streaming probe returned HTTP 403, zero events and zero configuration mutations. No repeated identical probe, additional subscription purchase or production configuration change is required. Existing Central-only read paths remain unchanged.
