@@ -116,11 +116,71 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
             "get_attempts":reader.attempted,"budget_exhausted":reader.exhausted,
             "complete_dependency_graph":False,"same_tenant_authoritative":False,"central_mutations":0,"safe_to_apply":False}
 
+def postchange_review(bundle,plan,evidence):
+    """Reuse captured verification with only newly collected, qualified views.
+
+    Never fill gaps with old profile bodies or label the result a full capture.
+    The caller obtained fresh scope continuity in live_preflight.
+    """
+    from copy import deepcopy
+    from .remediation_review import _verify_override_candidate
+    from .promotion_verification import _verify_promotion_candidate
+    from .plan_verification import combined_collateral_review
+    from .destination_review import DestinationEvidence,destination_prerequisite_review,destination_changes
+    if evidence["selection_manifest"]!=plan["selection_manifest"]:raise ValueError("Selection mismatch")
+    after={"results":{},"library":{"modules":{},"assignments":{
+        "status":"response_received" if evidence["fresh_assignment_qualified"] else "unqualified",
+        "collection_count_verified":evidence["fresh_assignment_qualified"],
+        "rows":[json.loads(r) for r in evidence["fresh_assignments"]]}}}
+    for persona,signature in evidence["scope_signatures"].items():
+        if canonical(signature)!=canonical(scope_signature(bundle["results"][persona]["scopes"])):
+            raise ValueError("Scope continuity changed")
+        after["results"][persona]={"scopes":deepcopy(bundle["results"][persona]["scopes"]),"modules":{}}
+    entries={}
+    for row in evidence["observations"]:
+        if "fresh" not in row:continue
+        persona,module,side=row["persona"],row["module"],row["side"]
+        fresh=row["fresh"]
+        view={"status":"not_collected","profiles":{},"count_confirmed":False}
+        if fresh["qualified"]:
+            view={"status":"list_parsed","count_confirmed":True,"profiles":{
+                identity:{**body,**({"@":fresh["sources"][identity]} if identity in fresh["sources"] else {})}
+                for identity,body in fresh["profiles"].items()}}
+        if persona=="Library":
+            after["library"]["modules"][module]=view
+        else:
+            key=(persona,module,row["scope"])
+            entry=entries.setdefault(key,{"scope":row["scope"]})
+            entry[side+"_view"]=view
+    for (persona,module,_),entry in entries.items():
+        after["results"][persona]["modules"].setdefault(module,{"scope_results":[]})["scope_results"].append(entry)
+    checks={"same_tenant_verified":False,"fresh_scope_signature_matched":True}
+    reports=[]
+    index=DestinationEvidence(after)
+    for proposal in plan["recommendations"]:
+        action=proposal["action"]
+        candidate={k:v for k,v in proposal.items() if k not in ("selected_destination","recipient_evidence","dependency_review","destination_prerequisites")}
+        if action=="remove_override":
+            if any(s["kind"]!="device" for s in proposal["sources"]):raise ValueError("Unsupported override scope")
+            result=_verify_override_candidate(bundle,after,candidate,checks)
+        elif action in ("promote_local","reuse_library"):
+            destination=proposal["selected_destination"]
+            result=_verify_promotion_candidate(bundle,after,candidate,"library" if destination["kind"]=="library" else destination["scope"],checks)
+        else:raise ValueError("Unsupported verification action")
+        current=destination_prerequisite_review(after,proposal,proposal["selected_destination"],proposal["recipient_evidence"],index=index)
+        reports.append({"id":proposal["id"],"action":action,"report":result,
+            "prerequisite_changes":destination_changes(proposal["destination_prerequisites"],current)})
+    return {"reports":reports,"combined_collateral":combined_collateral_review(bundle,after,reports),
+            "coverage":"selected_collection_families_only","individual_live_reads_verified":False,
+            "fresh_assignments_count_qualified":evidence["fresh_assignment_qualified"],
+            "budget_exhausted":evidence["budget_exhausted"],"complete":False,"safe_to_apply":False}
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",required=True,type=Path)
     parser.add_argument("--preview",required=True,type=Path)
     parser.add_argument("--get-budget",type=int,default=500)
+    parser.add_argument("--postcheck",action="store_true",help="Review observed manual migration results, not an unchanged preflight")
     parser.add_argument("--output",required=True,type=Path)
     args=parser.parse_args()
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
@@ -139,9 +199,12 @@ def main():
         client=Central(bundle["region"],token,cid,secret)
         report=live_preflight(client,bundle,plan,budget=args.get_budget)
         if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
+        if args.postcheck:
+            report["postchange_review"]=postchange_review(bundle,plan,report)
+            report["status"]="postchange_evidence_collected"
         write_private(args.output,report)
         print("Private live migration review:",report["status"])
-        return 0 if report["status"]=="selected_collections_unchanged" else 1
+        return 0 if not report["budget_exhausted"] and report["status"] in ("selected_collections_unchanged","postchange_evidence_collected") else 1
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         parser.exit(1,"Live migration review blocked; check selection, scope continuity and Central access.\n")
     finally:
