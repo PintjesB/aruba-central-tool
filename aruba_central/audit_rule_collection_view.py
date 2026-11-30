@@ -31,7 +31,23 @@ def collection_view(workspace,query,document=None):
     payload=json.dumps(document if document is not None else EXAMPLE,ensure_ascii=False)
     body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
         tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True)+'</section>'
-    body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button name="operation" value="evaluate">Evaluate collection</button><button name="operation" value="save">Save local copy</button><button name="operation" value="xlsx">Export Excel</button></form></section>'
+    body+=f'<section><form method="post" id="audit-collection-editor" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Import collection JSON<input type="file" id="audit-collection-file" accept=".json,application/json"></label><p id="audit-import-status" role="status"></p><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button name="operation" value="evaluate">Evaluate collection</button><button name="operation" value="save">Save local copy</button><button name="operation" value="xlsx">Export Excel</button></form></section>'
+    body+="""<script>
+    (()=>{const input=document.getElementById('audit-collection-file'),form=document.getElementById('audit-collection-editor'),status=document.getElementById('audit-import-status');
+    input.addEventListener('change',async()=>{
+        try{
+            const file=input.files[0];
+            if(!file||file.size>16*1024*1024)throw Error();
+            const data=JSON.parse(await file.text());
+            const doc=data&&data.kind==='configuration_audit_rules'?data:data&&data.collection;
+            if(!doc||doc.kind!=='configuration_audit_rules'||!Array.isArray(doc.rules)||doc.rules.length<1||doc.rules.length>50)throw Error();
+            const payload=JSON.stringify(doc);
+            if(new TextEncoder().encode(payload).length>16000)throw Error();
+            form.elements.collection.value=payload;status.textContent='Collection loaded. Evaluate or save to validate the rules.';
+        }catch(error){status.textContent='Invalid or oversized collection file. Existing contents retained.';}
+    });})();
+    </script>"""
+    if saved and document is not None:body+=private_export("private-audit-rule-collection",document)
     if len(records)>=2:
         body+=f'<section><h2>Combine saved collections</h2><p>Choose collections with distinct rule names. Preview and save a new local copy; originals remain unchanged.</p><form id="combine-audit-form" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="combine"><label>Combined name<input name="combined_name" maxlength="100" value="Combined review" required></label>'
         body+=''.join(f'<label><span><input type="checkbox" data-collection-id="{e(row["id"])}"> {e(row["name"])}</span></label>' for row in records)
