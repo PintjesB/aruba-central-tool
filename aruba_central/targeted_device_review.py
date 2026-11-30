@@ -71,13 +71,16 @@ def targeted_review(client,bundle,persona,scope,modules,*,vlan=None,budget=150,d
                     "fresh_profiles":view.get("profiles",{})}
         records.append({"module":module,"local":compare("local",local),"effective":compare("effective",effective)})
     monitoring=None
+    membership=None
     if vlan is not None:
         try:evidence=probe_operational_vlans(reader,current.get("metadata") or {})
         except (RuntimeError,OSError,ValueError):evidence={"status":"read_failed"}
         monitoring=configuration_operational_vlan({"operational_vlans":{persona:{scope:evidence}}},persona,scope,vlan)
+        from .vlan_member_correlation import fresh_correlation
+        membership=fresh_correlation(persona,scope,vlan,records,monitoring)
     return {"schema":1,"kind":"private_targeted_device_review","persona":persona,"scope":scope,
             "started_at":started,"finished_at":datetime.now(timezone.utc).isoformat(),"baseline_capture_time":bundle.get("captured_at"),
-            "records":records,"vlan":vlan,"monitoring":monitoring,"logical_get_attempts":reader.attempted,
+            "records":records,"vlan":vlan,"monitoring":monitoring,"membership_correlation":membership,"logical_get_attempts":reader.attempted,
             "get_budget":budget,"budget_exhausted":reader.exhausted,
             "tenant_identity_authoritative":False,"complete_snapshot":False,"central_mutations":0,"safe_to_apply":False}
 
