@@ -167,6 +167,24 @@ def revalidate_plan(workspace, manifest, current_name, *, confirmed=False):
             "complete":False,"safe_to_apply":False}
 
 
+def load_private_manifest(path):
+    """Read only the selection from a bounded local export, never stored results."""
+    path=Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Private plan unavailable")
+    with path.open("rb") as stream:
+        raw=stream.read(32*1024*1024+1)
+    if len(raw)>32*1024*1024:
+        raise ValueError("Private plan exceeds read bound")
+    payload=json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(payload,dict):
+        raise ValueError("Invalid private plan")
+    manifest=payload if payload.get("kind")=="consolidation_selection" else payload.get("selection_manifest")
+    if not isinstance(manifest,dict) or manifest.get("kind")!="consolidation_selection":
+        raise ValueError("Missing original selection manifest")
+    return manifest
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",type=Path,required=True)
@@ -178,8 +196,8 @@ def main():
     if args.output.exists() or args.output.is_symlink():
         parser.error("Output already exists; choose a new filename")
     try:
-        payload=json.loads(args.preview.read_text(encoding="utf-8"))
-        report=revalidate_plan(Workspace(args.directory),payload["selection_manifest"],args.current,
+        manifest=load_private_manifest(args.preview)
+        report=revalidate_plan(Workspace(args.directory),manifest,args.current,
                                confirmed=args.confirm_same_tenant)
         write_private(args.output,report)
     except (OSError,ValueError,KeyError,TypeError,AttributeError):
