@@ -96,3 +96,39 @@ class DeviceReviewTests(unittest.TestCase):
             self.assertIn("Evidence gap", html)
             self.assertIn("module=layer2-vlan&amp;view=diagnostics", html)
             self.assertIn("Not assessed", html)
+
+    def test_device_review_never_selects_first_duplicate_scope_or_collection(self):
+        import copy
+        bundle=fixture()
+        entry=bundle["results"]["ACCESS_SWITCH"]
+        scope=next(s for s in entry["scopes"] if s["id"]=="3")
+        entry["scopes"].append(copy.deepcopy(scope))
+        with self.assertRaises(ValueError):
+            device_review(bundle,"ACCESS_SWITCH","3")
+        entry["scopes"].pop()
+        records=entry["modules"]["layer2-vlan"]["scope_results"]
+        row=next(r for r in records if r["scope"]=="3")
+        records.append(copy.deepcopy(row))
+        report=device_review(bundle,"ACCESS_SWITCH","3")
+        module=next(r for r in report["modules"] if r["module"]=="layer2-vlan")
+        self.assertTrue(module["ambiguous"])
+        self.assertFalse(module["qualified"])
+        self.assertFalse(module["local_count_qualified"])
+        self.assertFalse(module["effective_count_qualified"])
+        self.assertEqual(module["local"],"ambiguous_collection")
+        self.assertEqual(module["effective"],"ambiguous_collection")
+        self.assertFalse(module["override_counts"])
+
+    def test_count_qualification_separate_from_comparison(self):
+        bundle=fixture()
+        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        row=next(r for r in records if r["scope"]=="3")
+        row["local_view"]["count_confirmed"]=True
+        row["effective_view"]["count_confirmed"]=True
+        row["effective_view"]["pagination_status"]="request_failed"
+        result=device_review(bundle,"ACCESS_SWITCH","3")
+        module=next(r for r in result["modules"] if r["module"]=="layer2-vlan")
+        self.assertTrue(module["local_count_qualified"])
+        self.assertFalse(module["effective_count_qualified"])
+        self.assertFalse(module["ambiguous"])
+        self.assertFalse(result["safe_to_apply"])
