@@ -1,6 +1,6 @@
 """Conditional existing-ancestor source preview, without simulating a write."""
 from .prospective_inheritance import prospective_inheritance,prospective_cohort
-from .inheritance_review import ADDITIVE
+from .prospective_inheritance import REVIEW_FAMILIES
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,property_table,diff_table
 
@@ -28,7 +28,7 @@ def prospective_view(workspace,query):
     if persona not in personas:raise ValueError("Unknown function")
     device=query.get("device","");destination=query.get("destination","");identity=query.get("identity","");module=query.get("module","layer2-vlan")
     body+=f'<section><form method="get" class="filter-bar" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="prospective">'
-    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in sorted(ADDITIVE)],module,"Profile family")
+    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in sorted(REVIEW_FAMILIES)],module,"Profile family")
     choices=prospective_choices(bundle["results"][persona],module)
     for key,label,value in (("device","Device (name or scope ID)",device),("destination","Ancestor (name or scope ID)",destination),("identity","Profile identity",identity)):
         body+=f'<label>{e(label)}<input name="{key}" list="prospective-{key}" value="{e(value)}" maxlength="256" {"required" if key!="device" else ""}></label>'
@@ -53,5 +53,7 @@ def prospective_view(workspace,query):
         body+='<section><h2>'+e(pretty(result["status"]))+'</h2>'+table(("Precedence","Scope","Evidence"),[tr(e(pretty(r["kind"])),e(r["scope"] or "Unavailable"),e(pretty(r["state"]))) for r in result["chain"]])
         if result["candidate"] is not None:
             body+='<h3>Observed effective versus candidate source</h3>'+diff_table(result["differences"],"Effective","Candidate")
+            if result["review_mode"]=="atomic_singleton":
+                body+='<h3>Singleton identity comparison</h3><p>'+e(result["current_identity"])+' → '+e(result["candidate_identity"])+'</p><p class="note">A different singleton identity requires reference and assignment review, even when settings match. Topology-sensitive families remain excluded.</p>'+diff_table(result["setting_differences"],"Current settings","Candidate settings")
         body+='<h3>Current observed settings</h3>'+property_table(result["current"].get("body",{}))+'</section>'
     return page("Scopes",body,workspace.nav(name),context_title="Prospective inheritance review")
