@@ -35,3 +35,20 @@ class NACConditionReviewTests(unittest.TestCase):
         self.assertEqual(report["pairs"][0]["right"]["rule_index"],2)
         self.assertTrue(report["truncated"])
         self.assertFalse(report["selection_verified"])
+
+
+    def test_literal_criteria_include_non_tag_values_and_unqualified_shapes(self):
+        from aruba_central.nac_condition_review import criterion_evidence
+        data={"condition":[{"position":1,"connector":"AND","condition-group":[
+            {"position":2,"attr":"x","operator":"EQ","value":False},
+            {"attr":"y","operator":"IN","values":["a","b"]},
+            {"attr":"z","operator":"EQ","value":None},
+            {"attr":"q","operator":"EQ","value":"a","values":["b"]},
+            None]}, {"condition-group":[]}, None]}
+        result=criterion_evidence(data)
+        self.assertEqual([r["status"] for r in result["rows"]],["literal_fields_observed","literal_fields_observed",
+            "predicate_shape_unqualified","predicate_shape_unqualified","predicate_unqualified","empty_group_observed","group_unqualified"])
+        self.assertIs(result["rows"][0]["literal_values"]["value"],False)
+        self.assertEqual(result["rows"][0]["group_fields"],["connector"])
+        self.assertFalse(result["selection_verified"])
+        self.assertTrue(criterion_evidence(data,limit=1)["truncated"])
