@@ -1,0 +1,144 @@
+"""Read-only live migration evidence across supported collection adapters.
+
+No write payloads or deployment authorization. Exact collection bodies and
+counts are compared independently from device identity and scope membership.
+"""
+import argparse,getpass,json,os
+from collections import Counter
+from pathlib import Path
+from .central_tool import (Central,CONFIG_MODULES,inventory,discover_scopes,health_serial,
+    device_identity,read_module_view,recover_local_view,profile_body,canonical,write_private,
+    profile_inventory_view)
+from .standard_evidence import collection_count_qualified
+from .consolidation import scope_memberships
+from .targeted_device_review import ReadBudget
+from .review_manifest import reconstruct_selection
+from .review_dispositions import snapshot_binding
+
+def scope_signature(scopes):
+    ids=[str(s["id"]) for s in scopes]
+    if len(ids)!=len(set(ids)):raise ValueError("Duplicate scope")
+    serials=[health_serial(s.get("metadata")) for s in scopes if s["kind"]=="device"]
+    if not serials or not all(serials) or len(serials)!=len(set(serials)):
+        raise ValueError("Unqualified device identities")
+    return {"scopes":sorted((str(s["id"]),s["kind"],health_serial(s.get("metadata")) if s["kind"]=="device" else None) for s in scopes),
+            "membership":scope_memberships(scopes)}
+
+def normalized_view(view):
+    if not collection_count_qualified(view):
+        return {"qualified":False,"status":view.get("status","not_collected")}
+    return {"qualified":True,"profiles":{k:profile_body(v) for k,v in view["profiles"].items()},
+            "sources":{k:{a:v["@"][a] for a in ("aruba-annotation:object_type","aruba-annotation:inherited","aruba-annotation:scope_id","aruba-annotation:device_function") if a in v["@"]} for k,v in view["profiles"].items() if isinstance(v.get("@"),dict)}}
+
+def selected_families(plan):
+    selected=set()
+    for proposal in plan["recommendations"]:
+        selected.add((proposal["persona"],proposal["module"]))
+        for ref in proposal["destination_prerequisites"]["references"]:
+            module=ref.get("target_module")
+            if module in CONFIG_MODULES:
+                selected.add((proposal["persona"],module))
+        # Include observed downstream dependencies without inferring unsupported families.
+        for row in proposal["destination_prerequisites"].get("transitive_prerequisites",{}).get("references",[]):
+            module=row.get("target_module")
+            if module in CONFIG_MODULES:selected.add((proposal["persona"],module))
+    return sorted(selected)
+
+def compare_read(old,new):
+    a,b=normalized_view(old),normalized_view(new)
+    if not a["qualified"] or not b["qualified"]:return "collection_unqualified"
+    return "observed_unchanged" if canonical(a)==canonical(b) else "observed_drift"
+
+def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,scope_reader=discover_scopes,view_reader=read_module_view,assignment_reader=profile_inventory_view):
+    if type(budget) is not int or not 20<=budget<=2000 or client.base!=bundle["region"]:
+        raise ValueError("Invalid budget or region")
+    reader=ReadBudget(client,budget)
+    families=selected_families(plan)
+    if not families or len(families)>30:raise ValueError("Select a bounded plan")
+    devices=inventory_reader(reader)
+    if any(device_identity(d)["persona"]=="UNKNOWN" for d in devices):
+        raise ValueError("Inventory contains an unknown function")
+    scopes={}
+    for persona in sorted({p for p,_ in families}):
+        old=bundle["results"][persona]["scopes"]
+        fresh,_=scope_reader(reader,persona,devices)
+        if canonical(scope_signature(old))!=canonical(scope_signature(fresh)):
+            raise ValueError("Scope membership or device identity changed")
+        scopes[persona]=fresh
+    observations=[]
+    for persona,module in families:
+        if module not in CONFIG_MODULES or persona not in CONFIG_MODULES[module][1]:
+            observations.append({"persona":persona,"module":module,"status":"adapter_unqualified"})
+            continue
+        identity=CONFIG_MODULES[module][0]
+        old=bundle["results"][persona]["modules"].get(module,{}).get("scope_results",[])
+        for scope in scopes[persona]:
+            sid=str(scope["id"])
+            if not sid.isascii() or not sid.isdigit():raise ValueError("Unqualified scope selector")
+            previous=[r for r in old if str(r["scope"])==sid]
+            baseline=previous[0] if len(previous)==1 else {}
+            params={"view-type":"LOCAL","scope-id":sid,"device-function":persona}
+            if reader.exhausted:
+                observations.append({"persona":persona,"module":module,"scope":sid,"status":"budget_exhausted"})
+                continue
+            effective=view_reader(reader,module,identity,{**params,"effective":"true","detailed":"true"})
+            local=view_reader(reader,module,identity,{**params,"object-type":"LOCAL","effective":"false","detailed":"false"})
+            local=recover_local_view(reader,module,identity,params,local,effective)
+            for side,new in (("local",local),("effective",effective)):
+                observations.append({"persona":persona,"scope":sid,"module":module,"side":side,
+                    "status":compare_read(baseline.get(side+"_view",{}),new),"fresh":normalized_view(new)})
+    for module in sorted({m for _,m in families if m in CONFIG_MODULES}):
+        if reader.exhausted:
+            observations.append({"persona":"Library","module":module,"status":"budget_exhausted"})
+            continue
+        fresh=view_reader(reader,module,CONFIG_MODULES[module][0],{"view-type":"LIBRARY","detailed":"false"})
+        old=bundle.get("library",{}).get("modules",{}).get(module,{})
+        observations.append({"persona":"Library","module":module,"side":"library","status":compare_read(old,fresh),"fresh":normalized_view(fresh)})
+    assignments=assignment_reader(reader,"config-assignments","config-assignment") if not reader.exhausted else {}
+    old=bundle.get("library",{}).get("assignments",{})
+    modules={m for _,m in families}
+    def rows(view):
+        return sorted(canonical(r) for r in view.get("rows",[]) if isinstance(r,dict) and r.get("profile-type") in modules)
+    assignment_state=("collection_unqualified" if not all(v.get("collection_count_verified") is True for v in (old,assignments))
+                      else "observed_unchanged" if rows(old)==rows(assignments) else "observed_drift")
+    counts=dict(Counter(r["status"] for r in observations))
+    unchanged=bool(observations) and set(counts)=={"observed_unchanged"} and assignment_state=="observed_unchanged" and not reader.exhausted
+    return {"schema":1,"kind":"private_live_plan_evidence","selection_manifest":plan["selection_manifest"],
+            "status":"selected_collections_unchanged" if unchanged else "review_required",
+            "observations":observations,"counts":counts,"assignment_state":assignment_state,
+            "fresh_assignments":rows(assignments),"scope_signatures":{p:scope_signature(s) for p,s in scopes.items()},
+            "get_attempts":reader.attempted,"budget_exhausted":reader.exhausted,
+            "complete_dependency_graph":False,"same_tenant_authoritative":False,"central_mutations":0,"safe_to_apply":False}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory",required=True,type=Path)
+    parser.add_argument("--preview",required=True,type=Path)
+    parser.add_argument("--get-budget",type=int,default=500)
+    parser.add_argument("--output",required=True,type=Path)
+    args=parser.parse_args()
+    if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
+    from .config_app import Workspace
+    client=None
+    try:
+        payload=json.loads(args.preview.read_text(encoding="utf-8"))
+        manifest=payload.get("selection_manifest",payload)
+        workspace=Workspace(args.directory)
+        plan=reconstruct_selection(workspace,manifest)
+        name=manifest["snapshot"];bundle=workspace.reviewed_snapshot(name)
+        binding=snapshot_binding(workspace,name,bundle)
+        token=os.getenv("CENTRAL_ACCESS_TOKEN")
+        cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
+        secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
+        client=Central(bundle["region"],token,cid,secret)
+        report=live_preflight(client,bundle,plan,budget=args.get_budget)
+        if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
+        write_private(args.output,report)
+        print("Private live migration review:",report["status"])
+        return 0 if report["status"]=="selected_collections_unchanged" else 1
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+        parser.exit(1,"Live migration review blocked; check selection, scope continuity and Central access.\n")
+    finally:
+        if client is not None:client.client_id=client.client_secret=client.token=None
+
+if __name__=="__main__":raise SystemExit(main())
