@@ -153,3 +153,18 @@ class WorkflowAcceptanceTests(unittest.TestCase):
             switch.assert_not_called()
             ops.assert_called_once()
             self.assertEqual(report["operational_gaps"]["status"],"observations_collected")
+
+
+    def test_combined_saved_gap_mode_preserves_independent_outcomes(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_workflow_acceptance import qualification
+        monitor={"monitoring":{"status":"exact_client_observed","fields":{}}}
+        with patch("aruba_central.live_workflow_acceptance.qualified_scopes",return_value={}),patch("aruba_central.live_workflow_acceptance.targeted_review") as target,patch("aruba_central.live_workflow_acceptance.investigate_client",return_value=monitor),patch("aruba_central.operational_gap_qualification.operational_gap_probe",return_value={"status":"observations_collected"}),patch("aruba_central.remaining_gap_qualification.saved_gap_evidence",side_effect=ValueError("private")),patch("aruba_central.remaining_gap_qualification.local_empty_followup",return_value={"rows":[]}) as local:
+            result=qualification(Mock(base="https://example"),{},persona="ACCESS_SWITCH",scope="3",
+                client_only=True,scoped_client_lookup=True,choose_client=Mock(),probe_selected_detail=True,
+                probe_operational_gaps=True,probe_saved_gaps=True)
+            target.assert_not_called()
+            local.assert_called_once()
+            self.assertEqual(result["saved_gaps"],{"status":"qualification_blocked"})
+            self.assertEqual(result["local_empty_followup"],{"rows":[]})
+            self.assertEqual(result["central_mutations"],0)

@@ -102,7 +102,7 @@ def anonymous_client(result):
                     "response_event_identity_verified":False,"authorization_decision_verified":False}},
             "authorization_decision_verified":False}
 
-def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False,scoped_client_lookup=False,choose_client=None,auto_events=False,event_hours=4,skip_fresh_config=False,probe_selected_detail=False,probe_operational_gaps=False):
+def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False,scoped_client_lookup=False,choose_client=None,auto_events=False,event_hours=4,skip_fresh_config=False,probe_selected_detail=False,probe_operational_gaps=False,probe_saved_gaps=False):
     if type(event_hours) is not int or not 1<=event_hours<=24:
         raise ValueError("Choose an event window from 1 to 24 hours")
     if skip_fresh_config and not (client_only and auto_events):
@@ -111,6 +111,8 @@ def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,bud
         raise ValueError("Selected detail qualification requires client-only picker and no event lookup")
     if probe_operational_gaps and not (probe_selected_detail and persona in PERSONAS):
         raise ValueError("Operational gaps require a selected switch in focused detail mode")
+    if probe_saved_gaps and not probe_operational_gaps:
+        raise ValueError("Saved gap mode requires focused operational mode")
     reader=ReadBudget(client,budget)
     current=qualified_scopes(reader,bundle)
     choices=["layer2-vlan","ethernet-interfaces","portchannels","roles","aaa-profile"]
@@ -140,6 +142,16 @@ def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,bud
             report["operational_gaps"]=operational_gap_probe(reader,bundle,current,persona,scope)
         except (ValueError,KeyError,TypeError,OSError,RuntimeError):
             report["operational_gaps"]={"status":"qualification_blocked"}
+    if probe_saved_gaps:
+        from .remaining_gap_qualification import saved_gap_evidence,local_empty_followup
+        try:
+            report["saved_gaps"]=saved_gap_evidence(bundle)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+            report["saved_gaps"]={"status":"qualification_blocked"}
+        try:
+            report["local_empty_followup"]=local_empty_followup(reader,bundle,current,persona,scope)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+            report["local_empty_followup"]={"status":"qualification_blocked"}
     if plan is not None:
         try:
             evidence=live_preflight(reader,bundle,plan,budget=budget)
@@ -172,6 +184,8 @@ def main():
     parser.add_argument("--client",action="store_true",help="Prompt privately for one client MAC")
     parser.add_argument("--scoped-client-lookup",action="store_true",help="After detail 404, look up the MAC on one explicitly selected device")
     parser.add_argument("--pick-client",action="store_true",help="Select a connected client returned by the selected device, without entering a MAC")
+    parser.add_argument("--probe-saved-gaps",action="store_true",help="Inspect saved metadata and prospective blockers; at most two new unfiltered committed reads")
+    parser.add_argument("--review-exports",type=Path,help="Write local HTML and XLSX for operator review in a new directory")
     parser.add_argument("--probe-operational-gaps",action="store_true",help="Also inspect only selected switch LAG and deployment issue evidence")
     parser.add_argument("--probe-selected-detail",action="store_true",help="Qualify direct details for one observed connected client; skip config and events")
     parser.add_argument("--client-only",action="store_true",help="Skip already qualified switch collection and prompt for one client MAC")
@@ -189,6 +203,8 @@ def main():
     if args.event_hours!=4 and not (args.client_events or args.site):parser.error("Event window requires event lookup")
     if args.pick_client and not (args.client_only and args.scoped_client_lookup):parser.error("Picker requires --client-only and --scoped-client-lookup")
     if args.scoped_client_lookup and not (args.client or args.client_only):parser.error("Scoped lookup requires --client-only or --client")
+    if args.probe_saved_gaps and not args.probe_operational_gaps:parser.error("Saved gap mode requires operational gap mode")
+    if args.review_exports is not None and (args.review_exports.exists() or args.review_exports.is_symlink()):parser.error("Choose a new review export directory")
     if args.probe_operational_gaps and not args.probe_selected_detail:parser.error("Operational gap mode requires selected detail mode")
     if args.probe_selected_detail and not (args.pick_client and not args.client_events and not args.site):parser.error("Selected detail requires picker without event lookup")
     if args.client_only and args.preview:parser.error("Client-only and migration preview are separate checks")
@@ -232,7 +248,13 @@ def main():
         cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,cid,secret)
-        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget,client_only=args.client_only,scoped_client_lookup=args.scoped_client_lookup,choose_client=local_client_picker if args.pick_client else None,auto_events=args.client_events,event_hours=args.event_hours,skip_fresh_config=args.skip_fresh_config,probe_selected_detail=args.probe_selected_detail,probe_operational_gaps=args.probe_operational_gaps)
+        report=qualification(client,bundle,persona=persona,scope=scope,mac=mac,site=args.site,plan=plan,budget=args.get_budget,client_only=args.client_only,scoped_client_lookup=args.scoped_client_lookup,choose_client=local_client_picker if args.pick_client else None,auto_events=args.client_events,event_hours=args.event_hours,skip_fresh_config=args.skip_fresh_config,probe_selected_detail=args.probe_selected_detail,probe_operational_gaps=args.probe_operational_gaps,probe_saved_gaps=args.probe_saved_gaps)
+        if args.review_exports is not None:
+            from .remaining_gap_qualification import write_operator_exports
+            try:
+                report["operator_exports"]=write_operator_exports(w,name,bundle,args.review_exports)
+            except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+                report["operator_exports"]={"status":"export_failed","operator_usability_verified":False}
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Capture changed")
         write_private(args.output,report)
         print("Anonymous live workflow diagnostic saved. No Central changes.")
