@@ -2236,3 +2236,20 @@ class PacingDeadlineTests(unittest.TestCase):
             client._wait_rate_limit()
             self.assertAlmostEqual(client._next_request_at - clock[0], 1/8)
             self.assertEqual(client.get_network_metrics()["pacing_compensation_us"], before)
+
+
+class EmptyCollectionCountConsistencyTests(unittest.TestCase):
+    def test_metadata_only_and_null_envelopes_reject_conflicting_page_counts(self):
+        from aruba_central.central_tool import module_view
+        for envelope in ({}, {"profiles": None}):
+            for key in ("total", "count", "offset"):
+                for value in (1, -1, True, None, "0"):
+                    with self.subTest(envelope=envelope, key=key, value=value):
+                        metadata = {"count_objects_in_module": {"LOCAL": 0}, key: value}
+                        self.assertEqual(module_view({"metadata": metadata, **envelope},
+                                                     "name", "LOCAL")["status"], "count_mismatch")
+            metadata = {"count_objects_in_module": {"LOCAL": 0, "ANY": 4},
+                        "total": 0, "count": 0, "offset": 0}
+            result = module_view({"metadata": metadata, **envelope}, "name", "LOCAL")
+            self.assertTrue(result["count_confirmed"])
+            self.assertEqual(result["profiles"], {})
