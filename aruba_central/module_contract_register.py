@@ -117,3 +117,37 @@ def module_contract_register(bundle, matrix=None):
                      "defaults_verified":False,"reference_completeness_verified":False,
                      "platform_applicability_verified":False})
     return {"rows":rows,"complete":False,"safe_to_apply":False}
+
+
+def module_reference_evidence(references):
+    """Summarize existing graph edges by known source module and context.
+
+    Each graph record counts once, including compact member sets.
+    Conditional NAC observations are not configuration reference edges.
+    Unknown status strings are never exported; no identities or paths leave
+    the private graph. No reference completeness or actual usage is inferred.
+    """
+    from .dependency_evidence import reference_semantics, REFERENCE_SEMANTICS
+    from .vlan_membership import member_count
+    allowed={"observed","definition_observed","not_observed","unresolved","conflicting_observation"}
+    counts=defaultdict(Counter)
+    for row in references:
+        if row.get("source_evidence")=="nac_enforcement":
+            continue
+        module=row.get("source_module")
+        if module not in CONFIG_MODULES:
+            continue
+        side={"saved":"local","effective":"effective","library":"library"}.get(row.get("source_view"),"other")
+        status=row.get("status")
+        status=status if status in allowed else "other"
+        semantics=reference_semantics(row)
+        counts[module,side]["records"]+=1
+        counts[module,side][status]+=1
+        if semantics in REFERENCE_SEMANTICS:
+            counts[module,side][semantics]+=1
+        if row.get("target_member_ranges"):
+            counts[module,side]["compact_member_records"]+=1
+            counts[module,side]["compact_member_equivalents"]+=member_count(row)
+    return {"rows":[{"module":module,"view":side,**dict(counter)}
+                    for (module,side),counter in sorted(counts.items())],
+            "complete":False,"safe_to_apply":False}
