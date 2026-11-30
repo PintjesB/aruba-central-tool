@@ -11,7 +11,7 @@ Reduce configuration duplication and unnecessary scope overrides in New Central 
 - [ ] Resolve actual device membership (site, site collection and device group), configuration authority (New versus Classic), persona and supported model/firmware.
 - [x] Device override worklist evaluates the nearest directly observed higher-scope definition in documented precedence order for selected additive families. Distinguish Global matches from prospective fallback matches; missing membership, unverified absence and unknown sources block conclusions.
 - [ ] Qualify inheritance and replacement/cardinality semantics across remaining modules and all scope levels, including restoration of Library assignments. Validate against live Central.
-- [ ] Establish profile schema, identity, cardinality (additive versus replacement), default semantics, applicability and references for each supported module. Read-only inference must not authorize writes.
+- [ ] Establish profile schema, identity, cardinality (additive versus replacement), default semantics, applicability and references for each supported module. Read-only inference must not authorize writes. #842 exposes all named parser contracts, documented keyed identities, per-view captured identity/cardinality and literal default annotation counts. #845 adds existing source-module reference graph evidence, separate from completeness. These are aggregate evidence registers, not qualification of all module semantics.
 - [ ] Preserve snapshots and compare changes within a verified tenant. Report incomplete scope and assignment coverage explicitly.
 
 ## Central-only retrieval boundary
@@ -139,7 +139,7 @@ No live write may be authorized by profile similarity, inferred identity, or a s
 - [x] Offline public vendor collection import and selector-change review; anonymous engineering and planner qualification for the new features.
 - [x] Standalone network-group workbench including nested exclusion chains and separate mixed-family literal address partitions; retain independent-only service evidence.
 - [x] Review joint explicit NAC VLAN/role candidates and identity-store consumers, including anonymous configuration-only qualification. Expose routing association review workload across captured devices.
-- [ ] Extend semantic ACL and policy analysis to services, address objects, rule side effects and resultant role-specific policies. Extend reference schemas and inheritance qualification; validate against live customer coverage.
+- [ ] Extend semantic ACL and policy analysis to services, address objects, rule side effects and resultant role-specific policies. Extend reference schemas and inheritance qualification; validate against live customer coverage. #839 separates observed action type from unevaluated side effects in the flow analyzer. Actual policy behavior, unsupported predicates and live customer semantic qualification remain open.
 - [x] Separate private customer directories, transient credential entry, region/Global/common-serial continuity guard before scoped collection and publication.
 - [x] Local multi-customer workspace switching with separate private directories and credentials.
 - [ ] Authoritative tenant identity; validate continuity in live environments.
@@ -175,13 +175,13 @@ Every engineering finding must expose the evidence, a useful next action, the af
 - [x] Multi-level bounded dependency graph; exact cohort/profile selection for individual audits.
 - [x] Expand visual source tracing and topology cohort exploration: focused membership/assignment topology, visual per-device provenance, exact cohort profile source distribution, bounded recipient review, device drill-down and private evidence export. Operational precedence remains separately gated.
 - [x] Review existing ancestor candidates with explicit precedence boundaries and construct bounded combined optimization scenarios through validated manifest gates.
-- [ ] Qualify full module-specific prospective inheritance simulation and compare global optimization alternatives.
+- [ ] Qualify full module-specific prospective inheritance simulation and compare global optimization alternatives. #838 compares all four existing ancestor levels per selected captured device, retaining unverified membership. #843 compares exact proposal/destination selections across all three bounded objectives with search coverage. Full prospective module behavior and global optimality are not established.
 - [x] Persist reusable audit rule collections and named snapshot-bound engineering projects, with revalidation and manual change verification links.
 - [x] Extend engineering projects to reusable templates and revisioned change-set management: independent immutable revisions, lineage, same-capture comparison, portable review intent templates and explicit target mapping with fresh snapshot binding (#788, #791). Customer usability and configuration equivalence remain separately gated.
 - [x] IPv4/IPv6 role ACL destination investigation, literal NAC condition comparisons and exact audit cohort selection.
-- [ ] Extend supported policy and NAC criteria and explicit operational evidence.
+- [ ] Extend supported policy and NAC criteria and explicit operational evidence. #840 inspects all captured criterion occurrences, including non-tag attributes, malformed groups and additional fields. Boolean/operator semantics and authoritative operational outcomes remain unqualified.
 - [x] Native private architecture Excel export.
-- [ ] Extend professional exports and customer-snapshot usability acceptance.
+- [ ] Extend professional exports and customer-snapshot usability acceptance. #841 adds named-adapter totals to printable customer assessment and per-module accounting to Excel. #844 adds bounded offline customer-report rendering and worksheet accounting verification, plus aggregate acceptance of the other four workbench areas. Actual customer-snapshot execution and user usability remain separate acceptance gates. Run python -m aruba_central.workbench_sprint_acceptance against the existing private saved capture; no new Central requests are needed for this offline check.
 
 All review tools remain Central-only and offline unless separately qualified. No write or rollback authorization follows from these additions.
 
