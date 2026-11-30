@@ -417,3 +417,11 @@ Exact profile audits now include unavailable device collections as explicit unqu
 The consistency workbench links qualified variants directly into the field-template builder while retaining the selected cohort. Audit collection detail prioritizes literal differences and unqualified observations, and missing required fields count as literal differences rather than unknowns.
 
 The NAC condition differences worklist compares identical captured condition contexts with different qualified candidate attributes. Desktop/mobile browser acceptance covers profile templates, consistency, VLAN and port planning in both themes.
+
+### Cohort inheritance and reusable review exchange
+
+Review an existing ancestor candidate for a bounded window of known recipients by leaving the device selector empty in prospective inheritance review. Inspect each recipient's qualified source chain; uncertain memberships are excluded. The layered dependency graph exposes observed field paths for its shortest-path edges, not a complete reference inventory.
+
+Profile field templates support an explicitly different target identity. Saved audit collections can be combined with unique rule names, imported from standalone JSON or result exports, and exported as definitions without captured result rows. The consistency workbench exposes exact unavailable or absent device contexts. Assignment matrix summaries describe only the displayed window and keep assignment observations separate from visibility.
+
+The printable customer assessment also exports aggregate Excel evidence. The ACL destination analyzer exposes collapsed qualified prefix lists and private exact-query JSON. These reports remain offline evidence, not verified behavior or deployment approval.
