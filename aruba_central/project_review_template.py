@@ -39,7 +39,7 @@ def validate_template(template):
             raise ValueError("Invalid review placement")
     return slots
 
-def rebind_project_template(workspace,snapshot,template,mappings):
+def rebind_project_template(workspace,snapshot,template,mappings,*,expected_binding=None):
     """Require one explicit target proposal/destination per slot; reconstruct all gates."""
     slots=validate_template(template)
     if not isinstance(mappings,list) or len(mappings)!=len(slots):
@@ -51,8 +51,11 @@ def rebind_project_template(workspace,snapshot,template,mappings):
         selections.append({"id":mapping["id"],"destination":mapping["destination"]})
     if len({s["id"] for s in selections})!=len(selections):raise ValueError("Duplicate target proposal")
     bundle=workspace.reviewed_snapshot(snapshot)
+    binding=snapshot_binding(workspace,snapshot,bundle)
+    if expected_binding is not None and binding!=expected_binding:
+        raise ValueError("Target snapshot changed; reopen the template mapping")
     manifest={"schema":1,"kind":"consolidation_selection","snapshot":snapshot,
-              "snapshot_binding":snapshot_binding(workspace,snapshot,bundle),"selections":selections}
+              "snapshot_binding":binding,"selections":selections}
     plan=reconstruct_selection(workspace,manifest)
     actual={r["id"]:r for r in plan["recommendations"]}
     for slot,selection in zip(slots,selections):
@@ -61,3 +64,33 @@ def rebind_project_template(workspace,snapshot,template,mappings):
             raise ValueError("Target proposal does not match review intent")
     return {"selection_manifest":plan["selection_manifest"],"validation":plan["validation"],
             "configuration_equivalence_verified":False,"safe_to_apply":False}
+
+
+def template_candidate_options(template,findings,*,limit=100):
+    """Offer bounded exact proposal/placement pairs, without automatic mapping."""
+    if type(limit) is not int or not 1<=limit<=100:raise ValueError("Invalid option limit")
+    slots=validate_template(template)
+    grouped={}
+    for f in findings:
+        if not f.get("preview_selectable"):continue
+        key=(f["persona"],f["module"],f["action"])
+        if f["action"] not in ACTIONS:continue
+        blocked={r["destination"] for r in f.get("blocked_destinations",[])}
+        options=[]
+        if f["action"]=="promote_local":
+            if "library" not in blocked:options.append(("library","library","Library"))
+            for p in f.get("placement_options",[]):
+                if p["scope"] not in blocked:options.append((p["scope"],p["kind"],p.get("name") or p["scope"]))
+        elif f["action"]=="reuse_library":
+            if "library" not in blocked:options.append((None,"library","Library"))
+        elif f["action"]=="remove_override":
+            options.append((None,"inheritance","Retain inherited source"))
+        for destination,kind,label in options:
+            grouped.setdefault((*key,kind),[]).append({"id":f["id"],"destination":destination,
+                "label":str(f["identity"])+" / "+label+" / "+str(f["id"])[:12]})
+    result=[]
+    for slot in slots:
+        options=grouped.get(tuple(slot[k] for k in ("persona","module","action","placement")),[])
+        options=sorted(options,key=lambda o:(o["label"],o["id"],str(o["destination"])))
+        result.append({"slot":slot["slot"],"options":options[:limit],"truncated":len(options)>limit})
+    return result

@@ -1403,6 +1403,21 @@ def handler_for(workspace):
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if parsed.path == root+"project-template-json":
+                    from .engineering_projects import list_projects
+                    from .project_review_template import project_template
+                    project=next((row for row in list_projects(workspace.directory) if row["id"]==query["project"]),None)
+                    if project is None:raise ValueError("Unknown project")
+                    data=json.dumps(project_template(workspace,project["manifest"]),ensure_ascii=False).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/json; charset=utf-8")
+                    self.send_header("Content-Disposition",'attachment; filename="portable-review-template.json"')
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Content-Length",str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if parsed.path == root+"project-review-xlsx":
                     from .engineering_projects import list_projects
                     from .review_manifest import reconstruct_selection
@@ -1503,7 +1518,7 @@ def handler_for(workspace):
             # form pages or privacy settings may send an opaque/null Origin;
             # permit that only with same-origin fetch metadata and a CSRF token.
             origin_ok = origin == expected or (origin in (None, "null") and fetch_site == "same-origin")
-            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection", root + "save-project", root + "delete-project", root + "port-template")
+            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection", root + "save-project", root + "delete-project", root + "port-template", root + "project-template")
                     or not origin_ok or fetch_site not in (None, "same-origin")):
                 self.reply("Forbidden: local session or origin check failed. Reopen the application.", 403)
                 return
@@ -1514,13 +1529,28 @@ def handler_for(workspace):
                 self.connection.settimeout(10)
                 values = parse_qs(self.rfile.read(length).decode("utf-8"),
                                   keep_blank_values=True, strict_parsing=True,
-                                  max_num_fields=512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
+                                  max_num_fields=36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
                 fields = values.pop("field_selection", []) if self.path == root + "save-standard" else []
                 if any(len(v) != 1 for v in values.values()):
                     raise ValueError("Invalid form")
                 token = values.pop("csrf", [""])[0]
                 if not secrets.compare_digest(token.encode("utf-8"), workspace.csrf.encode("utf-8")):
                     self.reply("Forbidden: stale or invalid form token. Reopen the application.", 403)
+                    return
+                if self.path == root+"project-template":
+                    from .engineering_projects_view import portable_template_view
+                    from .project_review_template import validate_template
+                    form={key:value[0] for key,value in values.items()}
+                    operation=form.pop("operation","")
+                    if len(form.get("template","").encode("utf-8"))>16000:raise ValueError("Invalid template size")
+                    template=json.loads(form["template"])
+                    slots=validate_template(template)
+                    if operation=="map" and set(form)=={"snapshot","template"}:
+                        self.reply(portable_template_view(workspace,form["snapshot"],template))
+                    elif operation=="preview" and form.get("confirmed")=="yes" and set(form)=={"snapshot","template","confirmed","binding",*("slot_"+str(s["slot"]) for s in slots)}:
+                        mappings=[json.loads(form["slot_"+str(s["slot"])]) for s in slots]
+                        self.reply(portable_template_view(workspace,form["snapshot"],template,mappings=mappings,expected_binding=form["binding"]))
+                    else:raise ValueError("Invalid portable template form")
                     return
                 if self.path in (root+"save-project",root+"delete-project"):
                     from .engineering_projects import create_project,delete_project
