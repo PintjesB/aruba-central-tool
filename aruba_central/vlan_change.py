@@ -445,6 +445,12 @@ def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sle
             if i + 1 < attempts:
                 pause(2)
         return current, False
+    def restored_source(current,sid):
+        return (direct_local(current,sid,vid,baseline["local"][sid][vid])
+                and exact(current["effective"][sid],baseline["effective"][sid])
+                and exact(current["operational"][sid],baseline["operational"][sid])
+                and exact(current["svis"][sid],baseline["svis"][sid])
+                and exact(current.get("dependencies",{}).get(sid),baseline.get("dependencies",{}).get(sid)))
     try:
         for op in plan["operations"]:
             current = read()
@@ -503,12 +509,24 @@ def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sle
                         and exact(current.get("dependencies", {}), baseline.get("dependencies", {})),
                         "Unknown direct state or dependency drift; cannot safely compensate")
                 undo = inverse(op)
+                # Re-establish every original device-local source before
+                # compensating destination preparation. An acknowledged
+                # recreate is insufficient without matching source evidence.
+                if op["kind"] in ("create_local","create_shared","assign"):
+                    require(all(restored_source(current,sid) for sid in sources),
+                            "Original device sources not verified; retain destination")
                 after = transition(expected, undo)
                 journal.record("rollback_pending", operation=undo)
                 perform(client, persona, vid, undo)
                 journal.record("rollback_acknowledged", operation=undo)
+                def rollback_postcondition(s):
+                    if not exact(s.get("dependencies", {}), baseline.get("dependencies", {})):
+                        return False
+                    if op["kind"]=="delete_local":
+                        return restored_source(s,op["scope"])
+                    return all(restored_source(s,sid) for sid in sources)
                 current, ok = confirm(after, preserve_devices=False,
-                    predicate=lambda s: exact(s.get("dependencies", {}), baseline.get("dependencies", {})))
+                    predicate=rollback_postcondition)
                 require(ok, "Rollback operation not confirmed")
                 expected = after
                 journal.record("rollback_verified", operation=undo)
