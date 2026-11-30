@@ -13,7 +13,7 @@ class FlowTests(unittest.TestCase):
             "policies":module({"p":body}),"net-services":module({"https":{"name":"https","protocol":"IP_TCP","ports":[443]}})}}}}
         result=flow_review(bundle,"ACCESS_SWITCH","3","p",source_role="Guest",destination_role="Staff",
                            protocol="IP_TCP",source_port=1234,destination_port=443,established=False)
-        self.assertEqual([r["state"] for r in result["rows"]],["literal_candidate_match","predicate_unqualified","literal_transport_criteria_differ"])
+        self.assertEqual([r["status"] for r in result["rows"]],["literal_candidate_match","predicate_unqualified","literal_criteria_differ"])
         self.assertEqual(result["rows"][1]["references"][0]["destination_port_membership"],"literal_service_port_match")
         self.assertFalse(result["resultant_action_verified"])
         self.assertFalse(result["attachment_verified"])
