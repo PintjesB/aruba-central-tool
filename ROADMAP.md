@@ -279,3 +279,5 @@ Treat these as engineering workflows, not additional independent generic workben
 - [ ] Qualify direct source-scope Library migration and additional family-specific mutation/rollback adapters in an isolated lab.
 
 The UI redesign is deferred until functional acceptance. Read-only observations and simulated laboratory tests are not production authorization.
+
+- [x] One bounded anonymous live workflow qualification command for targeted device monitoring, optional client context, and explicit migration preflight (#729). Actual tenant acceptance is still pending.
