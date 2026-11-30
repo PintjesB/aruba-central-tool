@@ -92,3 +92,21 @@ class MembershipReviewTests(unittest.TestCase):
         self.assertEqual(lookup("group","9")["state"],"multiple_observations")
         self.assertEqual(lookup("group","9")["indices"],[3,4])
         self.assertNotIn("private",str(lookup("site","7")))
+
+
+    def test_inventory_identity_review_checks_scope_serial_function_and_metadata(self):
+        from aruba_central.membership_review import inventory_input_qualification
+        bundle = {"inventory": [{"inventory": {"scopeId": str(i), "serialNumber": "PRIVATE-" + str(i),
+                   "deviceFunction": "ACCESS_SWITCH", "model": "PRIVATE-MODEL", "siteId": 2}}
+                  for i in range(1, 5)],
+                  "results": {"ACCESS_SWITCH": {"scopes": [
+                      {"id": "1", "kind": "device", "metadata": {"serialNumber": "PRIVATE-1", "siteId": 2}},
+                      {"id": "2", "kind": "device", "metadata": {"serialNumber": "PRIVATE-OTHER"}},
+                      {"id": "3", "kind": "device", "metadata": {"serialNumber": "PRIVATE-3", "siteId": 3}}]}}}
+        report = inventory_input_qualification(bundle)
+        self.assertEqual(report["identity_states"], {"exact_inventory_scope_identity": 1,
+            "serial_unqualified_or_conflicting": 1, "metadata_conflict": 1,
+            "not_in_captured_configuration": 1})
+        self.assertEqual(report["literal_field_observations"]["model"], 4)
+        self.assertFalse(report["configuration_authority_verified"])
+        self.assertNotIn("PRIVATE", json.dumps(report))
