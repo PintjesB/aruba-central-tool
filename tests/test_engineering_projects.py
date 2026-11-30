@@ -67,3 +67,10 @@ class ProjectTests(unittest.TestCase):
         records[0]["parent"]="c"
         self.assertEqual(revision_lineage(records,"c")["state"],"cycle")
         with self.assertRaises(ValueError):revision_lineage(records,"unknown")
+
+    def test_project_detail_reconstructs_once_and_preserves_blocked_validation(self):
+        with patch("aruba_central.review_manifest.selection_with_plan",return_value=({"review_export_gates_passed":False},None)) as selection:
+            result=project_review(Mock(),{"manifest":{}},include_plan=True)
+            self.assertEqual(result["state"],"review_blocked")
+            self.assertIsNone(result["plan"])
+            selection.assert_called_once()

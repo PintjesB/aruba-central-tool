@@ -22,9 +22,13 @@ def validate_selection(workspace, manifest):
     return _selection_review(workspace, manifest, reconstruct=False)[0]
 
 
+def selection_with_plan(workspace,manifest):
+    """Return validation plus a reconstructed plan only when export gates pass."""
+    return _selection_review(workspace,manifest,reconstruct=True)
+
 def reconstruct_selection(workspace, manifest):
     """Rebuild a private, non-executable review artifact from validated evidence."""
-    report, plan = _selection_review(workspace, manifest, reconstruct=True)
+    report, plan = selection_with_plan(workspace, manifest)
     if not report["review_export_gates_passed"]:
         raise ValueError("Review export gates not passed; resolve selection blockers")
     return plan

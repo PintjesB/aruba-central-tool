@@ -50,8 +50,13 @@ def projects_view(workspace,query):
     if identity:
         selected=next((r for r in records if r["id"]==identity),None)
         if selected is None:raise ValueError("Unknown project")
-        report=project_review(workspace,selected)
-        body+='<section><h2>'+e(selected["name"])+'</h2><p>'+e(pretty(report["state"]))+'</p><p style="white-space:pre-wrap">'+e(selected["note"])+'</p>'+property_table(report["validation"])
+        report=project_review(workspace,selected,include_plan=True)
+        body+='<section><h2>'+e(selected["name"])+'</h2><p>'+e(pretty(report["state"]))+'</p><p style="white-space:pre-wrap">'+e(selected["note"])+'</p>'
+        if report.get("plan") is not None:
+            body+=project_preparation_view(root,selected["manifest"]["snapshot"],report["plan"])
+        else:
+            body+='<p class="note">Selection cannot be reconstructed. Resolve the saved capture or selection before proceeding.</p>'
+        body+='<details><summary>Selection validation details</summary>'+property_table(report["validation"])+'</details>'
         lineage=revision_lineage(records,identity)
         if len(lineage["chain"])>1 or lineage["state"]!="complete":
             body+='<h3>Revision history</h3><p class="muted">Saved lineage: '+e(pretty(lineage["state"]))+'. Each revision remains independently bound to its capture.</p>'+table(("Revision","Project","Capture"),[
@@ -62,7 +67,7 @@ def projects_view(workspace,query):
             body+='<h3>Revision relationships</h3>'+table(("Relationship","Project","Capture"),[
                 tr("Parent" if r["id"]==selected.get("parent") else "Revision",f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project=r["id"])}">{e(r["name"])}</a>',e(r["manifest"].get("snapshot","Unknown"))) for r in related])
         body+=f'<details><summary>Create independent revision</summary><p>Save a new independently validated selection. The original project is not modified; lineage is not proof of equivalent configuration.</p><form method="post" action="{e(root+"save-project")}">{hidden}<input type="hidden" name="parent" value="{e(identity)}"><label>Revision name<input name="name" maxlength="100" value="{e(selected["name"])}" required></label><label>Review notes<textarea name="note" rows="3" maxlength="2000"></textarea></label><label>Selection manifest JSON<textarea name="manifest" rows="6" maxlength="14000" required>{e(json.dumps(selected["manifest"],ensure_ascii=False))}</textarea></label><button>Save revision</button></form></details>'
-        body+='<label>Original selection manifest<textarea readonly rows="8">'+e(json.dumps(selected["manifest"],indent=2,ensure_ascii=False))+'</textarea></label>'
+        body+='<details><summary>Original selection manifest</summary><label>Selection JSON<textarea readonly rows="8">'+e(json.dumps(selected["manifest"],indent=2,ensure_ascii=False))+'</textarea></label></details>'
         choices=[(r["id"],r["name"]+" / "+r["manifest"].get("snapshot","Unknown")) for r in records if r["id"]!=identity]
         if choices:
             from .workspace_views import select
@@ -127,3 +132,31 @@ def portable_template_view(workspace,snapshot,template,*,mappings=None,expected_
         body+='<section><h2>Independently validated target review</h2>'+property_table(report["validation"])
         body+=f'<form method="post" action="{e(root+"save-project")}">{hidden}<input type="hidden" name="manifest" value="{e(json.dumps(report["selection_manifest"],ensure_ascii=False))}"><label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000"></textarea></label><button>Save separate target project</button></form></section>'
     return page("Configuration assessment",body,workspace.nav(snapshot),context_title="Portable project template")
+
+
+def project_preparation_view(root,snapshot,plan):
+    from .migration_review_sequence import project_preparation_summary
+    from .workspace_ui import metrics,badge
+    from .history_view import private_export
+    summary=project_preparation_summary(plan)
+    body='<h3>Project preparation</h3><p>Selection export gates passed for the original capture. Fresh evidence, operational validation and lab qualification are not established.</p>'
+    body+=metrics([("Review proposals",len(summary["rows"]),"Reconstructed selection"),
+        ("Captured blockers",summary["counts"].get("captured_review_blockers",0),"Proposals requiring investigation"),
+        ("Fresh evidence required",summary["counts"].get("fresh_evidence_required",0),"No specific captured preparation blockers"),
+        ("Uncertain recipient pairs",summary["uncertain_recipient_pairs"],"Not unique devices")])
+    body+='<h4>Preparation and cleanup sequence</h4><p>Review destination prerequisites first. Cleanup is listed in reverse dependency order for review only; it is not authorized.</p>'
+    rows=[]
+    for row in summary["rows"]:
+        links=[]
+        for scope in row["source_scopes"][:5]:
+            links.append(f'<a href="{url(root,"impact",snapshot=snapshot,persona=row["persona"],scope=scope,module=row["module"],identity=row["identity"])}">Source {e(scope)}</a>')
+        if len(row["source_scopes"])>5:links.append(e(str(len(row["source_scopes"])-5)+" more in private export"))
+        gaps=f'{row["direct_gaps"]}/{row["direct_observations"]} direct · {row["downstream_gaps"]}/{row["downstream_observations"]} downstream'
+        if row["prerequisite_review_truncated"]:gaps+=" · Review limit reached"
+        rows.append(tr(str(row["position"])+" / "+str(row["cleanup_position"]),e(row["module"]+" / "+row["identity"])+"<small>"+e(row["persona"]+" / "+pretty(row["action"]))+"</small>",
+            e(row["destination"]),str(row["known_recipients"])+" known / "+str(row["uncertain_recipients"])+" uncertain / "+str(row["additional_recipients"])+" additional",
+            e(gaps),badge(pretty(row["state"]))+"<small>"+e("; ".join(pretty(r) for r in row["reasons"]))+"</small>",
+            "<br>".join(links)))
+    body+=table(("Prepare / cleanup","Profile","Destination","Recipient observations","Prerequisite gaps","Next action","Inspect"),rows,search=True)
+    body+='<p class="note">Do not perform configuration changes from this review. A new capture and independent live verification remain necessary.</p>'
+    return body+private_export("private-project-preparation",{"snapshot":snapshot,"summary":summary})

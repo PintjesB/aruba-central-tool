@@ -54,3 +54,21 @@ class MigrationReviewSequenceTests(unittest.TestCase):
         self.assertIn("keyed_profile_body_disagreement",result["stages"][0]["reasons"])
         self.assertIn("baseline_collection_and_individual_evidence_conflict",result["stages"][0]["reasons"])
         self.assertFalse(result["execution_authorized"])
+
+    def test_project_preparation_separates_saved_gaps_from_fresh_qualification(self):
+        from aruba_central.migration_review_sequence import project_preparation_summary
+        def p(i):
+            return {"id":i,"persona":"ACCESS_SWITCH","module":"roles","identity":i,"action":"remove_override",
+                "selected_destination":None,"sources":[{"scope":"3"}],"recipient_evidence":{"known":[{"scope":"3"}],"unknown":[]},
+                "destination_prerequisites":{"truncated":False,"references":[]}}
+        a,b=p("a"),p("b")
+        b["destination_prerequisites"]["transitive_prerequisites"]={"rows":[{"status":"target_unqualified"}]}
+        plan={"recommendations":[a,b],"review_order":["a","b"],"cleanup_review_order":["b","a"],
+            "validation":{"observed_recipient_pairs":1,"uncertain_recipient_pairs":0,"possible_recipient_overlap_pairs":0}}
+        report=project_preparation_summary(plan)
+        self.assertEqual(report["counts"],{"fresh_evidence_required":1,"captured_review_blockers":1})
+        self.assertEqual([r["cleanup_position"] for r in report["rows"]],[2,1])
+        self.assertEqual(report["rows"][1]["downstream_gaps"],1)
+        self.assertIn("transitive_prerequisites_unqualified",report["rows"][1]["reasons"])
+        self.assertFalse(report["live_preflight_qualified"])
+        self.assertFalse(report["execution_authorized"])
