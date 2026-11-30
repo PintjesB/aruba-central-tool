@@ -58,3 +58,15 @@ class AuditCollectionTests(unittest.TestCase):
         statuses=["matches_rule","field_unavailable","literal_field_not_present","does_not_match_rule","matches_literal_absence"]
         rows=[{"status":status} for status in statuses]
         self.assertEqual([r["status"] for r in sorted(rows,key=review_priority)],["literal_field_not_present","does_not_match_rule","field_unavailable","matches_rule","matches_literal_absence"])
+
+
+    def test_compose_collections_preserves_originals_and_rejects_duplicate_names(self):
+        from aruba_central.audit_rule_collections import compose_collections
+        a,b=deepcopy(EXAMPLE),deepcopy(EXAMPLE)
+        b["rules"][0]["name"]="Other VLAN"
+        b["rules"][0]["expected"]=30
+        result=compose_collections([a,b],"Combined")
+        self.assertEqual([r["expected"] for r in result["rules"]],[20,30])
+        result["rules"][0]["expected"]=99
+        self.assertEqual(a["rules"][0]["expected"],20)
+        with self.assertRaises(ValueError):compose_collections([a,a],"Duplicate")
