@@ -6,7 +6,7 @@ counts are compared independently from device identity and scope membership.
 import argparse,getpass,json,os
 from collections import Counter
 from pathlib import Path
-from .central_tool import (Central,CONFIG_MODULES,inventory,discover_scopes,health_serial,
+from .central_tool import (Central,APIError,CONFIG_MODULES,inventory,discover_scopes,health_serial,
     device_identity,read_module_view,recover_local_view,profile_body,canonical,write_private,
     profile_inventory_view)
 from .standard_evidence import collection_count_qualified,conflicting_profiles
@@ -15,6 +15,15 @@ from .targeted_device_review import ReadBudget
 from .vlan_membership import target_matches
 from .review_manifest import reconstruct_selection
 from .review_dispositions import snapshot_binding
+
+class PreflightBlocked(ValueError):
+    """Fixed reason and request evidence, never raw selector or response data."""
+    def __init__(self, reason, reader=None):
+        super().__init__(reason)
+        self.reason=reason
+        self.get_attempts=reader.attempted if reader is not None else 0
+        self.budget_exhausted=reader.exhausted if reader is not None else False
+
 
 def scope_signature(scopes):
     ids=[str(s["id"]) for s in scopes]
@@ -67,20 +76,24 @@ def compare_read(old,new):
 
 def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,scope_reader=discover_scopes,view_reader=read_module_view,assignment_reader=profile_inventory_view):
     if type(budget) is not int or not 20<=budget<=2000 or client.base!=bundle["region"]:
-        raise ValueError("Invalid budget or region")
-    if bundle.get("collection_checkpoint",{}).get("mixed_capture_times"):raise ValueError("Mixed capture baseline")
+        raise PreflightBlocked("invalid_budget_or_region")
+    if bundle.get("collection_checkpoint",{}).get("mixed_capture_times"):raise PreflightBlocked("mixed_capture_baseline")
     reader=ReadBudget(client,budget)
     families=selected_families(plan)
-    if not families or len(families)>30:raise ValueError("Select a bounded plan")
+    if not families or len(families)>30:raise PreflightBlocked("selection_unbounded",reader)
     devices=inventory_reader(reader)
     if any(device_identity(d)["persona"]=="UNKNOWN" for d in devices):
-        raise ValueError("Inventory contains an unknown function")
+        raise PreflightBlocked("unknown_inventory_function",reader)
     scopes={}
     for persona in sorted({p for p,_ in families}):
         old=bundle["results"][persona]["scopes"]
         fresh,_=scope_reader(reader,persona,devices)
-        if canonical(scope_signature(old))!=canonical(scope_signature(fresh)):
-            raise ValueError("Scope membership or device identity changed")
+        try:
+            old_signature,new_signature=scope_signature(old),scope_signature(fresh)
+        except (ValueError,KeyError,TypeError):
+            raise PreflightBlocked("scope_identity_unqualified",reader) from None
+        if canonical(old_signature)!=canonical(new_signature):
+            raise PreflightBlocked("scope_membership_or_identity_changed",reader)
         scopes[persona]=fresh
     observations=[]
     for persona,module in families:
@@ -91,7 +104,7 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
         old=bundle["results"][persona]["modules"].get(module,{}).get("scope_results",[])
         for scope in scopes[persona]:
             sid=str(scope["id"])
-            if not sid.isascii() or not sid.isdigit():raise ValueError("Unqualified scope selector")
+            if not sid.isascii() or not sid.isdigit():raise PreflightBlocked("scope_selector_unqualified",reader)
             previous=[r for r in old if str(r["scope"])==sid]
             baseline=previous[0] if len(previous)==1 else {}
             params={"view-type":"LOCAL","scope-id":sid,"device-function":persona}
@@ -211,6 +224,22 @@ def anonymous_preflight(report):
             "complete_dependency_graph":False,"safe_to_apply":False}
 
 
+def anonymous_blocked(stage, exc):
+    """Return useful failure diagnostics without exporting exception messages."""
+    stages=("selection_load","workspace_open","selection_reconstruction","snapshot_binding",
+            "central_connection","live_preflight","snapshot_revalidation")
+    reasons=("invalid_budget_or_region","mixed_capture_baseline","selection_unbounded",
+             "unknown_inventory_function","scope_identity_unqualified",
+             "scope_membership_or_identity_changed","scope_selector_unqualified")
+    reason=exc.reason if isinstance(exc,PreflightBlocked) and exc.reason in reasons else "unqualified"
+    http_status=exc.status if isinstance(exc,APIError) and type(exc.status) is int and 100<=exc.status<=599 else None
+    return {"schema":1,"kind":"anonymous_live_migration_acceptance","status":"blocked",
+            "stage":stage if stage in stages else "unqualified","reason":reason,
+            "http_status":http_status,"get_attempts":exc.get_attempts if isinstance(exc,PreflightBlocked) else None,
+            "budget_exhausted":exc.budget_exhausted if isinstance(exc,PreflightBlocked) else None,
+            "central_mutations":0,"production_qualified":False,"complete_dependency_graph":False,"safe_to_apply":False}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",required=True,type=Path)
@@ -224,20 +253,27 @@ def main():
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
     from .config_app import Workspace
     client=None
+    stage="selection_load"
     try:
         payload=json.loads(args.preview.read_text(encoding="utf-8"))
         manifest=payload.get("selection_manifest",payload)
+        stage="workspace_open"
         workspace=Workspace(args.directory)
+        stage="selection_reconstruction"
         plan=reconstruct_selection(workspace,manifest)
+        stage="snapshot_binding"
         name=manifest["snapshot"];bundle=workspace.reviewed_snapshot(name)
         binding=snapshot_binding(workspace,name,bundle)
+        stage="central_connection"
         token=os.getenv("CENTRAL_ACCESS_TOKEN")
         cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,cid,secret)
+        stage="live_preflight"
         report=live_preflight(client,bundle,plan,budget=args.get_budget)
+        stage="snapshot_revalidation"
         if snapshot_binding(workspace,name,bundle)!=binding:raise ValueError("Capture changed")
-        if not args.postcheck:
+        if not args.postcheck and not args.anonymous:
             from .migration_review_sequence import migration_review_sequence
             report["manual_migration_review"]=migration_review_sequence(plan,report)
         if args.postcheck:
@@ -246,7 +282,14 @@ def main():
         write_private(args.output,anonymous_preflight(report) if args.anonymous else report)
         print("Anonymous live migration review:" if args.anonymous else "Private live migration review:",report["status"])
         return 0 if not report["budget_exhausted"] and report["status"] in ("selected_collections_unchanged","postchange_evidence_collected") else 1
-    except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError,APIError) as exc:
+        if args.anonymous and not args.output.exists() and not args.output.is_symlink():
+            try:
+                write_private(args.output,anonymous_blocked(stage,exc))
+            except (ValueError,OSError):
+                parser.exit(1,"Live migration review blocked; anonymous output could not be saved.\n")
+            print("Anonymous live migration review: blocked")
+            return 1
         parser.exit(1,"Live migration review blocked; check selection, scope continuity and Central access.\n")
     finally:
         if client is not None:client.client_id=client.client_secret=client.token=None

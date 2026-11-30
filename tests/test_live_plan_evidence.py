@@ -86,3 +86,34 @@ class LivePlanEvidenceTests(unittest.TestCase):
         self.assertEqual(result["scope_pairs"],1)
         self.assertFalse(result["safe_to_apply"])
         self.assertNotIn("PRIVATE",json.dumps(result))
+
+    def test_blocked_preflight_exports_only_fixed_categories(self):
+        import json
+        from aruba_central.live_plan_evidence import anonymous_blocked,PreflightBlocked
+        from aruba_central.central_tool import APIError
+        from types import SimpleNamespace
+        result=anonymous_blocked("live_preflight",PreflightBlocked("scope_membership_or_identity_changed",SimpleNamespace(attempted=4,exhausted=False)))
+        self.assertEqual(result["reason"],"scope_membership_or_identity_changed")
+        self.assertEqual(result["get_attempts"],4)
+        self.assertFalse(result["safe_to_apply"])
+        result=anonymous_blocked("central_connection",APIError("PRIVATE",403))
+        self.assertEqual(result["http_status"],403)
+        self.assertNotIn("PRIVATE",json.dumps(result))
+        result=anonymous_blocked("PRIVATE",ValueError("PRIVATE"))
+        self.assertEqual(result["stage"],"unqualified")
+        self.assertNotIn("PRIVATE",json.dumps(result))
+
+    def test_invalid_selection_writes_anonymous_blocked_report(self):
+        import json,sys,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from aruba_central.live_plan_evidence import main
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)/"anonymous.json"
+            args=["preflight","--directory",directory,"--preview",str(Path(directory)/"missing.json"),"--anonymous","--output",str(output)]
+            with patch.object(sys,"argv",args):
+                self.assertEqual(main(),1)
+            report=json.loads(output.read_text())
+            self.assertEqual(report["stage"],"selection_load")
+            self.assertEqual(report["status"],"blocked")
+            self.assertNotIn(directory,json.dumps(report))
