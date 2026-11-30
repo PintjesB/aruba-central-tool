@@ -62,3 +62,21 @@ class IdentityReviewTests(unittest.TestCase):
                 self.assertIsNot(bundle,changed)
                 self.assertEqual(w.identity_snapshot(changed),first)
                 self.assertEqual(calc.call_count,2)
+
+    def test_individual_mismatch_without_collection_collision_remains_visible(self):
+        data={"results":{},"keyed_profile_details":{"profiles":{"ACCESS_SWITCH":{"1":{"roles":{"Employee":{
+            "effective":{"status":"schema_unresolved","raw":{"name":"employee"}}}}}}}}}
+        rows=identity_collisions(data)
+        self.assertEqual(len(rows),1)
+        row=rows[0]
+        self.assertEqual(row["identities"],[])
+        self.assertFalse(row["collection_collision_observed"])
+        self.assertEqual(row["relationship"],"individual_response_mismatch")
+        self.assertEqual(row["same_context_collisions"],0)
+        self.assertFalse(row["unresolved_individual_responses"][0]["both_names_observed_in_context"])
+        self.assertFalse(row["safe_to_apply"])
+        data["results"]={"ACCESS_SWITCH":{"scopes":[{"id":"1","kind":"device"}],"modules":{"roles":{"scope_results":[
+            {"scope":"1","effective_view":{"status":"list_parsed","profiles":{"Employee":{"name":"Employee"}}}}]}}}}
+        row=identity_collisions(data)[0]
+        self.assertEqual(row["identities"],["Employee"])
+        self.assertFalse(row["collection_collision_observed"])
