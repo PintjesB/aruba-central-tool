@@ -28,8 +28,11 @@ def validate_collection(document):
 def evaluate_collection(bundle,document,*,row_limit=10000):
     validate_collection(document)
     if not 1<=row_limit<=50000:raise ValueError("Invalid result budget")
+    from .destination_review import DestinationEvidence
     remaining=row_limit
     results=[]
+    index=DestinationEvidence(bundle)
+    cohort_indexes={}
     for rule in document["rules"]:
         name=rule["name"]
         entry=bundle["results"].get(rule["persona"])
@@ -40,7 +43,7 @@ def evaluate_collection(bundle,document,*,row_limit=10000):
         elif remaining<=0:
             results.append({"name":name,"state":"result_budget_exhausted","counts":{},"rows":[]})
         else:
-            report=audit_rule(bundle,rule["persona"],rule["module"],rule["field"],rule["operator"],rule["expected"],limit=min(remaining,5000),scope=scope,identity=identity)
+            report=audit_rule(bundle,rule["persona"],rule["module"],rule["field"],rule["operator"],rule["expected"],limit=min(remaining,5000),scope=scope,identity=identity,_index=index,_cohort_indexes=cohort_indexes)
             remaining-=len(report["rows"])
             results.append({"name":name,"state":"truncated" if report["truncated"] else "reviewed",**report})
     return {"name":document["name"],"rules":results,"rule_states":dict(Counter(r["state"] for r in results)),
