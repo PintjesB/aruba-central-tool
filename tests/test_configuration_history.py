@@ -206,3 +206,28 @@ class ContinuityQualificationTests(unittest.TestCase):
         scopes.pop()
         a["results"]["CAMPUS_AP"] = {"scopes": [dict(scopes[0])]}
         self.assertEqual(snapshot_identity_checks(a, b)["common_serial_count"], 3)
+
+
+class StandardsEvidenceQualificationTests(unittest.TestCase):
+    def test_duplicate_reference_and_target_views_cannot_qualify_matches(self):
+        from copy import deepcopy
+        for scope in ("3", "4"):
+            bundle = snapshot()
+            rows = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+            rows.append(deepcopy(next(r for r in rows if r["scope"] == scope)))
+            result = reference_compliance(bundle, "ACCESS_SWITCH", "layer2-vlan", "3", "4")
+            self.assertEqual(result["findings"][0]["status"], "verification_required")
+        for scope in ("3", "4"):
+            bundle = snapshot()
+            scopes = bundle["results"]["ACCESS_SWITCH"]["scopes"]
+            scopes.append(deepcopy(next(r for r in scopes if r["id"] == scope)))
+            with self.assertRaises(ValueError):
+                reference_compliance(bundle, "ACCESS_SWITCH", "layer2-vlan", "3", "4")
+
+    def test_partial_reference_cannot_report_count_confirmed(self):
+        bundle = snapshot()
+        records = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        next(r for r in records if r["scope"] == "3")["effective_view"]["pagination_status"] = "request_failed"
+        result = reference_compliance(bundle, "ACCESS_SWITCH", "layer2-vlan", "3", "4")
+        self.assertFalse(result["reference_count_confirmed"])
+        self.assertEqual(result["findings"][0]["status"], "verification_required")
