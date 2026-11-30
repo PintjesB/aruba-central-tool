@@ -372,6 +372,8 @@ class LivePlanEvidenceTests(unittest.TestCase):
         for profiles in ([],{"a":None},{"":{}},{1:{}}):
             view={"status":"list_parsed","count_confirmed":True,"profiles":profiles}
             self.assertEqual(compare_read(view,view),"collection_unqualified")
+            from aruba_central.live_plan_evidence import collection_state
+            self.assertEqual(collection_state(view),"schema_unresolved")
 
     def test_duplicate_and_unbound_fresh_observations_rejected(self):
         from aruba_central.live_plan_evidence import postchange_review,normalized_view
