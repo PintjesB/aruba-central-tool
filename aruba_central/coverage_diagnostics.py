@@ -503,6 +503,7 @@ def diagnostics(bundle):
         raise ValueError("Expected a configuration audit")
     from .central_tool import CONFIG_MODULES, NETWORK_PERSONAS
     from .membership_review import anonymous_membership_review
+    from .qualification_gaps import unavailable_evidence_register
     catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
     paths = {r["path"] for r in catalog["get_requests"] if r["method"] == "GET"}
     paths.update(r["path"] for r in catalog.get("release_note_collections", []))
@@ -748,6 +749,7 @@ def diagnostics(bundle):
                                     for (m, v, c), n in sorted(keyed_differences.items())],
         "scoped_status_totals": dict(scope_totals),
         "structured_qualification_matrix": structured_qualification_matrix(bundle),
+        "unavailable_evidence_register": unavailable_evidence_register(),
         "library_views": library_summary,
         "library_visibility": visibility,
         "keyed_read_outcomes": [{"persona": p, "module": m, "view": v, "status": s, "reads": n}
