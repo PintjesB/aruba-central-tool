@@ -22,7 +22,7 @@ def profile_template_view(workspace,query):
     body+=f'<section><form method="get" id="profile-template-form" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="profile-template">'
     body+=select("source_persona",[("Library","Library")]+[(p,p) for p in personas],source,"Source function")
     body+=select("target_persona",[(p,p) for p in personas],target,"Target function")
-    for key,label,value in (("source_scope","Source scope ID (empty for Library)",scope),("module","Exact configuration family",module),("identity","Exact profile identity",identity),("cohort","Target scope ID (optional)",cohort)):
+    for key,label,value in (("source_scope","Source scope ID (empty for Library)",scope),("module","Exact configuration family",module),("identity","Source profile identity",identity),("target_identity","Target identity (optional)",query.get("target_identity","")),("cohort","Target scope ID (optional)",cohort)):
         body+=f'<label>{e(label)}<input name="{key}" value="{e(value)}" maxlength="256" {"required" if key in ("module","identity") else ""}></label>'
     body+=f'<label>Explicit field paths, one per line<textarea name="fields" rows="4" maxlength="4096">{e(fields)}</textarea></label><label>Template name<input name="name" maxlength="100" value="{e(query.get("name","Profile field review"))}" required></label><button name="operation" value="inspect">Inspect source fields</button><button name="operation" value="build">Build review template</button></form></section>'
     if identity and query.get("operation")=="inspect":
@@ -44,7 +44,7 @@ def profile_template_view(workspace,query):
         </script></section>"""
     if fields and identity and query.get("operation")!="inspect":
         if len(fields)>4096:raise ValueError("Field selection too large")
-        document=profile_template(bundle,source,scope,module,identity,[p.strip() for p in fields.splitlines() if p.strip()],target,cohort=cohort,name=query.get("name","Profile field review"))
+        document=profile_template(bundle,source,scope,module,identity,[p.strip() for p in fields.splitlines() if p.strip()],target,cohort=cohort,name=query.get("name","Profile field review"),target_identity=query.get("target_identity") or None)
         report=evaluate_collection(bundle,document)
         body+='<section><h2>Prospective literal field review</h2><p>These comparisons describe observed values, not prospective behavior or deployment readiness.</p>'+table(("Rule","Selected value","Observed results"),[tr(e(rule["field"]),e(json.dumps(rule["expected"],ensure_ascii=False)),e(json.dumps(result["counts"],ensure_ascii=False))) for rule,result in zip(document["rules"],report["rules"])])
         body+=f'<form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection" value="{e(json.dumps(document,ensure_ascii=False))}"><button name="operation" value="save">Save reusable field template</button></form>'
