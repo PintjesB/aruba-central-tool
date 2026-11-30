@@ -317,3 +317,8 @@ The anonymous tenant diagnostic observed one client-scoped event with a unique e
 ### Follow-up tenant evidence (2026-11-30)
 
 Offline NAC requalification recovered 14/14 RADIUS attributes across seven rule profiles: seven ATTR_ARUBA_ROLE and seven ATTR_POLICY_ACTION. Default enforcement remains missing for both policies, all seven wrappers contain one unsupported field, and policy collection completeness is unconfirmed. Extraction is live-capture validated, not a complete enforcement or authorization decision. Initial automatic migration selection stopped before any Central requests because the restricted lab-planner candidate filter found no supported saved candidate. Read-only review selection is distinct from lab write eligibility. No mutation was attempted.
+
+
+### Live migration preflight acceptance (2026-11-30)
+
+Generalized automatic review selected an exportable saved proposal and completed live preflight across one configuration family and ten scopes: 8 unchanged comparisons, 0 observed drift, 13 unqualified comparisons, no individual conflicts, no budget exhaustion; assignment comparison remained unqualified. 27 logical GETs and zero mutations. The read-only preflight workflow is live-qualified; complete collection equality, migration readiness, behavioral equivalence and isolated execution/rollback are not. The anonymous aggregate did not identify which comparison side lacked count evidence. Preserve saved/fresh and local/effective/Library coverage separately; never interpret absent counts as absent configuration.

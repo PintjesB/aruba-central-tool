@@ -70,6 +70,29 @@ def selected_families(plan):
                 selected.add((persona,module))
     return sorted(selected)
 
+def collection_state(view):
+    """Fixed evidence categories, never arbitrary response or error text."""
+    if collection_count_qualified(view):return "count_qualified"
+    status=view.get("status","not_collected")
+    if status=="list_parsed":
+        return "pagination_unqualified" if view.get("pagination_status") not in (None,"complete","pagination_exhausted") else "count_unconfirmed"
+    return status if status in ("not_collected","empty_object","count_mismatch","schema_unresolved",
+        "identity_unresolved","permission_denied","request_rejected","read_failed") else "other"
+
+def assignment_collection_state(view):
+    status=view.get("status","not_collected")
+    if status!="response_received":
+        return status if status in ("not_collected","empty_response","partial_response","count_mismatch",
+            "schema_unresolved","request_rejected","read_failed") else "other"
+    if view.get("collection_count_verified") is not True:return "count_unconfirmed"
+    if view.get("pagination_status") not in (None,"complete","pagination_exhausted"):return "pagination_unqualified"
+    if view.get("additional_assignments",0)!=0:return "merged_scope_observations"
+    records=view.get("rows")
+    if not isinstance(records,list):return "schema_unresolved"
+    if any(not isinstance(row,dict) or not isinstance(row.get("profile-type"),str)
+           or not row["profile-type"] for row in records):return "schema_unresolved"
+    return "count_qualified"
+
 def compare_read(old,new):
     a,b=normalized_view(old),normalized_view(new)
     if not a["qualified"] or not b["qualified"]:return "collection_unqualified"
@@ -120,7 +143,8 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
                 state=compare_read(saved,new)
                 if conflicting_profiles(bundle,persona,module,sid,saved,side=side):state="baseline_individual_conflict"
                 observations.append({"persona":persona,"scope":sid,"module":module,"side":side,
-                    "status":state,"fresh":normalized_view(new)})
+                    "status":state,"fresh":normalized_view(new),
+                    "baseline_collection_state":collection_state(saved),"fresh_collection_state":collection_state(new)})
     for module in sorted({m for _,m in families if m in CONFIG_MODULES}):
         if reader.exhausted:
             observations.append({"persona":"Library","module":module,"status":"budget_exhausted"})
@@ -129,20 +153,23 @@ def live_preflight(client,bundle,plan,*,budget=500,inventory_reader=inventory,sc
         old=bundle.get("library",{}).get("modules",{}).get(module,{})
         state=compare_read(old,fresh)
         if conflicting_profiles(bundle,"Library",module,"",old,side="library"):state="baseline_individual_conflict"
-        observations.append({"persona":"Library","module":module,"side":"library","status":state,"fresh":normalized_view(fresh)})
+        observations.append({"persona":"Library","module":module,"side":"library","status":state,"fresh":normalized_view(fresh),
+            "baseline_collection_state":collection_state(old),"fresh_collection_state":collection_state(fresh)})
     assignments=assignment_reader(reader,"config-assignments","config-assignment") if not reader.exhausted else {}
     old=bundle.get("library",{}).get("assignments",{})
     modules={m for _,m in families}
     def rows(view):
         return sorted(canonical(r) for r in view.get("rows",[]) if isinstance(r,dict) and r.get("profile-type") in modules)
-    assignment_state=("collection_unqualified" if not all(v.get("status")=="response_received" and v.get("collection_count_verified") is True for v in (old,assignments))
+    assignment_states={"baseline":assignment_collection_state(old),"fresh":assignment_collection_state(assignments)}
+    assignment_state=("collection_unqualified" if any(s!="count_qualified" for s in assignment_states.values())
                       else "observed_unchanged" if rows(old)==rows(assignments) else "observed_drift")
     counts=dict(Counter(r["status"] for r in observations))
     unchanged=bool(observations) and set(counts)=={"observed_unchanged"} and assignment_state=="observed_unchanged" and not reader.exhausted
     return {"schema":1,"kind":"private_live_plan_evidence","selection_manifest":plan["selection_manifest"],
             "status":"selected_collections_unchanged" if unchanged else "review_required",
             "observations":observations,"counts":counts,"assignment_state":assignment_state,
-            "fresh_assignments":rows(assignments),"fresh_assignment_qualified":assignments.get("status")=="response_received" and assignments.get("collection_count_verified") is True,"scope_signatures":{p:scope_signature(s) for p,s in scopes.items()},
+            "assignment_collection_states":assignment_states,
+            "fresh_assignments":rows(assignments),"fresh_assignment_qualified":assignment_states["fresh"]=="count_qualified","scope_signatures":{p:scope_signature(s) for p,s in scopes.items()},
             "get_attempts":reader.attempted,"budget_exhausted":reader.exhausted,
             "complete_dependency_graph":False,"same_tenant_authoritative":False,"central_mutations":0,"safe_to_apply":False}
 
@@ -215,9 +242,22 @@ def anonymous_preflight(report):
     states=("observed_unchanged","observed_drift","collection_unqualified","baseline_individual_conflict","adapter_unqualified","budget_exhausted")
     counts=report.get("counts",{})
     rows=report.get("observations",[])
+    allowed=("count_qualified","count_unconfirmed","pagination_unqualified","not_collected","empty_object",
+             "empty_response","partial_response","count_mismatch","schema_unresolved","identity_unresolved",
+             "permission_denied","request_rejected","read_failed","merged_scope_observations","other")
+    def safe_state(value):return value if value in allowed else "other"
+    coverage={}
+    for side in ("local","effective","library"):
+        observed=[r for r in rows if r.get("side")==side]
+        if observed:
+            coverage[side]={"baseline":dict(Counter(safe_state(r.get("baseline_collection_state")) for r in observed)),
+                            "fresh":dict(Counter(safe_state(r.get("fresh_collection_state")) for r in observed))}
+    assignment_states=report.get("assignment_collection_states",{})
     return {"schema":1,"kind":"anonymous_live_migration_acceptance","central_mutations":0,
             "production_qualified":False,"status":report["status"] if report["status"] in ("selected_collections_unchanged","review_required") else "unqualified",
             "counts":{k:counts.get(k,0) for k in states},
+            "collection_coverage":coverage,
+            "assignment_collection_states":{k:safe_state(assignment_states[k]) for k in ("baseline","fresh") if k in assignment_states},
             "configuration_families":len({r["module"] for r in rows}),
             "scope_pairs":len({(r["persona"],r["scope"]) for r in rows if "scope" in r}),
             "assignment_state":report["assignment_state"] if report["assignment_state"] in ("observed_unchanged","observed_drift","collection_unqualified") else "unqualified",
