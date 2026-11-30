@@ -52,37 +52,42 @@ def hierarchy_read_context(bundle):
 
 def membership_review(bundle):
     shared = defaultdict(list)
+    shared_contexts = Counter()
     captured = defaultdict(list)
     for persona, entry in bundle.get("results", {}).items():
         for scope in entry.get("scopes", []):
             if scope["kind"] in ("site", "group", "collection"):
                 shared[scope["kind"], scope["id"]].append(scope)
+                shared_contexts[persona, scope["kind"], scope["id"]] += 1
             elif scope["kind"] == "device":
                 captured[scope["id"]].append(persona)
     # Merge only observed scope metadata with matching entity and parent IDs.
     # A contradictory scope is excluded from resolution rather than selected.
     known_scopes = []
-    conflicting = set()
+    conflicting = {(kind, sid) for (_, kind, sid), n in shared_contexts.items() if n > 1}
     for key, observations in shared.items():
         signatures = {tuple((field, field in (s.get("metadata") or {}), type((s.get("metadata") or {}).get(field)).__name__,
                              str((s.get("metadata") or {}).get(field)))
                             for field in ("id", "collectionId")) for s in observations}
-        if len(signatures) == 1:
+        if len(signatures) == 1 and key not in conflicting:
             known_scopes.append(observations[0])
         else:
             conflicting.add(key)
     # Duplicate scope IDs across different kinds are ambiguous.
-    id_counts = Counter(s["id"] for s in known_scopes)
+    id_counts = Counter(sid for _, sid in shared)
     for s in known_scopes:
         if id_counts[s["id"]] != 1:
             conflicting.add((s["kind"], s["id"]))
     known_scopes = [s for s in known_scopes if (s["kind"], s["id"]) not in conflicting]
     inventory = bundle.get("inventory")
     raw_devices = defaultdict(list)
+    serial_counts = Counter()
     unqualified = 0
     for record in inventory if isinstance(inventory, list) else []:
         raw = record.get("inventory") if isinstance(record, dict) else None
         serial = health_serial(raw)
+        if serial:
+            serial_counts[serial] += 1
         try:
             sid = scope_id(raw) if isinstance(raw, dict) else None
         except ValueError:
@@ -91,8 +96,7 @@ def membership_review(bundle):
             unqualified += 1
             continue
         raw_devices[sid].append((serial, raw))
-    serial_counts = Counter(serial for records in raw_devices.values() for serial, _ in records)
-    scope_ids = {s["id"] for s in known_scopes}
+    scope_ids = {sid for _, sid in shared}
     devices = []
     for sid, records in sorted(raw_devices.items()):
         if len(records) != 1 or serial_counts[records[0][0]] != 1 or sid in scope_ids:
