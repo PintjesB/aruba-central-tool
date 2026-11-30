@@ -1,0 +1,153 @@
+"""Opt-in, single-client Central monitoring and captured NAC evidence.
+
+Vendor contracts:
+https://developer.arubanetworks.com/new-central/reference/getclientdetails
+https://developer.arubanetworks.com/new-central/reference/listunifiedclients
+https://developer.arubanetworks.com/new-central/reference/eventlistv1
+No client enumeration, writes, inferred authentication decision or raw event payload export.
+"""
+import argparse,getpass,os
+from datetime import datetime,timedelta,timezone
+from pathlib import Path
+from urllib.parse import quote
+from .central_tool import Central,APIError,health_serial,parse_reference_ids,write_private
+from .live_collection_probe import qualified_scopes
+from .nac_review import normalized_mac,nac_review
+from .nac_authorization import policy_review
+from .destination_review import DestinationEvidence
+
+FIELDS=("status","clientConnectionType","connectedDeviceSerial","port","role","wlanName","vlanId","lastSeenAt","connectedAt")
+EVENT_FIELDS=("eventId","eventName","category","sourceType","severity","timeAt")
+
+def observed_client(payload,mac):
+    if not isinstance(payload,dict) or normalized_mac(payload.get("macAddress"))!=mac:
+        return {"status":"response_identity_unqualified","fields":{}}
+    fields={k:payload[k] for k in FIELDS if isinstance(payload.get(k),str) and payload[k] or k=="vlanId" and type(payload.get(k)) is int}
+    return {"status":"exact_client_observed","fields":fields}
+
+def device_context(bundle,current,serial):
+    if not serial:return None
+    def matches(entries):
+        return [(p,str(s["id"])) for p,e in entries.items() for s in e["scopes"]
+                if s["kind"]=="device" and health_serial(s.get("metadata"))==serial]
+    saved,live=matches(bundle["results"]),matches(current)
+    if len(saved)!=1 or saved!=live:return None
+    p,s=saved[0]
+    return {"persona":p,"scope":s}
+
+def matching_policy_attributes(bundle,role,vlan):
+    if not role and not vlan:return []
+    rows=[]
+    for p in policy_review(bundle)["policies"]:
+        groups=[(None,p["default_attributes"],p["default_gaps"],None)]
+        groups.extend((r["captured_index"],r["combined_candidate_attributes"],r["gaps"],r["enabled"]) for r in p["rules"])
+        for occurrence,attrs,gaps,enabled in groups:
+            if gaps:continue
+            roles={a["value"] for a in attrs if a["kind"]=="custom-attr" and a["name"]=="Aruba-User-Role"}
+            vlans={str(int(a["value"])) for a in attrs if a["kind"]=="defined-attr" and a["name"]=="ATTR_VLAN_ID"
+                   and isinstance(a["value"],str) and parse_reference_ids(a["value"])}
+            role_match=bool(role and roles=={role})
+            vlan_match=bool(vlan and vlans=={vlan})
+            if role_match or vlan_match:rows.append({"policy_id":p["id"],"rule_index":occurrence,
+                "role_matches":role_match,"vlan_matches":vlan_match,"policy_enabled":p["enabled"],"rule_enabled":enabled})
+    return rows
+
+def client_events(client,mac,site,connection,hours,*,now=None):
+    if not isinstance(site,str) or not site.isascii() or not site.isdigit() or connection not in ("Wired","Wireless") or type(hours) is not int or not 1<=hours<=24:
+        raise ValueError("Choose one site and wired/wireless client, up to 24 hours")
+    end=(now or datetime.now(timezone.utc))-timedelta(seconds=1)
+    fmt=lambda d:d.isoformat(timespec="milliseconds").replace("+00:00","Z")
+    params={"context-type":"WIRED_CLIENT" if connection=="Wired" else "WIRELESS_CLIENT",
+            "context-identifier":mac,"site-id":site,"start-at":fmt(end-timedelta(hours=hours)),
+            "end-at":fmt(end),"limit":100,"sort":"timeAt desc"}
+    result={"status":"unqualified","window_hours":hours,"complete":False,"rows":[]}
+    try:payload=client.get("/network-troubleshooting/v1/events",**params)
+    except APIError as exc:
+        if exc.status in (401,429):raise
+        return {**result,"status":"request_rejected","http_error":exc.status}
+    if not isinstance(payload,dict):return result
+    lists=[payload[k] for k in ("items","events") if k in payload]
+    if len(lists)!=1 or not isinstance(lists[0],list) or len(lists[0])>100 or any(not isinstance(row,dict) for row in lists[0]):return result
+    # The request is client scoped; the response does not establish exact
+    # event attribution. Retain only fixed scalar metadata, not descriptions.
+    rows=[{k:row[k] for k in EVENT_FIELDS if type(row.get(k)) in (str,int)} for row in lists[0]]
+    return {**result,"status":"client_scoped_request_observations","rows":rows,
+            "cursor_present":bool(payload.get("next")),"response_event_identity_verified":False}
+
+def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes):
+    normalized=normalized_mac(mac)
+    if normalized is None:raise ValueError("Enter exactly one MAC address")
+    if client.base!=bundle["region"]:raise ValueError("Region mismatch")
+    selector=":".join(normalized[i:i+2] for i in range(0,12,2))
+    current=discover(client,bundle)
+    report={"schema":1,"kind":"private_client_authorization_review","mac":selector,
+            "captured_at":datetime.now(timezone.utc).isoformat(),"configuration_capture_time":bundle.get("captured_at"),
+            "central_mutations":0,"authorization_decision_verified":False,"same_tenant_authoritative":False}
+    try:payload=client.get("/network-monitoring/v1/clients/"+quote(selector,safe=""))
+    except APIError as exc:
+        if exc.status in (401,429):raise
+        report["monitoring"]={"status":"request_rejected","http_error":exc.status,"fields":{}}
+    else:report["monitoring"]=observed_client(payload,normalized)
+    fields=report["monitoring"]["fields"]
+    context=device_context(bundle,current,fields.get("connectedDeviceSerial"))
+    registrations=nac_review(bundle)
+    report["registrations"]=[{k:row[k] for k in ("id","enabled","tags_observed","references")} for row in registrations["rows"] if row["mac"]==normalized]
+    report["registration_count_confirmed"]=registrations["count_confirmed"]
+    report["captured_device_context"]=context
+    role=fields.get("role")
+    raw=fields.get("vlanId")
+    vid=str(raw) if type(raw) in (str,int) and parse_reference_ids(raw)=={str(raw)} else None
+    report["captured_visibility"]={}
+    if context:
+        index=DestinationEvidence(bundle)
+        for module,identity in (("roles",role),("layer2-vlan",vid)):
+            if identity:
+                evidence=index.target(context["persona"],context["scope"],module,identity)
+                report["captured_visibility"][module]={"identity":identity,"state":evidence["state"]}
+    report["matching_policy_attributes"]=matching_policy_attributes(bundle,role,vid)
+    report["events"]={"status":"not_requested","complete":False,"rows":[]}
+    if site is not None:
+        old_sites={str(s["id"]) for entry in bundle["results"].values() for s in entry["scopes"] if s["kind"]=="site"}
+        new_sites={str(s["id"]) for entry in current.values() for s in entry["scopes"] if s["kind"]=="site"}
+        if site not in old_sites&new_sites:raise ValueError("Site context not observed in both captures")
+        if fields.get("clientConnectionType") in ("Wired","Wireless"):
+            report["events"]=client_events(client,selector,site,fields["clientConnectionType"],hours)
+        else:report["events"]={"status":"client_connection_type_unqualified","complete":False,"rows":[]}
+    return report
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory",type=Path,required=True)
+    parser.add_argument("--snapshot")
+    parser.add_argument("--mac",help="One client; if omitted, prompt locally")
+    parser.add_argument("--site",help="Optional captured site ID for client-scoped recent events")
+    parser.add_argument("--hours",type=int,choices=range(1,25),default=4)
+    parser.add_argument("--output",type=Path,required=True)
+    args=parser.parse_args()
+    if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
+    from .config_app import Workspace,audit_files
+    from .review_dispositions import snapshot_binding
+    client=None
+    try:
+        files=audit_files(args.directory)
+        if not files:raise ValueError("No saved capture")
+        w=Workspace(args.directory);name=args.snapshot or files[0].name
+        bundle=w.reviewed_snapshot(name);binding=snapshot_binding(w,name,bundle)
+        mac=args.mac or getpass.getpass("Client MAC address: ")
+        if normalized_mac(mac) is None:raise ValueError("Invalid MAC")
+        token=os.getenv("CENTRAL_ACCESS_TOKEN")
+        client_id=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
+        secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
+        client=Central(bundle["region"],token,client_id,secret)
+        report=investigate_client(client,bundle,mac,site=args.site,hours=args.hours)
+        if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Saved capture changed")
+        write_private(args.output,report)
+        print("Private client authorization evidence saved; no policy selection or authorization decision inferred.")
+        return 0 if report["monitoring"]["status"]=="exact_client_observed" else 1
+    except (ValueError,KeyError,TypeError,RuntimeError,OSError):
+        parser.exit(1,"Client review blocked; check captured context and Central access.\n")
+    finally:
+        if client is not None:client.client_id=client.client_secret=client.token=None
+
+if __name__=="__main__":
+    raise SystemExit(main())
