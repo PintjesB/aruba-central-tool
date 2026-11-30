@@ -307,3 +307,8 @@ The UI redesign is deferred until functional acceptance. Read-only observations 
 - [ ] Isolated lab deployment and rollback qualification.
 
 No customer identifiers, raw configurations or tenant reports are included in the repository.
+
+
+### Live client event acceptance (2026-11-30)
+
+The anonymous tenant diagnostic observed one client-scoped event with a unique event identifier and exact returned client MAC; its additional attributes endpoint returned one valid envelope and four label/value rows. The run used 22 logical GETs and zero mutations. Event retrieval and the observed extra-attribute response shape are live-qualified; complete event history, independent detail response identity and actual NAC authorization are not. The selected VLAN and port definitions were observed; the role was count-confirmed absent in the queried collection. Two captured policies contained nine unqualified enforcement occurrences and the policy collection count was unconfirmed. This is an adapter/evidence gap, not evidence of a missing matching policy.
