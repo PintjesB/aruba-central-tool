@@ -66,3 +66,16 @@ class WorkflowAcceptanceTests(unittest.TestCase):
         self.assertEqual(result["event_evidence"]["http_status"],403)
         self.assertEqual(result["event_evidence"]["status"],"request_rejected")
         self.assertNotIn("PRIVATE",json.dumps(result))
+
+    def test_event_shape_export_is_fixed_and_never_claims_identity(self):
+        result=anonymous_client({"monitoring":{"status":"exact_client_observed","fields":{}},
+            "events":{"status":"PRIVATE","http_error":"PRIVATE","response_event_identity_verified":True,
+                "response_shape":{"object":True,"list_field":"PRIVATE","cursor_state":"PRIVATE",
+                    "row_count":3,"event_id_rows":2,"distinct_event_ids":1,"timestamp_rows":"PRIVATE","raw":"PRIVATE"}}})
+        evidence=result["event_evidence"]
+        self.assertEqual(evidence["status"],"other")
+        self.assertIsNone(evidence["http_status"])
+        self.assertEqual(evidence["response_shape"]["distinct_event_ids"],1)
+        self.assertEqual(evidence["response_shape"]["timestamp_rows"],0)
+        self.assertFalse(evidence["response_event_identity_verified"])
+        self.assertNotIn("PRIVATE",json.dumps(result))

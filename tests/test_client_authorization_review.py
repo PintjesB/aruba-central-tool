@@ -188,3 +188,25 @@ class ClientAuthorizationTests(unittest.TestCase):
         current=deepcopy(bundle["results"])
         current["ACCESS_SWITCH"]["scopes"][1]["metadata"]={}
         self.assertIsNone(correlated_client_site(bundle,current,context))
+
+    def test_event_shape_reports_duplicates_and_malformed_envelopes(self):
+        client=Mock()
+        client.get.return_value={"events":[{"eventId":"PRIVATE","timeAt":"2026-11-30T01:00:00Z","category":"Client"},{"eventId":"PRIVATE"}],"next":"PRIVATE"}
+        report=client_events(client,"00:11:22:33:44:55","2","Wired",4)
+        self.assertEqual(report["response_shape"]["event_id_rows"],2)
+        self.assertEqual(report["response_shape"]["distinct_event_ids"],1)
+        self.assertEqual(report["response_shape"]["timestamp_rows"],1)
+        self.assertFalse(report["response_event_identity_verified"])
+        client.get.return_value={"items":[{},"malformed"]}
+        report=client_events(client,"00:11:22:33:44:55","2","Wired",4)
+        self.assertEqual(report["status"],"unqualified")
+        self.assertEqual(report["response_shape"]["object_rows"],1)
+        self.assertEqual(report["rows"],[])
+        with self.assertRaises(ValueError):
+            client_events(client,"not-a-mac","2","Wired",4)
+
+    def test_event_site_ambiguity_does_not_raise(self):
+        from aruba_central.client_authorization_review import correlated_client_site
+        bundle=fixture()
+        current=deepcopy(bundle["results"])
+        self.assertIsNone(correlated_client_site(bundle,current,{"persona":"ACCESS_SWITCH","scope":"missing"}))

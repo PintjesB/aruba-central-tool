@@ -173,8 +173,11 @@ def correlated_client_site(bundle,current,context):
     if not context:return None
     from .targeted_device_review import target_scope
     persona,sid=context["persona"],context["scope"]
-    old,old_serial=target_scope(bundle["results"],persona,sid)
-    new,new_serial=target_scope(current,persona,sid)
+    try:
+        old,old_serial=target_scope(bundle["results"],persona,sid)
+        new,new_serial=target_scope(current,persona,sid)
+    except (ValueError,KeyError,TypeError):
+        return None
     if old_serial!=new_serial:return None
     def site_id(device,entries):
         value=(device.get("metadata") or {}).get("siteId")
@@ -188,7 +191,7 @@ def correlated_client_site(bundle,current,context):
 
 
 def client_events(client,mac,site,connection,hours,*,now=None):
-    if not isinstance(site,str) or not site.isascii() or not site.isdigit() or connection not in ("Wired","Wireless") or type(hours) is not int or not 1<=hours<=24:
+    if normalized_mac(mac) is None or not isinstance(site,str) or not site.isascii() or not site.isdigit() or connection not in ("Wired","Wireless") or type(hours) is not int or not 1<=hours<=24:
         raise ValueError("Choose one site and wired/wireless client, up to 24 hours")
     end=(now or datetime.now(timezone.utc))-timedelta(seconds=1)
     fmt=lambda d:d.isoformat(timespec="milliseconds").replace("+00:00","Z")
@@ -200,14 +203,32 @@ def client_events(client,mac,site,connection,hours,*,now=None):
     except APIError as exc:
         if exc.status in (401,429):raise
         return {**result,"status":"request_rejected","http_error":exc.status}
+    shape={"object":isinstance(payload,dict),"list_field":"unqualified",
+           "row_count":0,"object_rows":0,"event_id_rows":0,"distinct_event_ids":0,
+           "timestamp_rows":0,"category_rows":0,"cursor_state":"not_observed"}
+    result["response_shape"]=shape
     if not isinstance(payload,dict):return result
-    lists=[payload[k] for k in ("items","events") if k in payload]
-    if len(lists)!=1 or not isinstance(lists[0],list) or len(lists[0])>100 or any(not isinstance(row,dict) for row in lists[0]):return result
+    keys=[k for k in ("items","events") if k in payload]
+    cursor=payload.get("next")
+    if cursor is not None and cursor!="":
+        shape["cursor_state"]="present" if type(cursor) in (str,int) else "unqualified"
+    if len(keys)!=1:return result
+    shape["list_field"]=keys[0]
+    if not isinstance(payload[keys[0]],list):return result
+    raw=payload[keys[0]]
+    shape["row_count"]=len(raw)
+    shape["object_rows"]=sum(isinstance(row,dict) for row in raw)
+    if len(raw)>100 or shape["object_rows"]!=len(raw):return result
     # The request is client scoped; the response does not establish exact
     # event attribution. Retain only fixed scalar metadata, not descriptions.
-    rows=[{k:row[k] for k in EVENT_FIELDS if type(row.get(k)) in (str,int)} for row in lists[0]]
+    ids=[row["eventId"] for row in raw if type(row.get("eventId")) in (str,int) and row["eventId"]!=""]
+    shape["event_id_rows"]=len(ids)
+    shape["distinct_event_ids"]=len(set(ids))
+    shape["timestamp_rows"]=sum(isinstance(row.get("timeAt"),str) and bool(row["timeAt"]) for row in raw)
+    shape["category_rows"]=sum(isinstance(row.get("category"),str) and bool(row["category"]) for row in raw)
+    rows=[{k:row[k] for k in EVENT_FIELDS if type(row.get(k)) in (str,int)} for row in raw]
     return {**result,"status":"client_scoped_request_observations","rows":rows,
-            "cursor_present":bool(payload.get("next")),"response_event_identity_verified":False}
+            "cursor_present":shape["cursor_state"]=="present","response_event_identity_verified":False}
 
 def fresh_client_context(client,bundle,current,context,fields,vid,*,budget=100):
     from .central_tool import CONFIG_MODULES

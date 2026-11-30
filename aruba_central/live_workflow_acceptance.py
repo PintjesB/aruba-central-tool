@@ -48,6 +48,9 @@ def anonymous_client(result):
     shape=monitoring.get("response_shape",{})
     lookup=result.get("scoped_lookup",{})
     events=result.get("events",{})
+    event_shape=events.get("response_shape",{})
+    event_status=events.get("status","not_requested")
+    event_http=events.get("http_error")
     policy=result.get("policy_attribute_evidence",{})
     policy_status=policy.get("status","not_requested")
     capture_status=policy.get("capture_status","not_collected")
@@ -67,7 +70,16 @@ def anonymous_client(result):
             "fresh_context_states":{k:v if v in evidence_states else "not_requested" for k,v in context_states.items()},
             "fresh_device_context_collected":context.get("status")=="fresh_effective_context_collected",
             "event_rows":len(events.get("rows",[])),
-            "event_evidence":{"status":events.get("status","not_requested"),"http_status":events.get("http_error"),"cursor_present":events.get("cursor_present") is True,"response_event_identity_verified":events.get("response_event_identity_verified") is True},
+            "event_evidence":{
+                "status":event_status if event_status in ("not_requested","site_identity_unqualified","client_connection_type_unqualified","client_scoped_request_observations","request_rejected","read_failed","unqualified") else "other",
+                "http_status":event_http if type(event_http) is int and 100<=event_http<=599 else None,
+                "cursor_present":events.get("cursor_present") is True,
+                "response_event_identity_verified":False,
+                "response_shape":{"object":event_shape.get("object") is True,
+                    "list_field":event_shape.get("list_field") if event_shape.get("list_field") in ("items","events") else "unqualified",
+                    "cursor_state":event_shape.get("cursor_state") if event_shape.get("cursor_state") in ("not_observed","present","unqualified") else "not_observed",
+                    **{k:event_shape[k] if type(event_shape.get(k)) is int and event_shape[k]>=0 else 0
+                       for k in ("row_count","object_rows","event_id_rows","distinct_event_ids","timestamp_rows","category_rows")}}},
             "authorization_decision_verified":False}
 
 def qualification(client,bundle,*,persona,scope,mac=None,site=None,plan=None,budget=500,client_only=False,scoped_client_lookup=False,choose_client=None,auto_events=False):
