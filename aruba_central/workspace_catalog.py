@@ -79,3 +79,11 @@ QUICK_WORKBENCHES = (
     ("assessment", "Optimization workload history", "drift", "Compare review workload across saved captures.", "historical optimization workload", {"mode":"history"}),
     ("assessment", "Customer assessment report", "report", "Open the private printable customer assessment.", "print customer report assessment", {"mode":"customer-report"}),
 )
+
+# Task-oriented entry points reuse existing routes and preserve snapshot context.
+ENGINEERING_WORKFLOWS = (
+    ("Investigate configuration", ("Configuration field search","Multi-scope comparison","Individual profile evidence")),
+    ("Consolidate profiles", ("Duplicate shared profiles","Combined consolidation scenario","Engineering projects")),
+    ("Review access policy", ("Switch security","Policy flow analyzer","Policy rule review")),
+    ("Standardize and document", ("Audit rule collections","Network architecture documentation","Customer assessment report")),
+)

@@ -323,8 +323,15 @@ def tool_target(root, snapshot, entry):
 
 
 def tool_launcher(root, snapshot, *, inventory=False):
-    from .workspace_catalog import WORKBENCHES
+    from .workspace_catalog import WORKBENCHES, QUICK_WORKBENCHES, ENGINEERING_WORKFLOWS
     entries = [entry for entry in WORKBENCHES if entry[0] == "scopes"] if inventory else WORKBENCHES
+    workflows = ""
+    if not inventory:
+        by_label={entry[1]:entry for entry in (*WORKBENCHES,*QUICK_WORKBENCHES)}
+        workflows='<div class="workflow-grid" aria-label="Engineering workflows">'+"".join(
+            '<div class="workflow-path"><h3>'+e(label)+'</h3>'+"".join(
+                f'<a href="{e(tool_target(root,snapshot,by_label[step]))}">{e(step)}{icon("chevron")}</a>'
+                for step in steps)+'</div>' for label,steps in ENGINEERING_WORKFLOWS)+'</div>'
     cards = []
     for entry in entries:
         _, label, glyph, description, aliases, _ = entry
@@ -337,7 +344,7 @@ def tool_launcher(root, snapshot, *, inventory=False):
             + '</h2><p>Open a focused workflow using the selected saved snapshot.</p></div>'
             '<label class="searchbox"><span class="sr-only">Filter tools</span>' + icon("search")
             + '<input type="search" data-tool-filter placeholder="Filter tools"></label></div>'
-            '<div class="tool-grid">' + "".join(cards) + '</div><p class="empty" data-tool-empty hidden>No matching tools.</p></section>')
+            + workflows + '<div class="tool-grid">' + "".join(cards) + '</div><p class="empty" data-tool-empty hidden>No matching tools.</p></section>')
 
 
 def dashboard_tasks(root, snapshot):
@@ -876,6 +883,11 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .tool-launcher-head .searchbox { display:block; position:relative; min-width:min(230px,100%); }
 .tool-launcher-head .searchbox .ui-icon { position:absolute; left:10px; top:9px; color:var(--muted); width:16px; height:16px; }
 .tool-launcher-head .searchbox input { padding-left:34px; font-size:12px; }
+.workflow-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:10px; margin:0 0 16px; }
+.workflow-path { border:1px solid var(--line); border-radius:9px; padding:12px; min-width:0; }
+.workflow-path h3 { margin:0 0 8px; font-size:13px; }
+.workflow-path a { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; padding:6px 0; overflow-wrap:anywhere; }
+.workflow-path a .ui-icon { width:12px; flex-shrink:0; }
 .tool-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:10px; }
 .tool-card { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface); transition:border-color .15s,background .15s; }
 .tool-card[hidden] { display:none; }

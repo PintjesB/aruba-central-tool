@@ -125,3 +125,17 @@ class ToolboxVisualAudit(unittest.TestCase):
                     browser.close()
                     if output:
                         (output/"layout-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
+
+
+class WorkflowLauncherTests(unittest.TestCase):
+    def test_dashboard_paths_use_existing_snapshot_bound_routes(self):
+        from aruba_central.workspace_ui import tool_launcher,tool_target
+        from aruba_central.workspace_catalog import ENGINEERING_WORKFLOWS
+        from html import escape
+        entries={entry[1]:entry for entry in (*WORKBENCHES,*QUICK_WORKBENCHES)}
+        html=tool_launcher("/local/","config-audit-example.json")
+        for label,steps in ENGINEERING_WORKFLOWS:
+            self.assertIn(label,html)
+            for step in steps:
+                self.assertIn(escape(tool_target("/local/","config-audit-example.json",entries[step]),quote=True),html)
+        self.assertNotIn("Engineering workflows",tool_launcher("/local/","capture",inventory=True))
