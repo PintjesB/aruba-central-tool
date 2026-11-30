@@ -1693,7 +1693,8 @@ def module_view(payload, identity, object_type="ANY"):
     explicit_empty = (not empty_envelope or
                       (len(empty_envelope) == 1 and payload[empty_envelope[0]] is None))
     if explicit_empty and "metadata" in payload and type(expected) is int and expected == 0:
-        if "total" in metadata and (type(metadata["total"]) is not int or metadata["total"] != 0):
+        if any(key in metadata and (type(metadata[key]) is not int or metadata[key] != 0)
+               for key in ("total", "count", "offset")):
             return {"status": "count_mismatch", "profiles": {}}
         return {"status": "list_parsed", "profiles": {}, "envelope": None,
                 "count_confirmed": True}
