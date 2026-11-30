@@ -1,73 +1,15 @@
-"""Read-only hypothetical flow evidence, never an enforcement decision."""
+"""Private command-line access to the existing policy flow analyzer."""
 import argparse
-from collections import Counter
 from pathlib import Path
 from .destination_review import DestinationEvidence
-from .policy_rule_review import simple_match,unsupported_security_reason,policy_schema_state
-from .policy_predicate_review import explicit_predicate
-from .policy_service_review import literal_service
-from .advanced_review import explicit_references
+from .policy_flow_review import flow_review as analyze_flow,service_membership
 from .central_tool import write_private
 
-def service_membership(body,protocol,port):
-    parsed=literal_service(body) if isinstance(body,dict) else None
-    if parsed is None:
-        return "unqualified_service_shape"
-    contains=any(lo<=port<=hi for lo,hi in parsed["port_ranges"])
-    return "literal_service_port_match" if parsed["protocol"]==protocol.removeprefix("IP_").lower() and contains else "literal_service_criteria_differ"
-
-def flow_review(bundle,persona,scope,identity,*,source_role,destination_role,protocol,source_port,destination_port,established=None):
-    if protocol not in ("IP_TCP","IP_UDP") or not source_role or not destination_role or any(type(p) is not int or not 0<=p<=65535 for p in (source_port,destination_port)):
-        raise ValueError("Select explicit roles, protocol and ports")
-    if protocol=="IP_TCP" and type(established) is not bool or protocol=="IP_UDP" and established is not None:
-        raise ValueError("TCP requires explicit established setting; UDP does not")
+def flow_review(bundle,persona,scope,identity,**criteria):
     index=DestinationEvidence(bundle)
     if len(index.scopes[persona,scope])!=1 or index.scopes[persona,scope][0]["kind"]!="device":raise ValueError("Select one captured device")
-    evidence=index.target(persona,scope,"policies",identity)
-    result={"schema":1,"kind":"private_effective_policy_flow_review","persona":persona,"scope":scope,"policy":identity,
-            "definition_state":evidence["state"],"rows":[],"counts":{},"order_verified":False,
-            "attachment_verified":False,"resultant_action_verified":False,"safe_to_apply":False}
-    if evidence["state"]!="definition_observed":return result
-    body=evidence["body"]
-    result["schema_state"]=policy_schema_state("policies",body)
-    if result["schema_state"]!="qualified":return result
-    rules=body["security-policy"]["policy-rule"]
-    positions=[r.get("position") if isinstance(r,dict) else None for r in rules]
-    result["order_verified"]=all(type(p) is int and p>=0 for p in positions) and len(set(positions))==len(positions)
-    ordered=sorted(enumerate(rules),key=lambda pair:pair[1]["position"]) if result["order_verified"] else enumerate(rules)
-    def role_match(axis,role):return axis in (("any",),("role",role))
-    def lookup(module,name):
-        e=index.target(persona,scope,module,name)
-        row={"module":module,"identity":name,"state":e["state"]}
-        if e["state"]=="definition_observed":
-            if module=="net-services":row["destination_port_membership"]=service_membership(e["body"],protocol,destination_port)
-            if module=="net-groups":
-                exclusion=e["body"].get("exclude")
-                if isinstance(exclusion,str) and exclusion:
-                    row["excluded_group"]={"identity":exclusion,"state":index.target(persona,scope,module,exclusion)["state"]}
-                row["membership"]="not_evaluated"
-        return row
-    references={}
-    for module,name,path in explicit_references(body,module="policies"):
-        if len(path)>=4 and path[:2]==("security-policy","policy-rule") and type(path[2]) is int and module in ("net-services","net-groups","roles"):
-            ref=lookup(module,name) if isinstance(name,str) else {"module":module,"identity":None,"state":"reference_unqualified"}
-            references.setdefault(path[2],[]).append({**ref,"path":list(path)})
-    for i,rule in ordered:
-        p=explicit_predicate(rule)
-        simple=simple_match(rule) if unsupported_security_reason(rule) is None else None
-        state="predicate_unqualified"
-        if p is not None:
-            if not role_match(p["source"],source_role) or not role_match(p["destination"],destination_role):
-                state="literal_role_criteria_differ"
-            elif p["protocol"]!=protocol or p["established"]!=established or not p["source_ports"][0]<=source_port<=p["source_ports"][1] or not p["destination_ports"][0]<=destination_port<=p["destination_ports"][1]:
-                state="literal_transport_criteria_differ"
-            else:state="literal_candidate_match"
-        elif simple is not None:
-            state="literal_candidate_match" if role_match(simple[0],source_role) and role_match(simple[1],destination_role) else "literal_role_criteria_differ"
-        result["rows"].append({"index":i,"position":positions[i],"state":state,"action":rule.get("action") if isinstance(rule,dict) else None,"references":references.get(i,[])})
-    result["counts"]=dict(Counter(r["state"] for r in result["rows"]))
-    result["role_evidence"]={role:index.target(persona,scope,"roles",role)["state"] for role in (source_role,destination_role)}
-    return result
+    report=analyze_flow(bundle,persona,scope,identity,**criteria)
+    return {**report,"kind":"private_effective_policy_flow_review","persona":persona,"scope":scope,"policy":identity,"attachment_verified":False}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -94,7 +36,7 @@ def main():
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Capture changed")
         write_private(args.output,report)
         print("Private policy flow evidence saved; no enforcement decision inferred.")
-        return 0 if report["definition_state"]=="definition_observed" and report.get("schema_state")=="qualified" else 1
+        return 0 if report["definition_state"]=="definition_observed" and report.get("schema")=="qualified" else 1
     except (ValueError,KeyError,TypeError,RuntimeError,OSError):
         parser.exit(1,"Policy review blocked; check captured context and selectors.\n")
 
