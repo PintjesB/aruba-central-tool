@@ -7,6 +7,26 @@ from urllib.parse import quote
 from .central_tool import APIError,health_serial
 
 FIELDS=("name","port","status","operStatus","adminStatus","speed","duplex","lag","nativeVlan","vlanMode","poeStatus","poeClass","alias","mtu","ipv4","neighbourFamily","neighbourRole","connector","members")
+def records(payload,expected):
+    if not isinstance(payload,dict):return None
+    candidates=[payload[k] for k in expected if k in payload]
+    if len(candidates)!=1 or not isinstance(candidates[0],list) or any(not isinstance(row,dict) for row in candidates[0]):return None
+    return candidates[0]
+
+def lag_summary(lag_payload):
+    lags=records(lag_payload,("lags","items","lag"))
+    lag={"state":"schema_unqualified","rows":[],"count_confirmed":False}
+    if lags is not None:
+        lag={"state":"observed_count_unqualified","rows":[{k:row[k] for k in FIELDS if k in row} for row in lags],"count_confirmed":False}
+        names=[row.get("name") for row in lags]
+        unique=all(isinstance(n,str) and n for n in names) and len(names)==len(set(names))
+        total=lag_payload.get("total")
+        if not unique:lag["state"]="identity_unqualified"
+        elif total is not None:
+            if type(total) is int and total==len(lags):lag.update(state="observed",count_confirmed=True)
+            else:lag["state"]="count_conflict"
+    return lag
+
 def monitor_switch(client,metadata,*,max_pages=5):
     serial=health_serial(metadata)
     if not serial or len(serial)>16:raise ValueError("Switch serial selector unqualified")
@@ -17,11 +37,6 @@ def monitor_switch(client,metadata,*,max_pages=5):
             if exc.status in (401,429):raise
             return None
         except (RuntimeError,ValueError,OSError):return None
-    def records(payload,expected):
-        if not isinstance(payload,dict):return None
-        candidates=[payload[k] for k in expected if k in payload]
-        if len(candidates)!=1 or not isinstance(candidates[0],list) or any(not isinstance(row,dict) for row in candidates[0]):return None
-        return candidates[0]
     interface={"state":"unqualified","rows":[],"count_confirmed":False}
     seen=set();total=None
     for page in range(max_pages):
@@ -44,18 +59,7 @@ def monitor_switch(client,metadata,*,max_pages=5):
         if len(rows)<200:
             interface["state"]="partial_observation" if total is not None else "observed_count_unqualified";break
         interface["state"]="page_limit_reached"
-    lag_payload=read("/lag")
-    lags=records(lag_payload,("lags","items","lag"))
-    lag={"state":"schema_unqualified","rows":[],"count_confirmed":False}
-    if lags is not None:
-        lag={"state":"observed_count_unqualified","rows":[{k:row[k] for k in FIELDS if k in row} for row in lags],"count_confirmed":False}
-        names=[row.get("name") for row in lags]
-        unique=all(isinstance(n,str) and n for n in names) and len(names)==len(set(names))
-        total=lag_payload.get("total")
-        if not unique:lag["state"]="identity_unqualified"
-        elif total is not None:
-            if type(total) is int and total==len(lags):lag.update(state="observed",count_confirmed=True)
-            else:lag["state"]="count_conflict"
+    lag=lag_summary(read("/lag"))
     return {"interfaces":interface,"lags":lag,"selector_identity":serial,"forwarding_verified":False,"response_device_identity_verified":False}
 
 def correlate_switch(records,monitoring):
