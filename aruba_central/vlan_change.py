@@ -369,6 +369,56 @@ def preflight(client, plan, *, reader=capture):
     return report
 
 
+def postcheck(client, plan, *, reader=capture):
+    """Compare current evidence with the independently reconstructed final plan."""
+    baseline=plan["baseline"]
+    require(exact(prepare(baseline,plan["mode"],plan["sources"],plan["target"]),plan),
+            "Plan does not reconstruct")
+    expected=baseline
+    for operation in plan["operations"]:
+        expected=transition(expected,operation)
+    report={"schema":1,"kind":"lab_vlan_postcheck","plan_sha256":digest(plan),
+            "status":"capture_unqualified","central_mutations":0,"production_qualified":False,
+            "traffic_verified":False,"safe_to_apply":False,"direct_changed_sections":[],
+            "device_changed_sections":[],"source_checks":[],"destination_checks":[]}
+    try:
+        current=reader(client,plan["persona"],plan["vlan"],plan["sources"])
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+        return report
+    try:
+        wanted,observed=direct_state(expected),direct_state(current)
+        report["direct_changed_sections"]=[k for k in wanted if not exact(wanted[k],observed[k])]
+        wanted,observed=device_state(baseline),device_state(current)
+        report["device_changed_sections"]=[k for k in wanted if not exact(wanted[k],observed[k])]
+        vid=plan["vlan"]
+        for sid in plan["sources"]:
+            ann=current["annotations"][sid].get(vid,{})
+            inherited=ann.get("aruba-annotation:inherited") is True
+            matching=exact(current["effective"][sid].get(vid),baseline["local"][sid][vid])
+            source_removed=vid not in current["local"][sid]
+            report["source_checks"].append({"scope":sid,"local_removed":source_removed,
+                "effective_matches":matching,"inherited_observed":inherited,
+                "matching_ancestor_observed":inherited_reference(current,sid,vid,baseline["local"][sid][vid])})
+        for op in plan["operations"]:
+            if op["kind"]=="create_local":
+                report["destination_checks"].append({"scope":op["scope"],"kind":op["kind"],
+                    "matches":direct_local(current,op["scope"],vid,op["body"])})
+            if op["kind"]=="assign":
+                sid=op["scope"];ann=current["annotations"][sid].get(vid,{})
+                report["destination_checks"].append({"scope":sid,"kind":"assign",
+                    "matches":direct_assignment(current,sid,vid) in current["assignments"]
+                    and ann.get("aruba-annotation:object_type")=="SHARED"
+                    and ann.get("aruba-annotation:inherited") is False
+                    and exact(current["effective"][sid].get(vid),current["library"].get(vid))})
+    except (ValueError,KeyError,TypeError):
+        return report
+    matches=(not report["direct_changed_sections"] and not report["device_changed_sections"]
+             and all(all(row[k] for k in ("local_removed","effective_matches","inherited_observed","matching_ancestor_observed")) for row in report["source_checks"])
+             and all(row["matches"] for row in report["destination_checks"]))
+    report["status"]="observed_final_state_matches" if matches else "review_required"
+    return report
+
+
 def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sleep):
     """Freshly reconstruct plan, verify after each step and compensate only known writes.
 
@@ -484,6 +534,9 @@ def main():
     f = sub.add_parser("preflight", help="Read-only fresh reconstruction of a private lab plan")
     f.add_argument("plan", type=Path)
     f.add_argument("--output", type=Path, required=True)
+    v = sub.add_parser("postcheck", help="Read-only independent comparison with expected final lab plan state")
+    v.add_argument("plan", type=Path)
+    v.add_argument("--output", type=Path, required=True)
     j = sub.add_parser("inspect-journal", help="Inspect a private laboratory journal without writes")
     j.add_argument("journal", type=Path)
     j.add_argument("--output", type=Path, required=True)
@@ -493,7 +546,7 @@ def main():
     a.add_argument("--approve", required=True, help="Exact SHA256 of reviewed plan")
     a.add_argument("--lab-only", action="store_true", required=True)
     a.add_argument("--journal", type=Path, required=True)
-    for cmd in (p, f, j, a):
+    for cmd in (p, f, v, j, a):
         cmd.add_argument("--region", choices=EU_REGIONS)
     args = parser.parse_args()
     try:
@@ -507,7 +560,7 @@ def main():
                 write_private(args.output, report)
                 print("Read-only laboratory journal inspection:", report["journal_status"])
                 return 0
-        if args.command in ("apply", "preflight", "inspect-journal"):
+        if args.command in ("apply", "preflight", "postcheck", "inspect-journal"):
             if args.command != "inspect-journal":
                 plan = json.loads(args.plan.read_text(encoding="utf-8"))
             require(plan.get("schema") == 1 and plan.get("kind") == "lab_vlan_plan"
@@ -545,6 +598,11 @@ def main():
                 write_private(args.output, report)
                 print("Read-only laboratory journal inspection:", report["live_comparison"])
                 return 0 if current is not None else 1
+            if args.command == "postcheck":
+                report = postcheck(client, plan)
+                write_private(args.output, report)
+                print("Read-only laboratory postcheck:", report["status"])
+                return 0 if report["status"] == "observed_final_state_matches" else 1
             if args.command == "preflight":
                 report = preflight(client, plan)
                 write_private(args.output, report)

@@ -219,3 +219,22 @@ class VlanChangeTests(unittest.TestCase):
             result = execute(Mock(), plan, journal, reader=sim.read, attempts=1)
         self.assertEqual(result, "manual_recovery_required")
         self.assertEqual(sim.calls, ["delete_local"])
+
+
+    def test_independent_postcheck_after_manual_change_and_drift(self):
+        from aruba_central.vlan_change import postcheck
+        initial=state("library")
+        plan=prepare(initial,"library",["3","4"],"2")
+        sim=Simulator(initial)
+        with patch("aruba_central.vlan_change.perform") as write:
+            self.assertNotEqual(postcheck(Mock(),plan,reader=sim.read)["status"],"observed_final_state_matches")
+            for operation in plan["operations"]:
+                sim.write(Mock(),"ACCESS_SWITCH","100",operation)
+            report=postcheck(Mock(),plan,reader=sim.read)
+            self.assertEqual(report["status"],"observed_final_state_matches")
+            self.assertFalse(report["traffic_verified"])
+            sim.state["operational"]["3"]["name"]="Unexpected"
+            report=postcheck(Mock(),plan,reader=sim.read)
+            self.assertEqual(report["status"],"review_required")
+            self.assertEqual(report["device_changed_sections"],["operational"])
+            write.assert_not_called()
