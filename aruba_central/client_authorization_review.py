@@ -44,8 +44,8 @@ def matching_policy_attributes(bundle,role,vlan):
         for occurrence,attrs,gaps,enabled in groups:
             if gaps:continue
             roles={a["value"] for a in attrs if a["kind"]=="custom-attr" and a["name"]=="Aruba-User-Role"}
-            vlans={str(int(a["value"])) for a in attrs if a["kind"]=="defined-attr" and a["name"]=="ATTR_VLAN_ID"
-                   and isinstance(a["value"],str) and parse_reference_ids(a["value"])}
+            vlans={a["value"] for a in attrs if a["kind"]=="defined-attr" and a["name"]=="ATTR_VLAN_ID"
+                   and isinstance(a["value"],str) and parse_reference_ids(a["value"])=={a["value"]}}
             role_match=bool(role and roles=={role})
             vlan_match=bool(vlan and vlans=={vlan})
             if role_match or vlan_match:rows.append({"policy_id":p["id"],"rule_index":occurrence,
@@ -74,7 +74,28 @@ def client_events(client,mac,site,connection,hours,*,now=None):
     return {**result,"status":"client_scoped_request_observations","rows":rows,
             "cursor_present":bool(payload.get("next")),"response_event_identity_verified":False}
 
-def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes):
+def fresh_client_context(client,bundle,current,context,fields,vid,*,budget=100):
+    from .central_tool import CONFIG_MODULES
+    from .targeted_device_review import targeted_review
+    persona,scope=context["persona"],context["scope"]
+    choices=["roles","layer2-vlan","ethernet-interfaces","portchannels","aaa-profile"] if fields.get("clientConnectionType")=="Wired" else ["roles","wlan-ssids","named-vlan"]
+    modules=[m for m in choices if m in CONFIG_MODULES and persona in CONFIG_MODULES[m][1]]
+    if not modules:return {"status":"no_applicable_adapter","authorization_decision_verified":False}
+    refresh=targeted_review(client,bundle,persona,scope,modules,budget=budget,discover=lambda *_:current)
+    by_module={r["module"]:r["effective"] for r in refresh["records"]}
+    def exact(module,identity):
+        if not identity:return {"state":"selector_not_observed"}
+        view=by_module.get(module,{})
+        if view.get("after_status")!="list_parsed":return {"identity":identity,"state":"unqualified"}
+        profile=view["fresh_profiles"].get(identity)
+        if isinstance(profile,dict):return {"identity":identity,"state":"definition_observed","body":profile}
+        return {"identity":identity,"state":"count_confirmed_absence" if view["count_confirmed"] else "unqualified"}
+    return {"status":"fresh_effective_context_collected","role":exact("roles",fields.get("role")),
+            "vlan":exact("layer2-vlan",vid),"port":exact("ethernet-interfaces",fields.get("port")),
+            "wlan":exact("wlan-ssids",fields.get("wlanName")),"refresh":refresh,
+            "authorization_decision_verified":False}
+
+def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_scopes,fresh_config=False):
     normalized=normalized_mac(mac)
     if normalized is None:raise ValueError("Enter exactly one MAC address")
     if client.base!=bundle["region"]:raise ValueError("Region mismatch")
@@ -105,6 +126,9 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
                 evidence=index.target(context["persona"],context["scope"],module,identity)
                 report["captured_visibility"][module]={"identity":identity,"state":evidence["state"]}
     report["matching_policy_attributes"]=matching_policy_attributes(bundle,role,vid)
+    report["fresh_device_context"]={"status":"not_requested"}
+    if fresh_config:
+        report["fresh_device_context"]=fresh_client_context(client,bundle,current,context,fields,vid) if context else {"status":"device_identity_unqualified"}
     report["events"]={"status":"not_requested","complete":False,"rows":[]}
     if site is not None:
         old_sites={str(s["id"]) for entry in bundle["results"].values() for s in entry["scopes"] if s["kind"]=="site"}
@@ -122,6 +146,7 @@ def main():
     parser.add_argument("--mac",help="One client; if omitted, prompt locally")
     parser.add_argument("--site",help="Optional captured site ID for client-scoped recent events")
     parser.add_argument("--hours",type=int,choices=range(1,25),default=4)
+    parser.add_argument("--fresh-config",action="store_true",help="Refresh the observed connected device context")
     parser.add_argument("--output",type=Path,required=True)
     args=parser.parse_args()
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
@@ -139,7 +164,7 @@ def main():
         client_id=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
         secret=os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
         client=Central(bundle["region"],token,client_id,secret)
-        report=investigate_client(client,bundle,mac,site=args.site,hours=args.hours)
+        report=investigate_client(client,bundle,mac,site=args.site,hours=args.hours,fresh_config=args.fresh_config)
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Saved capture changed")
         write_private(args.output,report)
         print("Private client authorization evidence saved; no policy selection or authorization decision inferred.")

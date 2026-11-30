@@ -36,3 +36,20 @@ class ClientAuthorizationTests(unittest.TestCase):
         self.assertEqual(client.get.call_args.kwargs["context-type"],"WIRED_CLIENT")
         self.assertEqual(client.get.call_args.kwargs["limit"],100)
         client.change.assert_not_called()
+
+
+    def test_opt_in_fresh_context_keeps_reported_and_configured_state_distinct(self):
+        from unittest.mock import patch
+        from aruba_central.client_authorization_review import fresh_client_context
+        def record(module,profiles):
+            return {"module":module,"effective":{"after_status":"list_parsed","count_confirmed":True,"fresh_profiles":profiles}}
+        records=[record("roles",{"Guest":{"name":"Guest"}}),record("layer2-vlan",{}),
+                 record("ethernet-interfaces",{"1/1/1":{"name":"1/1/1"}})]
+        with patch("aruba_central.targeted_device_review.targeted_review",return_value={"records":records}) as refresh:
+            report=fresh_client_context(Mock(),{}, {}, {"persona":"ACCESS_SWITCH","scope":"3"},
+                {"clientConnectionType":"Wired","role":"Guest","port":"1/1/1"},"20")
+            self.assertEqual(report["role"]["state"],"definition_observed")
+            self.assertEqual(report["vlan"]["state"],"count_confirmed_absence")
+            self.assertEqual(report["port"]["state"],"definition_observed")
+            self.assertFalse(report["authorization_decision_verified"])
+            self.assertIn("aaa-profile",refresh.call_args.args[4])
