@@ -99,6 +99,7 @@ def device_view(workspace, query):
             ("Review local overrides", "overrides", {"device": device}),
             ("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),
             ("Compare with another device", "compare", {"left": device}))) + '</div></section>'
+    body += f\'<p><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a></p>\'
     from .central_tool import PERSONAS, AP_PERSONAS, GATEWAY_PERSONAS
     if persona in PERSONAS | GATEWAY_PERSONAS:
         body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="routing", device=device)}">Review routing configuration</a></p>'
