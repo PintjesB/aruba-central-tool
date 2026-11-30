@@ -242,3 +242,23 @@ class ClientAuthorizationTests(unittest.TestCase):
         self.assertEqual(result["response_shape"]["client_mac_conflict_rows"],1)
         self.assertEqual(result["extra_attributes"]["attempts"],1)
         self.assertEqual(client.get.call_count,2)
+
+    def test_explicit_event_site_requires_same_verified_monitoring_entity(self):
+        from unittest.mock import patch
+        bundle=fixture()
+        bundle["region"]="https://de2.api.central.arubanetworks.com"
+        scopes=bundle["results"]["ACCESS_SWITCH"]["scopes"]
+        scopes[1]["metadata"]={"id":55}
+        scopes[2]["metadata"]={"serialNumber":"PRIVATE-A","siteId":55}
+        client=Mock(base=bundle["region"])
+        client.get.return_value={"macAddress":"00:11:22:33:44:55","connectedDeviceSerial":"PRIVATE-A",
+                                 "clientConnectionType":"Wired","role":"Guest"}
+        discover=Mock(return_value=deepcopy(bundle["results"]))
+        with patch("aruba_central.client_authorization_review.client_events",return_value={"status":"client_scoped_request_observations","rows":[]}) as events:
+            report=investigate_client(client,bundle,"001122334455",site=str(scopes[1]["id"]),discover=discover)
+            self.assertEqual(report["monitoring"]["status"],"exact_client_observed")
+            self.assertEqual(report["events"]["status"],"site_identity_unqualified")
+            events.assert_not_called()
+            report=investigate_client(client,bundle,"001122334455",site="55",discover=discover)
+            self.assertEqual(report["events"]["status"],"client_scoped_request_observations")
+            self.assertEqual(events.call_args.args[2],"55")

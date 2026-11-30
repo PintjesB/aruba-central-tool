@@ -332,15 +332,16 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
     if fresh_config:
         report["fresh_device_context"]=fresh_client_context(client,bundle,current,context,fields,vid) if context else {"status":"device_identity_unqualified"}
     report["events"]={"status":"not_requested","complete":False,"rows":[]}
-    if auto_events:
-        if site is not None:raise ValueError("Choose automatic or explicit site selection")
-        site=correlated_client_site(bundle,current,context)
-        if site is None:
+    if auto_events or site is not None:
+        if auto_events and site is not None:raise ValueError("Choose automatic or explicit site selection")
+        verified_site=correlated_client_site(bundle,current,context)
+        # Both modes use the monitoring site entity, not a configuration scope.
+        if verified_site is None or (not auto_events and site!=verified_site):
             report["events"]={"status":"site_identity_unqualified","complete":False,"rows":[]}
+            site=None
+        else:
+            site=verified_site
     if site is not None:
-        old_sites={str(s["id"]) for entry in bundle["results"].values() for s in entry["scopes"] if s["kind"]=="site"}
-        new_sites={str(s["id"]) for entry in current.values() for s in entry["scopes"] if s["kind"]=="site"}
-        if not auto_events and site not in old_sites&new_sites:raise ValueError("Site context not observed in both captures")
         if fields.get("clientConnectionType") in ("Wired","Wireless"):
             try:report["events"]=client_events(client,selector,site,fields["clientConnectionType"],hours,probe_extra=auto_events)
             except APIError as exc:report["events"]={"status":"request_rejected","http_error":exc.status,"rows":[],"complete":False}
@@ -353,7 +354,7 @@ def main():
     parser.add_argument("--directory",type=Path,required=True)
     parser.add_argument("--snapshot")
     parser.add_argument("--mac",help="One client; if omitted, prompt locally")
-    parser.add_argument("--site",help="Optional captured site ID for client-scoped recent events")
+    parser.add_argument("--site",help="Optional verified monitoring site entity ID for client-scoped recent events")
     parser.add_argument("--hours",type=int,choices=range(1,25),default=4)
     parser.add_argument("--fresh-config",action="store_true",help="Refresh the observed connected device context")
     parser.add_argument("--output",type=Path,required=True)
