@@ -425,3 +425,5 @@ Review an existing ancestor candidate for a bounded window of known recipients b
 Profile field templates support an explicitly different target identity. Saved audit collections can be combined with unique rule names, imported from standalone JSON or result exports, and exported as definitions without captured result rows. The consistency workbench exposes exact unavailable or absent device contexts. Assignment matrix summaries describe only the displayed window and keep assignment observations separate from visibility.
 
 The printable customer assessment also exports aggregate Excel evidence. The ACL destination analyzer exposes collapsed qualified prefix lists and private exact-query JSON. These reports remain offline evidence, not verified behavior or deployment approval.
+
+Reusable profile-field templates reject obvious credential-like paths and nested credential-bearing values. This is defense in depth, not a complete secret detector.
