@@ -47,8 +47,28 @@ class LivePlanEvidenceTests(unittest.TestCase):
 
     def test_exact_reverse_dependencies_refresh_consumer_families(self):
         plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"20",
-              "destination_prerequisites":{"references":[]},"dependency_review":{"dependencies":[
+              "destination_prerequisites":{"references":[]},"dependency_review":{"consumers":[
               {"persona":"ACCESS_SWITCH","source_module":"ethernet-interfaces","source_view":"effective","status":"definition_observed","target_module":"layer2-vlan","target":"20"},
               {"persona":"ACCESS_SWITCH","source_module":"portchannels","source_view":"effective","status":"definition_observed","target_module":"layer2-vlan","target":"30"},
               {"persona":"ACCESS_SWITCH","source_module":"roles","source_view":"local","status":"definition_observed","target_module":"layer2-vlan","target":"20"}]}}]}
         self.assertEqual(selected_families(plan),[("ACCESS_SWITCH","ethernet-interfaces"),("ACCESS_SWITCH","layer2-vlan")])
+
+
+    def test_real_dependency_index_drives_preflight_family_selection(self):
+        from aruba_central.optimization_dependencies import attach_dependency_review
+        proposal={"persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"20",
+                  "destination_prerequisites":{"references":[]}}
+        refs=[{"persona":"ACCESS_SWITCH","scope":"3","source_module":"ethernet-interfaces","source":"1/1/1",
+               "source_view":"effective","source_scope_kind":"device","target_module":"layer2-vlan","target":"20","status":"observed"},
+              {"persona":"ACCESS_SWITCH","scope":"3","source_module":"portchannels","source":"1",
+               "source_view":"effective","source_scope_kind":"device","target_module":"layer2-vlan","target":None,
+               "target_member_ranges":[[10,30]],"status":"unqualified"}]
+        attach_dependency_review([proposal],refs)
+        self.assertEqual(len(proposal["dependency_review"]["consumers"]),2)
+        self.assertEqual(selected_families({"recommendations":[proposal]}),
+                         [("ACCESS_SWITCH","ethernet-interfaces"),("ACCESS_SWITCH","layer2-vlan"),("ACCESS_SWITCH","portchannels")])
+
+    def test_default_annotation_drift_is_not_ignored(self):
+        a={"status":"list_parsed","count_confirmed":True,"profiles":{"x":{"name":"x","@":{"aruba-annotation:is_default":True}}}}
+        b={"status":"list_parsed","count_confirmed":True,"profiles":{"x":{"name":"x","@":{"aruba-annotation:is_default":False}}}}
+        self.assertEqual(compare_read(a,b),"observed_drift")
