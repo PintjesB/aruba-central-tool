@@ -108,7 +108,7 @@ def main():
     parser.add_argument("--output",type=Path,required=True)
     args=parser.parse_args()
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new output filename")
-    if args.scoped_client_lookup and (not (args.client or args.client_only) or not args.persona or not args.scope):parser.error("Scoped lookup requires --client-only or --client, --persona and --scope")
+    if args.scoped_client_lookup and not (args.client or args.client_only):parser.error("Scoped lookup requires --client-only or --client")
     if args.client_only and args.preview:parser.error("Client-only and migration preview are separate checks")
     if bool(args.persona)!=bool(args.scope):parser.error("Specify both persona and scope, or neither")
     from .config_app import Workspace,audit_files
@@ -124,6 +124,21 @@ def main():
         bundle=w.reviewed_snapshot(name);binding=snapshot_binding(w,name,bundle)
         plan=reconstruct_selection(w,manifest) if manifest else None
         persona,scope=args.persona,args.scope
+        if args.scoped_client_lookup and not persona:
+            from .targeted_device_review import target_scope
+            candidates=[]
+            for p,entry in sorted(bundle["results"].items()):
+                for s in entry["scopes"]:
+                    if s["kind"]!="device":continue
+                    try:target_scope(bundle["results"],p,str(s["id"]))
+                    except ValueError:continue
+                    candidates.append((p,str(s["id"]),s.get("name") or str(s["id"])))
+            if not candidates:raise ValueError("No qualified captured device")
+            print("Select the device to which the client is connected (local display only):")
+            for i,(p,sid,label) in enumerate(candidates,1):print(f"{i}: {p} / {label}")
+            choice=int(input("Device number: "))
+            if not 1<=choice<=len(candidates):raise ValueError("Invalid device selection")
+            persona,scope,_=candidates[choice-1]
         if not persona and not args.client_only:
             candidates=[(p,str(s["id"])) for p,e in sorted(bundle["results"].items()) if p in PERSONAS
                         for s in e["scopes"] if s["kind"]=="device" and health_serial(s.get("metadata"))]
