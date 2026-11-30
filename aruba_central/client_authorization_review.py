@@ -190,7 +190,7 @@ def correlated_client_site(bundle,current,context):
     return a if a is not None and a==b else None
 
 
-def client_events(client,mac,site,connection,hours,*,now=None):
+def client_events(client,mac,site,connection,hours,*,now=None,probe_extra=False):
     if normalized_mac(mac) is None or not isinstance(site,str) or not site.isascii() or not site.isdigit() or connection not in ("Wired","Wireless") or type(hours) is not int or not 1<=hours<=24:
         raise ValueError("Choose one site and wired/wireless client, up to 24 hours")
     end=(now or datetime.now(timezone.utc))-timedelta(seconds=1)
@@ -226,6 +226,17 @@ def client_events(client,mac,site,connection,hours,*,now=None):
     shape["distinct_event_ids"]=len(set(ids))
     shape["timestamp_rows"]=sum(isinstance(row.get("timeAt"),str) and bool(row["timeAt"]) for row in raw)
     shape["category_rows"]=sum(isinstance(row.get("category"),str) and bool(row["category"]) for row in raw)
+    # eventId is a type code, not a unique event identifier.
+    identifiers=[row["eventIdentifier"] for row in raw if isinstance(row.get("eventIdentifier"),str) and row["eventIdentifier"]]
+    shape["event_identifier_rows"]=len(identifiers)
+    shape["distinct_event_identifiers"]=len(set(identifiers))
+    normalized=normalized_mac(mac)
+    returned=[normalized_mac(row.get("clientMacAddress")) for row in raw]
+    shape["client_mac_match_rows"]=sum(value==normalized for value in returned)
+    shape["client_mac_conflict_rows"]=sum(value is not None and value!=normalized for value in returned)
+    if probe_extra:
+        from .client_event_attributes import extra_attribute_probe
+        result["extra_attributes"]=extra_attribute_probe(client,raw,mac,site)
     rows=[{k:row[k] for k in EVENT_FIELDS if type(row.get(k)) in (str,int)} for row in raw]
     return {**result,"status":"client_scoped_request_observations","rows":rows,
             "cursor_present":shape["cursor_state"]=="present","response_event_identity_verified":False}
@@ -331,7 +342,7 @@ def investigate_client(client,bundle,mac,*,site=None,hours=4,discover=qualified_
         new_sites={str(s["id"]) for entry in current.values() for s in entry["scopes"] if s["kind"]=="site"}
         if not auto_events and site not in old_sites&new_sites:raise ValueError("Site context not observed in both captures")
         if fields.get("clientConnectionType") in ("Wired","Wireless"):
-            try:report["events"]=client_events(client,selector,site,fields["clientConnectionType"],hours)
+            try:report["events"]=client_events(client,selector,site,fields["clientConnectionType"],hours,probe_extra=auto_events)
             except APIError as exc:report["events"]={"status":"request_rejected","http_error":exc.status,"rows":[],"complete":False}
             except (RuntimeError,OSError,ValueError):report["events"]={"status":"read_failed","rows":[],"complete":False}
         else:report["events"]={"status":"client_connection_type_unqualified","complete":False,"rows":[]}
