@@ -34,20 +34,27 @@ def read_path(body,path):
         else:return MISSING
     return body
 
-def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope="",identity=""):
+def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope="",identity="",_index=None,_cohort_indexes=None):
     if persona not in bundle["results"] or operator not in OPERATORS:raise ValueError("Unknown rule selection")
     if not 1<=limit<=10000:raise ValueError("Invalid limit")
     validate_expected(operator,value)
     alternatives={canonical(item) for item in value} if operator in (*SET_OPERATORS,*ARRAY_OPERATORS) else set()
     parts=parse_path(path)
-    index=DestinationEvidence(bundle)
+    index=DestinationEvidence(bundle) if _index is None else _index
     entry=bundle["results"][persona]
     devices={s["id"] for s in entry["scopes"] if s["kind"]=="device"}
     uncertain=set()
     if scope:
         from .consolidation import placement_index
-        _,scopes,_,recipients=placement_index(entry["scopes"])
-        if scope not in scopes:raise ValueError("Unknown audit cohort")
+        if _cohort_indexes is None:
+            membership_index=placement_index(entry["scopes"])
+        else:
+            if persona not in _cohort_indexes:
+                _cohort_indexes[persona]=placement_index(entry["scopes"])
+            membership_index=_cohort_indexes[persona]
+        _,scopes,_,recipients=membership_index
+        if scope not in scopes or sum(s["id"]==scope for s in entry["scopes"])!=1:
+            raise ValueError("Unknown or ambiguous audit cohort")
         known,unknown=recipients[scope]
         devices=set(known)
         uncertain=set(unknown)-devices

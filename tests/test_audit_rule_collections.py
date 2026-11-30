@@ -82,3 +82,22 @@ class AuditCollectionTests(unittest.TestCase):
         self.assertEqual(result["rule_states"],{"context_unavailable":1})
         self.assertEqual(result["rules"][0]["rows"],[])
         self.assertFalse(result["safe_to_apply"])
+
+    def test_collection_reuses_index_and_preserves_independent_rule_results(self):
+        from unittest.mock import patch
+        from aruba_central.destination_review import DestinationEvidence
+        from aruba_central.consolidation import placement_index
+        from aruba_central.config_audit_rules import audit_rule
+        data=fixture()
+        doc=deepcopy(EXAMPLE)
+        doc["rules"][0]["scope"]="1"
+        doc["rules"].append({**doc["rules"][0],"name":"Second","expected":30})
+        expected=[audit_rule(data,r["persona"],r["module"],r["field"],r["operator"],r["expected"],scope=r["scope"]) for r in doc["rules"]]
+        with patch("aruba_central.destination_review.DestinationEvidence",wraps=DestinationEvidence) as build, patch("aruba_central.consolidation.placement_index",wraps=placement_index) as membership:
+            report=evaluate_collection(data,doc)
+        self.assertEqual(build.call_count,1)
+        self.assertEqual(membership.call_count,1)
+        for actual,before in zip(report["rules"],expected):
+            self.assertEqual(actual["rows"],before["rows"])
+            self.assertEqual(actual["coverage"],before["coverage"])
+            self.assertEqual(actual["counts"],before["counts"])
