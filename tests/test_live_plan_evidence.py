@@ -117,3 +117,40 @@ class LivePlanEvidenceTests(unittest.TestCase):
             self.assertEqual(report["stage"],"selection_load")
             self.assertEqual(report["status"],"blocked")
             self.assertNotIn(directory,json.dumps(report))
+
+    def test_automatic_vlan_selection_reconstructs_exact_saved_candidate(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_plan_evidence import automatic_vlan_preflight_selection
+        workspace=Mock()
+        bundle={"region":"https://example"}
+        request={"id":"private-proposal","target":None}
+        plan={"recommendations":[{}],"validation":{"uncertain_recipient_pairs":0}}
+        with patch("aruba_central.vlan_review_qualification.inspect_workspace",return_value=({},(workspace,"private-snapshot",bundle,"binding",request,{}))),patch("aruba_central.live_plan_evidence.reconstruct_selection",return_value=plan) as reconstruct,patch("aruba_central.live_plan_evidence.snapshot_binding",return_value="binding"):
+            result=automatic_vlan_preflight_selection("directory")
+            self.assertEqual(result,(workspace,"private-snapshot",bundle,"binding",plan))
+            self.assertEqual(reconstruct.call_args.args[1]["selections"],[{"id":"private-proposal","destination":None}])
+
+    def test_automatic_selection_without_candidate_stops_before_credentials(self):
+        import json,sys,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from aruba_central.live_plan_evidence import main
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)/"anonymous.json"
+            args=["preflight","--directory",directory,"--auto-vlan","--anonymous","--output",str(output)]
+            with patch.object(sys,"argv",args),patch("aruba_central.vlan_review_qualification.inspect_workspace",return_value=({},(None,None,None,None,None,None))),patch("aruba_central.live_plan_evidence.Central") as central,patch("aruba_central.live_plan_evidence.getpass.getpass") as prompt:
+                self.assertEqual(main(),1)
+            central.assert_not_called()
+            prompt.assert_not_called()
+            report=json.loads(output.read_text())
+            self.assertEqual(report["stage"],"automatic_selection")
+            self.assertEqual(report["reason"],"no_supported_saved_candidate")
+            self.assertEqual(report["get_attempts"],0)
+
+    def test_automatic_selection_requires_anonymous_preflight(self):
+        import sys
+        from unittest.mock import patch
+        from aruba_central.live_plan_evidence import main
+        args=["preflight","--directory","unused","--auto-vlan","--output","unused.json"]
+        with patch.object(sys,"argv",args),self.assertRaises(SystemExit):
+            main()

@@ -227,10 +227,11 @@ def anonymous_preflight(report):
 def anonymous_blocked(stage, exc):
     """Return useful failure diagnostics without exporting exception messages."""
     stages=("selection_load","workspace_open","selection_reconstruction","snapshot_binding",
-            "central_connection","live_preflight","snapshot_revalidation")
+            "central_connection","live_preflight","snapshot_revalidation","automatic_selection")
     reasons=("invalid_budget_or_region","mixed_capture_baseline","selection_unbounded",
              "unknown_inventory_function","scope_identity_unqualified",
-             "scope_membership_or_identity_changed","scope_selector_unqualified")
+             "scope_membership_or_identity_changed","scope_selector_unqualified",
+             "no_supported_saved_candidate","automatic_selection_unqualified")
     reason=exc.reason if isinstance(exc,PreflightBlocked) and exc.reason in reasons else "unqualified"
     http_status=exc.status if isinstance(exc,APIError) and type(exc.status) is int and 100<=exc.status<=599 else None
     return {"schema":1,"kind":"anonymous_live_migration_acceptance","status":"blocked",
@@ -240,30 +241,61 @@ def anonymous_blocked(stage, exc):
             "central_mutations":0,"production_qualified":False,"complete_dependency_graph":False,"safe_to_apply":False}
 
 
+def automatic_vlan_preflight_selection(directory,snapshot=None):
+    """Select one independently reconstructed, bounded VLAN review candidate.
+
+    Reuse the existing restricted candidate selection; never generate a
+    laboratory plan, substitute an explicit selection or authorize a change.
+    """
+    from .vlan_review_qualification import inspect_workspace
+    _,context=inspect_workspace(directory,snapshot)
+    if not context or context[4] is None:
+        raise PreflightBlocked("no_supported_saved_candidate")
+    workspace,name,bundle,binding,request,_=context
+    manifest={"schema":1,"kind":"consolidation_selection","snapshot":name,
+              "snapshot_binding":binding,
+              "selections":[{"id":request["id"],"destination":request["target"]}]}
+    plan=reconstruct_selection(workspace,manifest)
+    if len(plan["recommendations"])!=1 or plan["validation"]["uncertain_recipient_pairs"]:
+        raise PreflightBlocked("automatic_selection_unqualified")
+    if snapshot_binding(workspace,name,bundle)!=binding:
+        raise PreflightBlocked("automatic_selection_unqualified")
+    return workspace,name,bundle,binding,plan
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",required=True,type=Path)
-    parser.add_argument("--preview",required=True,type=Path)
+    selection=parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--preview",type=Path)
+    selection.add_argument("--auto-vlan",action="store_true",help="Select one bounded saved VLAN candidate for anonymous read-only qualification")
+    parser.add_argument("--snapshot",help="Optional saved snapshot for automatic selection")
     parser.add_argument("--get-budget",type=int,default=500)
     parser.add_argument("--anonymous",action="store_true",help="Export only fixed categories and counts for preflight acceptance")
     parser.add_argument("--postcheck",action="store_true",help="Review observed manual migration results, not an unchanged preflight")
     parser.add_argument("--output",required=True,type=Path)
     args=parser.parse_args()
     if args.anonymous and args.postcheck:parser.error("Anonymous mode qualifies preflight only")
+    if args.auto_vlan and not args.anonymous:parser.error("Automatic VLAN selection requires anonymous preflight")
+    if args.snapshot and not args.auto_vlan:parser.error("Snapshot selection requires automatic VLAN mode")
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output")
     from .config_app import Workspace
     client=None
     stage="selection_load"
     try:
-        payload=json.loads(args.preview.read_text(encoding="utf-8"))
-        manifest=payload.get("selection_manifest",payload)
-        stage="workspace_open"
-        workspace=Workspace(args.directory)
-        stage="selection_reconstruction"
-        plan=reconstruct_selection(workspace,manifest)
-        stage="snapshot_binding"
-        name=manifest["snapshot"];bundle=workspace.reviewed_snapshot(name)
-        binding=snapshot_binding(workspace,name,bundle)
+        if args.auto_vlan:
+            stage="automatic_selection"
+            workspace,name,bundle,binding,plan=automatic_vlan_preflight_selection(args.directory,args.snapshot)
+        else:
+            payload=json.loads(args.preview.read_text(encoding="utf-8"))
+            manifest=payload.get("selection_manifest",payload)
+            stage="workspace_open"
+            workspace=Workspace(args.directory)
+            stage="selection_reconstruction"
+            plan=reconstruct_selection(workspace,manifest)
+            stage="snapshot_binding"
+            name=manifest["snapshot"];bundle=workspace.reviewed_snapshot(name)
+            binding=snapshot_binding(workspace,name,bundle)
         stage="central_connection"
         token=os.getenv("CENTRAL_ACCESS_TOKEN")
         cid=os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
@@ -279,7 +311,9 @@ def main():
         if args.postcheck:
             report["postchange_review"]=postchange_review(bundle,plan,report)
             report["status"]="postchange_evidence_collected"
-        write_private(args.output,anonymous_preflight(report) if args.anonymous else report)
+        output=anonymous_preflight(report) if args.anonymous else report
+        if args.anonymous:output["selection_mode"]="automatic_vlan" if args.auto_vlan else "explicit_manifest"
+        write_private(args.output,output)
         print("Anonymous live migration review:" if args.anonymous else "Private live migration review:",report["status"])
         return 0 if not report["budget_exhausted"] and report["status"] in ("selected_collections_unchanged","postchange_evidence_collected") else 1
     except (ValueError,KeyError,TypeError,OSError,RuntimeError,APIError) as exc:
