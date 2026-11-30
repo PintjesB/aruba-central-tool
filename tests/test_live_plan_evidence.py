@@ -1,0 +1,45 @@
+import unittest
+from aruba_central.live_plan_evidence import compare_read,selected_families,scope_signature
+
+class LivePlanEvidenceTests(unittest.TestCase):
+    def test_count_and_annotation_drift_are_independent(self):
+        a={"status":"list_parsed","count_confirmed":True,"profiles":{"x":{"name":"x","@":{"aruba-annotation:inherited":True}}}}
+        b={"status":"list_parsed","count_confirmed":True,"profiles":{"x":{"name":"x","@":{"aruba-annotation:inherited":False}}}}
+        self.assertEqual(compare_read(a,a),"observed_unchanged")
+        self.assertEqual(compare_read(a,b),"observed_drift")
+        self.assertEqual(compare_read(a,{**a,"count_confirmed":False}),"collection_unqualified")
+    def test_selected_families_include_supported_prerequisites(self):
+        plan={"recommendations":[{"persona":"ACCESS_SWITCH","module":"roles","destination_prerequisites":{"references":[{"target_module":"layer2-vlan"},{"target_module":"unadapted"}]}}]}
+        self.assertEqual(selected_families(plan),[("ACCESS_SWITCH","layer2-vlan"),("ACCESS_SWITCH","roles")])
+    def test_duplicate_serials_block(self):
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"device","metadata":{"serialNumber":"S"}},{"id":"3","kind":"device","metadata":{"serialNumber":"S"}}]
+        with self.assertRaises(ValueError):scope_signature(scopes)
+
+
+    def test_postchange_reuses_existing_override_verifier_without_old_body_fallback(self):
+        from aruba_central.live_plan_evidence import postchange_review,normalized_view
+        from test_consolidation import fixture
+        data=fixture()
+        data["results"]["ACCESS_SWITCH"]["scopes"][2]["metadata"]={"serialNumber":"A"}
+        data["results"]["ACCESS_SWITCH"]["scopes"][3]["metadata"]={"serialNumber":"B"}
+        data["results"]["ACCESS_SWITCH"]["scopes"][4]["metadata"]={"serialNumber":"C"}
+        body={"vlan":20,"name":"Local repeat"}
+        candidate={"id":"x","action":"remove_override","persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"20",
+            "sources":[{"kind":"device","scope":"3","name":"A"}],"local":body,
+            "selected_destination":None,"recipient_evidence":{"known":[{"scope":"3"}],"unknown":[]},
+            "destination_prerequisites":{"references":[],"context_observations":[],"truncated":False}}
+        plan={"selection_manifest":{},"recommendations":[candidate]}
+        def view(profiles):
+            return normalized_view({"status":"list_parsed","count_confirmed":True,"profiles":profiles})
+        records=[{"persona":"ACCESS_SWITCH","module":"layer2-vlan","scope":"3","side":"local","fresh":view({})},
+                 {"persona":"ACCESS_SWITCH","module":"layer2-vlan","scope":"3","side":"effective","fresh":view({"20":{**body,"@":{"aruba-annotation:inherited":True}}})}]
+        report={"selection_manifest":{},"scope_signatures":{"ACCESS_SWITCH":scope_signature(data["results"]["ACCESS_SWITCH"]["scopes"])},
+                "observations":records,"fresh_assignments":[],"fresh_assignment_qualified":True,"budget_exhausted":False}
+        result=postchange_review(data,plan,report)
+        row=result["reports"][0]["report"]["rows"][0]
+        self.assertEqual(row["after_local"]["state"],"absent")
+        self.assertTrue(row["after_effective"]["annotations"]["aruba-annotation:inherited"])
+        self.assertFalse(result["safe_to_apply"])
+        records.pop()
+        result=postchange_review(data,plan,report)
+        self.assertEqual(result["reports"][0]["report"]["rows"][0]["status"],"verification_required")
