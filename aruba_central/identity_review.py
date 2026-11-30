@@ -58,9 +58,10 @@ def identity_collisions(bundle):
                             "persona":persona,"scope":str(sid),"scope_name":names.get((persona,str(sid)),str(sid) or persona),
                             "view":side,"requested_identity":identity,"returned_identity":returned,"relationship":relation})
     results = []
-    for (module,folded),rows in sorted(groups.items()):
+    for module,folded in sorted(set(groups)|set(mismatches)):
+        rows=groups.get((module,folded),{})
         identities=sorted({row["identity"] for row in rows.values()})
-        if len(identities)<2:
+        if len(identities)<2 and not mismatches.get((module,folded)):
             continue
         contexts=defaultdict(set)
         for row in rows.values():
@@ -73,6 +74,7 @@ def identity_collisions(bundle):
                            {mismatch["requested_identity"],mismatch["returned_identity"]} <= context})
         results.append({"module":module,"identities":identities,"observations":list(rows.values()),
                         "same_context_collisions":same_context,"context_count":len(contexts),"unresolved_individual_responses":direct,
-                        "relationship":"case_only" if len({i.casefold() for i in identities})==1 else "case_or_whitespace",
+                        "collection_collision_observed":len(identities)>=2,
+                        "relationship":"individual_response_mismatch" if len(identities)<2 else "case_only" if len({i.casefold() for i in identities})==1 else "case_or_whitespace",
                         "safe_to_apply":False})
     return sorted(results,key=lambda r:(-r["same_context_collisions"],r["module"],r["identities"]))
