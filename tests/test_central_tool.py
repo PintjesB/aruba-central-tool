@@ -1435,6 +1435,22 @@ class Tests(unittest.TestCase):
         self.assertIn("new-module", discover_profile_types(result, {})["modules"])
         self.assertEqual(fake.calls[1][1], {"scope-id": "2", "device-function": "ACCESS_SWITCH"})
 
+    def test_scoped_assignment_merge_preserves_distinct_bodies_and_blocks_count_qualification(self):
+        from aruba_central.central_tool import collect_scoped_assignments
+        from aruba_central.scope_evidence import keyed_assignment_capture
+        row={"scope-id":"1","device-function":"ACCESS_SWITCH","profile-type":"roles","profile-instance":"Guest","extra":"a"}
+        other={**row,"extra":"b"}
+        fake=Fake([{"config-assignment":[row,other]}])
+        result=collect_scoped_assignments(fake,{"status":"response_received","collection_count_verified":True,"rows":[row]},
+                                          {"ACCESS_SWITCH":[{"id":"1"}]})
+        self.assertEqual(result["rows"],[row,other])
+        self.assertEqual(result["conflicting_assignment_identities"],1)
+        self.assertFalse(result["collection_count_verified"])
+        no_reads=Fake([])
+        evidence=keyed_assignment_capture(no_reads,result)
+        self.assertEqual(evidence["outcomes"],{"conflicting_inventory_identity":1})
+        self.assertEqual(no_reads.calls,[])
+
     def test_assignment_inventory_recovers_pages_and_retains_partial_observations(self):
         from aruba_central.central_tool import profile_inventory_view, collect_scoped_assignments
         def record(name):

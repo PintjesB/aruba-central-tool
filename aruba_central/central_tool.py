@@ -2048,7 +2048,10 @@ def collect_scoped_assignments(client, initial, scopes_by_persona, workers=1, pr
                 isinstance(row.get("profile-type"), str) and
                 type(row.get("profile-instance")) in (int, str))
     unresolved = [row for row in initial_rows if not identifiable(row)]
-    merged = {identity(row): row for row in initial_rows if identifiable(row)}
+    merged = {}
+    for row in initial_rows:
+        if identifiable(row):
+            merged.setdefault(identity(row), {})[canonical(row)] = row
     original = set(merged)
     scoped, outcomes = {}, Counter()
     audit_progress(progress, "Assignment coverage", 0, len(tasks), "Checking profile assignments by scope")
@@ -2063,8 +2066,11 @@ def collect_scoped_assignments(client, initial, scopes_by_persona, workers=1, pr
         # Keep all positive observations from either read. Do not delete a
         # tenant-wide assignment simply because a scoped read did not return it.
         for row in records:
-            merged.setdefault(identity(row), row)
-    return {**initial, "rows": list(merged.values()) + unresolved,
+            merged.setdefault(identity(row), {})[canonical(row)] = row
+    conflicts = sum(len(variants)>1 for variants in merged.values())
+    return {**initial, "rows": [row for variants in merged.values() for row in variants.values()] + unresolved,
+            "conflicting_assignment_identities": conflicts,
+            "collection_count_verified": initial.get("collection_count_verified") is True and not conflicts and not (set(merged)-original),
             "status": "response_received" if initial.get("status") == "response_received" else
                       "partial_response" if merged else initial.get("status", "not_collected"),
             "scope_reads": scoped, "scope_read_outcomes": dict(outcomes),
