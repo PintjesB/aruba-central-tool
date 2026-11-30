@@ -247,3 +247,19 @@ Cross-customer selector portability, live operational validation, full prospecti
 - [x] Expose collapsed qualified ACL prefixes and current assignment matrix window summaries.
 
 Full behavior simulation, authoritative tenant identity, customer-snapshot usability acceptance and production mutation qualification remain open.
+
+
+## Practical workflow delivery and remaining gates
+
+- [x] Exact supported advisor VLAN selection to freshly qualified private laboratory plan.
+- [x] Independent read-only post-change verification against a reconstructed expected final VLAN state.
+- [x] Bounded targeted single-device refresh with typed local/effective differences and optional fresh VLAN monitoring.
+- [x] Correlate fresh literal monitored interface names with effective VLAN references and LAG/profile dependency observations.
+- [x] Opt-in single-client NAC evidence using reported role, VLAN, saved registration, conditional policy attributes and bounded event metadata.
+- [x] Extend the existing policy flow analyzer with exact-context named service and network-group evidence, without inferring full predicate or enforcement semantics.
+- [ ] Read-only live acceptance of targeted refresh, monitoring and NAC event schemas.
+- [ ] Qualify additional migration mappings, actual policy attachment/enforcement, address-group predicate semantics and authorization outcomes with authoritative evidence.
+- [ ] Isolated lab execution and rollback qualification; production changes remain unauthorized.
+- [ ] Consolidate the practical workflows into a coherent UI with minimal required selectors, clear evidence, progress and next actions.
+
+Treat these as engineering workflows, not additional independent generic workbenches. Implementation acceptance and live qualification are separate.
