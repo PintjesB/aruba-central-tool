@@ -186,3 +186,32 @@ class LivePlanEvidenceTests(unittest.TestCase):
             reconstruct.assert_not_called()
             self.assertEqual(automatic_vlan_preflight_selection("directory",any_family=True)[-1],plan)
             self.assertEqual(reconstruct.call_args.args[1]["selections"],[{"id":"role","destination":None}])
+
+    def test_collection_states_distinguish_count_absence_and_pagination(self):
+        from aruba_central.live_plan_evidence import collection_state,assignment_collection_state
+        self.assertEqual(collection_state({"status":"empty_object"}),"empty_object")
+        self.assertEqual(collection_state({"status":"list_parsed","count_confirmed":False}),"count_unconfirmed")
+        self.assertEqual(collection_state({"status":"list_parsed","count_confirmed":True,"pagination_status":"request_failed"}),"pagination_unqualified")
+        counted={"status":"response_received","collection_count_verified":True,"rows":[{"profile-type":"roles"}]}
+        self.assertEqual(assignment_collection_state(counted),"count_qualified")
+        self.assertEqual(assignment_collection_state({**counted,"additional_assignments":1}),"merged_scope_observations")
+        self.assertEqual(assignment_collection_state({**counted,"rows":[{}]}),"schema_unresolved")
+        self.assertEqual(assignment_collection_state({**counted,"collection_count_verified":False}),"count_unconfirmed")
+
+    def test_anonymous_preflight_counts_baseline_and_fresh_by_side_without_private_data(self):
+        import json
+        from aruba_central.live_plan_evidence import anonymous_preflight
+        report={"status":"review_required","counts":{"collection_unqualified":2},
+                "assignment_state":"collection_unqualified",
+                "assignment_collection_states":{"baseline":"merged_scope_observations","fresh":"count_unconfirmed","PRIVATE":"PRIVATE"},
+                "get_attempts":27,"budget_exhausted":False,
+                "observations":[{"persona":"PRIVATE","scope":"PRIVATE","module":"PRIVATE","side":"local",
+                    "baseline_collection_state":"empty_object","fresh_collection_state":"count_qualified"},
+                    {"persona":"PRIVATE","scope":"PRIVATE","module":"PRIVATE","side":"effective",
+                    "baseline_collection_state":"count_qualified","fresh_collection_state":"PRIVATE"}]}
+        result=anonymous_preflight(report)
+        self.assertEqual(result["collection_coverage"]["local"]["baseline"],{"empty_object":1})
+        self.assertEqual(result["collection_coverage"]["effective"]["fresh"],{"other":1})
+        self.assertEqual(result["assignment_collection_states"]["baseline"],"merged_scope_observations")
+        self.assertNotIn("PRIVATE",json.dumps(result))
+        self.assertFalse(result["safe_to_apply"])
