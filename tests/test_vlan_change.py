@@ -251,3 +251,39 @@ class VlanChangeTests(unittest.TestCase):
         initial["memberships"]["5"]={**initial["memberships"]["4"]}
         with self.assertRaisesRegex(ValueError,"additional or missing devices"):
             prepare(initial,"promote",["3","4"],"1")
+
+
+    def test_unverified_source_restoration_retains_prepared_destination(self):
+        initial=state("library")
+        plan=prepare(initial,"library",["3","4"],"2")
+        sim=Simulator(initial,fail_verification=True)
+        def write(*args):
+            sim.write(*args)
+            op=args[-1]
+            if op["kind"]=="create_local" and op["scope"] in ("3","4"):
+                # The direct committed body was restored, but the effective
+                # source annotation has not propagated. Do not remove Library.
+                sim.state["annotations"][op["scope"]]["100"]=INHERITED.copy()
+        journal=Mock()
+        with patch("aruba_central.vlan_change.perform",side_effect=write):
+            result=execute(Mock(),plan,journal,reader=sim.read,attempts=1)
+        self.assertEqual(result,"manual_recovery_required")
+        self.assertEqual(sim.calls,["create_shared","assign","delete_local","create_local"])
+        self.assertIn("100",sim.state["library"])
+        self.assertIn(["2","ACCESS_SWITCH","layer2-vlan","100"],sim.state["assignments"])
+        self.assertFalse(any(c.args[0]=="restored" for c in journal.record.call_args_list))
+
+    def test_rollback_preparation_is_retained_if_other_original_source_drifts(self):
+        initial=state("library")
+        plan=prepare(initial,"library",["3","4"],"2")
+        sim=Simulator(initial,fail_verification=True)
+        def write(*args):
+            sim.write(*args)
+            op=args[-1]
+            if op["kind"]=="create_local" and op["scope"]=="3":
+                sim.state["operational"]["4"]["name"]="Drifted"
+        with patch("aruba_central.vlan_change.perform",side_effect=write):
+            result=execute(Mock(),plan,Mock(),reader=sim.read,attempts=1)
+        self.assertEqual(result,"manual_recovery_required")
+        self.assertEqual(sim.calls,["create_shared","assign","delete_local","create_local"])
+        self.assertIn("100",sim.state["library"])
