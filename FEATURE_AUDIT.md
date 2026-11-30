@@ -306,3 +306,8 @@ Actual tenant contract acceptance, authoritative enforcement and NAC matched-rul
 ### Live workflow evidence
 
 A first tenant diagnostic confirms targeted configuration and interface monitoring operations, with exact interface correlation. The client request failed, LAG count and deployment response identity remain unqualified, and migration preflight was not requested. No mutation was performed. Keep implementation CI, live read acceptance and production write qualification distinct.
+
+
+### Client live acceptance
+
+The explicit device-scoped connected-client picker was exercised successfully against a live tenant. The selected exact MAC matched the reported connected device and a captured NAC registration; role, VLAN and port were returned and targeted configuration refresh completed. Direct detail requests remain unqualified. No literal candidate policy occurrence was reported in this run; that does not establish the selected policy or an authorization decision. No mutation was performed.
