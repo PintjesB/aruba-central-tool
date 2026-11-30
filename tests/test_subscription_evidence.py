@@ -29,3 +29,13 @@ class SubscriptionEvidenceTests(unittest.TestCase):
         data["inventory"].append({"inventory":{"serialNumber":"A","tier":"Foundation"}})
         row=next(r for r in inventory_rows(data) if r["scope"]==scope["id"])
         self.assertEqual(row["subscription_tier"],"inventory_ambiguous")
+
+    def test_exact_observed_6100_foundation_identifier(self):
+        from aruba_central.subscription_evidence import normalize_tier
+        data={"inventory":[{"inventory":{"serialNumber":str(i),"tier":"FOUNDATION_SWITCH_6100"}} for i in range(4)]}
+        choices=[("ACCESS_SWITCH","1",str(i),"Private",{"20"}) for i in range(4)]
+        self.assertEqual(stream_eligibility(data,choices)["tier_observations"],{"foundation":4})
+        self.assertEqual(normalize_tier(" foundation_switch_6100 "),"foundation")
+        self.assertEqual(normalize_tier("FOUNDATION_SWITCH_UNKNOWN"),"other")
+        self.assertEqual(normalize_tier("ADVANCED_SWITCH_UNKNOWN"),"other")
+        self.assertEqual(normalize_tier({"tier":"Foundation"}),"other")

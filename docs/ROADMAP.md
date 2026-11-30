@@ -20,7 +20,7 @@ Reduce configuration duplication and unnecessary scope overrides in New Central 
 
 - [x] Verify retrieval of VLAN voice state, DHCPv4 and DHCPv6 snooping on a sampled switch (29/29 VLANs). Retain actual observed values and their sources; broader tenant coverage still requires validation.
 - [x] Recognize valid empty IGMP/MLD routed-interface responses without treating them as Layer 2 snooping state.
-- [ ] **Deferred: complete VLAN IGMP and MLD snooping retrieval through Central.** Existing command/configuration evidence is insufficient. The documented VLAN stream was tested on 2026-11-30 with 29 captured VLAN identities and returned HTTP 403 before any event was received. IGMP stream availability is blocked by access or entitlement (cause unconfirmed); MLD has no documented stream field. Retry only after permissions/entitlement or supported source changes.
+- [ ] **Deferred: complete VLAN IGMP and MLD snooping retrieval through Central.** Existing command/configuration evidence is insufficient. The documented VLAN stream was tested on 2026-11-30 with 29 captured VLAN identities and returned HTTP 403 before any event was received. All four captured 6100 switches subsequently reported the exact tier FOUNDATION_SWITCH_6100. This is consistent with the documented Advanced-tier streaming requirement and the access denial; the server's precise rejection reason remains unconfirmed. IGMP stream availability is externally blocked; MLD has no documented stream field. Retry only after permissions/entitlement or supported source changes.
 - [ ] Track other unavailable configuration fields and module types during Central-only coverage work. Qualify each newly available source before using its values.
 
 ### Collection completeness milestones

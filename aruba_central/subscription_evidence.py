@@ -10,6 +10,14 @@ TIER_LABELS={"advanced":"Advanced reported","foundation":"Foundation reported",
              "other":"Other tier reported","not_reported":"Tier not reported",
              "inventory_missing":"Inventory identity missing","inventory_ambiguous":"Inventory identity ambiguous"}
 
+# Exact observed product-specific identifiers. Unknown products remain unclassified.
+TIER_ALIASES={"foundation":"foundation","advanced":"advanced",
+              "foundation_switch_6100":"foundation"}
+
+def normalize_tier(value):
+    if value is None or value=="":return "not_reported"
+    return TIER_ALIASES.get(value.strip().casefold(),"other") if isinstance(value,str) else "other"
+
 def tier_index(bundle):
     by_serial=defaultdict(list)
     for record in bundle.get("inventory",[]):
@@ -21,9 +29,7 @@ def tier_index(bundle):
     for serial,rows in by_serial.items():
         if len(rows)!=1:
             result[serial]="inventory_ambiguous";continue
-        tier=rows[0].get("tier")
-        result[serial]=("not_reported" if tier is None or tier=="" else
-                        tier.strip().casefold() if isinstance(tier,str) and tier.strip().casefold() in ("foundation","advanced") else "other")
+        result[serial]=normalize_tier(rows[0].get("tier"))
     return result
 
 def captured_tier(index,metadata):
