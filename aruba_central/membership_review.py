@@ -139,6 +139,74 @@ def membership_review(bundle):
             "unknown_membership_by_kind": dict(unknown), "complete": False, "safe_to_apply": False}
 
 
+def inventory_input_qualification(bundle):
+    """Count exact inventory/scope associations and field coverage, not authority."""
+    from .central_tool import NETWORK_PERSONAS, device_identity
+    inventory = bundle.get("inventory")
+    by_scope = defaultdict(list)
+    by_serial = Counter()
+    fields = Counter()
+    contexts = defaultdict(list)
+    for persona, entry in bundle.get("results", {}).items():
+        for scope in entry.get("scopes", []):
+            if scope.get("kind") == "device":
+                contexts[str(scope.get("id"))].append((persona, scope))
+    invalid = 0
+    for record in inventory if isinstance(inventory, list) else []:
+        raw = record.get("inventory") if isinstance(record, dict) else None
+        if not isinstance(raw, dict):
+            invalid += 1
+            continue
+        identity = device_identity(raw)
+        serial = health_serial(raw)
+        if serial:
+            by_serial[serial] += 1
+        for key in ("deviceFunction", "model", "firmwareVersion", "siteId", "deviceGroupId", "isProvisioned", "deployment"):
+            value = raw.get(key)
+            if type(value) in (str, int, bool) and value != "" and value != "-":
+                fields[key] += 1
+        try:
+            sid = scope_id(raw)
+        except ValueError:
+            invalid += 1
+            continue
+        if not serial:
+            invalid += 1
+            continue
+        by_scope[sid].append((serial, identity, raw))
+    states = Counter()
+    for sid, records in by_scope.items():
+        serial, identity, raw = records[0]
+        if len(records) != 1 or by_serial[serial] != 1:
+            states["ambiguous_inventory_identity"] += len(records)
+            continue
+        matches = contexts.get(sid, [])
+        if not matches:
+            states["not_in_captured_configuration"] += 1
+            continue
+        if len(matches) != 1:
+            states["ambiguous_scope_identity"] += 1
+            continue
+        persona, scope = matches[0]
+        metadata = scope.get("metadata") or {}
+        if health_serial(metadata) != serial:
+            states["serial_unqualified_or_conflicting"] += 1
+        elif identity["persona"] not in NETWORK_PERSONAS or identity["persona"] != persona:
+            states["persona_unqualified_or_conflicting"] += 1
+        elif any(k in raw and k in metadata and str(raw[k]) != str(metadata[k])
+                 for k in ("siteId", "deviceGroupId", "model", "firmwareVersion")):
+            states["metadata_conflict"] += 1
+        else:
+            states["exact_inventory_scope_identity"] += 1
+    return {"inventory_available": isinstance(inventory, list),
+            "records": len(inventory) if isinstance(inventory, list) else None,
+            "invalid_identity_records": invalid, "identity_states": dict(states),
+            "captured_scope_ids_without_inventory": len(set(contexts) - set(by_scope)),
+            "literal_field_observations": dict(fields),
+            "configuration_authority_verified": False, "authoritative_tenant_identity_verified": False,
+            "complete": False, "safe_to_apply": False}
+
+
 def anonymous_membership_review(bundle):
     report = membership_review(bundle)
     counts = Counter((row["kind"], row["state"]) for row in report["rows"])
@@ -147,6 +215,7 @@ def anonymous_membership_review(bundle):
             "qualified_inventory_identities": report["qualified_inventory_identities"],
             "unqualified_inventory_records": report["unqualified_inventory_records"],
             "unknown_membership_by_kind": report["unknown_membership_by_kind"],
+            "inventory_input_qualification": inventory_input_qualification(bundle),
             "scope_count_comparisons": [{"kind": kind, "state": state, "scopes": n}
                                         for (kind, state), n in sorted(counts.items())],
             "hierarchy_read_comparisons": [{"kind": kind, "state": state, "scopes": n}
