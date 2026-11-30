@@ -76,3 +76,23 @@ class MigrationReviewSequenceTests(unittest.TestCase):
         self.assertIn("transitive_prerequisites_unqualified",report["rows"][1]["reasons"])
         self.assertFalse(report["live_preflight_qualified"])
         self.assertFalse(report["execution_authorized"])
+
+
+    def test_private_migration_baseline_preserves_context_roles_and_no_operations(self):
+        from aruba_central.migration_review_baseline import migration_baseline
+        from test_consolidation import fixture
+        bundle=fixture()
+        p={"id":"a","persona":"ACCESS_SWITCH","module":"layer2-vlan","identity":"30","action":"reuse_library",
+           "selected_destination":{"kind":"library"},"sources":[{"scope":"3","kind":"device"}],
+           "recipient_evidence":{"known":[{"scope":"3"}],"unknown":[{"scope":"5"}]}}
+        plan={"selection_manifest":{},"recommendations":[p],"review_order":["a"],"cleanup_review_order":["a"]}
+        result=migration_baseline(bundle,plan)
+        row=result["rows"][0]
+        self.assertEqual(len(row["captured_contexts"]),4)
+        recipient=next(r for r in row["captured_contexts"] if r["scope"]=="3" and r["view"]=="effective")
+        self.assertEqual(recipient["purposes"],["known_recipient","original_source"])
+        unknown=next(r for r in row["captured_contexts"] if r["scope"]=="5")
+        self.assertNotEqual(unknown["observation"]["state"],"absent")
+        self.assertFalse(row["executable_operations_generated"])
+        self.assertFalse(result["rollback_qualified"])
+        self.assertFalse(result["safe_to_apply"])
