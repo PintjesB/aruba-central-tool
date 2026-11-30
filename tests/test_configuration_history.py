@@ -180,3 +180,29 @@ class HistoryTests(unittest.TestCase):
         rows.append(deepcopy(rows[-1]))
         report = configuration_drift(a,b,confirmed=True)
         self.assertFalse(any(r.get("scope")=="4" and r.get("status") in ("added","removed","changed") for r in report["records"]))
+
+
+class ContinuityQualificationTests(unittest.TestCase):
+    def test_duplicate_serial_cannot_supply_positive_continuity(self):
+        from aruba_central.configuration_history import snapshot_identity_checks
+        a, b = snapshot(), snapshot()
+        a["inventory"] = [{"inventory": {"serial": "A"}}] * 2
+        b["inventory"] = [{"inventory": {"serial": "A"}}]
+        with self.assertRaises(ValueError):
+            snapshot_identity_checks(a, b)
+        a["inventory"].append({"inventory": {"serial": "B"}})
+        b["inventory"].append({"inventory": {"serial": "B"}})
+        result = snapshot_identity_checks(a, b)
+        self.assertEqual(result["common_serial_count"], 1)
+        self.assertFalse(result["same_tenant_verified"])
+
+    def test_duplicate_global_scope_in_one_function_is_ambiguous(self):
+        from aruba_central.configuration_history import snapshot_identity_checks
+        a, b = snapshot(), snapshot()
+        scopes = a["results"]["ACCESS_SWITCH"]["scopes"]
+        scopes.append(dict(scopes[0]))
+        with self.assertRaises(ValueError):
+            snapshot_identity_checks(a, b)
+        scopes.pop()
+        a["results"]["CAMPUS_AP"] = {"scopes": [dict(scopes[0])]}
+        self.assertEqual(snapshot_identity_checks(a, b)["common_serial_count"], 3)

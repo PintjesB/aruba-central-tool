@@ -25,12 +25,24 @@ STANDARD_TEMPLATES = {
 
 
 def snapshot_identity_checks(before, after):
+    """Conservative continuity, not an authoritative tenant identifier."""
     def global_ids(bundle):
-        return {str(s["id"]) for entry in bundle["results"].values()
-                for s in entry["scopes"] if s["kind"] == "global"}
+        ids = set()
+        for entry in bundle["results"].values():
+            scopes = [s for s in entry["scopes"] if s["kind"] == "global"]
+            if len(scopes) > 1:
+                raise ValueError("Ambiguous Global scope identity")
+            if scopes:
+                sid = scopes[0].get("id")
+                if type(sid) not in (str, int) or not str(sid).strip():
+                    raise ValueError("Invalid Global scope identity")
+                ids.add(str(sid))
+        return ids
     def serials(bundle):
-        return {serial for record in bundle.get("inventory", [])
-                if (serial := health_serial(record.get("inventory")))}
+        counts = Counter(serial for record in bundle.get("inventory", [])
+                         if isinstance(record, dict)
+                         and (serial := health_serial(record.get("inventory"))))
+        return {serial for serial, n in counts.items() if n == 1}
     a, b = global_ids(before), global_ids(after)
     sa, sb = serials(before), serials(after)
     if not before.get("region") or before.get("region") != after.get("region"):
@@ -38,7 +50,7 @@ def snapshot_identity_checks(before, after):
     if len(a) != 1 or a != b:
         raise ValueError("Different or unavailable Global scope identity")
     if not sa & sb:
-        raise ValueError("No common device serial; tenant comparison not established")
+        raise ValueError("No common unambiguous device serial; tenant comparison not established")
     return {"common_serial_count": len(sa & sb), "same_tenant_verified": False}
 
 
