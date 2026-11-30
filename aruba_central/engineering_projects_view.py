@@ -53,7 +53,7 @@ def projects_view(workspace,query):
         report=project_review(workspace,selected,include_plan=True)
         body+='<section><h2>'+e(selected["name"])+'</h2><p>'+e(pretty(report["state"]))+'</p><p style="white-space:pre-wrap">'+e(selected["note"])+'</p>'
         if report.get("plan") is not None:
-            body+=project_preparation_view(root,selected["manifest"]["snapshot"],report["plan"])
+            body+=project_preparation_view(root,selected["manifest"]["snapshot"],report["plan"],workspace.reviewed_snapshot(selected["manifest"]["snapshot"]))
         else:
             body+='<p class="note">Selection cannot be reconstructed. Resolve the saved capture or selection before proceeding.</p>'
         body+='<details><summary>Selection validation details</summary>'+property_table(report["validation"])+'</details>'
@@ -134,7 +134,7 @@ def portable_template_view(workspace,snapshot,template,*,mappings=None,expected_
     return page("Configuration assessment",body,workspace.nav(snapshot),context_title="Portable project template")
 
 
-def project_preparation_view(root,snapshot,plan):
+def project_preparation_view(root,snapshot,plan,bundle=None):
     from .migration_review_sequence import project_preparation_summary
     from .workspace_ui import metrics,badge
     from .history_view import private_export
@@ -159,4 +159,14 @@ def project_preparation_view(root,snapshot,plan):
             "<br>".join(links)))
     body+=table(("Prepare / cleanup","Profile","Destination","Recipient observations","Prerequisite gaps","Next action","Inspect"),rows,search=True)
     body+='<p class="note">Do not perform configuration changes from this review. A new capture and independent live verification remain necessary.</p>'
+    if bundle is not None:
+        from .migration_review_baseline import migration_baseline
+        baseline=migration_baseline(bundle,plan)
+        body+='<h4>Original state and recovery review evidence</h4><p>Private literal observations from the original capture. Missing evidence is not absence. No executable operations or rollback instructions are generated.</p>'+table(
+            ("Profile","Captured contexts","Observed present","Count-confirmed absent","Other evidence","Assignment qualification"),[
+                tr(e(r["module"]+" / "+r["identity"]),str(len(r["captured_contexts"])),str(r["states"].get("present",0)),
+                   str(r["states"].get("absent",0)),str(sum(n for k,n in r["states"].items() if k not in ("present","absent"))),
+                   e(pretty(r["assignment_collection_state"]))+"<small>"+str(r["conflicting_assignment_identities"])+" conflicting identities</small>")
+                for r in baseline["rows"]])
+        body+=private_export("private-migration-review-baseline",baseline)
     return body+private_export("private-project-preparation",{"snapshot":snapshot,"summary":summary})
