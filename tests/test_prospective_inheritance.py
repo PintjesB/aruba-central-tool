@@ -37,3 +37,14 @@ class ProspectiveInheritanceTests(unittest.TestCase):
             self.assertEqual(index.call_count,1)
         for row in report["rows"]:
             self.assertEqual(row["status"],prospective_inheritance(data,"ACCESS_SWITCH",row["device"],"layer2-vlan","20","1")["status"])
+
+    def test_prospective_choices_exclude_duplicate_scopes_and_unparsed_identities(self):
+        from aruba_central.prospective_inheritance_view import prospective_choices
+        entry={"scopes":[{"id":"1","kind":"global"},{"id":"2","kind":"device","name":"Switch"},
+                         {"id":"3","kind":"device"},{"id":"3","kind":"site"}],
+               "modules":{"roles":{"scope_results":[{"effective_view":{"status":"list_parsed","profiles":{"Guest":{}}}},
+                                                    {"effective_view":{"status":"empty_object","profiles":{"Unknown":{}}}}]}}}
+        choices=prospective_choices(entry,"roles")
+        self.assertEqual(choices["device"],[("2","Switch")])
+        self.assertEqual(choices["destination"],[("1","global / 1")])
+        self.assertEqual(choices["identity"],[("Guest","Guest")])

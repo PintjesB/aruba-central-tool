@@ -4,6 +4,19 @@ from .inheritance_review import ADDITIVE
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,property_table,diff_table
 
+def prospective_choices(entry,module):
+    """Offer exact captured identities and unique scope IDs, not inferred matches."""
+    from collections import Counter
+    counts=Counter(str(s["id"]) for s in entry["scopes"])
+    scopes=[s for s in entry["scopes"] if counts[str(s["id"])]==1]
+    devices=sorted((str(s["id"]),s.get("name") or str(s["id"])) for s in scopes if s["kind"]=="device")
+    ancestors=sorted((str(s["id"]),s["kind"]+" / "+(s.get("name") or str(s["id"]))) for s in scopes if s["kind"] in ("global","collection","site","group"))
+    identities=set()
+    for row in entry["modules"].get(module,{}).get("scope_results",[]):
+        view=row.get("effective_view",{})
+        if view.get("status")=="list_parsed":identities.update(view.get("profiles",{}))
+    return {"device":devices,"destination":ancestors,"identity":[(i,i) for i in sorted(identities)[:500]],"truncated":len(identities)>500}
+
 def prospective_view(workspace,query):
     loaded,empty=load(workspace,query,"Scopes","scopes")
     if empty:return empty
@@ -16,9 +29,15 @@ def prospective_view(workspace,query):
     device=query.get("device","");destination=query.get("destination","");identity=query.get("identity","");module=query.get("module","layer2-vlan")
     body+=f'<section><form method="get" class="filter-bar" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="prospective">'
     body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in sorted(ADDITIVE)],module,"Profile family")
-    for key,label,value in (("device","Device scope ID",device),("destination","Ancestor scope ID",destination),("identity","Profile identity",identity)):
-        body+=f'<label>{e(label)}<input name="{key}" value="{e(value)}" maxlength="256" {"required" if key!="device" else ""}></label>'
+    choices=prospective_choices(bundle["results"][persona],module)
+    for key,label,value in (("device","Device (name or scope ID)",device),("destination","Ancestor (name or scope ID)",destination),("identity","Profile identity",identity)):
+        body+=f'<label>{e(label)}<input name="{key}" list="prospective-{key}" value="{e(value)}" maxlength="256" {"required" if key!="device" else ""}></label>'
+        body+=f'<datalist id="prospective-{key}">'+"".join(f'<option value="{e(sid)}" label="{e(name)}"></option>' for sid,name in choices[key])+'</datalist>'
+    if choices["truncated"]:body+='<p class="muted">First 500 captured identities suggested; other exact identities can be entered manually.</p>'
+    body+='<button name="operation" value="context" formnovalidate>Refresh context choices</button>'
     body+='<button>Review candidate source</button><p class="muted">Leave device empty to review known recipients of the selected ancestor.</p></form></section>'
+    if query.get("operation")=="context":
+        return page("Scopes",body,workspace.nav(name),context_title="Prospective inheritance review")
     if not device and destination and identity:
         report=prospective_cohort(bundle,persona,module,identity,destination,offset=int(query.get("offset","0")))
         body+='<section><h2>Ancestor recipient review</h2><p>'+str(report["total"])+' known recipients; '+str(report["uncertain_membership"])+' uncertain memberships excluded. Results describe conditional literal candidates only.</p>'
