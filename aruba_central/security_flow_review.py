@@ -20,6 +20,8 @@ def main():
     parser.add_argument("--source-port",type=int,required=True)
     parser.add_argument("--destination-port",type=int,required=True)
     parser.add_argument("--established",choices=("true","false"))
+    parser.add_argument("--source-ip")
+    parser.add_argument("--destination-ip")
     parser.add_argument("--output",type=Path,required=True)
     args=parser.parse_args()
     if args.output.exists() or args.output.is_symlink():parser.error("Choose a new private output filename")
@@ -32,7 +34,7 @@ def main():
         binding=snapshot_binding(w,name,bundle)
         report=flow_review(bundle,args.persona,args.scope,args.policy,source_role=args.source_role,destination_role=args.destination_role,
                            protocol=args.protocol,source_port=args.source_port,destination_port=args.destination_port,
-                           established=None if args.established is None else args.established=="true")
+                           established=None if args.established is None else args.established=="true",source_ip=args.source_ip,destination_ip=args.destination_ip)
         if snapshot_binding(w,name,bundle)!=binding:raise ValueError("Capture changed")
         write_private(args.output,report)
         print("Private policy flow evidence saved; no enforcement decision inferred.")
