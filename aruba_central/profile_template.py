@@ -1,5 +1,15 @@
 """Explicitly selected captured fields become reusable literal audit checks."""
-import json
+import json,re
+
+SENSITIVE_SEGMENTS={"password","passwd","passphrase","psk","secret","clientsecret","sharedsecret","privatekey","apikey","accesstoken","refreshtoken","token","communitystring","presharedkey"}
+def sensitive_key(key):
+    normalized=re.sub(r"[^a-z0-9]","",key.lower())
+    return normalized in SENSITIVE_SEGMENTS or any(normalized.endswith(s) for s in ("password","passphrase","privatekey","sharedsecret","presharedkey","apikey","accesstoken","refreshtoken"))
+
+def sensitive_value(value):
+    if isinstance(value,dict):return any(sensitive_key(k) or sensitive_value(v) for k,v in value.items())
+    if isinstance(value,list):return any(sensitive_value(v) for v in value)
+    return False
 from .destination_review import DestinationEvidence
 from .config_audit_rules import parse_path,read_path,MISSING
 from .audit_rule_collections import validate_collection
@@ -24,7 +34,10 @@ def profile_template(bundle,source_persona,source_scope,module,identity,fields,t
     if source["state"]!="definition_observed":raise ValueError("Source definition is not qualified")
     rules=[]
     for i,path in enumerate(fields,1):
-        value=read_path(source["body"],parse_path(path))
+        parts=parse_path(path)
+        if any(sensitive_key(p) for p in parts):raise ValueError("Credential fields cannot be reused")
+        value=read_path(source["body"],parts)
+        if value is not MISSING and sensitive_value(value):raise ValueError("Credential-bearing objects cannot be reused")
         if value is MISSING:raise ValueError("Selected source field was not returned: "+path)
         rule={"name":f"Field {i}: "+path[:85],"persona":target_persona,"module":module,"identity":target_identity,"field":path,"operator":"equals","expected":value}
         if cohort:rule["scope"]=cohort
@@ -50,9 +63,10 @@ def template_field_choices(bundle,persona,scope,module,identity,*,limit=200):
         if isinstance(value,dict) and value:
             for key,child in sorted(value.items()):
                 if not isinstance(key,str) or not key or "/" in key or any(ord(c)<32 for c in key):continue
+                if sensitive_key(key):continue
                 visit(child,parts+[key])
                 if truncated:break
-        elif parts:
+        elif parts and not sensitive_value(value):
             paths.append("/".join(parts))
     visit(target["body"],[])
     return {"state":target["state"],"paths":paths,"truncated":truncated}
