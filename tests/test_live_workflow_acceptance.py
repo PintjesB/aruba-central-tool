@@ -46,3 +46,15 @@ class WorkflowAcceptanceTests(unittest.TestCase):
         self.assertEqual(result["scoped_lookup"]["rows_examined"],11)
         self.assertEqual(result["scoped_lookup"]["valid_mac_rows"],0)
         self.assertNotIn("PRIVATE",json.dumps(result))
+
+
+    def test_policy_coverage_and_fresh_context_states_are_anonymous(self):
+        result=anonymous_client({"monitoring":{"status":"exact_client_observed","fields":{}},
+            "policy_attribute_evidence":{"status":"enforcement_coverage_incomplete","capture_status":"list_parsed",
+                "policy_count_confirmed":True,"counts":{"unqualified_occurrences":3,"PRIVATE":12},"raw":"PRIVATE"},
+            "fresh_device_context":{"role":{"state":"definition_observed","body":{"name":"PRIVATE"}},
+                "vlan":{"state":"count_confirmed_absence"}}})
+        self.assertEqual(result["policy_attribute_evidence"]["counts"]["unqualified_occurrences"],3)
+        self.assertEqual(result["fresh_context_states"]["role"],"definition_observed")
+        self.assertEqual(result["fresh_context_states"]["vlan"],"count_confirmed_absence")
+        self.assertNotIn("PRIVATE",json.dumps(result))
