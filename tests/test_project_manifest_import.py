@@ -22,6 +22,9 @@ class ProjectImportTests(unittest.TestCase):
             project=create_project(w,"Review","",manifest)
             html=w.assessment({"snapshot":name,"mode":"projects","project":project["id"]})
             self.assertIn("private-project-selection",html)
+            self.assertIn("Project preparation",html)
+            self.assertIn("Preparation and cleanup sequence",html)
+            self.assertIn("private-project-preparation",html)
             with sync_playwright() as playwright:
                 browser=playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
                 try:

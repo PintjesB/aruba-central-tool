@@ -56,8 +56,12 @@ def list_projects(directory):
         except (ValueError,OSError,KeyError,TypeError,AttributeError):continue
     return sorted(rows,key=lambda r:(r["name"].casefold(),r["id"]))
 
-def project_review(workspace,record):
+def project_review(workspace,record,*,include_plan=False):
     try:
+        if include_plan:
+            from .review_manifest import selection_with_plan
+            result,plan=selection_with_plan(workspace,record["manifest"])
+            return {"state":"review_gates_passed" if result["review_export_gates_passed"] else "review_blocked","validation":result,"plan":plan}
         result=validate_selection(workspace,record["manifest"])
         return {"state":"review_gates_passed" if result["review_export_gates_passed"] else "review_blocked","validation":result}
     except (ValueError,KeyError,TypeError,OSError):
