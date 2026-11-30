@@ -519,12 +519,59 @@ def structured_qualification_matrix(bundle):
             "applicability_qualified": False, "complete": False}
 
 
+def named_adapter_budget_reconciliation(bundle, matrix=None):
+    """Compare current named base candidates with saved logical GET ledger.
+
+    Exact collection paths can include supplemental reads, recovery and pages.
+    A difference is not a measured optimization, a missing selector or proof
+    that a device supports the resource. Do not mix HTTP retries into this count.
+    """
+    from .central_tool import CONFIG_MODULES, ALPHA
+    from collections import defaultdict
+    matrix = structured_qualification_matrix(bundle) if matrix is None else matrix
+    counts = defaultdict(Counter)
+    for row in matrix["rows"]:
+        counts[row["module"]].update({k: v for k, v in row.items()
+                                      if k not in ("persona", "module", "scope_kind", "view")})
+    ledger = defaultdict(list)
+    for row in (bundle.get("api_read_coverage") or {}).get("operations", []):
+        if isinstance(row, dict) and isinstance(row.get("path"), str):
+            ledger[row["path"]].append(row)
+    result = []
+    for module in sorted(CONFIG_MODULES):
+        path = ALPHA + "/" + module
+        observed = ledger[path]
+        base = counts[module]["expected"]
+        attempts = received = None
+        state = "not_recorded"
+        if len(observed) == 1:
+            raw = observed[0]
+            a, r = raw.get("attempted"), raw.get("received")
+            if type(a) is int and type(r) is int and 0 <= r <= a:
+                attempts, received = a, r
+                state = "ledger_observed"
+            else:
+                state = "ledger_unqualified"
+        elif observed:
+            state = "ledger_unqualified"
+        c = counts[module]
+        result.append({"module": module, "base_expected": base,
+                       "candidate_view_outcomes": dict(c), "ledger_state": state,
+                       "logical_get_attempts": attempts, "responses_received": received,
+                       "attempts_minus_current_base": attempts-base if attempts is not None else None,
+                       "platform_applicability_verified": False})
+    return {"rows": result,
+            "basis": "current_base_candidates_vs_saved_exact_collection_path_ledger",
+            "difference_attribution_verified": False, "complete": False, "safe_to_apply": False}
+
+
 def diagnostics(bundle):
     if bundle.get("schema") != 1 or bundle.get("kind") != "configuration_audit":
         raise ValueError("Expected a configuration audit")
     from .central_tool import CONFIG_MODULES, NETWORK_PERSONAS
     from .membership_review import anonymous_membership_review
     from .qualification_gaps import unavailable_evidence_register
+    matrix = structured_qualification_matrix(bundle)
     catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
     paths = {r["path"] for r in catalog["get_requests"] if r["method"] == "GET"}
     paths.update(r["path"] for r in catalog.get("release_note_collections", []))
@@ -769,7 +816,8 @@ def diagnostics(bundle):
         "keyed_comparison_counts": [{"module": m, "view": v, "comparison": c, "reads": n}
                                     for (m, v, c), n in sorted(keyed_differences.items())],
         "scoped_status_totals": dict(scope_totals),
-        "structured_qualification_matrix": structured_qualification_matrix(bundle),
+        "structured_qualification_matrix": matrix,
+        "named_adapter_budget_reconciliation": named_adapter_budget_reconciliation(bundle, matrix),
         "unavailable_evidence_register": unavailable_evidence_register(),
         "library_views": library_summary,
         "library_visibility": visibility,
