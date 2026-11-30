@@ -136,3 +136,17 @@ class NACBindingTests(unittest.TestCase):
         self.assertEqual(result["targets"][0]["status"],"explicit_role_attribute")
         self.assertEqual(result["visibility"]["Missing"]["library_status"],"count_confirmed_absence")
         self.assertFalse(result["safe_to_apply"])
+
+    def test_partial_role_observation_remains_visible_and_dependency_qualified_flag_is_false(self):
+        from aruba_central.nac_policy_review import role_evidence_label
+        from aruba_central.nac_dependency_references import nac_dependency_references
+        bundle={"results":{},"nac_configuration":{"authz-policies":{"status":"list_parsed","profiles":{"p":{
+            "rule":[{"enf-profile":[{"profile-id":"p","type":"RADIUS","unknown":"private",
+                "radius-profile":{"defined-attr":[{"attr-name":"ATTR_ARUBA_ROLE","value":"Guest"}]}}]}]}}}}}
+        refs=nac_dependency_references(bundle)
+        self.assertEqual(len(refs),1)
+        self.assertEqual(refs[0]["target"],"Guest")
+        self.assertEqual(refs[0]["status"],"conditional_enforcement_candidate")
+        self.assertFalse(refs[0]["enforcement_qualified"])
+        self.assertIn("partial enforcement",role_evidence_label({"status":"explicit_role_attribute","enforcement_qualified":False}))
+        self.assertNotIn("partial enforcement",role_evidence_label({"status":"explicit_role_attribute","enforcement_qualified":True}))

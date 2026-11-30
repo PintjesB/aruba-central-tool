@@ -23,7 +23,9 @@ def nac_dependency_references(bundle):
             ref={"persona":"NAC","scope":"NAC","device":str(row["policy"] or row["policy_id"]),
                  "source_scope_kind":"tenant","source_view":"tenant","source_module":"authz-policies","source":row["policy_id"],
                  "target_module":module,"target":identity,"path":path,"status":"conditional_enforcement_candidate" if identity is not None else "unresolved",
-                 "source_evidence":"nac_enforcement","attribute_status":row["status"],"policy_enabled":row["policy_enabled"],
+                 "source_evidence":"nac_enforcement","attribute_status":row["status"],
+                 "enforcement_qualified":row.get("enforcement_qualified") is True if module=="roles" else row["status"]=="conditional_vlan_candidate",
+                 "policy_enabled":row["policy_enabled"],
                  "rule_enabled":row["rule_enabled"],"rule_position":row["rule"],"rule_index":row["rule_index"]}
             # Paths identify review occurrences, not an executable JSON patch.
             key=canonical(ref)

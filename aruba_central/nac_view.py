@@ -37,7 +37,7 @@ def nac_view(workspace, query):
         body += f'<p><a href="{url(root, "nac", snapshot=name)}">Back to NAC overview</a></p>'
         body += '<section>' + private_export("nac-registration-review", {"snapshot": name, "report": report, "authorization": policies, "bindings": bindings}) + '</section>'
         return page("NAC identities", body, workspace.nav(name))
-    from .nac_policy_review import policy_context_link, policy_review_view
+    from .nac_policy_review import policy_context_link, policy_review_view, role_evidence_label
     if "policy" in query:
         return policy_review_view(root, name, binding, picker, workspace.nav(name), policies, bindings,
                                   query["policy"], query.get("rule"))
@@ -122,7 +122,10 @@ def nac_view(workspace, query):
         for rule in p["rules"]:
             detail += '<h4>Rule position ' + e(rule["position"]) + ' (captured #' + str(rule["captured_index"]+1) + ')</h4><p>Enabled: ' + e(str(rule["enabled"])) + ' · ' + e(pretty(rule["status"])) + '</p>'
             detail += property_table(rule["conditions"]) + '<h4>Explicit rule attributes</h4>' + attrs(rule["attributes"])
-            detail += '<h4>Conditional default + rule attributes</h4>' + attrs(rule["combined_candidate_attributes"]) + list_items(rule["gaps"])
+            if rule["gaps"]:
+                detail += '<p class="note">Combined enforcement unqualified. Explicit attributes above are partial observations.</p>' + list_items(rule["gaps"])
+            else:
+                detail += '<h4>Conditional default + rule attributes</h4>' + attrs(rule["combined_candidate_attributes"])
         policy_rows.append(tr(e(p["position"]), f'<a href="{url(root, "nac", snapshot=name, policy=p["id"], binding=binding)}">{e(p["name"] or p["id"])}</a>', e(p["type"]), e(str(p["enabled"])),
                               str(len(p["rules"])), inspect("Authorization policy evidence", detail, "Review rules")))
     body += table(("Position", "Policy", "Type", "Enabled", "Observed rules", ""), policy_rows, search=True) + '</section>'
@@ -146,7 +149,7 @@ def nac_view(workspace, query):
                             inspect("Switch VLAN evidence", details, "Review")))
     body += table(("Policy", "Rule position", "VLAN attribute", "Evidence", "Observed", "Confirmed absent", "Other evidence", ""), vlan_rows, search=True) + '</section>'
     role_review=bindings["role_enforcement"]
-    body+='<section><h2>Role enforcement evidence</h2><details class="context-help"><summary>Role visibility, not client authorization</summary><p>Explicit Aruba-User-Role attributes and exact role-name candidates remain distinct. Similar names are not aliases; applicability is unverified.</p></details>'
+    body+='<section><h2>Role enforcement evidence</h2><details class="context-help"><summary>Role visibility, not client authorization</summary><p>Explicit ATTR_ARUBA_ROLE and Aruba-User-Role attributes remain distinct from exact role-name candidates. Partial enforcement means the full rule output is not qualified. Similar names are not aliases; applicability is unverified.</p></details>'
     role_rows=[]
     for target in role_review["targets"]:
         evidence=role_review["visibility"][target["role_identity"]]
@@ -155,7 +158,7 @@ def nac_view(workspace, query):
                 +table(("Function","Device","Role visibility","Library body comparison"),[
                     tr(e(r["persona"]),e(r["device"]),badge(pretty(r["status"])),e(pretty(r["library_comparison"]))) for r in evidence["devices"]],search=True))
         role_rows.append(tr(e(target["policy"]),policy_context_link(root,name,binding,target,"Default"),e(target["name"]),e(target["role_identity"]),
-                             badge(pretty(target["status"])),str(counts["observed"]),str(counts["absent"]),
+                             badge(role_evidence_label(target)),str(counts["observed"]),str(counts["absent"]),
                              str(counts["other"]),inspect("Role evidence",detail,"Review")))
     body+=table(("Policy","Rule","Attribute","Exact value","Evidence","Observed","Confirmed absent","Other evidence",""),role_rows,search=True)+'</section>'
     body += service_html
