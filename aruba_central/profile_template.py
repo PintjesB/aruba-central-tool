@@ -4,7 +4,7 @@ from .destination_review import DestinationEvidence
 from .config_audit_rules import parse_path,read_path,MISSING
 from .audit_rule_collections import validate_collection
 
-def profile_template(bundle,source_persona,source_scope,module,identity,fields,target_persona,*,cohort="",name="Profile field review"):
+def profile_template(bundle,source_persona,source_scope,module,identity,fields,target_persona,*,cohort="",name="Profile field review",target_identity=None):
     if target_persona not in bundle["results"] or module not in bundle["results"][target_persona]["modules"]:
         raise ValueError("Choose a captured target function and family")
     if source_persona=="Library":
@@ -15,6 +15,8 @@ def profile_template(bundle,source_persona,source_scope,module,identity,fields,t
         raise ValueError("Select one to thirty distinct field paths")
     if not isinstance(identity,str) or not identity or len(identity)>256:
         raise ValueError("Choose an exact profile identity")
+    target_identity=identity if target_identity is None else target_identity
+    if not isinstance(target_identity,str) or not target_identity.strip() or len(target_identity)>256:raise ValueError("Choose an exact target identity")
     entry=bundle["results"][target_persona]
     if cohort and not any(s["id"]==cohort for s in entry["scopes"]):
         raise ValueError("Unknown target cohort")
@@ -24,7 +26,7 @@ def profile_template(bundle,source_persona,source_scope,module,identity,fields,t
     for i,path in enumerate(fields,1):
         value=read_path(source["body"],parse_path(path))
         if value is MISSING:raise ValueError("Selected source field was not returned: "+path)
-        rule={"name":f"Field {i}: "+path[:85],"persona":target_persona,"module":module,"identity":identity,"field":path,"operator":"equals","expected":value}
+        rule={"name":f"Field {i}: "+path[:85],"persona":target_persona,"module":module,"identity":target_identity,"field":path,"operator":"equals","expected":value}
         if cohort:rule["scope"]=cohort
         rules.append(rule)
     document=validate_collection({"schema":1,"kind":"configuration_audit_rules","name":name,"rules":rules})
