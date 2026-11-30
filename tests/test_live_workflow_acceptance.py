@@ -91,3 +91,29 @@ class WorkflowAcceptanceTests(unittest.TestCase):
         self.assertFalse(extra["authorization_decision_verified"])
         self.assertNotIn("PRIVATE",json.dumps(result))
         self.assertNotIn("SECRET",json.dumps(result))
+
+    def test_focused_event_qualification_skips_only_already_accepted_config_refresh(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_workflow_acceptance import qualification
+        monitor={"monitoring":{"status":"exact_client_observed","fields":{}},
+                 "events":{"status":"client_scoped_request_observations","window_hours":24,"rows":[]}}
+        with patch("aruba_central.live_workflow_acceptance.qualified_scopes",return_value={}),patch("aruba_central.live_workflow_acceptance.targeted_review") as switch,patch("aruba_central.live_workflow_acceptance.investigate_client",return_value=monitor) as review:
+            result=qualification(Mock(base="https://example"),{},persona=None,scope=None,mac="001122334455",
+                                 client_only=True,auto_events=True,event_hours=24,skip_fresh_config=True)
+            switch.assert_not_called()
+            self.assertFalse(review.call_args.kwargs["fresh_config"])
+            self.assertEqual(review.call_args.kwargs["hours"],24)
+            self.assertTrue(review.call_args.kwargs["auto_events"])
+            self.assertFalse(result["client"]["fresh_device_context_requested"])
+            self.assertEqual(result["client"]["event_evidence"]["window_hours"],24)
+
+    def test_skip_requires_focused_client_event_mode(self):
+        from unittest.mock import Mock,patch
+        from aruba_central.live_workflow_acceptance import qualification
+        with patch("aruba_central.live_workflow_acceptance.qualified_scopes") as discover:
+            for options in ({"client_only":True,"skip_fresh_config":True},
+                            {"auto_events":True,"skip_fresh_config":True},
+                            {"event_hours":25}):
+                with self.assertRaises(ValueError):
+                    qualification(Mock(),{},persona=None,scope=None,mac="001122334455",**options)
+            discover.assert_not_called()
