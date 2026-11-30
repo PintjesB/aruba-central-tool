@@ -101,6 +101,45 @@ def prospective_cohort(bundle,persona,module,identity,destination,*,offset=0,lim
     return {"rows":rows,"counts":dict(Counter(r["status"] for r in rows)),"total":len(devices),"uncertain_membership":len(unknown-known),"offset":offset,"limit":limit,"behavior_verified":False,"safe_to_apply":False}
 
 
+def source_annotation_reason(observation, *, inherited):
+    """Fixed evidence categories; never promote an omitted annotation."""
+    ann=observation.get("collection_annotations")
+    if not isinstance(ann,dict):
+        return "annotation_missing_or_invalid"
+    if ann.get("aruba-annotation:is_default") is True:
+        return "explicit_default_source"
+    value=ann.get("aruba-annotation:inherited")
+    if type(value) is not bool:
+        return "inheritance_annotation_unverified"
+    if value is not inherited:
+        return "inherited_source_not_direct" if not inherited else "device_source_not_inherited"
+    if not inherited and ann.get("aruba-annotation:object_type") not in ("LOCAL","SHARED"):
+        return "object_type_unverified"
+    return "literal_source_annotation_observed"
+
+
+def prospective_blocker(result):
+    status=result["status"]
+    if status=="unqualified":
+        for key,prefix in (("current","device"),("proposed_source","destination")):
+            observation=result.get(key,{})
+            state=observation.get("state")
+            if state!="definition_observed":
+                known={"count_confirmed_absence","individual_only","individual_evidence_conflict",
+                       "ambiguous_scope","ambiguous_collection","atomic_cardinality_unverified","unqualified"}
+                return prefix+"_"+(state if state in known else "evidence_unavailable")
+    if status=="destination_source_unverified":
+        return source_annotation_reason(result.get("proposed_source",{}),inherited=False)
+    if status=="device_override_or_source_unverified":
+        return source_annotation_reason(result.get("current",{}),inherited=True)
+    if status=="higher_precedence_unverified" and result["chain"]:
+        state=result["chain"][-1]["state"]
+        known={"membership_unverified","individual_only","individual_evidence_conflict",
+               "ambiguous_scope","ambiguous_collection","atomic_cardinality_unverified","unqualified"}
+        return "higher_"+(state if state in known else "definition_source_unverified")
+    return status
+
+
 def prospective_alternatives(bundle, persona, device, module, identity):
     """Compare every captured ancestor of one device using the same evidence index.
 
@@ -120,7 +159,7 @@ def prospective_alternatives(bundle, persona, device, module, identity):
         sid = members[device][kind]
         if sid is None or len(index.scopes[persona, sid]) != 1:
             rows.append({"kind": kind, "scope": None, "status": "membership_unverified",
-                         "candidate_identity": None, "field_difference_count": None})
+                         "candidate_identity": None, "field_difference_count": None, "blocker_reason": "membership_unverified"})
             continue
         if index.scopes[persona, sid][0]["kind"] != kind:
             rows.append({"kind": kind, "scope": sid, "status": "scope_kind_unqualified",
@@ -129,6 +168,7 @@ def prospective_alternatives(bundle, persona, device, module, identity):
         result = prospective_inheritance(bundle, persona, device, module, identity, sid, _context=context)
         rows.append({"kind": kind, "scope": sid, "status": result["status"],
                      "candidate_identity": result["candidate_identity"],
+                     "blocker_reason": prospective_blocker(result),
                      "field_difference_count": len(result["differences"]) if result["differences"] is not None else None})
     return {"rows": rows, "behavior_verified": False, "global_optimum_verified": False,
             "complete": False, "safe_to_apply": False}
