@@ -1,6 +1,6 @@
 """Reusable JSON rule collection editor and bounded evaluation."""
 import json
-from .audit_rule_collections import evaluate_collection
+from .audit_rule_collections import evaluate_collection,compose_collections
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,metrics
 from .history_view import private_export
@@ -21,10 +21,28 @@ def collection_view(workspace,query,document=None):
     saved=query.get("collection_id","")
     if saved and document is None:
         document=read_collection(workspace.directory,saved)
-    payload=json.dumps(document if document is not None else EXAMPLE,indent=2,ensure_ascii=False)
+    records=list_collections(workspace.directory)
+    combined=query.get("combine","")
+    if combined:
+        ids=combined.split(",")
+        if len(set(ids))!=len(ids):raise ValueError("Select distinct saved collections")
+        document=compose_collections([read_collection(workspace.directory,i) for i in ids],query.get("combined_name","Combined review"))
+        saved=""
+    payload=json.dumps(document if document is not None else EXAMPLE,ensure_ascii=False)
     body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
-        tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in list_collections(workspace.directory)],search=True)+'</section>'
+        tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True)+'</section>'
     body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button name="operation" value="evaluate">Evaluate collection</button><button name="operation" value="save">Save local copy</button><button name="operation" value="xlsx">Export Excel</button></form></section>'
+    if len(records)>=2:
+        body+=f'<section><h2>Combine saved collections</h2><p>Choose collections with distinct rule names. Preview and save a new local copy; originals remain unchanged.</p><form id="combine-audit-form" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="combine"><label>Combined name<input name="combined_name" maxlength="100" value="Combined review" required></label>'
+        body+=''.join(f'<label><span><input type="checkbox" data-collection-id="{e(row["id"])}"> {e(row["name"])}</span></label>' for row in records)
+        body+='<button>Preview combined rules</button><p role="status" id="combine-status"></p></form></section>'
+        body+="""<script>
+        (()=>{const form=document.getElementById('combine-audit-form');form.addEventListener('submit',event=>{
+          const ids=Array.from(form.querySelectorAll('[data-collection-id]:checked')).map(el=>el.dataset.collectionId);
+          if(ids.length<2||ids.length>10){event.preventDefault();document.getElementById('combine-status').textContent='Choose two to ten collections.';return;}
+          form.elements.combine.value=ids.join(',');
+        });})();
+        </script>"""
     if saved:
         body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="operation" value="delete"><input type="hidden" name="collection_id" value="{e(saved)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved collection</span></label><button>Delete collection</button></form></section>'
     body+='<p class="muted">Optional rule fields: scope (exact captured scope ID) and identity (exact profile name or ID). Unmatched scopes remain unavailable; review selectors before reuse on another customer.</p>'
