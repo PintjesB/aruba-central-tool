@@ -532,7 +532,7 @@ def execute(client, plan, journal, *, reader=capture, attempts=3, pause=time.sle
                 journal.record("rollback_verified", operation=undo)
             current, ok = confirm(baseline, predicate=lambda s: all(direct_local(s, sid, vid, baseline["local"][sid][vid]) for sid in sources))
             require(ok, "Original observed state not restored")
-            journal.record("restored")
+            journal.record("restored", observed=device_state(current), direct=direct_state(current))
             return "restored"
         except Exception:
             journal.record("manual_recovery_required")
