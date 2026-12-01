@@ -180,6 +180,10 @@ class ToolboxVisualAudit(unittest.TestCase):
         records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
         for sid, label in (("3","Reference example"),("4","Comparison example")):
             next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
+        # Explicit port settings exercise both distinct submitted review modes.
+        for sid, mtu in (("3",1500),("4",9000)):
+            port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
+            port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
         scenarios=(
             ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
             ("assessment","assessment",{},"#bulk-review-table"),
@@ -193,6 +197,9 @@ class ToolboxVisualAudit(unittest.TestCase):
             ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
             ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
             ("nac-policies","nac",{},"#nac-policies"),
+            ("port-profile-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"poe,mtu"},"main h1"),
+            ("port-template-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu","template":json.dumps({"mtu":1500})},"main h1"),
+            ("vlan-identity-review","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"20","expected_name":"Office"},"main h1"),
         )
         with tempfile.TemporaryDirectory() as directory:
             name="config-audit-example.json"
@@ -218,6 +225,14 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
                             target=tab.locator(selector).first
                             self.assertTrue(target.is_visible(),slug)
+                            if slug.startswith("port-"):
+                                self.assertEqual(tab.locator("#port-design-form").count(),0)
+                                self.assertEqual(tab.get_by_role("link",name="Change selection").count(),1)
+                                self.assertEqual(tab.locator("main [data-no-section-index]").count(),1)
+                                self.assertIn("Port template review" if slug=="port-template-review" else "Port profile review",target.inner_text())
+                            if slug=="vlan-identity-review":
+                                self.assertEqual(target.inner_text(),"VLAN identity review")
+                                self.assertEqual(tab.locator("#vlan-lifecycle-worklist").count(),0)
                             for width,height,theme in ((1440,900,"light"),(390,844,"light"),(1440,900,"dark")):
                                 tab.set_viewport_size({"width":width,"height":height})
                                 tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
