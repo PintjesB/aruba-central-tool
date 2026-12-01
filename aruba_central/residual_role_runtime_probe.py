@@ -60,6 +60,21 @@ def residual_targets(references):
     return roles, configuration, nac
 
 
+def captured_rule_name(rule):
+    """Use the documented Central NAC rule-name field, not the policy name.
+
+    https://www.postman.com/hpe-aruba-networking/new-hpe-aruba-networking-central/request/32717089-c4bc68cf-fa65-45ae-a960-c7ed4c63ee4b
+    """
+    if not isinstance(rule, dict):
+        return None
+    value = rule.get("rule-name")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if "name" in rule and rule["name"] != value:
+        return None
+    return value
+
+
 def attach_rule_names(bundle, candidates):
     """Match the exact captured occurrence, not a position-only or fuzzy name."""
     from .nac_authorization import nac_collection
@@ -76,9 +91,8 @@ def attach_rule_names(bundle, candidates):
         if not isinstance(rules, list) or type(index) is not int or not 0 <= index < len(rules):
             continue
         raw = rules[index]
-        if (isinstance(raw, dict) and raw.get("position") == row.get("rule_position")
-                and isinstance(raw.get("name"), str) and raw["name"].strip()):
-            row["rule_name"] = raw["name"]
+        if isinstance(raw, dict) and raw.get("position") == row.get("rule_position"):
+            row["rule_name"] = captured_rule_name(raw)
 
 
 def candidate_vlan_names(bundle, identity):
