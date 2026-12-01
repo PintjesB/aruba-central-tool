@@ -1408,7 +1408,7 @@ for(const form of document.querySelectorAll('[data-placement-form]')){
  form.addEventListener('input',update);form.addEventListener('change',update);
 }
 function revealPageAnchor(){
- if(!main.querySelector('[data-page-section-nav]')||!location.hash)return;
+ if(!main.querySelector('[data-page-section-nav], [data-no-section-index]')||!location.hash)return;
  let id;
  try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}
  const target=document.getElementById(id);
