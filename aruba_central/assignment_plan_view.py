@@ -124,7 +124,7 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
             + ("<small>Other atomic profile observed</small>" if row["other_atomic_profile_observed"] else ""),
             (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>'
              if module in entry["modules"] else f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
-         for row in sorted(result["recipients"], key=lambda row: (row["status"] in ("matching_shared", "matching_source_unverified"), not row["multiple_proposed_targets"], row["name"].casefold()))], search=True) + '</section>'
+         for row in sorted(result["recipients"], key=lambda row: (row["status"] == "matching_body", not row["multiple_proposed_targets"], row["name"].casefold()))], search=True) + '</section>'
     body += '<section><h2>Scope placement review</h2>' + table(("Destination", "Type", "Same assignment", "Known devices", "Unknown membership", "Evidence"), [
         tr(e(row["name"]), e(pretty(row["kind"])), "Observed" if row["assignment_observed"] else "Not observed",
            str(row["known_members"]), str(row["unknown_members"]),
