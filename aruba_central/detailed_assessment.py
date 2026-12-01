@@ -5,6 +5,7 @@ identities and scopes remain private customer information. Literal comparisons
 are not intended configuration, behavioral equivalence or deployment approval.
 """
 import json
+from ipaddress import ip_address
 from collections import Counter, defaultdict
 from pathlib import Path
 from .workspace_ui import e
@@ -12,6 +13,7 @@ from .customer_assessment import REPORT_CSS, PRINT_CSS
 from .central_tool import field_differences, canonical, classify_vlan_difference
 from .private_xlsx import workbook
 from .dependency_evidence import reference_review
+from .standard_evidence import profile_conflict_kind
 
 # Only explicitly reviewed scalar fields are eligible for literal value output.
 # Everything else retains its path, type and comparison state.
@@ -46,7 +48,22 @@ def sensitive_path(path):
     return any(any(marker in str(part).casefold() for marker in ("password","secret","credential","token","private-key","passphrase","psk","community")) for part in path)
 
 
-def display_value(diff, side):
+def alias_address_value(module, path, value):
+    """Expose validated address literals only in the known alias address field."""
+    if (module != "aliases" or len(path) != 5 or path[0] != "default-value"
+            or type(path[3]) is not int or path[4] != "address" or type(value) is not str):
+        return False
+    family = {("ipv4-address-type-value", "ipv4-addresses"): 4,
+              ("ipv6-address-type-value", "ipv6-addresses"): 6}.get(tuple(path[1:3]))
+    if family is None or "%" in value:
+        return False
+    try:
+        return ip_address(value).version == family
+    except ValueError:
+        return False
+
+
+def display_value(diff, side, module=None):
     if side + "_value" not in diff:
         return "Not returned"
     value = diff[side + "_value"]
@@ -55,7 +72,9 @@ def display_value(diff, side):
     path = diff["path"]
     sensitive = sensitive_path(path)
     if path and not sensitive and ((path[-1] in VALUE_FIELDS and type(value) in (str, int, bool, float))
-                                   or (tuple(path) in (("igmp", "snooping"), ("mld", "snooping")) and type(value) is bool)):
+                                   or (tuple(path) in (("igmp", "snooping"), ("mld", "snooping")) and type(value) is bool)
+                                   or (module == "server-groups" and tuple(path) == ("servers-count",) and type(value) is int)
+                                   or alias_address_value(module, path, value)):
         return literal(value)
     if isinstance(value, (list, dict)):
         return f"{type(value).__name__} ({len(value)} items; body omitted)"
@@ -117,9 +136,37 @@ def variant_evidence_rows(module, left, right):
                     }.get(hint, classification)
             else:
                 classification = "Different returned types" if kind == "type_difference" else "Different returned values"
-            values = [display_value(diff, side) if side + "_value" in diff
+            values = [display_value(diff, side, module) if side + "_value" in diff
                       else "Omitted by API; unknown" for side in ("local", "reference")]
             yield uncertain, [path_label(diff["path"]), kind, *values, classification]
+
+
+def variant_conflict_rows(group_id, group):
+    """Explain raw collection/keyed conflicts without changing the engine."""
+    for observation in group["individual_conflicts"]:
+        module = group["module"]
+        left = observation.get("collection_body")
+        right = observation.get("individual_body")
+        base = [group_id, observation.get("persona", group["persona"]),
+                observation["scope"], observation["name"]]
+        if observation.get("collection_state") == "count_confirmed_absent":
+            yield [*base, "Profile identity absent from count-qualified collection",
+                   "/", "Profile not observed", "Exact keyed identity observed",
+                   "Investigate contradictory identity evidence"]
+            continue
+        if not isinstance(left, dict) or not isinstance(right, dict):
+            yield [*base, "Unqualified conflict", "/", "Body unavailable", "Body unavailable",
+                   "Inspect saved response evidence"]
+            continue
+        kind = profile_conflict_kind(module, left, right)
+        if kind == "server_count_consistent_omission":
+            yield [*base, "Consistent API count omission", "/servers-count",
+                   literal(left["servers-count"]), "Omitted by API; unknown",
+                   "Count matches the returned server list; remaining bodies match exactly"]
+            continue
+        for _, row in variant_evidence_rows(module, left, right):
+            path, _, collection, individual, explanation = row
+            yield [*base, "Unresolved response discrepancy", path, collection, individual, explanation]
 
 
 def row_id(prefix, *parts):
@@ -234,10 +281,11 @@ def detailed_sections(workspace, bundle):
     rules = workspace.policy_snapshot(bundle, "rules")
     assignments = workspace.assignment_snapshot(bundle)
     collisions = workspace.identity_snapshot(bundle)
-    vg, vm, vd, cg, cs, ld, ports, refs, contexts, ag, nc, pr, ve = ([] for _ in range(13))
+    vg, vm, vd, cg, cs, ld, ports, refs, contexts, ag, nc, pr, ve, vc = ([] for _ in range(14))
     for group in variants:
         gid = row_id("PV", group["persona"], group["module"], group["identity"])
         cross = group.get("comparison_kind") == "cross_function"
+        vc.extend(variant_conflict_rows(gid, group))
         vg.append([gid, group["module"], group["identity"], group["persona"], group["status"],
                    len(group["variants"]), group["present_count"], len(group["absent"]), len(group["unknown"]),
                    len(group["individual_conflicts"]),
@@ -372,6 +420,8 @@ def detailed_sections(workspace, bundle):
          ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation","Interpretation"], vd),
         ("Variant field evidence", "Omitted or null variant fields", "These are evidence gaps, not confirmed configuration discrepancies. Documented VLAN defaults are candidates only; IGMP and MLD require independent state evidence. Nested object fields are shown when safe. No missing value is substituted.",
          ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation","Interpretation"], ve),
+        ("Variant conflicts", "Collection versus keyed response evidence", "Exact per-device discrepancies. A consistent servers-count omission is a qualified API representation difference, not a confirmed configuration discrepancy. Raw conflict exclusions and safety safeguards remain unchanged.",
+         ["Group ID","Function","Scope ID","Device","Evidence classification","Field path","Collection response","Keyed response","Interpretation"], vc),
         ("Consolidation", "Local profile consolidation", "Three existing optimization categories, one row per review proposal. Preview eligibility is not change approval.",
          ["Proposal ID","Opportunity","Function","Module","Profile","Local copies","Preview evidence","Blockers","Next steps"], cg),
         ("Source context", "Consolidation sources and visibility", "Join by proposal ID. Effective visibility is not proof of actual usage.",
