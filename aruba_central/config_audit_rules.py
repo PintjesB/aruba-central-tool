@@ -1,9 +1,20 @@
 """Evaluate explicit customer-defined rules against captured effective bodies."""
 import json
 import math
+import re
 from collections import Counter
 from .destination_review import DestinationEvidence
 from .central_tool import canonical
+
+SENSITIVE_SEGMENTS={"password","passwd","passphrase","psk","secret","clientsecret","sharedsecret","privatekey","apikey","accesstoken","refreshtoken","token","communitystring","presharedkey"}
+def sensitive_key(key):
+    normalized=re.sub(r"[^a-z0-9]","",key.lower())
+    return normalized in SENSITIVE_SEGMENTS or any(normalized.endswith(s) for s in ("password","passphrase","privatekey","sharedsecret","presharedkey","apikey","accesstoken","refreshtoken"))
+
+def sensitive_value(value):
+    if isinstance(value,dict):return any((isinstance(k,str) and sensitive_key(k)) or sensitive_value(v) for k,v in value.items())
+    if isinstance(value,list):return any(sensitive_value(v) for v in value)
+    return False
 
 MISSING=object()
 NUMERIC_OPERATORS=("less_than","at_most","greater_than","at_least")
@@ -14,6 +25,7 @@ OPERATORS=("equals","not_equals","present","absent",*NUMERIC_OPERATORS,*SET_OPER
 def finite_number(value):
     return type(value) is int or type(value) is float and math.isfinite(value)
 def validate_expected(operator,value):
+    if sensitive_value(value):raise ValueError("Credential-bearing objects cannot be reused")
     if operator in NUMERIC_OPERATORS and not finite_number(value):raise ValueError("Expected a finite numeric threshold")
     if operator in (*SET_OPERATORS,*ARRAY_OPERATORS):
         if not isinstance(value,list) or not 1<=len(value)<=50:raise ValueError("Expected one to fifty allowed or excluded JSON values")
@@ -25,6 +37,11 @@ def parse_path(value):
     if not isinstance(value,str) or len(value)>512:raise ValueError("Invalid path")
     parts=value.split("/")
     if not parts or len(parts)>20 or any(not p for p in parts):raise ValueError("Use slash-separated exact fields")
+    return parts
+
+def validate_audit_path(value):
+    parts=parse_path(value)
+    if any(sensitive_key(part) for part in parts):raise ValueError("Credential fields cannot be reviewed as literal audit rules")
     return parts
 
 def read_path(body,path):
@@ -39,7 +56,7 @@ def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope
     if not 1<=limit<=10000:raise ValueError("Invalid limit")
     validate_expected(operator,value)
     alternatives={canonical(item) for item in value} if operator in (*SET_OPERATORS,*ARRAY_OPERATORS) else set()
-    parts=parse_path(path)
+    parts=validate_audit_path(path)
     index=DestinationEvidence(bundle) if _index is None else _index
     entry=bundle["results"][persona]
     devices={s["id"] for s in entry["scopes"] if s["kind"]=="device"}
@@ -83,6 +100,9 @@ def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope
                 rows.append({"scope":sid,"identity":profile_id,"status":"unqualified"})
                 continue
             actual=read_path(target["body"],parts)
+            if actual is not MISSING and sensitive_value(actual):
+                rows.append({"scope":sid,"identity":profile_id,"status":"credential_value_excluded"})
+                continue
             if operator=="present":state="matches_rule" if actual is not MISSING else "literal_field_not_present"
             elif operator=="absent":state="matches_literal_absence" if actual is MISSING else "does_not_match_rule"
             elif actual is MISSING:state="field_unavailable"
