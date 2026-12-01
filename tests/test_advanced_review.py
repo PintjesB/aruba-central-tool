@@ -762,3 +762,34 @@ class MigrationVisibilityConflictTests(unittest.TestCase):
         self.assertEqual(result["target_visibility"],"individual_evidence_conflict")
         self.assertEqual(result["target_visibility_observations"],["count_confirmed_absence","matching_shared"])
         self.assertEqual(result["name"],"Actual")
+
+
+class ApInterfaceProfileDependencyTests(unittest.TestCase):
+    def test_explicit_ap_interface_profile_mappings(self):
+        from aruba_central.advanced_review import explicit_references
+        body = {"name": "template", "ap": {"uplink-port-profile": "uplink",
+                "ap-downlink-port-map": [{"port-name": "eth1", "port-profile": "downlink"},
+                                         {"port-name": "eth2", "port-profile": None}],
+                "unrelated": {"port-profile": "not-a-reference"}},
+                "unrelated": {"uplink-port-profile": "other"}}
+        self.assertEqual(list(explicit_references(body, module="interface-profiles")), [
+            ("ap-port-profiles", "uplink", ("ap", "uplink-port-profile")),
+            ("ap-port-profiles", "downlink", ("ap", "ap-downlink-port-map", 0, "port-profile")),
+            ("ap-port-profiles", None, ("ap", "ap-downlink-port-map", 1, "port-profile"))])
+        self.assertFalse(list(explicit_references(body, module="unrelated")))
+
+    def test_interface_template_references_reach_effective_and_library_graph(self):
+        scope = {"id": "1", "kind": "device", "name": "AP"}
+        port = {"profile-name": "wired"}
+        template = {"name": "template", "ap": {"uplink-port-profile": "wired"}}
+        def module(profiles):
+            return {"scope_results": [{"scope": "1", "effective_view": view(profiles)}]}
+        bundle = {"results": {"CAMPUS_AP": {"scopes": [scope], "modules": {
+            "ap-port-profiles": module({"wired": port}),
+            "interface-profiles": module({"template": template})}}},
+            "library": {"modules": {"ap-port-profiles": view({"wired": port}),
+                                    "interface-profiles": view({"template": template})}}}
+        refs = [r for r in advanced_analysis(bundle)["references"]
+                if r["source_module"] == "interface-profiles" and r["target_module"] == "ap-port-profiles"]
+        self.assertEqual({(r["source_view"], r["status"], r["target"]) for r in refs},
+                         {("effective", "observed", "wired"), ("library", "definition_observed", "wired")})
