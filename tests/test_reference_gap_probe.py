@@ -52,7 +52,9 @@ class ReferenceGapProbeTests(unittest.TestCase):
             {"persona": "CAMPUS_AP", "scope": "123", "profile": "private-wlan"}]}
         nac = {**library_role(), "source_module": "authz-policies",
                "source_evidence": "nac_enforcement", "status": "conditional_enforcement_candidate",
-               "policy_enabled": True, "rule_enabled": False, "enforcement_qualified": True}
+               "policy_enabled": True, "rule_enabled": False, "enforcement_qualified": True,
+               "nac_target_visibility": {"library_status": "observed",
+                   "device_states": {"observed": 4, "count_confirmed_absence": 1}}}
         rows = [named, policy, nac, {**named, "status": "observed"}]
         before = json.dumps(rows, sort_keys=True)
         report = qualification({}, rows)
@@ -69,6 +71,10 @@ class ReferenceGapProbeTests(unittest.TestCase):
         self.assertEqual(evidence["conditional_nac_context"]["policy_enabled"], 1)
         self.assertEqual(evidence["conditional_nac_context"]["rule_disabled"], 1)
         self.assertEqual(evidence["conditional_nac_context"]["qualified_candidate_attributes"], 1)
+        self.assertEqual(evidence["conditional_nac_context"]["library_target_observed"], 1)
+        self.assertEqual(evidence["conditional_nac_context"]["target_observed_on_at_least_one_device"], 1)
+        self.assertEqual(evidence["conditional_nac_context"]["target_count_confirmed_absent_on_at_least_one_device"], 1)
+        self.assertEqual(evidence["conditional_nac_context"]["target_without_device_observations"], 0)
         self.assertEqual(json.dumps(rows, sort_keys=True), before)
         self.assertNotIn("private", json.dumps(report))
         self.assertNotIn('"37"', json.dumps(report))
