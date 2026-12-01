@@ -50,7 +50,7 @@
       "id": "G07",
       "title": "Policy and NAC decision semantics",
       "state": "needs_authoritative_evidence",
-      "next": "December 1: seven conditional NAC observations remain; no actual matched-rule authorization evidence. Require authoritative policy attachment, predicate/side-effect and actual rule-selection/authorization evidence; output attributes are not proof."
+      "next": "Operator-exported sanitized Central GUI decision records demonstrated exact policy/rule/role correlation and successful unattributed outcomes (#902–#903). No independent supported API read or configuration-at-authentication-time verification. The generic offline importer is delivered; do not require all rules in an individual tenant to have historical authentication records. Qualify supported decision contracts and actual policy attachment, predicate/side-effect and resultant behavior separately."
     },
     {
       "id": "G08",
@@ -258,7 +258,7 @@
         "G08",
         "G06"
       ],
-      "evidence": "Scoped client picker, reported role/VLAN and event observations, no matched-rule inference; Dec 1 G08 direct-detail contract accepted",
+      "evidence": "Scoped client picker, reported role/VLAN and event observations, tested direct-detail contract; optional offline import of actual operator-exported GUI decisions (#902–#903).",
       "remaining": "Authoritative actual authorization and resultant behavior; separate write qualification for bulk administration.",
       "original": "Qualify actual client authorization results and resultant role/VLAN behavior in a live tenant. Controlled bulk administration requires separate write qualification. Exact direct client-detail monitoring qualified December 1; reported outcome fields are not authoritative NAC rule decisions."
     },
@@ -363,7 +363,7 @@
       "gates": [
         "G07"
       ],
-      "evidence": "Client event metadata and extra attributes; no actual matched rule established",
+      "evidence": "Operator-exported Central GUI decision records identify matched policy, rule and role; supported API and independent runtime verification remain unqualified.",
       "remaining": "Authoritative rule selection, authorization result and policy attachment/enforcement contract.",
       "original": "Obtain authoritative rule-selection and authorization outcome evidence from supported Central contracts; complete policy attachment and enforcement semantics."
     },
@@ -398,7 +398,7 @@
       "gates": [
         "G07"
       ],
-      "evidence": "Literal rule candidates and observed outcome attributes remain separate",
+      "evidence": "Generic offline sanitized browser evidence correlation implemented (#902–#903); observed rule identities are distinct from configured candidates and unattributed outcomes.",
       "remaining": "Authoritative Central decision evidence identifying actual matched rule.",
       "original": "Qualify authoritative Central NAC authorization decision evidence; do not infer a matched rule from output attributes."
     },
@@ -411,7 +411,7 @@
         "G07",
         "G08"
       ],
-      "evidence": "Scoped list and event qualified; keyed preflight five exact bodies matched; Dec 1 G08 direct-detail contract accepted",
+      "evidence": "Scoped list and event qualified; keyed preflight five exact bodies matched; Dec 1 G08 direct-detail contract accepted; optional offline GUI decision correlation implemented.",
       "remaining": "Individual fresh definition coverage beyond qualified observations and authoritative NAC event/rule evidence; direct client-detail contract accepted.",
       "original": "Qualify direct client-detail response, individual fresh definition observations and authoritative NAC event/rule evidence separately. December 1 targeted live probe: scoped client list contained nine valid selectable MACs. One selected exact direct client GET with literal colon-separated MAC returned HTTP 200, nine known fields, eight shared fields all equal, and matching device identity. G08 is accepted for the tested direct-detail contract; actual rule-selection, authorization and broader adapter acceptance remain independent."
     },
