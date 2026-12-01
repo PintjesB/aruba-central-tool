@@ -44,14 +44,17 @@ def scope_memberships(scopes):
         kind = scope["kind"]
         sid = scope["id"]
         metadata = scope.get("metadata") or {}
-        for key in {str(sid), str(metadata.get("id", ""))} - {""}:
-            if key.isdigit():
-                by_kind[kind].setdefault(str(int(key)), set()).add(sid)
+        # Entity IDs and configuration scope IDs are distinct selectors.
+        # Keep the legacy scope-only fallback only when no entity ID field
+        # was captured. A present but malformed entity ID is not a fallback.
+        entity = metadata["id"] if "id" in metadata else sid
+        if type(entity) in (str, int) and str(entity).isascii() and str(entity).isdigit():
+            by_kind[kind].setdefault(str(int(entity)), set()).add(sid)
     def resolve(kind, metadata, key):
         if key not in metadata:
             return None
         value = metadata[key]
-        if type(value) not in (str, int) or not str(value).isdigit():
+        if type(value) not in (str, int) or not str(value).isascii() or not str(value).isdigit():
             return None
         matches = by_kind[kind].get(str(int(value)), set())
         if len(matches) != 1:

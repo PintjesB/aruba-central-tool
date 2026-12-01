@@ -223,6 +223,26 @@ class ConsolidationTests(unittest.TestCase):
         self.assertFalse(options["7"]["safe_to_apply"])
         self.assertTrue(all(not p["safe_to_apply"] for p in options.values()))
 
+    def test_explicit_entity_id_disambiguates_scope_id_and_rejects_invalid_alias(self):
+        from aruba_central.consolidation import scope_memberships
+        scopes = [
+            {"id": "10", "kind": "site", "metadata": {"id": 20, "collectionId": 40}},
+            {"id": "20", "kind": "site", "metadata": {"id": 30}},
+            {"id": "30", "kind": "collection", "metadata": {"id": 40}},
+            {"id": "40", "kind": "group", "metadata": {"id": None}},
+            {"id": "50", "kind": "device", "metadata": {"siteId": 20, "deviceGroupId": 40}},
+            {"id": "51", "kind": "device", "metadata": {"siteId": 10}},
+            {"id": "52", "kind": "device", "metadata": {"siteId": "²"}},
+        ]
+        result = scope_memberships(scopes)
+        self.assertEqual(result["50"]["site"], "10")
+        self.assertEqual(result["50"]["collection"], "30")
+        self.assertIsNone(result["50"]["group"])
+        self.assertIsNone(result["51"]["site"])
+        self.assertIsNone(result["52"]["site"])
+        del scopes[1]["metadata"]["id"]
+        self.assertIsNone(scope_memberships(scopes)["50"]["site"])
+
     def test_ambiguous_scope_alias_does_not_infer_membership(self):
         from aruba_central.consolidation import scope_memberships
         scopes = [
