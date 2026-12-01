@@ -57,3 +57,15 @@ class OperationalGapQualificationTests(unittest.TestCase):
         self.assertFalse(report["deployment_verified"])
         self.assertNotIn("PRIVATE",json.dumps(report))
         self.assertNotIn("unknownPrivateList",json.dumps(report))
+
+    def test_lag_identity_conflict_remains_structural_evidence_only(self):
+        bundle=self.fixture()
+        client=Mock(base=bundle["region"])
+        client.get.side_effect=[{"lags":[{"name":"PRIVATE-LAG"}],"total":1,
+                                 "serialNumber":"OTHER-PRIVATE"},{"issues":[]}]
+        report=operational_gap_probe(client,bundle,bundle["results"],"ACCESS_SWITCH","3")
+        self.assertEqual(report["lags"]["state"],"response_identity_conflict")
+        self.assertEqual(report["lags"]["rows"],0)
+        self.assertFalse(report["lags"]["count_confirmed"])
+        self.assertEqual(report["lags"]["shape"]["identity_state"],"identity_unqualified")
+        self.assertNotIn("PRIVATE",json.dumps(report))
