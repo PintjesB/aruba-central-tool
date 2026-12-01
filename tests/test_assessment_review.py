@@ -76,3 +76,46 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(result["ambiguous_views"],2)
         self.assertEqual(result["parsed"],base["parsed"]-2)
         self.assertEqual(result.get("count_confirmed",0),base.get("count_confirmed",0)-1)
+
+
+    def test_customer_review_counts_preserve_raw_reference_and_variant_evidence(self):
+        from aruba_central.advanced_review import advanced_analysis
+        data = fixture()
+        engineering = advanced_analysis(data)
+        base = {"status": "unresolved", "source_module": "ap-port-profiles",
+                "target_module": "layer2-vlan", "path": ["switchport", "access-vlan"],
+                "source": "private-profile", "target": "20", "persona": "CAMPUS_AP",
+                "scope": "1", "source_scope_kind": "device", "source_view": "effective",
+                "target_evidence": "target_view_unqualified"}
+        context = {**base, "target_alternative_observations": [
+            {"context": "same_site_observation", "status": "identity_observed", "persona": "ACCESS_SWITCH"}]}
+        nac = {**base, "source_evidence": "nac_enforcement", "status": "conditional_enforcement_candidate"}
+        engineering["references"] = [base, context, nac, {**base, "status": "observed"}]
+        observed = {"module": "roles", "persona": "ACCESS_SWITCH", "status": "explicit_differences",
+                    "variants": [{"body": {"enable": True}}, {"body": {"enable": False}}],
+                    "individual_conflicts": []}
+        missing = {**observed, "variants": [{"body": {"rules": [1, 2]}}, {"body": {"rules": [1]}}]}
+        projection = {"collection_state": "present",
+                      "collection_body": {"servers-count": 1, "servers": [{"name": "private-server"}]},
+                      "individual_body": {"servers": [{"name": "private-server"}]}}
+        count_only = {**observed, "module": "server-groups", "status": "individual_evidence_conflict",
+                      "variants": [], "individual_conflicts": [projection]}
+        bad = {**count_only, "individual_conflicts": [
+            {**projection, "collection_body": {**projection["collection_body"], "servers-count": 2}}]}
+        report = assessment(data, engineering=engineering, variants=[observed, missing, count_only, bad])
+        counts = report["engineering"]
+        self.assertEqual(counts["unresolved_references"], 2)
+        self.assertEqual(counts["references_requiring_investigation"], 1)
+        self.assertEqual(counts["contextual_reference_observations"], 1)
+        self.assertEqual(counts["conditional_nac_observations"], 1)
+        variants = report["variants"]
+        self.assertEqual(variants["groups"], 4)
+        self.assertEqual(variants["groups_with_conflicts"], 2)
+        self.assertEqual(variants["returned_difference_groups"], 1)
+        self.assertEqual(variants["unresolved_conflict_groups"], 1)
+        self.assertEqual(variants["consistent_count_omission_groups"], 1)
+        self.assertEqual(variants["review_groups"], 2)
+        self.assertEqual(variants["evidence_only_groups"], 2)
+        self.assertNotIn("private-profile", json.dumps(report))
+        self.assertNotIn("private-server", json.dumps(report))
+        self.assertFalse(report["safe_to_apply"])
