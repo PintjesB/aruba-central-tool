@@ -461,7 +461,7 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .nav-close { display: none !important; }
 .theme-sun { display: none; } #workspace-theme[data-mode=dark] .theme-sun { display: inline-flex; }
 #workspace-theme[data-mode=dark] .theme-moon { display: none; }
-.nav-group { margin: 0 0 15px; }
+.nav-group { margin: 0 0 10px; }
 .nav-group-toggle { display:flex; width:100%; justify-content:space-between; align-items:center; font-size:10px; letter-spacing:.07em; text-transform:uppercase; color:var(--nav-muted); background:transparent; border:0; min-height:26px; padding:3px 10px; margin:0; }
 .nav-group-toggle:hover { background:var(--nav-active); color:var(--nav-text); }
 .nav-group-toggle .ui-icon { width:13px; height:13px; transform:rotate(90deg); }
@@ -473,7 +473,7 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .nav-group > span { display: block; font-size: 10px; font-weight: 650; letter-spacing: .1em;
   text-transform: uppercase; padding: 0 12px 7px; color: var(--nav-muted); }
 .sidebar nav a { position: relative; display: flex; gap: 11px; align-items: center; color: var(--nav-text);
-  padding: 7px 10px; border-radius: 7px; text-decoration: none; margin: 1px 0; font-weight: 500; }
+  padding: 6px 10px; border-radius: 7px; text-decoration: none; margin: 1px 0; font-weight: 500; font-size:13px; }
 .sidebar nav a:hover { background: #203a31; color: #eefbf5; }
 .sidebar nav a[aria-current=page] { background: var(--nav-active); color: #dcfaed; font-weight: 650; }
 .sidebar nav a[aria-current=page]::before { content: ""; position: absolute; left: 0; width: 3px;
@@ -1025,8 +1025,8 @@ const scrim=document.getElementById('workspace-nav-scrim');
 const appBody=document.querySelector('.app-body');
 try{if(sessionStorage.getItem('central-compact-nav')==='true')shell.classList.add('compact-nav');}catch{}
 const navGroups=[...sidebar.querySelectorAll('[data-nav-group]')];
-let collapsedGroups=new Set();
-try{const stored=JSON.parse(sessionStorage.getItem('central-nav-groups')||'[]');if(Array.isArray(stored))collapsedGroups=new Set(stored.filter(name=>navGroups.some(group=>group.dataset.navGroup===name)));}catch{}
+let collapsedGroups=new Set(['Assurance']);
+try{const raw=sessionStorage.getItem('central-nav-groups');if(raw!==null){const stored=JSON.parse(raw);if(Array.isArray(stored))collapsedGroups=new Set(stored.filter(name=>navGroups.some(group=>group.dataset.navGroup===name)));}}catch{}
 function setGroup(group,collapsed){
  group.classList.toggle('collapsed',collapsed);
  group.querySelector('.nav-group-toggle').setAttribute('aria-expanded',String(!collapsed));
