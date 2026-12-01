@@ -235,7 +235,8 @@ class ClientAuthorizationTests(unittest.TestCase):
         row={"eventIdentifier":"a","eventId":"55","timeAt":"2026-11-30T01:00:00.000Z","clientMacAddress":"00:11:22:33:44:55"}
         client.get.side_effect=[{"events":[row,{**row,"eventIdentifier":"b","clientMacAddress":"00:11:22:33:44:66"}]},
                                 {"eventExtraAttributes":[]}]
-        result=client_events(client,"00:11:22:33:44:55","2","Wired",4,probe_extra=True)
+        result=client_events(client,"00:11:22:33:44:55","2","Wired",4,probe_extra=True,
+                             now=datetime(2026,11,30,2,tzinfo=timezone.utc))
         self.assertEqual(result["response_shape"]["distinct_event_ids"],1)
         self.assertEqual(result["response_shape"]["distinct_event_identifiers"],2)
         self.assertEqual(result["response_shape"]["client_mac_match_rows"],1)
@@ -314,3 +315,29 @@ class ClientAuthorizationTests(unittest.TestCase):
                 self.assertEqual(result["detail_comparison"]["different_fields"],1)
                 self.assertTrue(result["detail_comparison"]["device_identity_matches"])
             client.change.assert_not_called()
+
+
+    def test_event_details_respect_requested_interval_and_duplicate_identity(self):
+        from datetime import timedelta
+        client=Mock()
+        row={"eventIdentifier":"inside","eventId":"55","timeAt":"2026-11-30T01:00:00.000Z",
+             "clientMacAddress":"00:11:22:33:44:55"}
+        client.get.side_effect=[{"events":[row,
+            {**row,"eventIdentifier":"old","timeAt":"2026-11-29T20:00:00.000Z"},
+            {**row,"eventIdentifier":"future","timeAt":"2026-11-30T02:00:00.000Z"},
+            {**row,"eventIdentifier":"duplicate"},
+            {**row,"eventIdentifier":"duplicate","timeAt":"2026-11-29T20:00:00.000Z"},
+            {**row,"eventIdentifier":"bad","timeAt":"invalid"}]},
+            {"eventExtraAttributes":[]}]
+        result=client_events(client,"00:11:22:33:44:55","2","Wired",4,probe_extra=True,
+            now=datetime(2026,11,30,3,tzinfo=timezone(timedelta(hours=1))))
+        self.assertEqual(result["response_shape"]["row_count"],6)
+        self.assertEqual(result["extra_attributes"]["eligible_events"],1)
+        self.assertEqual(client.get.call_count,2)
+        self.assertEqual(client.get.call_args_list[0].kwargs["start-at"],"2026-11-29T21:59:59.000Z")
+        self.assertEqual(client.get.call_args_list[0].kwargs["end-at"],"2026-11-30T01:59:59.000Z")
+        self.assertEqual(client.get.call_args_list[1].kwargs["event-identifier"],"inside")
+        self.assertFalse(result["extra_attributes"]["authorization_decision_verified"])
+        with self.assertRaises(ValueError):
+            client_events(client,"00:11:22:33:44:55","2","Wired",4,now=datetime(2026,11,30,2))
+        self.assertEqual(client.get.call_count,2)
