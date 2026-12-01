@@ -56,16 +56,12 @@ def assessment_view(workspace, query):
     expected = coverage.get("expected", 0)
     parsed = coverage.get("parsed", 0)
     confirmed = coverage.get("count_confirmed", 0)
-    body = intro("Configuration assessment", "Prioritize evidence gaps and optimization opportunities.", picker)
-    body += '<nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
+    body = intro("Configuration assessment", "Review optimization opportunities and investigate actual configuration findings.", picker)
+    body += '<details class="assessment-tools"><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
                             ("history", "Workload history"), ("customer-report", "Customer report"),
-                            ("optimizer", "Placement optimizer"), ("combined-optimizer", "Combined scenario"), ("audit-rules", "Custom audit"), ("audit-collections", "Audit collections"), ("projects", "Engineering projects"), ("architecture", "Architecture documentation"))) + '</nav>'
-    body += metrics([("Device/function pairs", report["device_function_pairs"], "Captured inventory"),
-                     ("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
-                     ("Count-confirmed views", f"{confirmed}/{expected}", "Not complete API coverage"),
-                     ("Consolidation groups", consolidation["groups"], "Potential review work, not safe writes")])
+                            ("optimizer", "Placement optimizer"), ("combined-optimizer", "Combined scenario"), ("audit-rules", "Custom audit"), ("audit-collections", "Audit collections"), ("projects", "Engineering projects"), ("architecture", "Architecture documentation"))) + '</nav></details>'
     def linked(label, value, next_step, route, **params):
         return tr(f'<strong>{e(label)}</strong>', str(value), e(next_step),
                   f'<a href="{url(root, route, snapshot=name, **params)}">Open worklist</a>')
@@ -144,7 +140,7 @@ def assessment_view(workspace, query):
     from .workspace_views import select
     from .workspace_ui import inspect
     from .review_dispositions import STATES, snapshot_binding, finding_key, read_disposition
-    from .assessment_overview import review_overview, overview_panel
+    from .assessment_overview import review_overview, overview_panel, prioritized_reviews
     binding = snapshot_binding(workspace, name, bundle)
     state_filter = query.get("state", "")
     if state_filter and state_filter not in STATES:
@@ -154,6 +150,10 @@ def assessment_view(workspace, query):
     records = [(row, finding_key(binding, row)) for row in worklist]
     records = [(row, key, read_disposition(workspace.directory, key)) for row, key in records]
     overview = review_overview(records)
+    records = prioritized_reviews(records)
+    body += metrics([("Open findings", overview["states"].get("open", 0), "Review groups"),
+                     ("Investigate", overview["states"].get("investigate", 0), "Marked for investigation"),
+                     ("Observed devices", report["device_function_pairs"], "Device/function pairs")])
     body += overview_panel(root, name, overview, categories, STATES, category, state_filter)
     def review_row(row, key, disposition):
         reduction = reduction_scenario(row)
@@ -171,7 +171,7 @@ def assessment_view(workspace, query):
                 + f'<label>Review note<input name="note" maxlength="500" value="{e(disposition["note"])}"></label>'
                 + '<button type="submit">Save review status</button></form>'
                 '<p class="note">Local review record only. It is not approval or change authorization. A changed snapshot requires review again.</p>')
-        finding = f'<strong>{e(row["profile"])}</strong><small>{e(categories[row["category"]])} · {e(module_label(row["module"]))}</small><small>{e(persona_label(row["persona"]))}</small>'
+        finding_label = f'<strong>{e(row["profile"])}</strong><small>{e(categories[row["category"]])} · {e(module_label(row["module"]))}</small><small>{e(persona_label(row["persona"]))}</small>'
         workload = f'<strong>{row["instances"]}</strong> {e(row["unit"])}<small>Conditional reduction: {reduction_cell}</small>'
         impact = f'<strong>{row["known"]}</strong> observed<small>' + (f'{row["unknown"]} unknown' if row["unknown"] is not None else "Unknown impact not assessed") + '</small>'
         next_step = e(row["next_step"])
@@ -203,9 +203,9 @@ def assessment_view(workspace, query):
             review += f'<small class="review-note-preview">{e(disposition["note"])}</small>'
         actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a><div>' + inspect("Review disposition", form, "Set status") + '</div>'
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
-                  finding, workload, impact, next_step, review, actions)
+                  finding_label, workload, impact, next_step, review, actions)
     body += '<section id="optimization-worklist"><h2>Prioritized optimization worklist</h2>'
-    body += '<p>Review larger groups first. Counts are observed review workload, not safe removals. Unknown impact is not zero.</p>'
+    body += '<p>Open and investigation findings come first, with reviewable proposals ahead of blocked previews within each status. Larger observed device impact comes first. Unknown impact is not zero.</p>'
     body += '<details><summary>How to interpret the counts</summary><p>Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
     body += (f'<form class="filter-bar" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", "All categories")] + list(categories.items()), category, "Category")
@@ -229,8 +229,11 @@ def assessment_view(workspace, query):
              '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
              '<p class="note">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p>')
     body += '</section><script>' + BULK_REVIEW_JS + '</script>'
-    body += '<section><h2>Evidence to resolve</h2>' + table(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
     body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
+    body += '<details class="assessment-diagnostics" id="assessment-evidence"><summary>Technical evidence and collection limitations</summary><p class="note">These observations support engineering review. Counts may overlap; incomplete data is not a defect.</p>'
+    body += metrics([("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
+                     ("Count-confirmed views", f"{confirmed}/{expected}", "Captured collection evidence")])
+    body += '<section><h2>Evidence to resolve</h2>' + table(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
     body += '<section><h2>Evidence gap breakdown</h2><details class="context-help"><summary>Overlapping evidence counts, not unique defects</summary><p>Target evidence filters apply to the complete captured reference worklist.</p></details>' + table(("Evidence gap", "Observed count", "Next step", ""), evidence_breakdown) + "</section>"
     body += '<section><h2>Server-group individual API discrepancies</h2><p>Counts refer to individual GET observations, not dependency references. One observation may affect many references. All discrepancies remain blocking evidence.</p>'+table(("Evidence","Individual observations","Next step",""),individual_count_rows)+'</section>'
     service_rows=[
@@ -254,6 +257,7 @@ def assessment_view(workspace, query):
         body += '<section><h2>Vendor contract review</h2><p>Conditional single-port previews assume an omitted EQ operator, which is not verified. ALG configurations require separate interpretation. No packet predicate or migration is qualified.</p>'+table(("Evidence","Observations","Next step",""),[
             linked(label,clause_counts[selector],"Inspect captured fields and unverified interpretation","advanced",workflow="rules",policy_filter=selector)
             for selector,label in CLAUSE_FILTERS.items()])+'</section>'
+    body += '</details>'
     body += '<section><h2>Assessment scope</h2><p>Counts describe independent worklists and may overlap. They must not be summed as unique defects, affected devices or safe removals. No health score is inferred from missing or partial evidence.</p>'
     body += '<p>' + e(str(consolidation["reviewable"])) + ' consolidation groups are selectable for preview; ' + e(str(engineering["ports_in_groups"])) + ' ports occur in repeated-setting groups.</p>'
     checkpoint = report["checkpoint"]

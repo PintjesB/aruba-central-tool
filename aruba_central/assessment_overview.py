@@ -19,6 +19,20 @@ def review_overview(records):
             "categories": {name: dict(counts) for name, counts in categories.items()}}
 
 
+def prioritized_reviews(records):
+    """Sort active review work before reviewed items and evidence-blocked previews.
+
+    Observed recipients and instance counts are independent quantities, not
+    a risk score. Sorting does not change finding identity or eligibility.
+    """
+    state_order = {"open": 0, "investigate": 1, "reviewed": 2, "intentional": 3, "deferred": 4}
+    return sorted(records, key=lambda record: (
+        state_order.get(record[2]["state"], 5),
+        record[0]["next_step"] == "Evidence blocks preview",
+        -record[0]["known"], -record[0]["instances"], record[0]["module"],
+        record[0]["profile"], record[1]))
+
+
 def overview_panel(root, snapshot, overview, categories, states, category, state):
     def link(**params):
         return url(root, "assessment", snapshot=snapshot, **params) + "#optimization-worklist"
@@ -29,7 +43,10 @@ def overview_panel(root, snapshot, overview, categories, states, category, state
         state_links.append(f'<a class="review-status-tile"{current} href="{link(state=key)}">'
                            f'<strong>{count}</strong><span>{e(label)}</span></a>')
     cards = []
-    for key, label in categories.items():
+    for key, label in sorted(categories.items(), key=lambda item: (
+            -overview["categories"].get(item[0], {}).get("open", 0),
+            -overview["categories"].get(item[0], {}).get("investigate", 0),
+            -overview["categories"].get(item[0], {}).get("total", 0), item[1])):
         counts = overview["categories"].get(key, {})
         total = counts.get("total", 0)
         open_ = counts.get("open", 0)
@@ -61,6 +78,11 @@ OVERVIEW_CSS = """
 .review-category-tile span { font-weight:650; }
 .review-category-tile small,.review-status-tile span { color:var(--muted); }
 .review-category-tile .review-blocked { color:var(--warn); font-weight:600; }
+.assessment-diagnostics { margin-top:18px; border:1px solid var(--line); border-radius:10px; padding:12px 16px; }
+.assessment-diagnostics > summary,.assessment-tools > summary { cursor:pointer; font-weight:650; }
+.assessment-diagnostics > section { margin-top:18px; }
+.assessment-tools { margin:16px 0; }
+.assessment-tools > nav { margin-top:12px; }
 .review-note-preview { display:block; max-width:18rem; overflow-wrap:anywhere; margin-top:5px; }
 #optimization-worklist { scroll-margin-top:80px; }
 .compact-review-table td { vertical-align:top; }

@@ -44,3 +44,35 @@ class AssessmentOverviewTests(unittest.TestCase):
             for label in ("Configuration count", "Device/function impact", "Conditional reduction:",
                           "Preview blocked", "Review finding", "Set status", "How to interpret the counts"):
                 self.assertIn(label, html)
+
+    def test_action_first_order_is_deterministic_without_changing_review_keys(self):
+        from aruba_central.assessment_overview import prioritized_reviews
+        def row(key,state,known,instances,blocked=False):
+            return ({"known":known,"instances":instances,"module":"roles","profile":key,
+                     "next_step":"Evidence blocks preview" if blocked else "Review"},key,{"state":state})
+        records=[row("reviewed","reviewed",100,100),row("blocked","open",80,80,True),
+                 row("small","open",1,5),row("large","open",10,2),
+                 row("investigate","investigate",100,100)]
+        self.assertEqual([x[1] for x in prioritized_reviews(records)],
+                         ["large","small","blocked","investigate","reviewed"])
+        self.assertEqual(records[0][1],"reviewed")
+
+    def test_assessment_retains_named_findings_and_collapses_technical_counts(self):
+        from html import escape
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(fixture()))
+            workspace = Workspace(directory)
+            rows = workspace.optimization_worklist(workspace.reviewed_snapshot(name))
+            html = workspace.assessment({"snapshot":name})
+            self.assertTrue(rows)
+            for row in rows:
+                self.assertIn("<strong>"+escape(row["profile"])+"</strong><small>",html)
+            self.assertIn('<details class="assessment-diagnostics" id="assessment-evidence">',html)
+            self.assertIn('<details class="assessment-tools">',html)
+            self.assertLess(html.index("Prioritized optimization worklist"),html.index("Optimization opportunities"))
+            self.assertLess(html.index("Optimization opportunities"),html.index("Technical evidence and collection limitations"))
+            self.assertIn("Divergent policy variants",html)
+            self.assertIn("Evidence gap breakdown",html)
+            self.assertIn("Export private report JSON",html)
+
