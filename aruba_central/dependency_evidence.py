@@ -116,6 +116,18 @@ def reference_review(row):
             and row.get("target_evidence") in ("set_target_view_unqualified", "set_target_collection_incomplete")):
         return ("Explicit allowed VLAN range; availability unknown", True,
                 "Review intended allowed range and actual trunk path; individual VLAN creation is not required merely because an ID is allowed.")
+    # Explicit interface mode determines which configured VLAN field applies.
+    # Preserve inactive field values in the graph for profile edits and impact
+    # analysis; never assume a mode from a missing or unqualified selector.
+    if (state == "unresolved" and row.get("source_module") == "ap-port-profiles"
+            and row.get("target_module") == "layer2-vlan"
+            and row.get("target") is not None
+            and ((tuple(row.get("path", ())) == ("switchport", "access-vlan")
+                  and row.get("ap_port_interface_mode") == "TRUNK")
+                 or (tuple(row.get("path", ())) == ("switchport", "native-vlan")
+                     and row.get("ap_port_interface_mode") == "ACCESS"))):
+        return ("VLAN field inactive in configured AP port mode", True,
+                "The explicit interface mode selects the other VLAN field. Retain the configured value for mode changes; not an active VLAN requirement in this body.")
     contexts = positive_reference_contexts(row)
     if row.get("target_individual_status") == "identity_observed":
         return ("Exact individual target observed", True,
@@ -360,6 +372,22 @@ def qualify_reference_edges(bundle, references, effective):
             (local if side == "local" else effective).get(persona, {}).get(ref["source_module"], {}).get(sid, {}))
         target_collection = (library.get(ref["target_module"], {}) if persona == "Library" else
             effective.get(persona, {}).get(ref["target_module"], {}).get(sid, {}))
+        # Read the exact source observation, not an arbitrary matching profile
+        # elsewhere in the hierarchy. HPE's published AP port profile schema
+        # uses switchport.interface-mode (ACCESS/TRUNK).
+        if (ref["source_module"] == "ap-port-profiles" and ref["target_module"] == "layer2-vlan"
+                and tuple(ref.get("path", ())) in (("switchport", "access-vlan"), ("switchport", "native-vlan"))
+                and ref.get("target") is not None):
+            if ref.get("source_evidence") == "individual":
+                source_read = individual(persona, sid, ref["source_module"], ref["source"], side)
+                profile = source_read.get("profile") if source_read.get("status") == "identity_observed" else None
+            else:
+                profile = (source_collection.get("profiles", {}).get(ref["source"])
+                           if source_collection.get("status") == "list_parsed" else None)
+            port = profile.get("switchport") if isinstance(profile, dict) else None
+            if (isinstance(port, dict) and port.get("interface-mode") in ("ACCESS", "TRUNK")
+                    and parse_reference_ids(port.get(ref["path"][-1])) == {ref["target"]}):
+                ref["ap_port_interface_mode"] = port["interface-mode"]
         source_ambiguous = source_collection.get("status") == "ambiguous_collection"
         target_ambiguous = target_collection.get("status") == "ambiguous_collection"
         if source_ambiguous or target_ambiguous:
