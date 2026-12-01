@@ -173,8 +173,11 @@ class ActionFirstBrowserTests(unittest.TestCase):
                             rows=tab.locator("#advisor-table tbody > tr:visible")
                             self.assertTrue(all(action in ("conflict","default_review") for action in
                                                 rows.evaluate_all("(rows)=>rows.map(r=>r.dataset.action)")))
+                    self.assertFalse(control.is_visible())
+                    tab.locator("#advisor-filter-toggle").click()
                     control.select_option("remove_override")
                     self.assertEqual(group.locator('[aria-pressed="true"]').count(),0)
+                    self.assertEqual(tab.locator("#advisor-filter-count").inner_text(),"1")
                     tab.locator("#clear").click()
                     self.assertEqual(control.input_value(),"opportunities")
                     self.assertEqual(group.locator('[data-advisor-category="opportunities"]').get_attribute("aria-pressed"),"true")
