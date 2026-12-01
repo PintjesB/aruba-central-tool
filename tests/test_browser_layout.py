@@ -416,6 +416,33 @@ class BrowserLayoutTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_server_filtered_grid_has_no_duplicate_search(self):
+        import csv
+        from playwright.sync_api import sync_playwright
+        content=table(("Profile","Device","Status","Action"),
+                      [tr("Profile "+str(i),"Switch "+str(i),"Observed","Review") for i in range(45)],
+                      search=True,local_search=False)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                tab=browser.new_page(accept_downloads=True)
+                tab.set_content(page("Server filtered grid",content))
+                grid=tab.locator("[data-paginated]")
+                self.assertEqual(grid.locator("[data-table-search]").count(),0)
+                self.assertEqual(grid.locator("[data-table-count]").inner_text(),"45 loaded records")
+                grid.locator("[data-next]").click()
+                self.assertEqual(grid.locator("tbody tr:visible").count(),15)
+                grid.locator('[data-sort-column="0"]').click()
+                self.assertEqual(grid.locator("tbody tr:visible").count(),30)
+                with tab.expect_download() as downloaded:
+                    grid.get_by_role("button",name="Export batch CSV").click()
+                with downloaded.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                    rows=list(csv.reader(stream))
+                self.assertEqual(len(rows),46)
+                self.assertEqual(rows[0],["Profile","Device","Status","Action"])
+            finally:
+                browser.close()
+
     def test_mobile_drawer_and_section_navigation(self):
         from playwright.sync_api import sync_playwright
         from aruba_central.workspace_ui import navigation, intro
