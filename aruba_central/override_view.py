@@ -3,7 +3,7 @@ from collections import Counter
 from .central_tool import canonical, profile_body, PERSONAS, vlan_comparison_evidence, comparison_fields, field_differences
 from .consolidation import scope_memberships, REUSABLE
 from .inheritance_review import nearest_fallback, unique_scope_views
-from .workspace_ui import e, page, intro, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label
+from .workspace_ui import e, page, intro, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty
 from .workspace_views import load, url, select, title_profile, vlan_explanation, operational_vlan_context, vlan_instance_context, scope_filter_form, device_options, module_options
 
 RESULTS = {
@@ -368,13 +368,13 @@ def overrides_view(workspace, query):
             ("protected", "protected"), ("global_unknown", "Global unavailable"),
             ("source_uncertain", "source conflict")) if counts[key]) + '</div>'
     diagnostics = workspace.vlan_summary(bundle)
-    report = '<details><summary>VLAN evidence collection results (entire snapshot)</summary>' + table(
+    report = '<h3>VLAN evidence collection results (entire snapshot)</h3>' + table(
         ("Source", "Read outcomes"), [tr(e(label), e(", ".join(f"{key}: {value}" for key, value in diagnostics[key].items()) or "No observations"))
          for key, label in (("individual_vlan_reads", "Individual VLAN API"), ("switch_cli", "Switch show vlan"),
                             ("monitoring", "Switch monitoring"), ("recovered_values", "Recovered field values"),
                             ("remaining_fields", "Unresolved field occurrences"))] +
         [tr(e(field), e(", ".join(f"{key}: {value}" for key, value in outcomes.items())))
-         for field, outcomes in sorted(diagnostics["feature_cli"].items())]) + '</details>'
+         for field, outcomes in sorted(diagnostics["feature_cli"].items())])
     params = {"snapshot": name, "persona": persona, "device": device, "module": module,
               "result": result, "readiness": readiness, "q": search}
     total = selected["total"]
