@@ -7,15 +7,14 @@ from .access_review_filters import review_filter_fields, matching_rows, result_c
 
 
 def routing_review_view(workspace, query):
-    loaded, empty = load(workspace, query, "Scopes", "scopes")
+    loaded, empty = load(workspace, query, "Scopes", "scopes", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Routing configuration review", "Inspect captured routed interfaces, VRFs and routing protocol profiles.", picker)
-    body += f'<p><a href="{url(root,"scopes",snapshot=name)}">Return to inventory</a></p>'
+    body = intro("Routing configuration review", "", picker)
     functions = {p: entry for p, entry in bundle["results"].items() if p in ROUTING_FUNCTIONS}
     if not functions:
-        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration")
+        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
     persona = query.get("persona") or sorted(functions)[0]
     if persona not in functions:
         raise ValueError("Unknown routing function")
@@ -26,24 +25,32 @@ def routing_review_view(workspace, query):
         (("device","Device",device,lambda entry:device_options(entry,"Select device")),),
         submit="Review routing",extra_fields=(("mode","Workspace","routing",[("routing","Routing configuration")]),
         ("module","Profile family",module,[("","All routing families")]+[(m,module_label(m)) for m in ROUTING_MODULES])) + review_filter_fields(query))
-    body += '<section>'+controls+'<details class="context-help"><summary>Configuration only; routing behavior unverified</summary><p>These are not routing table or adjacency observations. Review topology and unique addressing before consolidation.</p></details></section>'
-    if not device:
-        from .access_fleet_view import fleet_view
-        body += fleet_view(root,name,bundle,persona,"routing",module,query=query)
+    compare = not device and (query.get("routing_task") == "compare" or any(query.get(k) for k in ("fleet_module","fleet_identity","variant_a","variant_b")))
+    body += '<div data-no-section-index><nav class="assessment-nav" aria-label="Routing tasks">'
+    for label, params, active in (
+        ("Device configuration", {}, not compare),
+        ("Compare profiles", {"routing_task":"compare"}, compare)):
+        body += f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="routing",persona=persona,**params)}"'+(' aria-current="page"' if active else '')+'>'+label+'</a>'
+    body += '</nav>'
+    if compare:
         from .routing_fleet_review_view import routing_fleet_view
         body += routing_fleet_view(root,name,bundle,persona,query.get("fleet_module",""),query.get("fleet_identity",""),
                                    query.get("variant_a",""),query.get("variant_b",""),query.get("fleet_cohort",""))
-        return page("Scopes",body,workspace.nav(name), context_title="Routing configuration")
+        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+    body += controls
+    if not device:
+        from .access_fleet_view import fleet_view
+        body += fleet_view(root,name,bundle,persona,"routing",module,query=query)
+        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
     all_rows = rows
     rows = matching_rows(all_rows, query)
     counts = Counter(r["evidence"]["effective"]["state"] for r in rows)
     body += f'<p><a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=device)}">Review selected device</a></p>'
-    body += metrics([("Routing profile observations",len(rows),"Explicit captured identities"),
-                     ("Effective bodies",counts["observed"],"Non-conflicting collection bodies"),
-                     ("Different saved/effective bodies",sum(r["comparison"]=="different_body" for r in rows),"Literal comparisons"),
-                     ("Unqualified effective evidence",sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent")),"Missing or disputed observations")])
+    summary = [(len(rows),"profiles"),(sum(r["comparison"]=="different_body" for r in rows),"different bodies"),
+               (sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent")),"unqualified effective observations")]
+    body += '<div class="assignment-summary">' + " · ".join(f'<strong>{value}</strong> {label}' for index,(value,label) in enumerate(summary) if index==0 or value) + '</div>'
     coverage_html = '<section><h2>Routing collection coverage</h2><p>Candidate profile families are not a platform support claim.</p>'+table(
         ("Module","Saved collection","Effective collection","Count evidence"),[
             tr(e(module_label(row["module"])),e(pretty(row["views"]["local"]["state"])),e(pretty(row["views"]["effective"]["state"])),
@@ -53,7 +60,8 @@ def routing_review_view(workspace, query):
         return url(root,"scopes",snapshot=name,mode="routing",persona=persona,device=device,module=row["module"],identity=row["identity"],evidence_state=query.get("evidence_state",""),body_comparison=query.get("body_comparison",""),fleet_cohort=query.get("fleet_cohort",""))+"#routing-detail"
     vrf = result["vrf_review"]
     effective_refs = [r for r in vrf["references"] if r["view"] == "effective" and r["source"] == "collection_body"]
-    body += '<section><h2>VRF compatibility</h2><p>Explicit interface, service and role ACL references against the same device and view. A saved reference need not have a saved VRF definition. Effective absence is a captured discrepancy, not proof of forwarding failure. Omitted defaults are not inferred.</p>'
+    worklist_header = body
+    body = '<details class="assignment-support"><summary>Routing dependencies and collection evidence</summary><section><h2>VRF compatibility</h2><p>Explicit interface, service and role ACL references against the same device and view. A saved reference need not have a saved VRF definition. Effective absence is a captured discrepancy, not proof of forwarding failure. Omitted defaults are not inferred.</p>'
     body += metrics([("Effective reference observations",len(effective_refs),"Literal configured references"),
                      ("Effective VRF not observed",vrf["effective_counts"].get("effective_vrf_not_observed",0),"Count-confirmed definition absence"),
                      ("Unqualified references",sum(n for k,n in vrf["effective_counts"].items() if k not in ("same_view_definition_observed","effective_vrf_not_observed")),"Source or target unresolved")])
@@ -75,6 +83,8 @@ def routing_review_view(workspace, query):
                    e(r.get("policy_type") or "Unqualified")+'<small>'+e(r.get("association") or "Unqualified")+'</small>',
                    e(pretty(r["status"])),e(pretty(r["target_state"])))
                 for r in policies["references"]],search=True)+'</details></section>'
+    supporting = body + coverage_html + '</details>'
+    body = worklist_header
     body += result_count(all_rows, rows)
     body += '<section><h2>Routing profile evidence</h2><details class="context-help"><summary>Only explicit routed Ethernet/LAG settings</summary><p>Omitted defaults are not inferred.</p></details>'+table(
         ("Module","Identity","Saved","Effective","Comparison","VLAN associations","Review"),[
@@ -103,5 +113,5 @@ def routing_review_view(workspace, query):
             fleet_target = url(root,"scopes",snapshot=name,mode="routing",persona=persona,fleet_module=module,fleet_identity=identity,fleet_cohort=query.get("fleet_cohort",""))
             body += f'<p><a href="{fleet_target}#routing-fleet-comparison">Compare this profile across devices</a></p>'
         body += f'<p><a href="{url(root,"impact",snapshot=name,module=module,identity=identity,persona=persona,scope=device)}">Trace observed dependencies</a></p></section>'
-    body += coverage_html
-    return page("Scopes",body,workspace.nav(name), context_title="Routing configuration")
+    body += supporting
+    return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
