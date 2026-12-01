@@ -23,7 +23,7 @@ class AssessmentTests(unittest.TestCase):
             name = "config-audit-test.json"
             (Path(tmp) / name).write_text(json.dumps(fixture()))
             html = Workspace(tmp).assessment({"snapshot": name})
-            for label in ("Evidence to resolve", "Optimization opportunities", "Export private report JSON", "Open worklist"):
+            for label in ("Evidence to resolve", "Related optimization worklists", "Export private report JSON", "Open worklist"):
                 self.assertIn(label, html)
 
 
