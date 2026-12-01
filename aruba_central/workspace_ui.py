@@ -1248,7 +1248,7 @@ function initGrid(grid){
     check.type='checkbox';check.checked=!defaultHidden.has(column);check.dataset.columnVisibility=String(column);
     field.append(check,document.createTextNode(label));
     options.append(field);optional.push(check);
-    visibility(column,check.checked);
+    if(!check.checked)visibility(column,false);
     check.addEventListener('change',()=>visibility(column,check.checked));
    }
   }
