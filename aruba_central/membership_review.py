@@ -163,6 +163,49 @@ def membership_review(bundle):
             "complete": False, "safe_to_apply": False}
 
 
+def persona_mapping_observation(bundle, persona, sid, raw):
+    """Compare the exact captured device type/function with the documented mapping.
+
+    HPE documents device-type and supported-persona entries with a value,
+    label, name and sub-type. Only a literal value match is reported here.
+    Different inventory/mapping vocabularies, absent bodies and conflicts
+    remain unresolved. No hardware/firmware or deployment inference.
+    """
+    from .central_tool import canonical, profile_body
+    module = "device-persona-mapping"
+    dtype, function = raw.get("deviceType"), raw.get("deviceFunction")
+    if not all(isinstance(value, str) and value.strip() and value != "-"
+               for value in (dtype, function)):
+        return "inventory_selector_unqualified"
+    rows = (bundle.get("results", {}).get(persona, {}).get("modules", {})
+            .get(module, {}).get("scope_results", []))
+    matches = [row for row in rows if str(row.get("scope")) == sid]
+    if len(matches) != 1:
+        return "context_unavailable" if not matches else "ambiguous_context"
+    view = matches[0].get("effective_view") or {}
+    if view.get("status") != "list_parsed":
+        return "collection_unqualified"
+    body = (view.get("profiles") or {}).get(dtype)
+    if not isinstance(body, dict) or body.get("device-type") != dtype:
+        return "exact_device_type_not_observed"
+    entries = body.get("supported-persona")
+    if not isinstance(entries, list) or not all(
+            isinstance(entry, dict) and isinstance(entry.get("value"), str)
+            and entry["value"].strip() for entry in entries):
+        return "supported_persona_shape_unqualified"
+    values = [entry["value"] for entry in entries]
+    if len(values) != len(set(values)):
+        return "ambiguous_supported_persona_values"
+    keyed = ((bundle.get("keyed_profile_details") or {}).get("profiles", {})
+             .get(persona, {}).get(sid, {}).get(module, {}).get(dtype, {}).get("effective", {}))
+    if keyed.get("status") == "identity_observed":
+        individual = keyed.get("profile")
+        if not isinstance(individual, dict) or canonical(profile_body(individual)) != canonical(profile_body(body)):
+            return "collection_individual_conflict"
+        return "exact_function_keyed_body_agrees" if function in values else "function_not_listed_in_observed_body"
+    return "exact_function_collection_observed" if function in values else "function_not_listed_in_observed_body"
+
+
 def inventory_input_qualification(bundle):
     """Count exact inventory/scope associations and field coverage, not authority."""
     from .central_tool import NETWORK_PERSONAS, device_identity
@@ -171,6 +214,7 @@ def inventory_input_qualification(bundle):
     by_serial = Counter()
     fields = Counter()
     provisioning = Counter()
+    persona_mappings = Counter()
     contexts = defaultdict(list)
     for persona, entry in bundle.get("results", {}).items():
         for scope in entry.get("scopes", []):
@@ -186,7 +230,7 @@ def inventory_input_qualification(bundle):
         serial = health_serial(raw)
         if serial:
             by_serial[serial] += 1
-        for key in ("deviceFunction", "model", "firmwareVersion", "siteId", "deviceGroupId", "isProvisioned", "deployment"):
+        for key in ("deviceFunction", "deviceType", "model", "firmwareVersion", "siteId", "deviceGroupId", "isProvisioned", "deployment"):
             value = raw.get(key)
             if type(value) in (str, int, bool) and value != "" and value != "-":
                 fields[key] += 1
@@ -223,6 +267,7 @@ def inventory_input_qualification(bundle):
             states["metadata_conflict"] += 1
         else:
             states["exact_inventory_scope_identity"] += 1
+            persona_mappings[persona_mapping_observation(bundle, persona, sid, raw)] += 1
             # HPE PyCentral's Device.get_all_devices(...,
             # new_central_provisioned=True) selects literal "Yes".
             # Preserve the source contract, not inferred Classic authority.
@@ -247,6 +292,7 @@ def inventory_input_qualification(bundle):
             "captured_scope_ids_without_inventory": len(set(contexts) - set(by_scope)),
             "literal_field_observations": dict(fields),
             "exact_identity_provisioning_observations": dict(provisioning),
+            "exact_identity_persona_mapping_observations": dict(persona_mappings),
             "configuration_authority_verified": False, "authoritative_tenant_identity_verified": False,
             "complete": False, "safe_to_apply": False}
 
