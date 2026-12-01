@@ -15,16 +15,27 @@ def records(payload,expected):
 
 def lag_summary(lag_payload):
     lags=records(lag_payload,("lags","items","lag"))
-    lag={"state":"schema_unqualified","rows":[],"count_confirmed":False}
+    lag={"state":"schema_unqualified","rows":[],"count_confirmed":False,
+         "returned_count_state":"not_observed"}
     if lags is not None:
-        lag={"state":"observed_count_unqualified","rows":[{k:row[k] for k in FIELDS if k in row} for row in lags],"count_confirmed":False}
+        lag.update(state="observed_count_unqualified",
+                   rows=[{k:row[k] for k in FIELDS if k in row} for row in lags])
         names=[row.get("name") for row in lags]
-        unique=all(isinstance(n,str) and n for n in names) and len(names)==len(set(names))
-        total=lag_payload.get("total")
-        if not unique:lag["state"]="identity_unqualified"
-        elif total is not None:
-            if type(total) is int and total==len(lags):lag.update(state="observed",count_confirmed=True)
-            else:lag["state"]="count_conflict"
+        unique=all(isinstance(n,str) and n.strip() for n in names) and len(names)==len(set(names))
+        if "count" in lag_payload:
+            count=lag_payload["count"]
+            lag["returned_count_state"]=("matches_returned_rows" if type(count) is int and count==len(lags)
+                                         else "conflicting_or_invalid")
+        if not unique:
+            lag["state"]="identity_unqualified"
+        elif lag["returned_count_state"]=="conflicting_or_invalid":
+            lag["state"]="count_conflict"
+        elif "total" in lag_payload:
+            total=lag_payload["total"]
+            if type(total) is int and total==len(lags):
+                lag.update(state="observed",count_confirmed=True)
+            else:
+                lag["state"]="count_conflict"
     return lag
 
 def monitor_switch(client,metadata,*,max_pages=5):
