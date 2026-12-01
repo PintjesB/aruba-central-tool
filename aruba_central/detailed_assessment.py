@@ -557,12 +557,13 @@ def detailed_html(sections, captured_at, filenames):
 
 DETAIL_CSS = """
 .standalone-report main { max-width:1440px; }
-.detail-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
+.detail-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:10px; }
 .detail-index a { display:flex; align-items:center; gap:12px; text-decoration:none; color:#164e63; background:#edf5f9; padding:12px; border-radius:6px; border:1px solid #dce4ec; }
 .detail-index strong { font-size:22px; font-variant-numeric:tabular-nums; }
 .customer-report h2 small { font-size:13px; font-weight:normal; color:#475569; }
 .variant-card { border:1px solid #dce4ec; border-radius:8px; padding:16px; margin:14px 0; background:#f8fafc; }
-.variant-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.variant-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.variant-heading>div { min-width:0; overflow-wrap:anywhere; }
 .variant-heading h3 { font-size:19px; margin:3px 0; overflow-wrap:anywhere; }
 .variant-heading small { color:#475569; }
 .variant-count { color:#164e63; background:#e6f3f7; border-radius:5px; padding:6px 10px; white-space:nowrap; }
@@ -574,8 +575,8 @@ DETAIL_CSS = """
 .variant-member small { grid-column:2; color:#475569; }
 .variant-member span,.variant-diff small { color:#475569; }
 .variant-diff small { display:block; margin:3px 0; }
-.variant-values { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-.variant-values span { padding:5px; background:#fff3db; border-left:2px solid #b86b16; }
+.variant-values { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.variant-values span { min-width:0; overflow-wrap:anywhere; padding:5px; background:#fff3db; border-left:2px solid #b86b16; }
 .variant-values span+span { background:#e6f3f7; border-left-color:#167699; }
 .variant-omissions,.variant-evidence-only { margin:10px 0; }
 .variant-omissions summary,.variant-evidence-only summary { cursor:pointer; font-weight:600; color:#475569; padding:6px; }
