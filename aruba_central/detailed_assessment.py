@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from .workspace_ui import e
 from .customer_assessment import REPORT_CSS, PRINT_CSS
-from .central_tool import field_differences, canonical
+from .central_tool import field_differences, canonical, classify_vlan_difference
 from .private_xlsx import workbook
 from .dependency_evidence import reference_review
 
@@ -42,6 +42,10 @@ def path_label(path):
     return "/" + "/".join(str(p).replace("~", "~0").replace("/", "~1") for p in path)
 
 
+def sensitive_path(path):
+    return any(any(marker in str(part).casefold() for marker in ("password","secret","credential","token","private-key","passphrase","psk","community")) for part in path)
+
+
 def display_value(diff, side):
     if side + "_value" not in diff:
         return "Not returned"
@@ -49,7 +53,7 @@ def display_value(diff, side):
     if value is None:
         return "Null"
     path = diff["path"]
-    sensitive = any(any(marker in str(part).casefold() for marker in ("password","secret","credential","token","private-key","passphrase","psk","community")) for part in path)
+    sensitive = sensitive_path(path)
     if path and not sensitive and path[-1] in VALUE_FIELDS and type(value) in (str, int, bool, float):
         return literal(value)
     if isinstance(value, (list, dict)):
@@ -77,6 +81,44 @@ def expanded_differences(left, right, path=()):
                 yield from expanded_differences(left[key], right[key], (*path, key))
     else:
         yield from field_differences(left, right, path)
+
+
+def variant_evidence_rows(module, left, right):
+    """Preserve omissions as evidence; reveal safe nested scalar observations.
+
+    A documented default is a candidate, never a substitution into a body.
+    Keep missing empty containers, ordered arrays and sensitive subtrees intact.
+    """
+    def expand_missing(diff):
+        side = "reference" if diff["kind"] == "missing_local" else "local"
+        value = diff.get(side + "_value")
+        if (diff["kind"] in ("missing_local", "missing_reference")
+                and isinstance(value, dict) and value and not sensitive_path(diff["path"])):
+            for key, child in sorted(value.items()):
+                yield from expand_missing({"path": [*diff["path"], key],
+                                          "kind": diff["kind"], side + "_value": child})
+        else:
+            yield diff
+
+    for raw in expanded_differences(left, right):
+        for diff in expand_missing(raw):
+            kind = diff["kind"]
+            uncertain = kind in ("missing_local", "missing_reference", "null_vs_value")
+            if uncertain:
+                classification = "Field omitted; effective value unknown" if kind != "null_vs_value" else "Null versus value; semantics unverified"
+                if module == "layer2-vlan":
+                    hint = classify_vlan_difference(diff, left, right)
+                    classification = {
+                        "documented_default_candidate": "Documented default candidate; not verified",
+                        "verify_multicast_default": "Multicast state/default unverified",
+                        "verify_l3_state": "Verify observed L3 state",
+                        "unresolved_alias": "Voice VLAN alias unverified",
+                    }.get(hint, classification)
+            else:
+                classification = "Different returned types" if kind == "type_difference" else "Different returned values"
+            values = [display_value(diff, side) if side + "_value" in diff
+                      else "Omitted by API; unknown" for side in ("local", "reference")]
+            yield uncertain, [path_label(diff["path"]), kind, *values, classification]
 
 
 def row_id(prefix, *parts):
@@ -191,7 +233,7 @@ def detailed_sections(workspace, bundle):
     rules = workspace.policy_snapshot(bundle, "rules")
     assignments = workspace.assignment_snapshot(bundle)
     collisions = workspace.identity_snapshot(bundle)
-    vg, vm, vd, cg, cs, ld, ports, refs, contexts, ag, nc, pr = ([] for _ in range(12))
+    vg, vm, vd, cg, cs, ld, ports, refs, contexts, ag, nc, pr, ve = ([] for _ in range(13))
     for group in variants:
         gid = row_id("PV", group["persona"], group["module"], group["identity"])
         cross = group.get("comparison_kind") == "cross_function"
@@ -199,7 +241,7 @@ def detailed_sections(workspace, bundle):
                    len(group["variants"]), group["present_count"], len(group["absent"]), len(group["unknown"]),
                    len(group["individual_conflicts"]),
                    "Review function-specific applicability; do not merge across functions." if cross else
-                   "Confirm intended exceptions and inheritance before standardizing."])
+                   "Review explicit returned differences separately from missing or null field evidence."])
         for n, variant in enumerate(group["variants"], 1):
             for device in variant["devices"]:
                 vm.append([gid, n, device.get("persona", variant.get("persona", group["persona"])),
@@ -217,9 +259,9 @@ def detailed_sections(workspace, bundle):
         pairs = ([(c["left_variant"], c["right_variant"]) for c in group["comparisons"]] if cross else
                  [(1, n) for n in range(2, len(group["variants"]) + 1)])
         for left, right in pairs:
-            for diff in expanded_differences(group["variants"][left-1]["body"], group["variants"][right-1]["body"]):
-                vd.append([gid, left, right, path_label(diff["path"]), diff["kind"],
-                           display_value(diff, "local"), display_value(diff, "reference")])
+            for uncertain, evidence in variant_evidence_rows(group["module"],
+                    group["variants"][left-1]["body"], group["variants"][right-1]["body"]):
+                (ve if uncertain else vd).append([gid, left, right, *evidence])
     actions = {"remove_override": "Matching local overrides", "promote_local": "Repeated local profiles",
                "reuse_library": "Matching Library profiles"}
     for f in findings:
@@ -325,8 +367,10 @@ def detailed_sections(workspace, bundle):
          ["Group ID","Module","Profile","Function","Evidence","Variants","Observed device pairs","Count-confirmed absent","Unknown","Conflicts","Recommended review"], vg),
         ("Variant members", "Variant membership", "Join by group ID and variant number. Absence, unknown and conflicting observations are separate; ancestor rows show membership distribution, not deployment.",
          ["Group ID","Variant","Function","Scope kind","Scope ID","Scope or device","Evidence"], vm),
-        ("Variant differences", "Exact variant field differences", "Compared variants are identified by number. Arrays compare literal positions, not semantic rule matching. Values outside the reviewed scalar fields are omitted, not assumed equal.",
-         ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation"], vd),
+        ("Variant differences", "Explicit returned field differences", "Both variants returned non-null values. Differences are literal, not proof of different behavior. Arrays compare literal positions; sensitive values remain masked.",
+         ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation","Interpretation"], vd),
+        ("Variant field evidence", "Omitted or null variant fields", "These are evidence gaps, not confirmed configuration discrepancies. Documented VLAN defaults are candidates only; IGMP and MLD require independent state evidence. Nested object fields are shown when safe. No missing value is substituted.",
+         ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation","Interpretation"], ve),
         ("Consolidation", "Local profile consolidation", "Three existing optimization categories, one row per review proposal. Preview eligibility is not change approval.",
          ["Proposal ID","Opportunity","Function","Module","Profile","Local copies","Preview evidence","Blockers","Next steps"], cg),
         ("Source context", "Consolidation sources and visibility", "Join by proposal ID. Effective visibility is not proof of actual usage.",
