@@ -1,5 +1,7 @@
 # Roadmap acceptance register
 
+> **Historical acceptance record.** Owner decision, 2026-12-01: the [active product roadmap](ACTIVE_ROADMAP.md) supersedes this document for delivery priorities and routine progress reporting. Original criteria and evidence below are retained for traceability, not as active tasks. No production execution safety gate is relaxed.
+
 Reconciled 2026-12-01 against main and the recorded customer evidence. This register is a dependency view of the existing roadmap, **not a replacement for its acceptance criteria**. The original 162 milestones are retained. The register records the 30 open items individually, preserving their original text in the machine-readable companion. The nine gate groups deduplicate follow-up work, not acceptance. Closing a gate requires reviewing each linked item independently.
 
 ## Implementation versus full acceptance
