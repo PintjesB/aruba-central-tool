@@ -45,3 +45,32 @@ class SwitchOperationalTests(unittest.TestCase):
             self.assertFalse(report["count_confirmed"])
         self.assertFalse(lag_summary({**payload,"total":None})["count_confirmed"])
         self.assertEqual(lag_summary({"items":[{"name":" "}],"count":1,"total":1})["state"],"identity_unqualified")
+
+
+    def test_interface_pagination_recovers_short_page_only_with_explicit_total(self):
+        client=Mock()
+        client.get.side_effect=[
+            {"interfaces":[{"name":"1/1/1"}],"count":1,"total":2,"offset":0},
+            {"interfaces":[{"name":"1/1/2"}],"count":1,"total":2,"offset":1},
+            {"lags":[],"count":0}]
+        report=monitor_switch(client,{"serialNumber":"ABC"})
+        self.assertTrue(report["interfaces"]["count_confirmed"])
+        self.assertEqual(report["interfaces"]["pages"],2)
+        self.assertEqual(client.get.call_args_list[1].kwargs["offset"],1)
+        self.assertEqual(report["interfaces"]["returned_count_state"],"matches_returned_rows")
+        self.assertFalse(report["lags"]["count_confirmed"])
+        self.assertFalse(report["response_device_identity_verified"])
+
+    def test_interface_count_conflict_does_not_promote_or_merge_bad_page(self):
+        for changes in ({"count":True},{"count":0},{"offset":True},{"offset":2},{"total":None},{"total":3}):
+            client=Mock()
+            client.get.side_effect=[
+                {"interfaces":[{"name":"1/1/1"}],"total":2,"count":1,"offset":0},
+                {"interfaces":[{"name":"1/1/2"}],"total":2,"count":1,"offset":1,**changes},
+                {"lags":[]}]
+            report=monitor_switch(client,{"serialNumber":"ABC"})
+            self.assertEqual(report["interfaces"]["state"],"count_conflict")
+            self.assertFalse(report["interfaces"]["count_confirmed"])
+            self.assertEqual([r["name"] for r in report["interfaces"]["rows"]],["1/1/1"])
+        for budget in (False,0,21):
+            with self.assertRaises(ValueError):monitor_switch(Mock(),{"serialNumber":"ABC"},max_pages=budget)
