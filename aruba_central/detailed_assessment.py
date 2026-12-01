@@ -405,7 +405,9 @@ def detailed_sections(workspace, bundle):
             alternatives.append("NAC policy: " + enable_label(r.get("policy_enabled")))
             alternatives.append("NAC rule: " + (enable_label(r.get("rule_enabled"))
                 if r.get("rule_index") is not None else "Default enforcement"))
-            alternatives.append("Candidate attributes: " + ("Qualified" if r.get("enforcement_qualified") is True else "Unqualified"))
+            alternatives.append("Literal source attributes: " + ("Qualified" if r.get("nac_source_attributes_qualified") is True else "Unqualified"))
+            alternatives.append("Default enforcement profile: " + r.get("nac_default_profile_state", "unknown"))
+            alternatives.append("Combined candidate attributes: " + ("Qualified" if r.get("enforcement_qualified") is True else "Unqualified"))
             visibility = r.get("nac_target_visibility") or {}
             alternatives.append("Library target: " + visibility.get("library_status", "unverified"))
             states = visibility.get("device_states") or {}
