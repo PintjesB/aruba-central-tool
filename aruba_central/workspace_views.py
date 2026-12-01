@@ -2340,7 +2340,8 @@ def coverage_view(workspace, query):
                      ("Distinct Library collections", len(set(library.get("modules", {})) | set(additional)), "Structured and supplemental evidence deduplicated")])
     from .coverage_navigation import coverage_navigation, gap_summary, coverage_batch, COVERAGE_CSS
     transport = bundle.get("http_get_transport")
-    body += coverage_navigation(bundle, transport, additional)
+    header = body + '<details><summary>Coverage sections and API diagnostics</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
+    body = ""
     if isinstance(transport, dict):
         body += '<section id="coverage-performance"><h2>Collection request performance</h2>' + metrics([
             ("HTTP GET attempts", transport.get("http_get_attempts", "Unavailable"), "Includes retries"),
@@ -2416,7 +2417,8 @@ def coverage_view(workspace, query):
     reason_counts = Counter(g["reason"] for g in gaps)
     if reason and reason not in reason_counts:
         raise ValueError("Unknown collection gap reason")
-    body += '<section id="coverage-gaps"><h2>Collection gaps requiring review</h2><p>Failed requests, incomplete counts and unverified empty responses are not evidence of absent configuration. Counts below represent observations, not missing profiles. Reused identical responses are not counted twice.</p>'
+    supporting_evidence = body
+    body = '<section id="coverage-gaps"><h2>Collection gaps requiring review</h2><p>Counts describe failed, incomplete or unverified observations, not missing profiles. Identical reused responses count once.</p>'
     body += gap_summary(root, name, gaps, reason)
     selected_gaps = [g for g in gaps if not reason or g["reason"] == reason]
     gap_batch, gap_controls = coverage_batch(root, name, query, "gaps", selected_gaps,
@@ -2435,6 +2437,7 @@ def coverage_view(workspace, query):
                            str(g["observations"]), '<a href="' + link + '">Inspect evidence</a>'))
     body += f'<p class="filter-hint">{len(selected_gaps)} matching module/context/reason groups of {len(gaps)}.</p>' + gap_controls
     body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True) + '</section>'
+    body = header + body + supporting_evidence
     health = bundle.get("configuration_health")
     if health:
         from .coverage_evidence import health_records
