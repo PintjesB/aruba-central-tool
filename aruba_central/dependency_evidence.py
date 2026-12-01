@@ -96,6 +96,26 @@ def reference_review(row):
                     "Check intended VLAN set and applicable forwarding context; absence is not a broken reference.")
         return ("Target absent from qualified view", False,
                 "Verify target applicability and scope before treating this as a missing dependency.")
+    # HPE documents root access-vlan-id/name as gateway-only role fields.
+    # Limit the applicability assessment to observed effective device context;
+    # shared and ancestor profiles can have other consumers.
+    # https://developer.arubanetworks.com/new-central-config/reference/updaterolesrolebyid
+    if (state == "unresolved" and row.get("source_module") == "roles"
+            and row.get("target_module") == "layer2-vlan"
+            and tuple(row.get("path", ())) in (("access-vlan-id",), ("access-vlan-name",))
+            and row.get("source_view") == "effective" and row.get("source_scope_kind") == "device"
+            and row.get("persona") in ("CAMPUS_AP", "MICROBRANCH_AP", "ACCESS_SWITCH",
+                                       "AGG_SWITCH", "CORE_SWITCH")):
+        return ("Gateway-only field on non-gateway device", True,
+                "This field is documented for gateways. Do not treat it as a missing VLAN on this device; shared-profile consumers still require review.")
+    # A compact allowed set is a literal permission list, not a requirement
+    # that every member has a local VLAN definition. Preserve exact ranges
+    # and reverse dependencies, and do not infer availability or forwarding.
+    if (state == "unresolved" and semantics == "vlan_allowed_member"
+            and row.get("target_member_ranges") and row.get("target") is None
+            and row.get("target_evidence") in ("set_target_view_unqualified", "set_target_collection_incomplete")):
+        return ("Explicit allowed VLAN range; availability unknown", True,
+                "Review intended allowed range and actual trunk path; individual VLAN creation is not required merely because an ID is allowed.")
     contexts = positive_reference_contexts(row)
     if row.get("target_individual_status") == "identity_observed":
         return ("Exact individual target observed", True,
