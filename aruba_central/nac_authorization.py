@@ -70,12 +70,13 @@ def enforcement_attributes(profiles):
             gaps.append(f"Profile {i+1}: unsupported enforcement structure")
             continue
         # Retain valid RADIUS observations in captured response wrappers.
+        # profile-name is observed string metadata in the actual Central response.
         # Unknown sibling fields still block full enforcement qualification.
-        extras=set(profile)-{"radius-profile","profile-id","type"}
+        extras=set(profile)-{"radius-profile","profile-id","profile-name","type"}
         if extras:
             gaps.append(f"Profile {i+1}: unsupported enforcement wrapper fields")
         if any(k in profile and (not isinstance(profile[k],str) or not profile[k])
-               for k in ("profile-id","type")):
+               for k in ("profile-id","profile-name","type")):
             gaps.append(f"Profile {i+1}: invalid enforcement wrapper metadata")
         radius = profile["radius-profile"]
         if not isinstance(radius, dict) or set(radius) - {"defined-attr", "custom-attr"}:
