@@ -15,7 +15,9 @@ class LibraryUsagePresentationTests(unittest.TestCase):
             visibility_filter(usage, "unused")
         html = usage_summary("/test/", "capture.json", "roles", usage, "unknown_devices")
         self.assertIn("Visibility unverified (1)", html)
-        self.assertIn("visibility=unknown_devices", html)
+        self.assertEqual(html.count('<select name="visibility"'), 1)
+        self.assertIn('<option value="unknown_devices" selected>', html)
+        self.assertNotIn("visibility=unknown_devices", html)
         self.assertIn("Categories can overlap", html)
 
     def test_all_observed_states_link_to_exact_scope(self):
