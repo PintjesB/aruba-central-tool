@@ -72,7 +72,9 @@ def port_designer_view(workspace,query):
         if any(len(pair)!=2 or not all(pair) for pair in pairs):raise ValueError("Use scope ID:port per line")
         # The submitted review is a distinct task, not a second editor.
         params={"snapshot":name,"workflow":"port-designer","persona":persona,"ports":ports,"fields":fields}
-        if template.strip():
+        if saved:
+            params["template_id"]=saved
+        elif template.strip():
             params["template"]=template
         body=intro("Port template review" if template.strip() else "Port profile review",
                    "Review captured settings. No deployment is performed.",picker)
@@ -90,7 +92,8 @@ def port_designer_view(workspace,query):
             result=design_port_profile(bundle,persona,pairs,[v.strip() for v in fields.split(",") if v.strip()])
             body+='<div class="assignment-summary">'+f'<strong>{len(result["ports"])}</strong> selected ports · <strong>{len(result["candidate_fields"])}</strong> common fields</div>'
             body+='<section><h2>Proposed shared field candidates</h2>'+table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])
-            body+='<details><summary>Exact candidate values</summary>'+property_table(result["candidate_fields"])+'</details>'
+            if result["candidate_fields"]:
+                body+='<details><summary>Exact candidate values</summary>'+property_table(result["candidate_fields"])+'</details>'
             if result["candidate_fields"]:
                 from .local_port_templates import validate_template
                 try:validate_template({"schema":1,"kind":"literal_port_template","name":"Candidate","fields":result["candidate_fields"]})
@@ -100,11 +103,12 @@ def port_designer_view(workspace,query):
             body+='</section>'
             body+='<section><h2>Selected ports and retained fields</h2>'+table(("Device / port","Evidence","Retain locally"),[
                 tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(port_label(r))}</a>',e(pretty(r["state"])),('<details><summary>'+str(len(r["retained_fields"]))+' retained fields</summary>'+property_table(r["retained_fields"])+'</details>' if r["retained_fields"] else "None")) for r in result["ports"]],search=True)+'</section>'
-            body+='<details><summary>Candidate dependency review</summary>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in result["dependencies"]["counts"].items()])
             deps=result["dependencies"]
-            body+='<details><summary>Exact prerequisite observations</summary>'+table(("Context","Target","Field path","Evidence"),[
-                tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["target_module"]+" / "+(r["target"] or "Unresolved or set")),e("/".join(str(p) for p in r["path"])),e(pretty(r["status"]))) for r in deps["references"]],search=True)+'</details>'
             if deps["truncated"]:body+='<p class="note">Prerequisite evidence is truncated. Do not interpret missing rows as absence.</p>'
-            body+='</details>'+private_export("private-port-design",{"snapshot":name,"persona":persona,"design":result})
+            if deps["references"] or deps["counts"]:
+                body+='<details><summary>Exact prerequisite observations</summary>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in deps["counts"].items()])
+                body+=table(("Context","Target","Field path","Evidence"),[
+                    tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["target_module"]+" / "+(r["target"] or "Unresolved or set")),e("/".join(str(p) for p in r["path"])),e(pretty(r["status"]))) for r in deps["references"]],search=True)+'</details>'
+            body+=private_export("private-port-design",{"snapshot":name,"persona":persona,"design":result})
         body+='</div>'
     return page("Engineering review",body,workspace.nav(name),context_title="Port profile designer")
