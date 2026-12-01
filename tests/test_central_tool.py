@@ -2323,3 +2323,17 @@ class EmptyCollectionCountConsistencyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inventory(client,site_assignment="unknown")
         self.assertEqual(client.calls,[])
+
+
+    def test_inventory_exact_filter_escapes_literals_and_reuses_selector(self):
+        client=Fake([{"items":[{"id":"a"}],"total":2,"next":"page-2"},
+                     {"items":[{"id":"b"}],"total":2}])
+        self.assertEqual(len(inventory(client,require_total=True,match=("deviceGroupName","O'Brien"))),2)
+        self.assertEqual([params["filter"] for _,params in client.calls],
+                         ["deviceGroupName eq 'O''Brien'"]*2)
+        for match in (("other","value"),("deviceGroupName","x"*256),("deviceGroupName","x\\n".replace("\\n","\n"))):
+            client=Fake([])
+            with self.assertRaises(ValueError):inventory(client,match=match)
+            self.assertEqual(client.calls,[])
+        with self.assertRaises(ValueError):
+            offset_rows(Fake([{"items":[]}]),"/example",("items",),require_total=True)

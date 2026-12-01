@@ -330,6 +330,202 @@ def site_assignment_probe(client, previous, budget=100):
             "collection_parentage_verified": False, "complete": False, "safe_to_apply": False}
 
 
+def membership_qualification_probe(client, previous, budget=100):
+    """Qualify remaining R02 inventory relationships using documented GETs.
+
+    Reuse existing membership correlation, counted collections and exact
+    filter selectors. Report stable literal relationships, not exclusive
+    configuration authority, inherited configuration or hardware support.
+    """
+    from .targeted_device_review import ReadBudget
+    from .central_tool import canonical, scope_id
+    from .membership_review import membership_review, inventory_input_qualification
+    if type(budget) is not int or not 20 <= budget <= 200:
+        raise ValueError("Invalid membership qualification budget")
+    if client.base != previous.get("region"):
+        raise ValueError("Region mismatch")
+    reader = ReadBudget(client, budget)
+
+    fields = ("scopeId", "scopeID", "siteId", "deviceGroupId", "deviceGroupName",
+              "isProvisioned", "deviceFunction", "deviceType", "model", "firmwareVersion")
+    def index(devices):
+        by_serial, by_scope = {}, {}
+        for device in devices:
+            serial, sid = health_serial(device), scope_id(device)
+            if not serial or serial in by_serial or sid in by_scope:
+                raise ValueError("Inventory device identity unqualified")
+            by_serial[serial] = canonical({k: device[k] for k in fields if k in device})
+            by_scope[sid] = serial
+        return by_serial, by_scope
+
+    def scope_index(scopes):
+        result = {}
+        for scope in scopes:
+            sid = scope["id"]
+            if sid in result:
+                raise ValueError("Duplicate shared scope identity")
+            metadata = scope.get("metadata") or {}
+            result[sid] = canonical({"kind": scope["kind"], "name": scope.get("name"),
+                **{k: metadata[k] for k in ("id", "collectionId", "collectionName",
+                    "siteCount", "deviceCount") if k in metadata}})
+        return result
+
+    initial = inventory(reader, require_total=True)
+    before, by_scope = index(initial)
+    scopes = discover_shared_scopes(reader, require_total=True)
+    shared_before = scope_index(scopes)
+    current = {"region": client.base, "results": {"observed": {"scopes": scopes}},
+               "inventory": [{"inventory": row} for row in initial]}
+    continuity = snapshot_identity_checks(previous, current)
+    membership = membership_review(current)
+    by_serial = {health_serial(row): row for row in initial}
+    group_scopes = [s for s in scopes if s["kind"] == "group"]
+    names = Counter(s.get("name") for s in group_scopes if isinstance(s.get("name"), str))
+    def entity_key(value):
+        if type(value) in (str,int) and str(value).isascii() and str(value).isdigit():
+            return str(int(value))
+        return None
+    group_entities = Counter(entity_key((s.get("metadata") or {}).get("id")) for s in group_scopes)
+    group_outcomes = Counter()
+    group_members = set()
+    tested_members = set()
+    overlaps = set()
+    for row in membership["rows"]:
+        if row["kind"] != "group":
+            continue
+        scope = next(s for s in group_scopes if s["id"] == row["scope"])
+        name = scope.get("name")
+        entity = (scope.get("metadata") or {}).get("id")
+        expected = {by_scope[sid] for sid in row["observed_members"]}
+        group_members.update(expected)
+        if (not isinstance(name, str) or not name.strip() or names[name] != 1
+                or entity_key(entity) is None or group_entities[entity_key(entity)] != 1
+                or row["state"] == "scope_identity_conflict"):
+            group_outcomes["selector_unqualified"] += 1
+            continue
+        if any(entity_key(by_serial[serial].get("deviceGroupId")) != entity_key(entity)
+               or by_serial[serial].get("deviceGroupName") != name for serial in expected):
+            group_outcomes["inventory_group_fields_conflict"] += 1
+            continue
+        try:
+            filtered, _ = index(inventory(reader, require_total=True, match=("deviceGroupName", name)))
+        except APIError as exc:
+            if exc.status in (401, 429):
+                raise
+            group_outcomes["request_rejected"] += 1
+            continue
+        except (RuntimeError, OSError, ValueError):
+            if reader.exhausted:
+                raise
+            group_outcomes["response_unqualified"] += 1
+            continue
+        overlaps.update(tested_members & filtered.keys())
+        tested_members.update(filtered)
+        if (filtered.keys() != expected or any(before.get(k) != v for k,v in filtered.items())):
+            group_outcomes["filtered_membership_conflict"] += 1
+        elif row["reported"] != len(expected):
+            group_outcomes["reported_count_unqualified"] += 1
+        else:
+            group_outcomes["exact_counted_membership"] += 1
+
+    collections = [s for s in scopes if s["kind"] == "collection"]
+    sites = [s for s in scopes if s["kind"] == "site"]
+    collection_entities = defaultdict(list)
+    for scope in collections:
+        value = (scope.get("metadata") or {}).get("id")
+        if type(value) in (str,int) and str(value).isascii() and str(value).isdigit():
+            collection_entities[str(int(value))].append(scope)
+    parent_states = Counter()
+    observed_site_counts = Counter()
+    for site in sites:
+        metadata = site.get("metadata") or {}
+        value = metadata.get("collectionId")
+        if "collectionId" not in metadata:
+            parent_states["parent_field_missing"] += 1
+        elif value is None:
+            parent_states["explicit_null_parent"] += 1
+        elif type(value) not in (str,int) or not str(value).isascii() or not str(value).isdigit():
+            parent_states["invalid_parent"] += 1
+        else:
+            matches = collection_entities.get(str(int(value)), [])
+            if len(matches) != 1:
+                parent_states["unresolved_parent"] += 1
+            else:
+                parent_states["exact_parent_observed"] += 1
+                observed_site_counts[matches[0]["id"]] += 1
+    collection_counts = Counter()
+    for scope in collections:
+        count = (scope.get("metadata") or {}).get("siteCount")
+        if type(count) is not int or count < 0:
+            collection_counts["site_count_unavailable"] += 1
+        elif count != observed_site_counts[scope["id"]]:
+            collection_counts["site_count_conflict"] += 1
+        else:
+            collection_counts["site_count_matches"] += 1
+    collection_device_counts = Counter(row["state"] for row in membership["rows"]
+                                       if row["kind"] == "collection")
+
+    provisioning = Counter()
+    for row in initial:
+        value = row.get("isProvisioned")
+        key = ("new_central_provisioned_observed" if value == "Yes" else
+               "not_provisioned_reported" if value == "No" else
+               "missing" if "isProvisioned" not in row else
+               "null" if value is None else "unqualified_value")
+        provisioning[key] += 1
+    provision_filters = {}
+    for value, label in (("Yes", "provisioned"), ("No", "not_provisioned")):
+        expected = {serial for serial,row in by_serial.items() if row.get("isProvisioned") == value}
+        try:
+            filtered, _ = index(inventory(reader, require_total=True, match=("isProvisioned", value)))
+        except APIError as exc:
+            if exc.status in (401, 429):
+                raise
+            provision_filters[label] = {"state":"request_rejected","expected":len(expected)}
+            continue
+        except (RuntimeError,OSError,ValueError):
+            if reader.exhausted:
+                raise
+            provision_filters[label] = {"state":"response_unqualified","expected":len(expected)}
+            continue
+        provision_filters[label] = {"state":"exact_counted_membership" if
+            filtered.keys() == expected and all(before.get(k)==v for k,v in filtered.items())
+            else "filtered_membership_conflict", "expected":len(expected), "returned":len(filtered)}
+
+    after, _ = index(inventory(reader, require_total=True))
+    shared_after = scope_index(discover_shared_scopes(reader, require_total=True))
+    stable = before == after and shared_before == shared_after
+    old_platform = inventory_input_qualification(previous)
+    platform_fields = Counter()
+    for row in initial:
+        for key in ("deviceFunction","deviceType","model","firmwareVersion"):
+            if isinstance(row.get(key), str) and row[key].strip() not in ("","-"):
+                platform_fields[key] += 1
+    return {"schema":1,"kind":"anonymous_membership_qualification",
+            "inventory_rows":len(before),"common_saved_serials":continuity["common_serial_count"],
+            "inventory_and_scope_fields_stable":stable,
+            "device_groups":len(group_scopes),"group_outcomes":dict(group_outcomes),
+            "devices_with_observed_group":len(group_members),
+            "devices_without_observed_group":len(before)-len(group_members),
+            "filtered_group_overlap_devices":len(overlaps),
+            "all_group_memberships_reconciled":stable and not overlaps and
+                len(group_members)==len(before) and
+                bool(group_scopes) and group_outcomes["exact_counted_membership"]==len(group_scopes)
+                and tested_members==group_members,
+            "sites":len(sites),"site_collections":len(collections),
+            "site_parent_observations":dict(parent_states),
+            "collection_site_counts":dict(collection_counts),
+            "collection_device_counts":dict(collection_device_counts),
+            "provisioning_observations":dict(provisioning),
+            "provisioning_filters":provision_filters,
+            "platform_fields_observed":dict(platform_fields),
+            "saved_platform_identity_qualification":old_platform,
+            "logical_get_attempts":reader.attempted,"central_mutations":0,
+            "configuration_authority_verified":False,"platform_applicability_verified":False,
+            "authoritative_tenant_identity_verified":False,"collection_parentage_verified":False,
+            "complete":False,"safe_to_apply":False}
+
+
 def specialized_probe(client, previous):
     """Bound live verification of outstanding API contracts to observed scopes.
 
@@ -859,6 +1055,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--input-qualification", action="store_true", help="Saved input qualification and bounded new firmware read validation")
     modes.add_argument("--site-assignment", action="store_true", help="Reconcile documented assigned/unassigned inventory partitions against stable current inventory")
+    modes.add_argument("--membership-qualification", action="store_true", help="Qualify remaining group, collection and provisioning inventory evidence")
     modes.add_argument("--specialized", action="store_true", help="Bounded probe of management-server, custom-get-api, failed hierarchy scopes, assignment identities and portal assets")
     modes.add_argument("--nac-service", action="store_true", help="Bounded anonymous DPP and job list/detail qualification")
     modes.add_argument("--performance", action="store_true", help="Bounded selector and page-size qualification")
@@ -887,6 +1084,8 @@ def main():
             report = input_qualification_probe(client, previous)
         elif args.site_assignment:
             report = site_assignment_probe(client, previous)
+        elif args.membership_qualification:
+            report = membership_qualification_probe(client, previous)
         elif args.nac_service:
             from .nac_service_probe import nac_service_probe
             qualified_scopes(client, previous)

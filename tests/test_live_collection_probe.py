@@ -397,3 +397,64 @@ class InputQualificationProbeTests(unittest.TestCase):
         client.get.return_value={"items":[a]}
         with self.assertRaises(ValueError):site_assignment_probe(client,previous)
         self.assertEqual(client.get.call_count,1)
+
+
+    def test_remaining_membership_qualification_reconciles_counted_filters_and_parentage(self):
+        from aruba_central.live_collection_probe import membership_qualification_probe
+        a={"serialNumber":"PRIVATE-A","scopeId":"3","siteId":"20","deviceGroupId":60,
+           "deviceGroupName":"PRIVATE-GROUP","isProvisioned":"Yes","deviceFunction":"ACCESS_SWITCH",
+           "deviceType":"SWITCH","model":"PRIVATE-MODEL","firmwareVersion":"10.16.1000"}
+        z={"serialNumber":"PRIVATE-Z","scopeId":"4","siteId":"20","deviceGroupId":60,
+           "deviceGroupName":"PRIVATE-GROUP","isProvisioned":"No"}
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"site","metadata":{"id":20,"collectionId":40,"deviceCount":2}},
+                {"id":"5","kind":"collection","metadata":{"id":40,"siteCount":1,"deviceCount":2}},
+                {"id":"6","kind":"group","name":"PRIVATE-GROUP","metadata":{"id":60,"deviceCount":2}}]
+        previous={"region":"https://example","results":{"ACCESS_SWITCH":{"scopes":scopes}},
+                  "inventory":[{"inventory":a}]}
+        def page(rows):return {"items":rows,"total":len(rows),"count":len(rows)}
+        client=Mock(base=previous["region"])
+        client.get.side_effect=[page([a,z]),page([a,z]),page([a]),page([z]),page([a,z])]
+        with patch("aruba_central.live_collection_probe.discover_shared_scopes",return_value=scopes) as discovery:
+            report=membership_qualification_probe(client,previous)
+        self.assertEqual(discovery.call_count,2)
+        self.assertTrue(all(call.kwargs["require_total"] for call in discovery.call_args_list))
+        self.assertEqual(report["group_outcomes"],{"exact_counted_membership":1})
+        self.assertTrue(report["all_group_memberships_reconciled"])
+        self.assertEqual(report["devices_with_observed_group"],2)
+        self.assertEqual(report["site_parent_observations"],{"exact_parent_observed":1})
+        self.assertEqual(report["collection_site_counts"],{"site_count_matches":1})
+        self.assertEqual(report["collection_device_counts"],{"observed_count_matches":1})
+        self.assertEqual(report["provisioning_filters"]["provisioned"]["state"],"exact_counted_membership")
+        self.assertEqual(report["provisioning_filters"]["not_provisioned"]["returned"],1)
+        self.assertEqual(report["platform_fields_observed"]["model"],1)
+        self.assertEqual([call.kwargs.get("filter") for call in client.get.call_args_list],
+                         [None,"deviceGroupName eq 'PRIVATE-GROUP'","isProvisioned eq 'Yes'",
+                          "isProvisioned eq 'No'",None])
+        self.assertEqual(report["logical_get_attempts"],5)
+        for key in ("configuration_authority_verified","platform_applicability_verified",
+                    "authoritative_tenant_identity_verified","collection_parentage_verified","safe_to_apply"):
+            self.assertFalse(report[key])
+        self.assertNotIn("PRIVATE",json.dumps(report))
+        client.change.assert_not_called()
+
+    def test_remaining_membership_qualification_retains_mismatch_and_null_parent(self):
+        from aruba_central.live_collection_probe import membership_qualification_probe
+        a={"serialNumber":"EXAMPLE-A","scopeId":"3","siteId":"20","deviceGroupId":60,
+           "deviceGroupName":"EXAMPLE-GROUP","isProvisioned":"Yes"}
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"site","metadata":{"id":20,"collectionId":None}},
+                {"id":"6","kind":"group","name":"EXAMPLE-GROUP","metadata":{"id":60,"deviceCount":1}}]
+        previous={"region":"https://example","results":{"ACCESS_SWITCH":{"scopes":scopes}},
+                  "inventory":[{"inventory":a}]}
+        def page(rows):return {"items":rows,"total":len(rows)}
+        client=Mock(base=previous["region"])
+        client.get.side_effect=[page([a]),page([]),page([]),page([a]),page([{**a,"siteId":"21"}])]
+        with patch("aruba_central.live_collection_probe.discover_shared_scopes",return_value=scopes):
+            report=membership_qualification_probe(client,previous)
+        self.assertEqual(report["group_outcomes"],{"filtered_membership_conflict":1})
+        self.assertFalse(report["all_group_memberships_reconciled"])
+        self.assertFalse(report["inventory_and_scope_fields_stable"])
+        self.assertEqual(report["site_parent_observations"],{"explicit_null_parent":1})
+        self.assertEqual(report["site_collections"],0)
+        self.assertEqual(report["provisioning_filters"]["provisioned"]["state"],"filtered_membership_conflict")
+        self.assertEqual(report["provisioning_filters"]["not_provisioned"]["state"],"filtered_membership_conflict")
+        self.assertFalse(report["collection_parentage_verified"])

@@ -532,7 +532,7 @@ def inventory_page_total(payload, batch, previous):
     return total
 
 
-def offset_rows(client, path, keys, *, page_size=100, **params):
+def offset_rows(client, path, keys, *, page_size=100, require_total=False, **params):
     result, seen = [], set()
     offset, total = 0, None
     for _ in range(10000):
@@ -553,14 +553,25 @@ def offset_rows(client, path, keys, *, page_size=100, **params):
         if total is not None and (offset > total or (not batch and offset != total)):
             raise ValueError("Pagination total mismatch")
         if not batch or offset == total:
+            if require_total and total is None:
+                raise ValueError("Scope collection total unavailable")
             return result
     raise ValueError("Pagination safety limit reached")
 
 
-def inventory(client, *, site_assignment=None, require_total=False):
+def inventory(client, *, site_assignment=None, require_total=False, match=None):
     if site_assignment is not None and site_assignment not in ("ASSIGNED", "UNASSIGNED"):
         raise ValueError("Invalid documented site assignment selector")
     params = {} if site_assignment is None else {"site-assigned": site_assignment}
+    if match is not None:
+        field, value = match
+        if (field not in ("deviceGroupName", "isProvisioned") or not isinstance(value, str)
+                or not value.strip() or any(ord(c)<32 or ord(c)==127 for c in value)):
+            raise ValueError("Invalid inventory filter selector")
+        expression = field + " eq '" + value.replace("'", "''") + "'"
+        if len(expression) > 256:
+            raise ValueError("Inventory filter exceeds documented limit")
+        params["filter"] = expression
     result, cursors, records, cursor, total = [], set(), set(), None, None
     for _ in range(10000):
         payload = client.get(INVENTORY, limit=100, **params, **({"next": cursor} if cursor else {}))
@@ -710,7 +721,7 @@ def check_empty_local(annotated):
     return "unverified_annotations" if uncertain else "consistent_with_effective_annotations"
 
 
-def discover_shared_scopes(client):
+def discover_shared_scopes(client, *, require_total=False):
     """Read tenant-wide scopes once; these endpoints have no persona selector."""
     global_row = client.get(CONFIG + "/global")
     scopes = [{"id": scope_id(global_row), "kind": "global", "name": "Global"}]
@@ -719,7 +730,8 @@ def discover_shared_scopes(client):
         ("site", "sites", ("items", "sites")),
         ("group", "device-groups", ("items", "deviceGroups", "device-groups")),
     ):
-        for row in offset_rows(client, CONFIG + "/" + path, keys):
+        for row in offset_rows(client, CONFIG + "/" + path, keys,
+                               **({"require_total": True} if require_total else {})):
             scopes.append({"id": scope_id(row), "kind": kind, "name": row.get("scopeName", ""),
                            "metadata": row})
     return scopes
