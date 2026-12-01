@@ -7,19 +7,19 @@ Reconciled 2026-12-01 against main and the recorded customer evidence. This regi
 | Measure | Count |
 |---|---:|
 | Original accepted | 132 / 162 |
-| Open: delivered in current supported scope | 2 |
-| Open: partial | 19 |
+| Open: delivered in current supported scope | 3 |
+| Open: partial | 18 |
 | Open: external qualification only | 9 |
 | Distinct shared gate groups | 9 |
 
-Do not add the two implementation-delivered items to the accepted count. They still require the stated qualification. Partial does not imply a known percentage of completion. External does not establish that all desired software exists. No production authorization follows from this register.
+Do not add the three implementation-delivered items to the accepted count. They still require the stated qualification. Partial does not imply a known percentage of completion. External does not establish that all desired software exists. No production authorization follows from this register.
 
 ## Shared qualification gates
 
 | Gate | State | Next evidence | Linked original items |
 |---|---|---|---|
 | G01 Collection envelopes, keyed bodies and counts | needs_authoritative_evidence | December 1: alternate roles/AAA GETs still empty without counts; 85 Library collections lack counts; two partial system-info reads. Require changed selectors or documented count contracts. | R01, R04, R05, R07, R09, R24, R29, R30 |
-| G02 Tenant and membership authority | needs_authoritative_evidence | Site-assignment partition qualified (#920, 61/61 assigned and exact site matches). Collection parentage, group hierarchy and configuration authority remain open. Central-native tenant identity unavailable; external integration excluded. | R02, R05, R18 |
+| G02 Tenant and membership authority | needs_authoritative_evidence | Site assignment, group membership and provisioning qualified for all 61 observed devices (#920, #922). Positive collection parentage, configuration authority and platform applicability remain unqualified. Central-native tenant identity unavailable; external integration excluded. | R02, R05, R18 |
 | G03 Inheritance, defaults, references and applicability | needs_authoritative_evidence | December 1: 14 reference observations in 10 investigation groups remain on the same saved capture after #882–#885, down from 2,709. Six role VLAN names, one policy role and seven conditional NAC observations remain. Require actual source intent, applicable forwarding context and authoritative semantics. Do not repeat unchanged selectors or infer absence/non-use. | R03, R04, R09, R10, R13, R17, R19, R22, R26, R27 |
 | G04 Refreshed vendor catalog | blocked_vendor | New complete public sanitized catalog; compare against pinned revision and qualify useful candidates. | R07, R08, R09 |
 | G05 VLAN IGMP/MLD | blocked_access_or_contract | IGMP stream HTTP 403; Foundation switches, no documented MLD field. Revisit only when entitlement or source changes. | R06 |
@@ -33,7 +33,7 @@ Do not add the two implementation-delivered items to the accepted count. They st
 | ID | Original scope (short label) | Implementation | Delivered evidence | Remaining acceptance | Gates |
 |---|---|---|---|---|---|
 | R01 | Collection views | partial | Named adapter matrix, count/pagination guards (#814, #820, #824, #849) | Qualify each remaining view with authoritative counts, completeness and supported selectors. | G01 |
-| R02 | Membership and platform authority | partial | 61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850); live site-assignment reconciliation (#920) | Qualify collection parentage/absence, group hierarchy, New/Classic authority and supported function/model/firmware. Nonempty unassigned population not observed. | G02 |
+| R02 | Membership and platform authority | delivered | 61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850); live site-assignment reconciliation (#920); all four device groups and both provisioning partitions reconcile (#922); offline persona mapping analysis (#923) | Positive collection parentage, authoritative configuration authority and platform applicability; actual offline mapping outcomes not yet supplied. No unchanged live probe repeat. | G02 |
 | R03 | Inheritance and replacement | partial | Existing precedence and prospective comparisons (#838, #847) | Qualify remaining module cardinality, all scope levels and Library restoration with authoritative behavior evidence. | G03, G06 |
 | R04 | Module contracts | partial | 86 named adapters; 13,279 matching identities; module contract/reference register (#842, #845); same-capture reference qualification: 14 observations in 10 groups (#866–#885) | Qualify schemas, defaults, applicability, cardinality and reference completeness for every supported module. | G01, G03, G07 |
 | R05 | Snapshot continuity | delivered | Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849); #920 live 61/61 saved serial overlap and stable current identity/site fields | Central-only continuity and scope/assignment completeness; explicitly disclose unavailable authoritative tenant identity. | G02, G01 |
@@ -105,6 +105,12 @@ These are source-backed qualification directions, not live acceptance or new ada
 December 1 live site-assignment qualification (#920): 61 counted inventory records, 61 assigned and zero unassigned; exact observed site match for all 61; zero overlap, missing/extra records or partition metadata conflicts; before/after inventory identity and site fields stable, 61 common saved serials; 8 logical GETs, zero mutations. Tested assigned population and empty unassigned partition reconcile. No nonempty unassigned population was observed.
 
 This qualifies the observed site-assignment contract, not every possible tenant population, group/collection parentage, configuration authority, authoritative tenant identity or inheritance. Retain the original R02 and R05 acceptance requirements; no new milestone is closed. No unchanged probe repeat is required.
+
+## Combined live membership qualification (December 1)
+
+December 1 combined live qualification (#922): 61/61 unique devices, four of four device groups independently reconciled against counted filtered inventory, all 61 devices assigned to an observed group, zero overlaps, stable inventory and shared scope fields, 61 common saved serials. One site with explicit null parent and zero enumerated site collections. Provisioned filter returned all 61 devices; not-provisioned filter returned zero, matching captured literal values. Device function, type, model and firmware fields present for all 61. Saved exact inventory/scope identities 61/61. Sixteen logical GETs, zero mutations. #923 adds offline exact device-type/function comparison with captured persona mappings; the submitted report predates that merge and contains no mapping result.
+
+The supported observed membership retrieval and reconciliation work is delivered. R02 remains open against the original full acceptance criteria. Report unknown or unsupported authority/applicability rather than extending beyond Central. No new milestone accepted or unchanged live probe required.
 
 ## Closure order
 
