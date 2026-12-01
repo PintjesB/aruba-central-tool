@@ -181,11 +181,11 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
         if filtered["count_confirmed"] and exact:
             if baseline_count_qualified and baseline_agrees and (summary_ports is None or summary_agrees):
                 state="counted_filter_reconciled"
-            elif expected is None and summary_agrees:
+            elif not baseline_positive and expected is None and summary_agrees:
                 state="counted_summary_filter_reconciled"
         if (state=="filter_unqualified_or_conflicting" and exact and summary_agrees
                 and (filtered["count_confirmed"] or filtered.get("terminal_count_reconciled",False))
-                and (expected is None or baseline_agrees)
+                and ((not baseline_positive and expected is None) or baseline_agrees)
                 and (filtered.get("terminal_count_reconciled",False)
                      or interfaces.get("terminal_count_reconciled",False))):
             state="observed_port_sets_agree_offset_unqualified"

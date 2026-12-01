@@ -173,3 +173,17 @@ class OperationalGapQualificationTests(unittest.TestCase):
             if not rows:
                 self.assertFalse(report["observations"][0]["filtered_labels_match"])
 
+    def test_summary_filter_agreement_cannot_hide_conflicting_positive_baseline(self):
+        from aruba_central.operational_gap_qualification import lag_membership_corroboration
+        for offset in (0,None):
+            for filtered_offset in (0,None):
+                client=Mock()
+                client.get.side_effect=[
+                    {"items":[{"name":"p","lag":"another","serialNumber":"S"}],"count":1,"total":1,"offset":offset},
+                    {"items":[{"name":"l","ports":["p"],"count":1}],"count":1},
+                    {"items":[{"name":"p","lag":"l","serialNumber":"S"}],"count":1,"total":1,"offset":filtered_offset}]
+                report=lag_membership_corroboration(client,{"serialNumber":"S"})
+                self.assertEqual(report["state"],"sampled_filters_incomplete_or_unqualified")
+                self.assertTrue(report["observations"][0]["exact_summary_port_set_match"])
+                self.assertFalse(report["observations"][0]["exact_interface_identity_set_match"])
+
