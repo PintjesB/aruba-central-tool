@@ -119,3 +119,18 @@ class AuditCollectionTests(unittest.TestCase):
         self.assertIsNone(result["after_selected"])
         self.assertIsNone(result["after_device_evidence"])
         self.assertEqual(result["transitions"],{"comparison_unqualified":1})
+
+
+    def test_reusable_rule_validation_rejects_credential_fields_and_expected_objects(self):
+        from aruba_central.local_audit_collections import save_collection
+        import tempfile
+        for changes in ({"field":"auth/client-secret"},
+                        {"field":"nested/0/private-key","operator":"present","expected":None},
+                        {"expected":{"nested":[{"shared-secret":"synthetic"}]}},
+                        {"operator":"one_of","expected":[{"token":"synthetic"}]}):
+            doc=deepcopy(EXAMPLE)
+            doc["rules"][0].update(changes)
+            with self.assertRaises(ValueError):validate_collection(doc)
+            with tempfile.TemporaryDirectory() as d:
+                with self.assertRaises(ValueError):save_collection(d,doc)
+        self.assertIs(validate_collection(EXAMPLE),EXAMPLE)
