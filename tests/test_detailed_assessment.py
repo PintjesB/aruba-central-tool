@@ -139,3 +139,32 @@ class ReferenceReviewTests(unittest.TestCase):
                         {"source_collection_ambiguous": True},
                         {"source_module": "roles"}):
             self.assertEqual(reference_review({**row, **changes})[:2], ("Conflicting evidence", False))
+
+
+    def test_gateway_only_role_fields_are_contextual_on_effective_non_gateway_devices(self):
+        row = {"status": "unresolved", "source_module": "roles", "target_module": "layer2-vlan",
+               "target": None, "path": ["access-vlan-name"], "persona": "CAMPUS_AP",
+               "source_view": "effective", "source_scope_kind": "device"}
+        expected = ("Gateway-only field on non-gateway device", True)
+        self.assertEqual(reference_review(row)[:2], expected)
+        self.assertEqual(reference_review({**row, "path": ["access-vlan-id"], "target": "20"})[:2], expected)
+        for changes in ({"persona": "Library"}, {"persona": "BRANCH_GW"},
+                        {"source_view": "saved"}, {"source_scope_kind": "site"},
+                        {"path": ["vlan-parameters", "access-vlan-name"]},
+                        {"status": "conflicting_observation"}, {"status": "not_observed"}):
+            self.assertFalse(reference_review({**row, **changes})[1])
+
+    def test_allowed_member_ranges_do_not_imply_all_vlans_must_exist(self):
+        row = {"status": "unresolved", "source_module": "ap-port-profiles",
+               "target_module": "layer2-vlan", "target": None,
+               "path": ["switchport", "trunk-vlan-ranges"],
+               "target_member_ranges": [[1, 19], [21, 4094]],
+               "target_evidence": "set_target_view_unqualified"}
+        before = json.dumps(row, sort_keys=True)
+        self.assertEqual(reference_review(row)[:2], ("Explicit allowed VLAN range; availability unknown", True))
+        self.assertEqual(json.dumps(row, sort_keys=True), before)
+        for changes in ({"source_module": "wlan-ssids", "path": ["vlan-id-range"]},
+                        {"status": "not_observed"}, {"target_member_ranges": []},
+                        {"target_evidence": "identity_unqualified"},
+                        {"status": "conflicting_observation"}):
+            self.assertFalse(reference_review({**row, **changes})[1])
