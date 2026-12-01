@@ -44,8 +44,12 @@ class ReviewWorkflowIntegrationTests(unittest.TestCase):
                         choices = tab.locator("#bulk-review-table [data-bulk-key]:visible")
                         self.assertGreaterEqual(choices.count(), 2)
                         keys = [choices.nth(i).get_attribute("data-bulk-key") for i in range(2)]
+                        self.assertFalse(tab.locator("#bulk-review-form").is_visible())
+                        self.assertFalse(tab.locator("#bulk-clear").is_visible())
                         choices.nth(0).check()
                         choices.nth(1).check()
+                        self.assertTrue(tab.locator("#bulk-review-form").is_visible())
+                        self.assertTrue(tab.locator("#bulk-clear").is_visible())
                         self.assertIn("2 selected", tab.locator("#bulk-selection").inner_text())
                         submit = tab.locator("#bulk-review-submit")
                         self.assertTrue(submit.is_disabled())
