@@ -385,9 +385,13 @@ def qualify_reference_edges(bundle, references, effective):
                 profile = (source_collection.get("profiles", {}).get(ref["source"])
                            if source_collection.get("status") == "list_parsed" else None)
             port = profile.get("switchport") if isinstance(profile, dict) else None
-            if (isinstance(port, dict) and port.get("interface-mode") in ("ACCESS", "TRUNK")
-                    and parse_reference_ids(port.get(ref["path"][-1])) == {ref["target"]}):
-                ref["ap_port_interface_mode"] = port["interface-mode"]
+            if isinstance(port, dict) and parse_reference_ids(port.get(ref["path"][-1])) == {ref["target"]}:
+                if port.get("interface-mode") in ("ACCESS", "TRUNK"):
+                    ref["ap_port_interface_mode"] = port["interface-mode"]
+                if type(profile.get("enable")) is bool:
+                    ref["ap_port_enable"] = profile["enable"]
+                if profile.get("forward-mode") in ("BRIDGE", "L2", "L3", "MIXED"):
+                    ref["ap_port_forward_mode"] = profile["forward-mode"]
         source_ambiguous = source_collection.get("status") == "ambiguous_collection"
         target_ambiguous = target_collection.get("status") == "ambiguous_collection"
         if source_ambiguous or target_ambiguous:
