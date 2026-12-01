@@ -395,6 +395,10 @@ def detailed_sections(workspace, bundle):
             alternatives.append(" / ".join(str(o.get(k, "")) for k in ("context", "persona", "scope", "profile", "status")))
         for o in name_review.get("operational_name_observations", []):
             alternatives.append(" / ".join(str(o.get(k, "")) for k in ("context", "persona", "scope", "vlan_id", "status")))
+        if name_review.get("gateway_vlan_selector") is not None:
+            alternatives.append("Gateway VLAN selector / " + name_review["gateway_vlan_selector"])
+        if name_review.get("gateway_access_vlan_id") is not None:
+            alternatives.append("Explicit gateway access VLAN ID / " + name_review["gateway_access_vlan_id"])
         if name_review.get("numeric_access_vlan") is not None:
             alternatives.append("Explicit sibling access VLAN ID / " + name_review["numeric_access_vlan"])
         for o in r.get("default_gateway_role_context", []):
