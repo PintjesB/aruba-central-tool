@@ -2297,3 +2297,14 @@ class EmptyCollectionCountConsistencyTests(unittest.TestCase):
             inventory(Fake([{"items": [{"id": str(i)} for i in range(101)], "total": 101}]))
         with self.assertRaises(ValueError):
             offset_rows(Fake([{"items": [{"id": "1"}, {"id": "2"}], "total": 2}]), "/example", ("items",), page_size=1)
+
+
+    def test_scope_identity_requires_agreeing_ascii_aliases(self):
+        from aruba_central.central_tool import scope_id
+        for row in ({"scopeId":123},{"scopeID":"123"},{"scopeId":123,"scopeID":"123"}):
+            self.assertEqual(scope_id(row),"123")
+        for row in ({},{"scopeId":True},{"scopeId":"１２３"},{"scopeId":"²"},
+                    {"scopeId":123,"scopeID":124},{"scopeId":123,"scopeID":None},
+                    {"scopeId":123,"scopeID":True},[],None):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                scope_id(row)
