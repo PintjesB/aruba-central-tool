@@ -26,6 +26,7 @@ FIELDS = {
     ("vlan-parameters", "access-vlan"): "role_access_vlan",
     ("access-vlan-name",): "gateway_access_vlan_name",
     ("vlan-parameters", "access-vlan-name"): "nested_access_vlan_name",
+    ("vlan-parameters", "wired-access-vlan-name"): "wired_access_vlan_name",
 }
 MODULES = {"layer2-vlan", "roles"}
 AP_PERSONAS = {"CAMPUS_AP", "MICROBRANCH_AP"}
@@ -135,7 +136,7 @@ def residual_candidate_summary(references, membership):
             continue
         field = field_category(row)
         review = row.get("role_vlan_name_review") or {}
-        if field in ("gateway_access_vlan_name", "nested_access_vlan_name"):
+        if field in ("gateway_access_vlan_name", "nested_access_vlan_name", "wired_access_vlan_name"):
             counts = names[field]
             counts["observations"] += 1
             counts["named_vlan_candidate"] += any(o.get("status") == "identity_observed"
@@ -145,6 +146,7 @@ def residual_candidate_summary(references, membership):
             counts["operational_name_candidate"] += any(o.get("status") == "identity_observed"
                 for o in review.get("operational_name_observations", []))
             counts["numeric_access_vlan_sibling"] += review.get("numeric_access_vlan") is not None
+            counts["numeric_wired_access_vlan_sibling"] += review.get("numeric_wired_access_vlan") is not None
             counts["gateway_id_selector"] += review.get("gateway_vlan_selector") == "VLAN_ID"
             counts["gateway_name_selector"] += review.get("gateway_vlan_selector") == "VLAN_NAME"
             counts["gateway_numeric_id_sibling"] += review.get("gateway_access_vlan_id") is not None
