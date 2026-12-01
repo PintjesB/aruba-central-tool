@@ -28,13 +28,14 @@ def usage_summary(root, snapshot, module, usage, selected):
     labels = [("all", "All profiles")] + list(STATES) + [("individual_conflicts", "Contradictory individual evidence")]
     if module == "layer2-vlan":
         labels.append(("empty_port_review", "Empty reported ports; review usage"))
-    links = []
-    for key, label in labels:
-        count = len(visibility_filter(usage, key))
-        href = url(root, "library", snapshot=snapshot, module=module, visibility=key)
-        links.append(f'<a class="button" href="{href}"' + (' aria-current="true"' if selected == key else "")
-                     + f'>{e(label)} ({count})</a>')
-    return '<section><h2>Profile visibility filters</h2><p>Counts are profiles with at least one observation of the selected type. Categories can overlap; none establishes whether a profile is unused.</p><div class="filter-bar">' + " ".join(links) + '</div></section>'
+    from .workspace_views import select
+    choices = [(key, f"{label} ({len(visibility_filter(usage, key))})") for key, label in labels]
+    return (f'<section class="filter-section"><form class="filter-bar" method="get" action="{e(root+"library")}">'
+            f'<input type="hidden" name="snapshot" value="{e(snapshot)}"><input type="hidden" name="module" value="{e(module)}">'
+            + select("visibility", choices, selected, "Profile visibility")
+            + '<button type="submit">Filter profiles</button></form>'
+            '<details class="context-help"><summary>About visibility counts</summary><p>Counts are profiles with at least one observation of the selected type. Categories can overlap; none establishes whether a profile is unused.</p></details></section>')
+
 
 
 def device_visibility(usage, *, root=None, snapshot=None, module=None):
