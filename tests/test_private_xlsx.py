@@ -121,3 +121,26 @@ class PrivateXlsxTests(unittest.TestCase):
             self.assertIn("historical observed scope-only denominator",z.read("xl/worksheets/sheet4.xml").decode())
             self.assertIn("Unqualified empty",z.read("xl/worksheets/sheet5.xml").decode())
             self.assertNotIn("Switch A",str([z.read(n) for n in z.namelist()]))
+
+
+    def test_customer_workbook_visual_roles_wrapped_notes_and_native_data_bars(self):
+        from aruba_central.private_xlsx import customer_assessment_xlsx
+        from aruba_central.assessment_review import assessment
+        bundle=fixture()
+        ns={"s":NS}
+        with zipfile.ZipFile(io.BytesIO(customer_assessment_xlsx(assessment(bundle),bundle=bundle))) as z:
+            styles=ET.fromstring(z.read("xl/styles.xml"))
+            self.assertEqual(styles.find("s:cellXfs",ns).get("count"),"11")
+            for filename in z.namelist():ET.fromstring(z.read(filename))
+            overview=ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+            self.assertEqual(overview.find("s:sheetViews/s:sheetView",ns).get("showGridLines"),"0")
+            self.assertIn("Named count-confirmed share",z.read("xl/worksheets/sheet1.xml").decode())
+            for i,label in ((2,"Recommended action"),(3,"Required review")):
+                sheet=ET.fromstring(z.read(f"xl/worksheets/sheet{i}.xml"))
+                self.assertIsNotNone(sheet.find("s:conditionalFormatting/s:cfRule/s:dataBar",ns))
+                self.assertIn(label,z.read(f"xl/worksheets/sheet{i}.xml").decode())
+            module=ET.fromstring(z.read("xl/worksheets/sheet5.xml"))
+            self.assertEqual(module.find("s:sheetViews/s:sheetView/s:pane",ns).get("topLeftCell"),"A3")
+            self.assertTrue(all(cf.get("sqref").split(":")[0].endswith("3") for cf in module.findall("s:conditionalFormatting",ns)))
+            self.assertEqual(len(module.findall("s:conditionalFormatting",ns)),7)
+            self.assertNotIn("Switch A",str([z.read(n) for n in z.namelist()]))

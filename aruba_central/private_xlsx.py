@@ -17,33 +17,49 @@ def column(n):
         n,r=divmod(n-1,26);result=chr(65+r)+result
     return result
 
-def workbook_styles():
+def workbook_styles(*, customer=False):
     styles=Element("styleSheet",xmlns=NS)
-    fonts=SubElement(styles,"fonts",count="2")
+    fonts=SubElement(styles,"fonts",count="5" if customer else "2")
     for header in (False,True):
         font=SubElement(fonts,"font")
         if header:SubElement(font,"b")
         SubElement(font,"sz",val="11")
         SubElement(font,"color",rgb="FFFFFFFF" if header else "FF172334")
         SubElement(font,"name",val="Calibri")
-    fills=SubElement(styles,"fills",count="3")
+    if customer:
+        for size,color in (("11","FF172334"),("11","FF164E63"),("11","FF92400E")):
+            font=SubElement(fonts,"font")
+            SubElement(font,"b");SubElement(font,"sz",val=size)
+            SubElement(font,"color",rgb=color);SubElement(font,"name",val="Calibri")
+    fills=SubElement(styles,"fills",count="7" if customer else "3")
     for pattern in ("none","gray125","solid"):
         fill=SubElement(SubElement(fills,"fill"),"patternFill",patternType=pattern)
         if pattern=="solid":
             SubElement(fill,"fgColor",rgb="FF284B63")
             SubElement(fill,"bgColor",indexed="64")
+    if customer:
+        for color in ("FFF1F5F9","FFE6F3F7","FFFFF3DB","FFDDEEE7"):
+            fill=SubElement(SubElement(fills,"fill"),"patternFill",patternType="solid")
+            SubElement(fill,"fgColor",rgb=color);SubElement(fill,"bgColor",indexed="64")
     borders=SubElement(styles,"borders",count="1")
     border=SubElement(borders,"border")
     for edge in ("left","right","top","bottom","diagonal"):SubElement(border,edge)
     SubElement(SubElement(styles,"cellStyleXfs",count="1"),"xf",numFmtId="0",fontId="0",fillId="0",borderId="0")
-    xfs=SubElement(styles,"cellXfs",count="2")
+    xfs=SubElement(styles,"cellXfs",count="11" if customer else "2")
     SubElement(xfs,"xf",numFmtId="0",fontId="0",fillId="0",borderId="0",xfId="0")
     header=SubElement(xfs,"xf",numFmtId="0",fontId="1",fillId="2",borderId="0",xfId="0",applyFont="1",applyFill="1",applyAlignment="1")
     SubElement(header,"alignment",vertical="center",wrapText="1")
+    if customer:
+        # IDs: 2/3 text bands, 4/5 numeric bands, 6/7 opportunity,
+        # 8/9 evidence gap, 10 count-confirmed evidence.
+        for font,fill,num in ((0,0,0),(0,3,0),(0,0,3),(0,3,3),(3,4,0),(3,4,3),(4,5,0),(4,5,3),(2,6,3)):
+            xf=SubElement(xfs,"xf",numFmtId=str(num),fontId=str(font),fillId=str(fill),borderId="0",xfId="0",
+                          applyFont="1",applyFill="1",applyNumberFormat="1",applyAlignment="1")
+            SubElement(xf,"alignment",vertical="center",wrapText="1")
     SubElement(SubElement(styles,"cellStyles",count="1"),"cellStyle",name="Normal",xfId="0",builtinId="0")
     return xml(styles)
 
-def workbook(sheets):
+def workbook(sheets, *, customer=False):
     if not 1<=len(sheets)<=12:raise ValueError("Invalid sheet count")
     out=io.BytesIO()
     types=Element("Types",xmlns=CT)
@@ -68,22 +84,35 @@ def workbook(sheets):
             SubElement(links,"Relationship",Id=f"rId{i}",Type=DOCREL+"/worksheet",Target=path)
             SubElement(types,"Override",PartName="/xl/"+path,ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")
             ws=Element("worksheet",xmlns=NS)
-            view=SubElement(SubElement(ws,"sheetViews"),"sheetView",workbookViewId="0")
-            SubElement(view,"pane",ySplit="1",topLeftCell="A2",activePane="bottomLeft",state="frozen")
+            if customer:
+                color={"Overview":"FF12334D","Optimization":"FF167699","Evidence gaps":"FFB86B16",
+                       "Qualification basis":"FF8798AA","Module qualification":"FF187C68"}.get(name,"FF8798AA")
+                SubElement(SubElement(ws,"sheetPr"),"tabColor",rgb=color)
+            view=SubElement(SubElement(ws,"sheetViews"),"sheetView",workbookViewId="0",**({"showGridLines":"0"} if customer else {}))
+            SubElement(view,"pane",ySplit="2" if customer and name=="Module qualification" else "1",
+                       topLeftCell="A3" if customer and name=="Module qualification" else "A2",
+                       activePane="bottomLeft",state="frozen")
             cols=SubElement(ws,"cols")
-            widths=[12]*len(headers)
+            widths=customer_widths(name,len(headers)) if customer else [12]*len(headers)
             data=SubElement(ws,"sheetData")
             from itertools import chain
             for number,row in enumerate(chain([headers],rows),1):
                 if len(row)!=len(headers):raise ValueError("Invalid row width")
                 total+=len(row)
                 if total>250000:raise ValueError("Spreadsheet exceeds bounded cell limit")
-                r=SubElement(data,"row",r=str(number),**({"ht":"30","customHeight":"1"} if number==1 else {}))
+                row_format={"ht":"30","customHeight":"1"} if number==1 else {}
+                if customer:
+                    import math
+                    # Fixed practical widths; wrap and expand row height for notes.
+                    lines=max((sum(max(1,math.ceil(len(line)/max(1,width-4))) for line in text_value(value).split("\\n"))
+                               for value,width in zip(row,widths)),default=1)
+                    row_format={"ht":str(min(409, max(34 if number==1 else 24, 15*lines+10))),"customHeight":"1"}
+                r=SubElement(data,"row",r=str(number),**row_format)
                 for j,value in enumerate(row,1):
                     addr=column(j)+str(number)
                     literal=text_value(value)
-                    widths[j-1]=max(widths[j-1],min(60,max((len(line) for line in literal.splitlines()),default=0)+3))
-                    style={"s":"1"} if number==1 else {}
+                    if not customer:widths[j-1]=max(widths[j-1],min(60,max((len(line) for line in literal.splitlines()),default=0)+3))
+                    style={"s":"1"} if number==1 else ({"s":str(customer_cell_style(name,number,j,value,row))} if customer else {})
                     if type(value) is int and abs(value)<10**15:
                         SubElement(SubElement(r,"c",r=addr,t="n",**style),"v").text=str(value)
                     else:
@@ -91,14 +120,59 @@ def workbook(sheets):
                         SubElement(SubElement(c,"is"),"t",attrib={"xml:space":"preserve"}).text=literal
             for j,width in enumerate(widths,1):
                 SubElement(cols,"col",min=str(j),max=str(j),width=str(width),customWidth="1")
-            SubElement(ws,"autoFilter",ref="A1:"+column(len(headers))+str(number))
+            if customer:
+                if name in ("Optimization","Evidence gaps","Module qualification"):
+                    first=3 if name=="Module qualification" else 2
+                    if name!="Module qualification":SubElement(ws,"autoFilter",ref="A1:"+column(len(headers))+str(number))
+                    # Each column uses its own observed scale; never compare unlike counts.
+                    if number>=first:
+                        bars=({"Optimization":[(2,"FF167699")],"Evidence gaps":[(2,"FFC27D25")],
+                               "Module qualification":[(3,"FF187C68"),(4,"FF70B9A2"),(5,"FFE6BC76"),(6,"FFC27D25"),(7,"FFE6BC76"),(8,"FF8798AA"),(9,"FF8798AA")]}[name])
+                        for priority,(j,color) in enumerate(bars,1):
+                            cf=SubElement(ws,"conditionalFormatting",sqref=column(j)+str(first)+":"+column(j)+str(number))
+                            rule=SubElement(cf,"cfRule",type="dataBar",priority=str(priority))
+                            bar=SubElement(rule,"dataBar",showValue="1")
+                            SubElement(bar,"cfvo",type="num",val="0")
+                            SubElement(bar,"cfvo",type="max")
+                            SubElement(bar,"color",rgb=color)
+            else:
+                SubElement(ws,"autoFilter",ref="A1:"+column(len(headers))+str(number))
             z.writestr("xl/"+path,xml(ws))
-        z.writestr("xl/styles.xml",workbook_styles())
+        z.writestr("xl/styles.xml",workbook_styles(customer=customer))
         z.writestr("[Content_Types].xml",xml(types))
         z.writestr("_rels/.rels",xml(rootlinks))
         z.writestr("xl/workbook.xml",xml(wb))
         z.writestr("xl/_rels/workbook.xml.rels",xml(links))
     return out.getvalue()
+
+def customer_widths(name,columns):
+    sizes={"Overview":[43,23,68],"Optimization":[36,20,68],
+           "Evidence gaps":[45,17,20,68],"Qualification basis":[24,100],
+           "Module qualification":[36,15,20,20,18,19,15,20,20]}
+    return sizes.get(name,[24]*columns)[:columns]
+
+
+def customer_cell_style(name,row,column_index,value,values):
+    numeric=type(value) is int
+    normal=(4 if row%2==0 else 5) if numeric else (2 if row%2==0 else 3)
+    if name=="Optimization" and column_index==2 and numeric and value>0:
+        return 7
+    if name=="Evidence gaps" and values[1]>0 and column_index in (2,3):
+        return 9 if numeric else 8
+    if name=="Module qualification":
+        if row==2:
+            return 10 if numeric else 6
+        if numeric and value>0:
+            return 10 if column_index in (3,4) else 9 if column_index in (5,6,7,8,9) else normal
+    if name=="Overview" and column_index==2 and numeric:
+        if values[0] in ("Count-confirmed views","Count-confirmed named views"):
+            return 10
+        if values[0]=="Named views not count-confirmed" and value>0:
+            return 9
+        if values[0]=="Consolidation groups":
+            return 7
+    return normal
+
 
 def architecture_xlsx(report):
     devices=[];profiles=[];coverage=[];assignments=[]
@@ -182,16 +256,54 @@ def consistency_xlsx(snapshot,persona,module,report,*,cohort="",keyword=""):
 def customer_assessment_xlsx(report, *, bundle=None):
     coverage=report["coverage"];actions=report["actions"];engineering=report["engineering"]
     expected,parsed,confirmed=(coverage.get(k,0) for k in ("expected","parsed","count_confirmed"))
-    sheets = [("Overview",["Metric","Value"],[["Capture",report.get("captured_at")],["Device/function pairs",report["device_function_pairs"]],["Expected structured scope views",expected],["Parsed views",parsed],["Count-confirmed views",confirmed],["Mixed capture times",str(bool((report.get("checkpoint") or {}).get("mixed_capture_times")))],["Interpretation","Aggregate captured review only; counts overlap and do not establish deployment readiness"]]),
-                     ("Optimization",["Opportunity","Observed groups"],[["Matching local overrides",actions.get("remove_override",0)],["Repeated local profiles",actions.get("promote_local",0)],["Matching Library profiles",actions.get("reuse_library",0)],["Duplicate Library definitions",engineering["duplicate_groups"]],["Repeated port settings",engineering["repeated_port_groups"]],["Divergent policy variants",report["variants"]["groups"]]]),
-                     ("Evidence gaps",["Observation","Count"],[["Unparsed structured scope views",expected-parsed],["Ambiguous structured views (subset)",coverage.get("ambiguous_views",0)],["Individual-only name mismatches",report["identity_collisions"].get("individual_only_groups",0)],["Parsed without count confirmation",parsed-confirmed],["Unresolved references",engineering["unresolved_references"]],["Conditional NAC observations",engineering["conditional_nac_observations"]],["Similar exact identity groups",report["identity_collisions"]["groups"]],["Contradictory policy bodies",report["policy_rules"]["individual_conflict_groups"]],["Unresolved assignment scopes",report["assignments"]["unknown_scopes"]],["Unsupported policy groups",report["policy_rules"]["groups_with_unsupported_rules"]]])]
-
+    overview=[
+        ["Capture",report.get("captured_at"),"Saved configuration evidence"],
+        ["Device/function pairs",report["device_function_pairs"],"Captured inventory"],
+        ["Consolidation groups",report["consolidation"]["groups"],"Review candidates, not approved changes"],
+        ["Expected structured scope views",expected,"Historical observed scope-only denominator"],
+        ["Parsed views",parsed,"Collection response parsed"],
+        ["Count-confirmed views",confirmed,"Structured reads only"],
+        ["Mixed capture times",str(bool((report.get("checkpoint") or {}).get("mixed_capture_times"))),"Mixed times cannot verify remediation"],
+        ["Interpretation","Review only","Counts overlap and do not establish deployment readiness, compliance or savings"],
+    ]
+    opportunities=[
+        ["Matching local overrides",actions.get("remove_override",0),"Confirm nearest inherited definitions and dependencies."],
+        ["Repeated local profiles",actions.get("promote_local",0),"Review a common scope or reusable Library profile."],
+        ["Matching Library profiles",actions.get("reuse_library",0),"Review assignments and effective configuration."],
+        ["Duplicate Library definitions",engineering["duplicate_groups"],"Retain a canonical name based on observed usage."],
+        ["Repeated port settings",engineering["repeated_port_groups"],"Review shared settings while retaining port identities."],
+        ["Divergent policy variants",report["variants"]["groups"],"Distinguish intentional exceptions from inconsistent configuration."],
+    ]
+    gaps=[
+        ["Unresolved references",engineering["unresolved_references"],"Prerequisite","Establish target identity and dependency visibility."],
+        ["Unresolved assignment scopes",report["assignments"]["unknown_scopes"],"Prerequisite","Validate scope membership and intended recipients."],
+        ["Contradictory policy bodies",report["policy_rules"]["individual_conflict_groups"],"Prerequisite","Resolve conflicting observations before interpretation."],
+        ["Unsupported policy groups",report["policy_rules"]["groups_with_unsupported_rules"],"Prerequisite","Qualify rule schema and predicate interpretation."],
+        ["Unparsed structured scope views",expected-parsed,"Coverage","Resolve failed or unqualified reads."],
+        ["Parsed without count confirmation",parsed-confirmed,"Coverage","Validate collection completeness."],
+        ["Ambiguous structured views (subset)",coverage.get("ambiguous_views",0),"Coverage","Subset of unparsed views; resolve duplicate selectors."],
+        ["Individual-only name mismatches",report["identity_collisions"].get("individual_only_groups",0),"Review","Review individual responses without inferring aliases."],
+        ["Similar exact identity groups",report["identity_collisions"]["groups"],"Review","Investigate name collisions; preserve distinct names."],
+        ["Conditional NAC observations",engineering["conditional_nac_observations"],"Review","Review potential consumers; actual authorization remains unverified."],
+    ]
+    order={"Prerequisite":0,"Coverage":1,"Review":2}
+    sheets=[("Overview",["Metric","Value","Interpretation"],overview),
+            ("Optimization",["Opportunity","Observed groups","Recommended action"],sorted(opportunities,key=lambda r:-r[1])),
+            ("Evidence gaps",["Observation","Count","Review purpose","Required review"],sorted(gaps,key=lambda r:(order[r[2]],-r[1])))]
     if bundle is not None:
         from .customer_qualification_report import customer_qualification
         detail=customer_qualification(bundle)
-        sheets += [("Qualification basis", ["Field","Value"], [["Basis",detail["basis"]],["Limitation",detail["limitation"]]]),
+        total=detail["totals"]
+        qualified=total[2]+total[3]
+        overview[3:3]=[
+            ["Expected named views",total[1],"Current named adapter candidates including Library"],
+            ["Count-confirmed named views",qualified,"Positive and empty count-qualified views"],
+            ["Named views not count-confirmed",total[1]-qualified,"Incomplete evidence, not unique defects"],
+            ["Named count-confirmed share",f"{100*qualified/total[1]:.1f}%" if total[1] else "Not available","Evidence coverage, not a compliance score"],
+        ]
+        sheets += [("Qualification basis", ["Field","Value"], [["Basis",detail["basis"]],[ "Limitation",detail["limitation"]],["Chart interpretation","Bars compare counts within one column. Review purposes are not assessed risk severities."]]),
                    ("Module qualification", detail["headers"], [detail["totals"],*detail["rows"]])]
-    return workbook(sheets)
+    return workbook(sheets,customer=True)
 
 
 def scope_health_xlsx(snapshot,persona,grouping,records,*,selected=None):
