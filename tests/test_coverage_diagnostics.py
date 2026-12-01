@@ -556,7 +556,7 @@ class ConsolidatedRoadmapQualificationTests(unittest.TestCase):
             args = ["coverage_diagnostics.py", "--directory", tmp, "--roadmap-qualification",
                     "--output", str(output)]
             def changed(bundle):
-                snapshot.write_text(snapshot.read_text() + "\\n ")
+                snapshot.write_text(snapshot.read_text() + " ")
                 return {"complete": False}
             with patch("sys.argv", args), patch("aruba_central.coverage_diagnostics.roadmap_qualification",
                                                side_effect=changed), contextlib.redirect_stderr(io.StringIO()):
