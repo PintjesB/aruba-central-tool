@@ -168,14 +168,14 @@ def keyed_view(workspace, query):
                        str(len(read["differences"])) if isinstance(read.get("differences"), list) else "Unknown",
                        control))
     params = {"snapshot": name, "mode": "keyed", "category": category, "module": module, "persona": persona, "scope": scope, "q": keyword}
-    body += f'<section><h2>{total} matching observations</h2><p>Showing {offset + 1 if selected else 0}–{offset + len(selected) if selected else 0}. Table search and CSV cover this batch only.</p>'
+    body += f'<section><h2>{total} matching observations</h2><p>Showing {offset + 1 if selected else 0}–{offset + len(selected) if selected else 0}. CSV export contains this batch only.</p>'
     if offset:
         body += f'<a class="button" href="{url(root, "assessment", **params, offset=max(0, offset-200))}">Previous batch</a> '
     if offset + len(selected) < total:
         body += f'<a class="button" href="{url(root, "assessment", **params, offset=offset+200)}">Next batch</a>'
     if offset and not selected:
         body += f'<p><a href="{url(root, "assessment", **params)}">Return to first batch</a></p>'
-    body += table(("Scope", "Function", "Module", "Profile", "View", "Evidence", "Differences", ""), rows, search=True) + '</section>'
+    body += table(("Scope", "Function", "Module", "Profile", "View", "Evidence", "Differences", ""), rows, search=True, local_search=False) + '</section>'
     return page("Configuration assessment", body, workspace.nav(name))
 
 
