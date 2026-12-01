@@ -3,9 +3,26 @@
 Never attach a policy to a device, infer attribute semantics or traverse an
 authorization candidate as a resolved configuration dependency.
 """
+from collections import Counter
 from .nac_authorization import policy_review
 from .nac_binding_review import nac_bindings
 from .central_tool import canonical
+
+
+def candidate_visibility(module, identity, bindings):
+    """Retain already collected visibility, never turn it into authorization."""
+    if identity is None:
+        return {"library_status": "unverified", "device_states": {}}
+    if module == "roles":
+        review = bindings["role_enforcement"]["visibility"].get(identity, {})
+        devices = review.get("devices", [])
+        library = review.get("library_status", "unverified")
+    else:
+        devices = bindings["vlan_visibility"].get(identity, [])
+        # VLAN coverage currently qualifies device views, not Library views.
+        library = "not_assessed"
+    return {"library_status": library,
+            "device_states": dict(sorted(Counter(r["status"] for r in devices).items()))}
 
 
 def nac_dependency_references(bundle):
@@ -15,6 +32,7 @@ def nac_dependency_references(bundle):
     bindings=nac_bindings(bundle,{"tag_definitions":{},"rows":[]},policies)
     result=[]
     seen=set()
+    visibility_cache = {}
     for module,targets in (("layer2-vlan",bindings["vlan_targets"]),("roles",bindings["role_enforcement"]["targets"])):
         for row in targets:
             identity=row.get("vlan_id") if module=="layer2-vlan" else row["role_identity"]
@@ -27,6 +45,10 @@ def nac_dependency_references(bundle):
                  "enforcement_qualified":row.get("enforcement_qualified") is True if module=="roles" else row["status"]=="conditional_vlan_candidate",
                  "policy_enabled":row["policy_enabled"],
                  "rule_enabled":row["rule_enabled"],"rule_position":row["rule"],"rule_index":row["rule_index"]}
+            key = (module, identity)
+            if key not in visibility_cache:
+                visibility_cache[key] = candidate_visibility(module, identity, bindings)
+            ref["nac_target_visibility"] = visibility_cache[key]
             # Paths identify review occurrences, not an executable JSON patch.
             key=canonical(ref)
             if key not in seen:
