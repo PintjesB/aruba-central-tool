@@ -103,6 +103,8 @@ def display_value(diff, side, module=None, body=None):
                                    or alias_address_value(module, path, value)):
         return literal(value)
     if not sensitive and system_ipv6_alias_text(module, path, value, body):
+        if value in ("DHCP", "NO_DHCP"):
+            return literal(value) + " [DHCP mode token]"
         return literal(value) + " [address format unverified]"
     if isinstance(value, (list, dict)):
         return f"{type(value).__name__} ({len(value)} items; body omitted)"
@@ -177,6 +179,23 @@ def variant_conflict_rows(group_id, group):
         for _, row in variant_evidence_rows(module, left, right):
             path, _, collection, individual, explanation = row
             yield [*base, "Unresolved response discrepancy", path, collection, individual, explanation]
+
+
+def assignment_recipient_review(assignment, recipient):
+    """Explain projection-only conflicts without changing assignment safety."""
+    state = recipient["status"]
+    if state != "individual_evidence_conflict":
+        return state, "Verify the assigned and effective definitions."
+    conflicts = [c for c in (assignment.get("library_individual_conflict"),
+                             recipient.get("individual_conflict")) if c is not None]
+    if conflicts and all(consistent_count_omission(assignment["module"], c) for c in conflicts):
+        return ("Consistent API count omission; raw conflict retained",
+                "Collection and keyed bodies match except the count, which agrees with the returned list. Assignment binding and raw conflict safeguards remain unverified.")
+    if conflicts and all(consistent_count_omission(assignment["module"], c)
+                         or zero_count_only_omission(assignment["module"], c) for c in conflicts):
+        return ("Count-only evidence; membership unverified",
+                "A zero count without a membership list is not proof of an empty group. Verify intended membership and assignment; raw conflict retained.")
+    return state, "Reconcile the actual collection and keyed response differences before changing the assignment."
 
 
 def row_id(prefix, *parts):
@@ -396,11 +415,12 @@ def detailed_sections(workspace, bundle):
     for a in assignments["rows"]:
         if not a["scope_resolved"]:
             ag.append([a["persona"], a["module"], a["identity"], a["scope"], a["scope_name"], "", "",
-                       a["scope_resolution"], "Resolve exact scope and intended recipients."])
+                       a["scope_resolution"], "Resolve exact scope and intended recipients.", a["scope_resolution"]])
         for d in a["recipients"]:
             if d["status"] != "matching_shared":
+                category, action = assignment_recipient_review(a, d)
                 ag.append([a["persona"], a["module"], a["identity"], a["scope"], a["scope_name"],
-                           d["scope"], d["device"], d["status"], "Verify the assigned and effective definitions."])
+                           d["scope"], d["device"], category, action, d["status"]])
     for g in collisions:
         gid = row_id("NC", g["module"], *g["identities"])
         for r in g["observations"]:
@@ -450,8 +470,8 @@ def detailed_sections(workspace, bundle):
          reference_headers, refs),
         ("Reference context", "References with positive contextual evidence", "Separate review of positive target evidence, documented field applicability, literal allowed ranges and qualified API representation differences. Allowed ranges do not require a VLAN definition for every member. Related-scope evidence does not establish effective binding or forwarding. Original graph status and removal safeguards are unchanged. " + reference_counts(contexts),
          reference_headers, contexts),
-        ("Assignment gaps", "Assignments requiring review", "Unresolved scope and non-matching recipient observations are distinct rows, not unique assignment counts.",
-         ["Function","Module","Profile","Assignment scope ID","Assignment scope","Recipient scope ID","Recipient","Evidence","Recommended review"], ag),
+        ("Assignment gaps", "Assignments requiring review", "Unresolved scope and non-matching recipient observations are distinct rows, not unique assignment counts. Exact count omissions have a separate review label; original assignment evidence and safety checks remain unchanged.",
+         ["Function","Module","Profile","Assignment scope ID","Assignment scope","Recipient scope ID","Recipient","Evidence","Recommended review","Raw evidence status"], ag),
         ("Name collisions", "Similar profile identities", "Exact strings are retained. Similar spelling is not alias equivalence.",
          ["Group ID","Module","Profile","Function","Scope ID","Scope","View","Evidence","Returned identity","Recommended review"], nc),
         ("Policy rules", "Policy rule evidence requiring review", "Summary and actual candidate rule positions per captured location. Positions and indices retain the review engine’s reported values; counts can repeat across locations. Truncated comparisons remain identified.",
