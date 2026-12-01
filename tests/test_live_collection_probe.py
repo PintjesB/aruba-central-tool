@@ -515,3 +515,23 @@ class ExactPlatformMappingProbeTests(unittest.TestCase):
         discovery.assert_not_called()
         client.get.assert_not_called()
 
+class RemainingContractProbeTests(unittest.TestCase):
+    def test_one_discovery_and_stable_switch_selection(self):
+        from aruba_central.live_collection_probe import remaining_contract_probe
+        scopes=[{"id":"1","kind":"device","metadata":{"serialNumber":"PRIVATE"}},
+                {"id":"2","kind":"device","metadata":{"serialNumber":"PRIVATE2"}}]
+        bundle={"region":"https://example","results":{"ACCESS_SWITCH":{"scopes":scopes,
+            "modules":{"portchannels":{"scope_results":[{"scope":"2","effective_view":{
+                "status":"list_parsed","profiles":{"PRIVATE-LAG":{}}}}]}}}}}
+        client=Mock(base=bundle["region"])
+        with patch("aruba_central.live_collection_probe.qualified_scopes",return_value=bundle["results"]) as discover, \
+             patch("aruba_central.live_collection_probe.platform_mapping_probe",return_value={"complete":False}) as platform, \
+             patch("aruba_central.operational_gap_qualification.lag_membership_corroboration",return_value={"complete_lag_enumeration_verified":False}) as lag:
+            report=remaining_contract_probe(client,bundle)
+        discover.assert_called_once()
+        self.assertIs(platform.call_args.kwargs["current"],bundle["results"])
+        self.assertEqual(lag.call_args.args[1],scopes[1]["metadata"])
+        self.assertEqual(report["central_mutations"],0)
+        self.assertFalse(report["complete"])
+        self.assertNotIn("PRIVATE",json.dumps(report))
+
