@@ -170,6 +170,7 @@ def inventory_input_qualification(bundle):
     by_scope = defaultdict(list)
     by_serial = Counter()
     fields = Counter()
+    provisioning = Counter()
     contexts = defaultdict(list)
     for persona, entry in bundle.get("results", {}).items():
         for scope in entry.get("scopes", []):
@@ -222,11 +223,30 @@ def inventory_input_qualification(bundle):
             states["metadata_conflict"] += 1
         else:
             states["exact_inventory_scope_identity"] += 1
+            # HPE PyCentral's Device.get_all_devices(...,
+            # new_central_provisioned=True) selects literal "Yes".
+            # Preserve the source contract, not inferred Classic authority.
+            value = raw.get("isProvisioned")
+            if "isProvisioned" in raw and "isProvisioned" in metadata and (
+                    type(value) is not type(metadata["isProvisioned"])
+                    or value != metadata["isProvisioned"]):
+                provisioning["conflicting_observations"] += 1
+            elif "isProvisioned" not in raw:
+                provisioning["missing"] += 1
+            elif value is None:
+                provisioning["null"] += 1
+            elif type(value) is str and value == "Yes":
+                provisioning["new_central_provisioned_observed"] += 1
+            elif type(value) is str and value == "No":
+                provisioning["not_provisioned_reported"] += 1
+            else:
+                provisioning["unqualified_value"] += 1
     return {"inventory_available": isinstance(inventory, list),
             "records": len(inventory) if isinstance(inventory, list) else None,
             "invalid_identity_records": invalid, "identity_states": dict(states),
             "captured_scope_ids_without_inventory": len(set(contexts) - set(by_scope)),
             "literal_field_observations": dict(fields),
+            "exact_identity_provisioning_observations": dict(provisioning),
             "configuration_authority_verified": False, "authoritative_tenant_identity_verified": False,
             "complete": False, "safe_to_apply": False}
 

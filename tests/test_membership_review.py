@@ -166,3 +166,27 @@ class MembershipReviewTests(unittest.TestCase):
         row = next(r for r in report["rows"] if r["scope"] == group["id"])
         self.assertEqual(row["state"], "scope_identity_conflict")
         self.assertIsNone(row["observed"])
+
+
+    def test_exact_identity_provisioning_is_not_classic_or_new_authority(self):
+        from aruba_central.membership_review import inventory_input_qualification
+        values = [{"isProvisioned":"Yes"}, {"isProvisioned":"No"}, {},
+                  {"isProvisioned":None}, {"isProvisioned":True},
+                  {"isProvisioned":"PRIVATE-UNKNOWN"}, {"isProvisioned":"Yes"}]
+        records = [{"scopeId":str(i), "serialNumber":f"EXAMPLE-{i}",
+                    "deviceFunction":"ACCESS_SWITCH", **value}
+                   for i,value in enumerate(values,1)]
+        scopes = [{"id":row["scopeId"],"kind":"device","metadata":dict(row)} for row in records]
+        scopes[-1]["metadata"]["isProvisioned"] = "No"
+        bundle = {"inventory":[{"inventory":r} for r in records],
+                  "results":{"ACCESS_SWITCH":{"scopes":scopes}}}
+        report = inventory_input_qualification(bundle)
+        self.assertEqual(report["identity_states"],{"exact_inventory_scope_identity":7})
+        self.assertEqual(report["exact_identity_provisioning_observations"],{
+            "new_central_provisioned_observed":1,"not_provisioned_reported":1,
+            "missing":1,"null":1,"unqualified_value":2,"conflicting_observations":1})
+        self.assertFalse(report["configuration_authority_verified"])
+        self.assertNotIn("PRIVATE",json.dumps(report))
+        scopes[0]["metadata"]["serialNumber"]="OTHER"
+        report = inventory_input_qualification(bundle)
+        self.assertNotIn("new_central_provisioned_observed",report["exact_identity_provisioning_observations"])
