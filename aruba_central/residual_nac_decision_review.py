@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .central_tool import profile_body, write_private
 from .nac_authorization import nac_collection
-from .residual_role_runtime_probe import residual_targets, attach_rule_names
+from .residual_role_runtime_probe import residual_targets, attach_rule_names, captured_rule_name
 
 
 def candidate_rows(bundle, references):
@@ -31,7 +31,7 @@ def candidate_rows(bundle, references):
         rule = row.get("rule_name")
         unique = (isinstance(name, str) and bool(name.strip()) and names[name] == 1
                   and isinstance(rule, str) and bool(rule.strip()) and isinstance(rules, list)
-                  and sum(isinstance(x, dict) and x.get("name") == rule for x in rules) == 1)
+                  and sum(captured_rule_name(x) == rule for x in rules) == 1)
         rows.append({"policy_id": row["policy_id"], "rule_index": row["captured_rule_index"],
                      "policy": name, "rule": rule, "role": row["role"],
                      "qualified": bool(unique and row["identity_qualified"])})
