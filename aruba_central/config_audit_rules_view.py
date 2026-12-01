@@ -49,6 +49,12 @@ def audit_rules_view(workspace,query):
         body+='<section><h2>Audit rule results</h2>'+table(("Device scope","Profile","Result","Literal value","Review"),[
             tr(e(r["scope"]),e(r["identity"]),e(pretty(r["status"])),e(json.dumps(r["value"],ensure_ascii=False)) if "value" in r else "Unavailable",
                f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module=module,identity=r["identity"],view="all")}">Inspect profile</a>') for r in result["rows"]],search=True)+'</section>'
+        counts=result["device_evidence"]
+        body+=('<p class="note">'+str(counts["inspected_collections"])+' collection contexts inspected; '
+               +str(counts["unparsed_collections"])+' not parsed; '
+               +str(counts["inspected_without_result_rows"])+' inspected without result rows; '
+               +str(counts["selected_not_inspected"])+' selected devices not inspected. '
+               'A missing result is not a match. Parsed collections do not imply count completeness.</p>')
         body+='<section><h2>Collection evidence</h2>'+table(("State","Device scopes"),[tr(e(pretty(k)),str(v)) for k,v in sorted(result["coverage"].items())])+'</section>'
         if result["truncated"]:body+='<p class="note">Audit result limit reached.</p>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Custom configuration audit")
