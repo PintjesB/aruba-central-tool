@@ -69,7 +69,7 @@ class DetailedAssessmentTests(unittest.TestCase):
     def test_vlan_omissions_show_actual_nested_values_and_default_candidates(self):
         left = {"vlan": 20, "enable": True, "voice-enable": False,
                 "dhcpv4-snooping": {"enable": False},
-                "igmp": {"enable": True}, "mld": {"enable": False},
+                "igmp": {"snooping": True}, "mld": {"snooping": False},
                 "password": {"enable": "SECRET-NESTED"}}
         right = {"vlan": 20}
         rows = list(variant_evidence_rows("layer2-vlan", left, right))
@@ -79,8 +79,10 @@ class DetailedAssessmentTests(unittest.TestCase):
         self.assertEqual(by_path["/dhcpv4-snooping/enable"][4], "Documented default candidate; not verified")
         self.assertEqual(by_path["/enable"][4], "Documented default candidate; not verified")
         self.assertEqual(by_path["/voice-enable"][4], "Documented default candidate; not verified")
-        self.assertEqual(by_path["/igmp/enable"][4], "Multicast state/default unverified")
-        self.assertEqual(by_path["/mld/enable"][4], "Multicast state/default unverified")
+        self.assertEqual(by_path["/igmp/snooping"][4], "Multicast state/default unverified")
+        self.assertEqual(by_path["/mld/snooping"][4], "Multicast state/default unverified")
+        self.assertEqual(by_path["/igmp/snooping"][2], "true")
+        self.assertEqual(by_path["/mld/snooping"][2], "false")
         self.assertTrue(all(row[3] == "Omitted by API; unknown" for _, row in rows))
         self.assertNotIn("SECRET-NESTED", json.dumps(rows))
         self.assertNotIn("/password/enable", by_path)
