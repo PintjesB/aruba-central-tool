@@ -60,6 +60,8 @@ class ManagementWorkbenchBrowserTests(unittest.TestCase):
                                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 2)
                         tab.set_viewport_size({"width": 1440, "height": 900})
                     go("scopes")
+                    self.assertFalse(tab.get_by_role("link", name="Review device groups", exact=True).is_visible())
+                    tab.get_by_text("Other inventory tasks",exact=True).click()
                     tab.get_by_role("link", name="Review device groups", exact=True).click()
                     tab.locator('select[name="group"]').select_option("7")
                     tab.locator('select[name="device"]').select_option("3")
