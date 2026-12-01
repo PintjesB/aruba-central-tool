@@ -74,3 +74,26 @@ class SwitchOperationalTests(unittest.TestCase):
             self.assertEqual([r["name"] for r in report["interfaces"]["rows"]],["1/1/1"])
         for budget in (False,0,21):
             with self.assertRaises(ValueError):monitor_switch(Mock(),{"serialNumber":"ABC"},max_pages=budget)
+
+    def test_explicit_response_identity_conflict_blocks_monitoring_correlation(self):
+        for identity in ({"serialNumber":"OTHER"}, {"serial":"ABC","serialNumber":"OTHER"},
+                         {"serialNumber":None}):
+            client=Mock()
+            client.get.side_effect=[
+                {"interfaces":[{"name":"1/1/1"}],"total":2,"serialNumber":"ABC"},
+                {"interfaces":[{"name":"1/1/2"}],"total":2,**identity},
+                {"lags":[{"name":"lag1"}],"total":1,**identity}]
+            report=monitor_switch(client,{"serialNumber":"ABC"})
+            self.assertEqual(report["interfaces"]["state"],"response_identity_conflict")
+            self.assertFalse(report["interfaces"]["count_confirmed"])
+            self.assertEqual([r["name"] for r in report["interfaces"]["rows"]],["1/1/1"])
+            self.assertEqual(report["lags"]["state"],"response_identity_conflict")
+            self.assertFalse(report["lags"]["count_confirmed"])
+            self.assertEqual(report["lags"]["rows"],[])
+            self.assertFalse(report["response_device_identity_verified"])
+        client=Mock()
+        client.get.side_effect=[{"interfaces":[],"total":0,"serialNumber":"ABC"},
+                                {"lags":[{"name":"lag1"}],"total":1,"serial":"ABC"}]
+        report=monitor_switch(client,{"serialNumber":"ABC"})
+        self.assertTrue(report["interfaces"]["count_confirmed"])
+        self.assertTrue(report["lags"]["count_confirmed"])
