@@ -572,6 +572,16 @@ class AdvancedTests(unittest.TestCase):
         self.assertEqual(role_ref["target_module"],"named-vlan")
         self.assertEqual(role_ref["status"],"unresolved")
 
+    def test_wired_access_vlan_name_requires_exact_unique_numeric_target(self):
+        from aruba_central.advanced_review import profile_reference_observations
+        body={"vlan-parameters":{"wired-access-vlan-name":"exact","wired-access-vlan-id":37}}
+        def refs(vlans):
+            return list(profile_reference_observations("roles","role",body,vlans))
+        self.assertIn(("layer2-vlan","37",["vlan-parameters","wired-access-vlan-name"]),
+                      refs({"37":{"name":"exact"},"38":{"name":"EXACT"}}))
+        for vlans in ({},{"37":{"name":"exact"},"38":{"name":"exact"}},{"invalid":{"name":"exact"}}):
+            self.assertIn(("layer2-vlan",None,["vlan-parameters","wired-access-vlan-name"]),refs(vlans))
+
     def test_reference_value_shape_never_exports_the_field_value(self):
         from aruba_central.advanced_review import reference_value_shape
         for value,shape in ((None,"null"),("","empty_string"),(" ALL ","wildcard_string"),
