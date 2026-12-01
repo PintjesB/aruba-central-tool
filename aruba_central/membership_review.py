@@ -263,7 +263,11 @@ def inventory_input_qualification(bundle):
         elif identity["persona"] not in NETWORK_PERSONAS or identity["persona"] != persona:
             states["persona_unqualified_or_conflicting"] += 1
         elif any(k in raw and k in metadata and str(raw[k]) != str(metadata[k])
-                 for k in ("siteId", "deviceGroupId", "model", "firmwareVersion")):
+                 for k in ("siteId", "deviceGroupId")):
+            states["metadata_conflict"] += 1
+        elif any(k in raw and k in metadata and
+                 (type(raw[k]) is not type(metadata[k]) or raw[k] != metadata[k])
+                 for k in ("deviceType", "deviceFunction", "model", "firmwareVersion")):
             states["metadata_conflict"] += 1
         else:
             states["exact_inventory_scope_identity"] += 1
