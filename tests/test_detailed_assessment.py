@@ -6,7 +6,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
 from aruba_central.customer_report_export import export_customer_reports
-from aruba_central.detailed_assessment import expanded_differences, display_value, workbook_parts, reference_action_groups
+from aruba_central.detailed_assessment import expanded_differences, display_value, workbook_parts, reference_action_groups, variant_evidence_rows, variant_cards
 from aruba_central.private_xlsx import NS
 from aruba_central.dependency_evidence import reference_review
 from test_consolidation import fixture
@@ -27,9 +27,11 @@ class DetailedAssessmentTests(unittest.TestCase):
                 report=export_customer_reports(root,out,detailed=True)
             self.assertTrue(report["detailed_html_written"])
             self.assertEqual(report["central_api_requests"],0)
-            self.assertEqual(report["detailed_tables"],13)
+            self.assertEqual(report["detailed_tables"],14)
             html=(out/"engineering-assessment.html").read_text(encoding="utf-8")
             self.assertIn("Divergent policy variants",html)
+            self.assertIn("Omitted or null variant fields",html)
+            self.assertIn("Explicit returned field differences",html)
             self.assertIn("References with positive contextual evidence",html)
             self.assertIn("Reference evidence requiring investigation",html)
             self.assertIn("Grouped reference investigations",html)
@@ -63,6 +65,47 @@ class DetailedAssessmentTests(unittest.TestCase):
         self.assertEqual(display_value(diffs[1],"reference"),"Null")
         self.assertEqual(display_value(diffs[2],"local"),"Not returned")
         self.assertNotIn("SECRET",display_value(diffs[2],"reference"))
+
+    def test_vlan_omissions_show_actual_nested_values_and_default_candidates(self):
+        left = {"vlan": 20, "enable": True, "voice-enable": False,
+                "dhcpv4-snooping": {"enable": False},
+                "igmp": {"enable": True}, "mld": {"enable": False},
+                "password": {"enable": "SECRET-NESTED"}}
+        right = {"vlan": 20}
+        rows = list(variant_evidence_rows("layer2-vlan", left, right))
+        self.assertTrue(all(uncertain for uncertain, _ in rows))
+        by_path = {row[0]: row for _, row in rows}
+        self.assertEqual(by_path["/dhcpv4-snooping/enable"][2], "false")
+        self.assertEqual(by_path["/dhcpv4-snooping/enable"][4], "Documented default candidate; not verified")
+        self.assertEqual(by_path["/enable"][4], "Documented default candidate; not verified")
+        self.assertEqual(by_path["/voice-enable"][4], "Documented default candidate; not verified")
+        self.assertEqual(by_path["/igmp/enable"][4], "Multicast state/default unverified")
+        self.assertEqual(by_path["/mld/enable"][4], "Multicast state/default unverified")
+        self.assertTrue(all(row[3] == "Omitted by API; unknown" for _, row in rows))
+        self.assertNotIn("SECRET-NESTED", json.dumps(rows))
+        self.assertNotIn("/password/enable", by_path)
+        explicit = list(variant_evidence_rows("layer2-vlan", {"enable": True}, {"enable": False}))
+        self.assertEqual(explicit, [(False, ["/enable", "value_difference", "true", "false",
+                                             "Different returned values"])])
+        self.assertTrue(list(variant_evidence_rows("layer2-vlan", {"enable": True}, {"enable": None}))[0][0])
+        self.assertEqual(list(variant_evidence_rows("roles", {"enable": True}, {}))[0][1][4],
+                         "Field omitted; effective value unknown")
+
+    def test_variant_cards_prioritize_explicit_and_collapse_omission_only_groups(self):
+        groups = [
+            ["A","layer2-vlan","Omission-only","ACCESS_SWITCH","field_evidence_differs",2,4,0,0,0,"Review"],
+            ["B","roles","Explicit","ACCESS_SWITCH","explicit_differences",2,2,0,0,0,"Review"]]
+        explicit = [["B",1,2,"/enable","value_difference","true","false","Different returned values"]]
+        omitted = [["A",1,2,"/enable","missing_reference","true","Omitted by API; unknown",
+                    "Documented default candidate; not verified"]]
+        sections = [(name, "", "", [], rows) for name, rows in (
+            ("Policy variants",groups),("Variant members",[]),("Variant differences",explicit),
+            ("Variant field evidence",omitted))]
+        html = variant_cards(sections)
+        self.assertLess(html.index("Explicit</h3>"), html.index("Evidence-only variant groups (1)"))
+        self.assertIn('<details class="variant-omissions">', html)
+        self.assertIn("No differing non-null returned values", html)
+        self.assertIn("Documented default candidate; not verified", html)
 
     def test_large_tables_split_without_losing_rows(self):
         section=("Test","Test","Explanation",["ID","Value"],[[n,"x"] for n in range(20)])
