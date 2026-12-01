@@ -323,30 +323,31 @@ def tool_target(root, snapshot, entry):
 
 
 def tool_launcher(root, snapshot, *, inventory=False):
-    from .workspace_catalog import WORKBENCHES, QUICK_WORKBENCHES, ENGINEERING_WORKFLOWS
-    entries = [entry for entry in (*WORKBENCHES, *QUICK_WORKBENCHES)
-               if not inventory or entry[0] == "scopes"]
-    workflows = ""
-    if not inventory:
-        by_label={entry[1]:entry for entry in (*WORKBENCHES,*QUICK_WORKBENCHES)}
-        workflows='<div class="workflow-grid" aria-label="Engineering workflows">'+"".join(
-            '<div class="workflow-path"><h3>'+e(label)+'</h3>'+"".join(
-                f'<a href="{e(tool_target(root,snapshot,by_label[step]))}">{e(step)}{icon("chevron")}</a>'
-                for step in steps)+'</div>' for label,steps in ENGINEERING_WORKFLOWS)+'</div>'
-    cards = []
-    for entry in entries:
-        _, label, glyph, description, aliases, _ = entry
-        action_label = "Review " + label[0].lower() + label[1:] if inventory else label
-        secondary = ' data-tool-secondary hidden' if entry in QUICK_WORKBENCHES else ''
-        cards.append(f'<a class="tool-card"{secondary} aria-label="{e(action_label)}" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
-                     '<span class="tool-glyph">' + icon(glyph) + '</span><span class="tool-description"><strong>' + e(label)
-                     + '</strong><small>' + e(description) + '</small></span>' + icon("chevron") + '</a>')
+    from .workspace_catalog import WORKBENCHES, QUICK_WORKBENCHES, TOOL_GROUPS
+    entries = {entry[1]: entry for entry in (*WORKBENCHES, *QUICK_WORKBENCHES)
+               if not inventory or entry[0] == "scopes"}
+    groups = []
+    for group, labels in TOOL_GROUPS:
+        cards = []
+        for label in labels:
+            if label not in entries:
+                continue
+            entry = entries[label]
+            _, _, glyph, description, aliases, _ = entry
+            action_label = "Review " + label[0].lower() + label[1:] if inventory else label
+            cards.append(f'<a class="tool-card" aria-label="{e(action_label)}" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
+                         '<span class="tool-glyph">' + icon(glyph) + '</span><span class="tool-description"><strong>' + e(label)
+                         + '</strong><small>' + e(description) + '</small></span>' + icon("chevron") + '</a>')
+        if cards:
+            groups.append(f'<details class="tool-category" data-tool-category{" open" if inventory else ""}><summary><strong>{e(group)}</strong>'
+                          f'<span class="muted" data-tool-group-count>{len(cards)} tools</span></summary>'
+                          '<div class="tool-grid">' + "".join(cards) + '</div></details>')
     heading = "Device and scope workbenches" if inventory else "Engineering toolbox"
     return ('<section class="tool-launcher" data-tool-launcher><div class="tool-launcher-head"><div><h2>' + heading
-            + '</h2><p>Open a focused workflow using the selected saved snapshot.</p></div>'
+            + '</h2><p>Choose an engineering task, or search all tools in this snapshot.</p></div>'
             '<label class="searchbox"><span class="sr-only">Filter tools</span>' + icon("search")
             + '<input type="search" data-tool-filter placeholder="Filter tools"></label></div>'
-            + workflows + '<div class="tool-grid">' + "".join(cards) + '</div><p class="empty" data-tool-empty hidden>No matching tools.</p></section>')
+            '<div class="tool-category-grid">' + "".join(groups) + '</div><p class="empty" data-tool-empty hidden>No matching tools.</p></section>')
 
 
 def dashboard_tasks(root, snapshot):
@@ -890,6 +891,14 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .workflow-path h3 { margin:0 0 8px; font-size:13px; }
 .workflow-path a { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; padding:6px 0; overflow-wrap:anywhere; }
 .workflow-path a .ui-icon { width:12px; flex-shrink:0; }
+.tool-category-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:10px; align-items:start; }
+.tool-category { border:1px solid var(--line); border-radius:10px; min-width:0; }
+.tool-category[hidden] { display:none; }
+.tool-category > summary { cursor:pointer; padding:13px 15px; }
+.tool-category > summary strong { margin-right:12px; }
+.tool-category > summary span { font-size:12px; }
+.tool-category[open] { grid-column:1/-1; }
+.tool-category > .tool-grid { padding:0 12px 12px; }
 .tool-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:10px; }
 .tool-card { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface); transition:border-color .15s,background .15s; }
 .tool-card[hidden], .workflow-grid[hidden] { display:none; }
@@ -1144,8 +1153,24 @@ document.addEventListener('keydown',event=>{
 palette.addEventListener('click',event=>{if(event.target===palette)palette.close();});
 palette.addEventListener('close',()=>{if(paletteOpener&&paletteOpener.isConnected)paletteOpener.focus({preventScroll:true});});
 for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
- const input=launcher.querySelector('[data-tool-filter]'), cards=[...launcher.querySelectorAll('[data-tool-search]')];
- input.addEventListener('input',()=>{const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0;for(const card of cards){card.hidden=(!terms.length&&card.hasAttribute('data-tool-secondary'))||!terms.every(term=>card.dataset.toolSearch.toLowerCase().includes(term));if(!card.hidden)count++;}const workflows=launcher.querySelector('.workflow-grid');if(workflows)workflows.hidden=terms.length>0;launcher.querySelector('[data-tool-empty]').hidden=count!==0;});
+ const input=launcher.querySelector('[data-tool-filter]'), groups=[...launcher.querySelectorAll('[data-tool-category]')];
+ let searching=false, previousOpen=new Map();
+ input.addEventListener('input',()=>{
+  const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if(terms.length&&!searching)previousOpen=new Map(groups.map(g=>[g,g.open]));
+  let count=0;
+  for(const group of groups){
+   const cards=[...group.querySelectorAll('[data-tool-search]')];let matches=0;
+   for(const card of cards){card.hidden=!terms.every(term=>card.dataset.toolSearch.toLowerCase().includes(term));if(!card.hidden)matches++;}
+   group.hidden=matches===0;
+   if(terms.length)group.open=matches>0;
+   else if(searching)group.open=previousOpen.get(group)===true;
+   group.querySelector('[data-tool-group-count]').textContent=matches+' tool'+(matches===1?'':'s');
+   count+=matches;
+  }
+  searching=terms.length>0;
+  launcher.querySelector('[data-tool-empty]').hidden=count!==0;
+ });
 }
 
 function updateThemeLabel(){

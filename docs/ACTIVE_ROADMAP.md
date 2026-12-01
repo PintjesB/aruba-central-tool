@@ -26,3 +26,7 @@ Track actual completed deliverables against this queue, not historical external 
 ## Reporting
 
 Report completed and remaining actionable product work only. Keep the original 162-item acceptance baseline as historical evidence, without inflating its accepted count or using it as the active progress denominator. Establish a fresh active baseline from the supported-workflow review. No routine reporting of archived items.
+
+## Current implementation sprint
+
+Task-first navigation: replace the overlapping dashboard launcher paths and ungrouped workbench cards with six expandable task categories. Every focused tool remains accessible by browsing or search, including formerly search-only workbenches. Search opens matching categories, and clearing restores the prior expansion state. Inventory shows only scope workbenches. Move Library-only policy candidates to their actual policy-rule workflow and repair the precedence conflict view. Acceptance requires catalog coverage, browser interaction and regression CI; this does not complete the cross-workflow presentation cleanup.

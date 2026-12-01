@@ -89,3 +89,13 @@ ENGINEERING_WORKFLOWS = (
     ("Review access policy", ("Switch security","Policy flow analyzer","Policy rule review")),
     ("Standardize and document", ("Audit rule collections","Network architecture documentation","Customer assessment report")),
 )
+
+# Each focused workbench appears once in the task launcher.
+TOOL_GROUPS = (
+    ("Inventory and troubleshooting", ("Guided practical review", "Scope membership", "Device groups", "Configuration topology", "Scope health")),
+    ("Switching and routing", ("Repeated port settings", "Port profile designer", "VLAN lifecycle review", "Routing configuration", "Switch security")),
+    ("Wireless and access policy", ("Wireless access", "Policy variants", "Policy rule review", "Policy flow analyzer", "Role ACL destination analyzer", "Network group definitions", "Service overlap")),
+    ("Configuration analysis", ("Configuration field search", "Multi-scope comparison", "Unresolved references", "Observed references", "Scope precedence review", "Prospective inheritance review", "Profile identity review", "Individual profile evidence")),
+    ("Consolidation and planning", ("Duplicate shared profiles", "Combined consolidation scenario", "Engineering projects", "Configuration placement optimizer", "Multi-profile placement", "Single-profile placement", "Library assignment matrix")),
+    ("Audit, history and reporting", ("Audit rule collections", "Custom configuration audit", "Network architecture documentation", "Customer assessment report", "Profile history timeline", "Optimization workload history")),
+)

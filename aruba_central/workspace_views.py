@@ -1746,15 +1746,6 @@ def engineering_view(workspace, query):
         section = '<section><h2>Contradictory scope evidence</h2><p>' + str(len(conflicts)) + ' observations excluded from qualified precedence comparisons. Review the exact source chain before choosing a remediation.</p>' + table(("Device", "Profile", "Conflicting scope", "Evidence"), [
             tr(e(r["device"]), e(module_label(r["module"])+" / "+r["identity"]), e(r["conflicting_scope_name"]),
                f'<a href="{url(root,"sources",snapshot=name,persona=r["persona"],device=r["scope"],module=r["module"],identity=r["identity"])}">Trace source</a>') for r in conflicts], search=True) + "</section>"
-        from .policy_sequence_review import library_candidate_groups
-        candidate_groups=library_candidate_groups(sequence_reports)
-        if candidate_groups:
-            section += '<section><h2>Distinct Library-only policy candidates</h2><p>Identical candidate bodies grouped across captured sequences. Not effective findings. Largest 50 groups shown.</p>'+table(("Earlier policy","Later policy","Relationship","Action bodies","Occurrences","Captures",""),[
-                tr(e(g["finding"]["earlier_policy"]),e(g["finding"]["later_policy"]),
-                   e(pretty(g["finding"].get("condition_relationship","unverified"))),
-                   e("Same" if g["finding"]["same_action"] else "Different"),
-                   str(g["occurrences"]),str(g["captures"]),policy_control("sequences",g["representative_index"],"Inspect representative"))
-                for g in candidate_groups[:50]])+'</section>'
         key, label, count, content = panels[-1]
         panels[-1] = (key, label, count, content + section)
     rows = []
@@ -1805,6 +1796,15 @@ def engineering_view(workspace, query):
                                     str(len(report["findings"])),
                                     str(len(report["library_preview"]["findings"])) if "library_preview" in report else "—", policy_control("sequences", index, "Review order")))
         section = '<section><h2>Policy group evaluation order</h2><p>Independent of the policy body filter. Compare only policy bodies visible in the same captured scope and function. Missing policy definitions or ambiguous order are not interpreted.</p>' + table(("Scope", "Function", "Sequence evidence", "Target context", "Entries", "Unqualified targets", "Targets with unsupported rules", "Effective candidates", "Library-only candidates", ""), sequence_rows, search=True) + '</section>'
+        from .policy_sequence_review import library_candidate_groups
+        candidate_groups=library_candidate_groups(sequence_reports)
+        if candidate_groups:
+            section += '<section><h2>Distinct Library-only policy candidates</h2><p>Identical candidate bodies grouped across captured sequences. Not effective findings. Largest 50 groups shown.</p>'+table(("Earlier policy","Later policy","Relationship","Action bodies","Occurrences","Captures",""),[
+                tr(e(g["finding"]["earlier_policy"]),e(g["finding"]["later_policy"]),
+                   e(pretty(g["finding"].get("condition_relationship","unverified"))),
+                   e("Same" if g["finding"]["same_action"] else "Different"),
+                   str(g["occurrences"]),str(g["captures"]),policy_control("sequences",g["representative_index"],"Inspect representative"))
+                for g in candidate_groups[:50]])+'</section>'
         key, label, count, content = panels[-1]
         panels[-1] = (key, label, count, content + section)
     rows = []
