@@ -99,7 +99,18 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.evaluate("window.scrollTo(0,0)")
                                 metrics = tab.evaluate("""() => {
                                     const main=document.querySelector('main');
-                                    const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
+                                    // Chromium can retain layout boxes inside closed details.
+                                    // Exclude collapsed content explicitly, but retain its summary.
+                                    const visible=e=>{
+                                        if(!e.getClientRects().length||getComputedStyle(e).visibility==='hidden'||e.closest('[hidden],template'))return false;
+                                        for(let p=e.parentElement;p&&p!==main;p=p.parentElement){
+                                            if(p.tagName==='DETAILS'&&!p.open){
+                                                const summary=p.querySelector(':scope > summary');
+                                                if(!summary||!summary.contains(e))return false;
+                                            }
+                                        }
+                                        return true;
+                                    };
                                     const prose=[...main.querySelectorAll('p')].filter(e=>visible(e)&&!e.closest('template'));
                                     const grids=[...main.querySelectorAll('.data-grid')].filter(visible);
                                     const direct=(grid,selector)=>grid.querySelector(':scope > '+selector);
@@ -114,12 +125,17 @@ class ToolboxVisualAudit(unittest.TestCase):
                                             toolbar_visible:!!toolbar&&visible(toolbar),page_size_visible:!!size&&visible(size)};
                                     });
                                     const pickers=[...main.querySelectorAll('[data-choice-list]')].filter(visible);
+                                    const controls=[...main.querySelectorAll('select,input:not([type=hidden]),button')].filter(visible);
+                                    const firstTable=[...main.querySelectorAll('table')].find(visible);
                                     return {width:document.documentElement.scrollWidth,
                                         worklists:summaries,pickers:pickers.length,
                                         headings:[...main.querySelectorAll('h2')].filter(visible).length,
+                                        visible_controls:controls.length,
+                                        visible_searches:controls.filter(e=>e.matches('input[type=search]')).length,
+                                        collapsed_evidence:[...main.querySelectorAll('details:not([open])')].filter(visible).length,
                                         visible_words:main.innerText.trim().split(/\s+/).filter(Boolean).length,
                                         prose_words:prose.reduce((n,e)=>n+e.innerText.trim().split(/\s+/).filter(Boolean).length,0),
-                                        first_table_y:main.querySelector('table')?.getBoundingClientRect().top??null,
+                                        first_table_y:firstTable?.getBoundingClientRect().top??null,
                                         overflow_candidates:[...main.querySelectorAll('*')].filter(e=>visible(e)&&!e.closest('.table-scroll,template')&&e.getBoundingClientRect().right>window.innerWidth+2).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,width:Math.round(e.getBoundingClientRect().width)}))};
                                 }""")
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics})
@@ -134,6 +150,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     if grid["empty"]:
                                         self.assertFalse(grid["table_visible"],grid)
                                         self.assertFalse(grid["toolbar_visible"],grid)
+                                if label == "Coverage":
+                                    self.assertEqual(len(metrics["worklists"]),1,metrics)
                                 if label == "Multi-profile placement":
                                     self.assertEqual(metrics["pickers"],2)
                                 if label == "Multi-profile placement" and width == 1440:
@@ -144,6 +162,64 @@ class ToolboxVisualAudit(unittest.TestCase):
                     browser.close()
                     if output:
                         (output/"layout-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
+
+    def test_populated_workflows_are_usable_across_viewports(self):
+        bundle=synthetic_bundle()
+        # A targeted device handoff requires a unique captured serial, not just a scope ID.
+        for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
+            if scope["kind"]=="device":
+                scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
+        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for sid, label in (("3","Reference example"),("4","Comparison example")):
+            next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
+        scenarios=(
+            ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
+            ("assessment","assessment",{},"#bulk-review-table"),
+            ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
+            ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
+            ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
+            ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
+            ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
+            ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
+            ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
+            ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
+            ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
+            ("nac-policies","nac",{},"#nac-policies"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            capture=Path(directory)/name
+            capture.write_text(json.dumps(bundle))
+            original=capture.read_bytes()
+            preview=os.environ.get("CENTRAL_UI_PREVIEW_DIR")
+            output=Path(preview)/"populated-workflows" if preview else None
+            if output:
+                output.mkdir(parents=True,exist_ok=True)
+            with served(Workspace(directory)) as address,sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    errors=[]
+                    tab.on("pageerror",lambda exc:errors.append(str(exc)))
+                    for slug,route,params,selector in scenarios:
+                        with self.subTest(workflow=slug):
+                            errors.clear()
+                            response=tab.goto(address+route+"?"+urlencode({"snapshot":name,**params}))
+                            self.assertEqual(response.status,200)
+                            target=tab.locator(selector).first
+                            self.assertTrue(target.is_visible(),slug)
+                            for width,height,theme in ((1440,900,"light"),(390,844,"light"),(1440,900,"dark")):
+                                tab.set_viewport_size({"width":width,"height":height})
+                                tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
+                                tab.evaluate("window.scrollTo(0,0)")
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
+                                self.assertTrue(target.is_visible(),slug)
+                                if output:
+                                    tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
+                            self.assertEqual(errors,[])
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(),original)
 
 
 class WorkflowLauncherTests(unittest.TestCase):
