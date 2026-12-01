@@ -136,6 +136,26 @@ def reference_review(row):
         else:
             action = "Verify the intended spanning-tree instance mapping; membership alone does not establish forwarding."
         return ("VLAN member observed in related scope", True, action)
+    # AP bridged VLAN provisioning belongs to the forwarding network.
+    # HPE assigns VLAN profiles to relevant switch/gateway functions:
+    # https://arubanetworking.hpe.com/techdocs/CNX-CNXOP-NewHelp/HPE%20Aruba%20Networking%20Central/GUID-FF459E44-410A-4914-A625-7D4E05F07196.html
+    # Require positive same-site or exact shared-scope network-side evidence.
+    # This is not a claim that the observed switch is physically adjacent.
+    if (state == "unresolved" and row.get("persona") in ("CAMPUS_AP", "MICROBRANCH_AP")
+            and row.get("source_scope_kind") == "device" and row.get("source_view") == "effective"
+            and row.get("target_module") == "layer2-vlan"
+            and row.get("target") is not None
+            and row.get("target_evidence") == "target_view_unqualified"
+            and (row.get("source_module"), tuple(row.get("path", ()))) in (
+                ("ap-port-profiles", ("switchport", "native-vlan")),
+                ("ap-port-profiles", ("switchport", "access-vlan")),
+                ("roles", ("vlan-parameters", "access-vlan")))
+            and any(o.get("status") == "identity_observed"
+                    and o.get("context") in ("same_site_observation", "other_function_same_scope")
+                    and o.get("persona") in ("ACCESS_SWITCH", "AGG_SWITCH", "CORE_SWITCH", "BRANCH_GW", "MOBILITY_GW")
+                    for o in alternatives)):
+        return ("AP VLAN observed in network-side context", True,
+                "The referenced VLAN exists in the related switch/gateway configuration. Verify actual port mode, forwarding path and policy assignment separately; no AP-local VLAN definition is established.")
     if contexts:
         return ("Target observed in another context", False,
                 "Verify that the observed definition is applicable to the source; do not infer scope binding.")
