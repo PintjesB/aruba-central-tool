@@ -378,7 +378,7 @@ def overrides_view(workspace, query):
               "result": result, "readiness": readiness, "q": search}
     total = selected["total"]
     first, last = (offset + 1, offset + len(rows)) if rows else (0, 0)
-    paging = f'<p>{total} matching local definitions. Showing {first}–{last}. Table search and CSV export apply to the loaded batch only.</p>'
+    paging = f'<p>{total} matching local definitions. Showing {first}–{last}. CSV export contains the loaded batch only.</p>'
     if offset:
         paging += f'<a class="button" href="{url(root, "overrides", **params, offset=max(0, offset-100))}">Previous batch</a> '
     if selected["truncated"]:
@@ -392,7 +392,7 @@ def overrides_view(workspace, query):
             + '<div class="result-summary" aria-label="Removal readiness">' + "".join(
                 f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items()) + '</div>'
             + paging
-            + table(("Device", "Profile / configuration", "Global / reference comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table")
+            + table(("Device", "Profile / configuration", "Global / reference comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
             + f'<p class="filter-hint">{len(missing)} device/module reads unavailable. VLAN 1 is protected; device-only interfaces are excluded. Review only.</p></section>'
             + report)
     return page("Device overrides", body, workspace.nav(name))
