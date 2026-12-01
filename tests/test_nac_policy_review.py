@@ -74,7 +74,12 @@ class NACPolicyWorkbenchTests(unittest.TestCase):
             for anchor in ("nac-registrations","nac-policies","nac-tags","nac-vlan","nac-roles","nac-services"):
                 self.assertIn('href="#'+anchor+'"',html)
                 self.assertIn('id="'+anchor+'"',html)
-            self.assertIn('<summary>Duplicate registration identities</summary>',html)
+            self.assertNotIn('<summary>Duplicate registration identities</summary>',html)
+            self.assertNotIn('href="#nac-authentication"',html)
+            self.assertNotIn("Review condition differences",html)
+            self.assertNotIn("Authorization limits and private report",html)
+            self.assertIn("Full private NAC report",html)
+            self.assertIn("Count-confirmed policy order",html)
             self.assertIn('<section id="nac-services"><h2>Service inventory</h2>',html)
             self.assertIn("policy=p",html)
 
