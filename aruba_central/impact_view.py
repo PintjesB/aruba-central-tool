@@ -98,7 +98,7 @@ def impact_view(workspace, query):
             rows.append(tr(e(pretty(p["direction"])), e(p["edges"][0]["device"]), e(persona_label(p["persona"])),
                            e(pretty(p["view"])), e(module_label(p["module"])), e(p["identity"]),
                            str(p["depth"]), control("path",index)))
-        body += '<section><h2>Resolved reference chains</h2>' + controls + (table(("Direction", "Scope", "Function", "View", "Module", "Profile", "Hops", ""), rows, search=True) if rows else '<p>No resolved paths observed for this selection.</p>')
+        body += '<section><h2>Resolved reference chains</h2>' + controls + (table(("Direction", "Scope", "Function", "View", "Module", "Profile", "Hops", ""), rows, search=True, local_search=False) if rows else '<p>No resolved paths observed for this selection.</p>')
         if result["truncated"]:
             body += '<p class="note">Path limit reached. Narrow the selection to a device function or scope.</p>'
         body += '<p class="note">Chains follow resolved observations within a single device effective view or the Library. They do not establish deployment, behavioral impact or complete reference coverage.</p></section>'
@@ -107,7 +107,7 @@ def impact_view(workspace, query):
             return controls+table(headers,[tr(e(r["device"]), e(persona_label(r["persona"])), e(pretty(r.get("source_view", "effective"))),
                        e(module_label(r["source_module"]) + " / " + r["source"]),
                        e(module_label(r["target_module"]) + " / " + target_label(r)),
-                       badge(pretty(r["status"])), control(kind,index)) for index,r in selected],search=True)
+                       badge(pretty(r["status"])), control(kind,index)) for index,r in selected],search=True, local_search=False)
         headers = ("Scope", "Function", "View", "Source", "Target", "Result", "")
         boundaries,controls=batch("boundary",("persona","scope","view","direction","module","identity","unqualified_edge"),
                                   lambda item:not direction or item["direction"]==direction)
@@ -118,7 +118,7 @@ def impact_view(workspace, query):
                 e(item["module"]+" / "+item["identity"]),str(item["depth"]),
                 e(ref["source_module"]+" / "+str(ref["source"])),e(ref["target_module"]+" / "+target_label(ref)),
                 badge(pretty(ref["status"])),control("boundary",index)))
-        body += '<section><h2>Unqualified dependency boundaries</h2><p>These observations stop traversal at the selected profile or along a resolved chain. They may affect direct or indirect impact, but do not establish a further reachable profile.</p>'+controls+table(("Direction","Scope","Function","Last resolved profile","Resolved hops","Source","Target","Evidence",""),boundary_rows,search=True)
+        body += '<section><h2>Unqualified dependency boundaries</h2><p>These observations stop traversal at the selected profile or along a resolved chain. They may affect direct or indirect impact, but do not establish a further reachable profile.</p>'+controls+table(("Direction","Scope","Function","Last resolved profile","Resolved hops","Source","Target","Evidence",""),boundary_rows,search=True, local_search=False)
         if result["boundary_truncated"] or result["truncated"]:
             body += '<p class="note">Traversal or boundary limit reached; additional unresolved observations may exist.</p>'
         body += '</section>'
@@ -131,7 +131,7 @@ def impact_view(workspace, query):
                        '<small>'+e("Selected object is in cycle" if not item["entry_depth"] else
                            "Entry: "+" → ".join(module_label(node[0])+" / "+node[1] for node in item["entry_nodes"]))+'</small>',
                        control("cycle",index))
-                    for index,item in selected],search=True)
+                    for index,item in selected],search=True, local_search=False)
             if result["cycle_truncated"]:
                 body += '<p class="note">Cycle traversal limit reached; additional witnesses may exist.</p>'
             body += '</section>'
@@ -141,7 +141,7 @@ def impact_view(workspace, query):
         body += controls+table(("Policy","Module","Target","Attribute evidence","Policy state","Rule state",""),[
             tr(e(r["device"]),e(r["target_module"]),e(str(r["target"]) if r["target"] is not None else "Unknown"),
                badge(pretty(r.get("attribute_status",r["status"]))),e(str(r.get("policy_enabled"))),e(str(r.get("rule_enabled"))),
-               control("tenant",index)) for index,r in tenant],search=True)+'</section>'
+               control("tenant",index)) for index,r in tenant],search=True, local_search=False)+'</section>'
         body += '<section><h2>Unresolved target identities in this module</h2>' + reference_rows("unresolved") + '<p class="note">These references may point elsewhere; do not assign them to the selected identity without more evidence.</p></section>'
         body += f'<p><a class="button" href="{url(root,"impact",**params,export="1",binding=binding)}">Export private dependency report JSON</a></p>'
     return page("Dependency impact", body, workspace.nav(name), extra_css=IMPACT_CSS)

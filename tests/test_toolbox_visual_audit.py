@@ -71,6 +71,25 @@ class ToolboxVisualAudit(unittest.TestCase):
                             target = address+("report" if route=="find" else route)+"?"+urlencode({"snapshot":name,**params})
                             self.assertEqual(tab.goto(target).status,200)
                             self.assertEqual(tab.locator("main h1").count(),1)
+                            # Each server-filtered worklist has exactly one full-dataset search.
+                            if label == "Consolidation":
+                                self.assertEqual(tab.locator("main #finding-type").count(),1)
+                                self.assertEqual(tab.locator("main [data-advisor-category]").count(),0)
+                            elif label == "Device overrides":
+                                self.assertEqual(tab.locator("main input[name=q]").count(),1)
+                                self.assertEqual(tab.locator(".worklist [data-table-search]").count(),0)
+                            elif label == "Library assignments":
+                                self.assertEqual(tab.locator("main input[name=assignment_q]").count(),1)
+                                worklist=tab.locator("section").filter(has=tab.get_by_role("heading",name="Assignment worklist",exact=True))
+                                self.assertEqual(worklist.locator("[data-table-search]").count(),0)
+                            elif label == "Individual profile evidence":
+                                self.assertEqual(tab.locator("main input[name=q]").count(),1)
+                                self.assertEqual(tab.locator("main [data-table-search]").count(),0)
+                            elif label == "Coverage":
+                                for section in ("qualification","contracts","gaps","visibility","structured","library"):
+                                    worklist=tab.locator("#coverage-"+section)
+                                    self.assertEqual(worklist.locator("input[name=coverage_q]").count(),1)
+                                    self.assertEqual(worklist.locator("[data-table-search]").count(),0)
                             heading = tab.locator("main h1").inner_text()
                             entry = {"tool":label,"heading":heading,"viewports":[]}
                             slug = str(index+1).zfill(2)+"-"+ "".join(c.lower() if c.isalnum() else "-" for c in label)

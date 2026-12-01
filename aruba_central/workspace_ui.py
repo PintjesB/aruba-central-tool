@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=()):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -107,16 +107,18 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
         table_class += ' data-sticky-action="true"'
     controls = ""
     if search:
-        controls = (f'<div class="table-toolbar"><div class="searchbox table-search"><label><span class="sr-only">{e(label)}</span>'
+        search_control = (f'<div class="searchbox table-search"><label><span class="sr-only">{e(label)}</span>'
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
-                    '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>'
+                    '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if local_search else ""
+        controls = ('<div class="table-toolbar">' + search_control +
                     '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
                     '<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
                     '<strong>Table appearance</strong><label><input type="checkbox" data-compact-table> Compact rows</label>'
                     '<div data-column-options></div><small>Search and CSV still include all named columns.</small>'
                     '<button type="button" data-reset-table-view>Restore default view</button></div></details>'
-                    '<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button></div></div>')
+                    + ('<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button>'
+                       if local_search else '<button type="button" data-export-csv title="Download every record in this loaded batch">Export batch CSV</button>') + '</div></div>')
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
              '<span data-page class="muted"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
     empty = ('<p data-table-empty class="empty-grid-message">No records in this view.</p>' if no_records else
@@ -1269,14 +1271,14 @@ function initGrid(grid){
  let lastTerms=null,lastVisible=new Set(rows.filter(row=>!row.hidden));
  function update(reset=false,reorder=false){
   if(reset)page=0;
-  const terms=search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const terms=(search?.value||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
   const termKey=terms.join(' ');
   if(reorder||termKey!==lastTerms){
    filtered=terms.length?ordered.filter(record=>terms.every(term=>record.search.includes(term))):ordered;
    lastTerms=termKey;
   }
   exportButton.disabled=filtered.length===0;
-  clear.hidden=!search.value;
+  if(clear)clear.hidden=!search.value;
   grid.toggleAttribute('data-filter-empty',filtered.length===0&&rows.length>0);
   const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
   const visible=new Set(filtered.slice(page*size,(page+1)*size).map(record=>record.row));
@@ -1287,7 +1289,7 @@ function initGrid(grid){
   for(const row of lastVisible)if(!visible.has(row))row.hidden=true;
   for(const row of visible)if(!lastVisible.has(row))row.hidden=false;
   lastVisible=visible;
-  count.textContent=filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records';pageLabel.textContent='Page '+(page+1)+' / '+pages;
+  count.textContent=search?filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records':rows.length.toLocaleString()+' loaded records';pageLabel.textContent='Page '+(page+1)+' / '+pages;
   sizeControl.closest('label').hidden=filtered.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
@@ -1324,8 +1326,10 @@ function initGrid(grid){
  });
  sizeControl.addEventListener('change',()=>{size=Number(sizeControl.value);update(true);});
  function clearSearch(){search.value='';update(true);search.focus();}
- search.addEventListener('input',()=>update(true));clear.addEventListener('click',clearSearch);
- search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();clearSearch();}});
+ if(search&&clear){
+  search.addEventListener('input',()=>update(true));clear.addEventListener('click',clearSearch);
+  search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();clearSearch();}});
+ }
  prev.addEventListener('click',()=>{page--;update();});
  next.addEventListener('click',()=>{page++;update();});update();
 }

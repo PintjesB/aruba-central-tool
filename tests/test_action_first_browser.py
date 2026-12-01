@@ -150,7 +150,7 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)
 
-    def test_consolidation_category_shortcuts_share_filter_state(self):
+    def test_consolidation_has_one_recommendation_selector(self):
         bundle=synthetic_bundle()
         with tempfile.TemporaryDirectory() as directory:
             name="config-audit-example.json"
@@ -162,27 +162,27 @@ class ActionFirstBrowserTests(unittest.TestCase):
                 try:
                     tab=browser.new_page(viewport={"width":1440,"height":900})
                     self.assertEqual(tab.goto(address+"advisor?"+urlencode({"snapshot":name})).status,200)
-                    group=tab.get_by_role("group",name="Recommendation categories")
-                    control=tab.locator("#finding-type")
+                    control=tab.get_by_role("combobox",name="Recommendation",exact=True)
+                    self.assertEqual(control.count(),1)
+                    self.assertTrue(control.is_visible())
+                    self.assertEqual(tab.locator("[data-advisor-category]").count(),0)
                     self.assertEqual(control.input_value(),"opportunities")
-                    for key in ("review","optional","","opportunities"):
-                        shortcut=group.locator('[data-advisor-category="'+key+'"]')
-                        shortcut.click()
+                    for key in ("review","optional","","opportunities","remove_override"):
+                        control.select_option(key)
                         self.assertEqual(control.input_value(),key)
-                        self.assertEqual(shortcut.get_attribute("aria-pressed"),"true")
-                        self.assertEqual(group.locator('[aria-pressed="true"]').count(),1)
-                        if key=="review":
+                        if key in ("review","remove_override"):
+                            actions=("conflict","default_review") if key=="review" else ("remove_override",)
                             rows=tab.locator("#advisor-table tbody > tr:visible")
-                            self.assertTrue(all(action in ("conflict","default_review") for action in
+                            self.assertTrue(all(action in actions for action in
                                                 rows.evaluate_all("(rows)=>rows.map(r=>r.dataset.action)")))
-                    self.assertFalse(control.is_visible())
+                    self.assertFalse(tab.locator("#advisor-extra-filters").is_visible())
                     tab.locator("#advisor-filter-toggle").click()
-                    control.select_option("remove_override")
-                    self.assertEqual(group.locator('[aria-pressed="true"]').count(),0)
+                    self.assertEqual(tab.locator("#advisor-extra-filters #finding-type").count(),0)
+                    tab.locator("#readiness").select_option("blocked")
                     self.assertEqual(tab.locator("#advisor-filter-count").inner_text(),"1")
                     tab.locator("#clear").click()
                     self.assertEqual(control.input_value(),"opportunities")
-                    self.assertEqual(group.locator('[data-advisor-category="opportunities"]').get_attribute("aria-pressed"),"true")
+                    self.assertFalse(tab.locator("#advisor-filter-count").is_visible())
                     for width in (390,1440):
                         tab.set_viewport_size({"width":width,"height":900})
                         self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
