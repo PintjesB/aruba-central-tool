@@ -346,3 +346,54 @@ class InputQualificationProbeTests(unittest.TestCase):
         self.assertFalse(report["complete"])
         for private in ("PRIVATE", "900012345", "900012346", "900012347"):
             self.assertNotIn(private, json.dumps(report))
+
+
+    def test_site_assignment_partitions_are_counted_and_reconciled_without_private_values(self):
+        from aruba_central.live_collection_probe import site_assignment_probe
+        a={"serialNumber":"PRIVATE-A","scopeId":"3","siteId":"20"}
+        z={"serialNumber":"PRIVATE-Z","scopeId":"4","siteId":None}
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"site","metadata":{"id":20,"deviceCount":1}}]
+        previous={"region":"https://example","results":{"ACCESS_SWITCH":{"scopes":scopes}},
+                  "inventory":[{"inventory":a}]}
+        def page(rows):
+            return {"items":rows,"total":len(rows),"count":len(rows)}
+        client=Mock(base=previous["region"])
+        client.get.side_effect=[page([a,z]),page([a]),page([z]),page([a,z])]
+        with patch("aruba_central.live_collection_probe.discover_shared_scopes",return_value=scopes):
+            report=site_assignment_probe(client,previous)
+        self.assertTrue(report["reported_site_assignment_partition_reconciled"])
+        self.assertEqual(report["assigned_with_exact_observed_site"],1)
+        self.assertEqual(report["unassigned_with_observed_site_conflict"],0)
+        self.assertEqual(report["logical_get_attempts"],4)
+        self.assertEqual([c.kwargs.get("site-assigned") for c in client.get.call_args_list],
+                         [None,"ASSIGNED","UNASSIGNED",None])
+        self.assertFalse(report["authoritative_tenant_identity_verified"])
+        self.assertFalse(report["collection_parentage_verified"])
+        self.assertNotIn("PRIVATE",json.dumps(report))
+        client.change.assert_not_called()
+
+    def test_site_assignment_partition_conflicts_or_drift_are_not_qualified(self):
+        from aruba_central.live_collection_probe import site_assignment_probe
+        a={"serialNumber":"PRIVATE-A","scopeId":"3","siteId":"20"}
+        z={"serialNumber":"PRIVATE-Z","scopeId":"4","siteId":None}
+        scopes=[{"id":"1","kind":"global"},{"id":"2","kind":"site","metadata":{"id":20,"deviceCount":1}}]
+        previous={"region":"https://example","results":{"ACCESS_SWITCH":{"scopes":scopes}},
+                  "inventory":[{"inventory":a}]}
+        def page(rows):
+            return {"items":rows,"total":len(rows)}
+        cases=[([a],[a,z],[a,z],"partition_overlap"),
+               ([{**a,"siteId":"99"}],[z],[a,z],"partition_metadata_conflicts"),
+               ([a],[z],[{**a,"siteId":"99"},z],None),
+               ([a],[],[a,z],"missing_from_partitions")]
+        for assigned,unassigned,after,field in cases:
+            client=Mock(base=previous["region"])
+            client.get.side_effect=[page([a,z]),page(assigned),page(unassigned),page(after)]
+            with patch("aruba_central.live_collection_probe.discover_shared_scopes",return_value=scopes):
+                report=site_assignment_probe(client,previous)
+            self.assertFalse(report["reported_site_assignment_partition_reconciled"])
+            if field:self.assertEqual(report[field],1)
+            else:self.assertFalse(report["baseline_identity_and_site_fields_stable"])
+        client=Mock(base=previous["region"])
+        client.get.return_value={"items":[a]}
+        with self.assertRaises(ValueError):site_assignment_probe(client,previous)
+        self.assertEqual(client.get.call_count,1)
