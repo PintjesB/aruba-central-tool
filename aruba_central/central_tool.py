@@ -3407,6 +3407,15 @@ def capture_configuration_health(client, inventory_records, workers=AUDIT_WORKER
         if not isinstance(metadata, dict):
             summary_status = "schema_unqualified"
             break
+        # Explicit page counts and offsets must agree at both envelope levels.
+        # A matching total alone cannot qualify a contradictory page.
+        if any(("count" in source and (type(source["count"]) is not int
+                                       or source["count"] != len(batch)))
+               or ("offset" in source and (type(source["offset"]) is not int
+                                          or source["offset"] != len(observed)))
+               for source in (payload, metadata)):
+            summary_status = "count_mismatch"
+            break
         totals = [v for source in (payload, metadata) for k, v in source.items() if k == "total"]
         if (any(type(v) is not int or v < 0 for v in totals) or len(set(totals)) > 1
                 or (total is not None and totals and total != totals[0])):
