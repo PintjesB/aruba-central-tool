@@ -536,6 +536,42 @@ class AdvancedTests(unittest.TestCase):
                            ("layer2-vlan","20"),("layer2-vlan","30"),("layer2-vlan","31")})
         self.assertIn(("layer2-vlan",None,["vlan-parameters","named-vlan"]),refs("other",{"vlan-parameters":{"named-vlan":"pool"}}))
 
+    def test_explicit_gateway_named_vlan_selector_uses_mapping_namespace(self):
+        from aruba_central.advanced_review import profile_reference_observations
+        body={"name":"role","vlan-type":"VLAN_NAME","access-vlan-name":"pool"}
+        def refs(profile, persona="Library", module="roles"):
+            return list(profile_reference_observations(module,"role",profile,{},persona=persona))
+        expected=[("named-vlan","pool",["access-vlan-name"])]
+        for persona in ("Library","BRANCH_GW","MOBILITY_GW"):
+            self.assertEqual(refs(body,persona),expected)
+        for persona in ("ACCESS_SWITCH","CAMPUS_AP","MICROBRANCH_AP"):
+            self.assertEqual(refs(body,persona),[("layer2-vlan",None,["access-vlan-name"])])
+        self.assertNotIn(expected[0],refs({**body,"vlan-type":"VLAN_ID"}))
+        self.assertNotIn(expected[0],refs({**body,"access-vlan-id":39}))
+        self.assertNotIn(expected[0],refs(body,module="other"))
+        self.assertEqual(refs({"vlan-type":"VLAN_NAME","access-vlan-name":None}),
+                         [("named-vlan",None,["access-vlan-name"])])
+        self.assertEqual(refs({"vlan-parameters":{"access-vlan-name":"pool"}}),
+                         [("layer2-vlan",None,["vlan-parameters","access-vlan-name"])])
+
+        bundle={"results":{},"library":{"modules":{
+            "roles":view({"role":body}),
+            "named-vlan":view({"pool":{"name":"pool","vlan":{"vlan-id-ranges":["39"]}}}),
+            "layer2-vlan":view({"39":{"vlan":39,"name":"different"}})}}}
+        result=advanced_analysis(bundle)
+        role_refs=[r for r in result["references"] if r["source_module"]=="roles"]
+        self.assertEqual(len(role_refs),1)
+        self.assertEqual((role_refs[0]["target_module"],role_refs[0]["target"],role_refs[0]["status"]),
+                         ("named-vlan","pool","definition_observed"))
+        self.assertTrue(any(r["source_module"]=="named-vlan" and r["target_module"]=="layer2-vlan"
+                            and r["target"]=="39" for r in result["references"]))
+        self.assertFalse(result["safe_to_apply"])
+        bundle["library"]["modules"]["named-vlan"]=view({})
+        result=advanced_analysis(bundle)
+        role_ref=next(r for r in result["references"] if r["source_module"]=="roles")
+        self.assertEqual(role_ref["target_module"],"named-vlan")
+        self.assertEqual(role_ref["status"],"unresolved")
+
     def test_reference_value_shape_never_exports_the_field_value(self):
         from aruba_central.advanced_review import reference_value_shape
         for value,shape in ((None,"null"),("","empty_string"),(" ALL ","wildcard_string"),
