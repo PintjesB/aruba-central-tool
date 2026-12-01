@@ -135,3 +135,41 @@ class OperationalGapQualificationTests(unittest.TestCase):
             self.assertEqual(report["state"],"baseline_unqualified")
             self.assertEqual(client.get.call_count,2)
 
+    def test_three_way_positive_port_set_agreement_with_opaque_offset(self):
+        from aruba_central.operational_gap_qualification import lag_membership_corroboration
+        rows=[{"name":f"PRIVATE-{i}","lag":"PRIVATE-LAG","serialNumber":"PRIVATE"} for i in range(3)]
+        all_rows=rows+[{"name":f"OTHER-{i}","serialNumber":"PRIVATE"} for i in range(49)]
+        client=Mock()
+        client.get.side_effect=[
+            {"items":all_rows,"count":52,"total":52,"offset":None},
+            {"items":[{"name":"PRIVATE-LAG","ports":[r["name"] for r in rows],"count":3}],"count":1},
+            {"items":rows,"count":3,"total":3,"offset":None}]
+        report=lag_membership_corroboration(client,{"serialNumber":"PRIVATE"})
+        self.assertEqual(report["state"],"sampled_port_sets_agree_offset_unqualified")
+        self.assertEqual(report["interface_rows"],52)
+        self.assertTrue(report["interface_terminal_count_reconciled"])
+        self.assertFalse(report["interface_count_confirmed"])
+        observation=report["observations"][0]
+        self.assertTrue(observation["filtered_terminal_count_reconciled"])
+        self.assertEqual(observation["filtered_member_rows"],3)
+        self.assertTrue(observation["exact_interface_identity_set_match"])
+        self.assertTrue(observation["exact_summary_port_set_match"])
+        self.assertFalse(observation["filtered_count_confirmed"])
+        self.assertFalse(report["complete_lag_enumeration_verified"])
+        self.assertNotIn("PRIVATE",json.dumps(report))
+        self.assertEqual(client.get.call_count,3)
+
+    def test_empty_or_wrong_port_set_cannot_agree(self):
+        from aruba_central.operational_gap_qualification import lag_membership_corroboration
+        for rows in ([],[{"name":"different","lag":"l","serialNumber":"S"}]):
+            client=Mock()
+            client.get.side_effect=[
+                {"items":[{"name":"p","lag":"l","serialNumber":"S"}],"count":1,"total":1,"offset":None},
+                {"items":[{"name":"l","ports":["p"],"count":1}],"count":1},
+                {"items":rows,"count":len(rows),"total":len(rows),"offset":None}]
+            report=lag_membership_corroboration(client,{"serialNumber":"S"})
+            self.assertEqual(report["state"],"sampled_filters_incomplete_or_unqualified")
+            self.assertFalse(report["observations"][0]["exact_summary_port_set_match"])
+            if not rows:
+                self.assertFalse(report["observations"][0]["filtered_labels_match"])
+

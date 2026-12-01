@@ -95,6 +95,8 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
     interfaces, lags = monitoring["interfaces"], monitoring["lags"]
     result = {"interface_state": interfaces["state"], "interface_count_confirmed": interfaces["count_confirmed"],
               "interface_rows": len(interfaces["rows"]), "interface_page_evidence":interfaces.get("page_evidence",[]),
+              "interface_terminal_count_reconciled":interfaces.get("terminal_count_reconciled",False),
+              "interface_response_offset_state":interfaces.get("response_offset_state","not_observed"),
               "lag_state": lags["state"],
               "lag_count_confirmed": lags["count_confirmed"], "lag_rows": len(lags["rows"]),
               "filter_contract": "lag_eq_literal_observation", "observations": [],
@@ -132,11 +134,13 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
                 return None
         return set(ports)
     summary_sets={name:ports for name,row in by_name.items() if (ports:=explicit_ports(row)) is not None}
-    if not interfaces["count_confirmed"]:
+    baseline_count_qualified=interfaces["count_confirmed"]
+    baseline_positive=baseline_count_qualified or interfaces.get("terminal_count_reconciled",False)
+    if not baseline_positive:
         observed={}
     selected=set(observed)|set(summary_sets)
     result["summary_port_sets_count_matched"]=len(summary_sets)
-    if not selected and not interfaces["count_confirmed"]:
+    if not selected and not baseline_count_qualified:
         result["state"]="baseline_unqualified"
         return result
     result["interface_lag_field_observations"] = dict(unknown)
@@ -163,7 +167,7 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
         expected = observed.get(name)
         summary_ports = summary_sets.get(name)
         rows = filtered["rows"]
-        exact = all(isinstance(row.get("lag"),str) and row["lag"]==name for row in rows)
+        exact = bool(rows) and all(isinstance(row.get("lag"),str) and row["lag"]==name for row in rows)
         names = {row["name"] for row in rows}
         members = by_name[name].get("members")
         member_state = "not_observed" if "members" not in by_name[name] else "shape_unqualified"
@@ -175,14 +179,22 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
         summary_agrees=summary_ports is not None and names==summary_ports
         state="filter_unqualified_or_conflicting"
         if filtered["count_confirmed"] and exact:
-            if baseline_agrees and (summary_ports is None or summary_agrees):
+            if baseline_count_qualified and baseline_agrees and (summary_ports is None or summary_agrees):
                 state="counted_filter_reconciled"
             elif expected is None and summary_agrees:
                 state="counted_summary_filter_reconciled"
+        if (state=="filter_unqualified_or_conflicting" and exact and summary_agrees
+                and (filtered["count_confirmed"] or filtered.get("terminal_count_reconciled",False))
+                and (expected is None or baseline_agrees)
+                and (filtered.get("terminal_count_reconciled",False)
+                     or interfaces.get("terminal_count_reconciled",False))):
+            state="observed_port_sets_agree_offset_unqualified"
         result["observations"].append({
             "unfiltered_member_rows":len(expected) if expected is not None else None,
             "filtered_member_rows":len(rows),
             "filtered_count_confirmed":filtered["count_confirmed"], "filtered_state":filtered["state"],
+            "filtered_terminal_count_reconciled":filtered.get("terminal_count_reconciled",False),
+            "filtered_response_offset_state":filtered.get("response_offset_state","not_observed"),
             "filtered_page_evidence":filtered.get("page_evidence",[]),
             "filtered_labels_match":exact, "exact_interface_identity_set_match":baseline_agrees,
             "summary_member_state":member_state,
@@ -194,6 +206,11 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
                        else "sampled_summary_filters_reconciled" if result["observations"]
                        and len(result["observations"])==len(selected)
                        and all(row["state"] in ("counted_filter_reconciled","counted_summary_filter_reconciled")
+                               for row in result["observations"])
+                       else "sampled_port_sets_agree_offset_unqualified" if result["observations"]
+                       and len(result["observations"])==len(selected)
+                       and all(row["state"] in ("counted_filter_reconciled","counted_summary_filter_reconciled",
+                                                "observed_port_sets_agree_offset_unqualified")
                                for row in result["observations"])
                        else "sampled_filters_incomplete_or_unqualified")
     return result
