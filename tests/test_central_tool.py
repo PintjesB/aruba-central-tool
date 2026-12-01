@@ -2337,3 +2337,33 @@ class EmptyCollectionCountConsistencyTests(unittest.TestCase):
             self.assertEqual(client.calls,[])
         with self.assertRaises(ValueError):
             offset_rows(Fake([{"items":[]}]),"/example",("items",),require_total=True)
+
+
+    def test_scoped_vlan_rejects_conflicting_declared_counts(self):
+        for meta in ({"count_objects_in_module":{"ANY":2}},
+                     {"count_objects_in_module":{"ANY":None}},
+                     {"count":None},{"count":True},{"count":2},
+                     {"offset":None},{"offset":True},{"offset":2}):
+            with self.subTest(meta=meta), self.assertRaises(ValueError):
+                scoped_vlan_rows({"metadata":meta,"l2-vlan":[{"vlan":1}]})
+        self.assertEqual(scoped_vlan_rows({"metadata":{"count":1,"offset":1,
+            "count_objects_in_module":{"ANY":1,"LOCAL":0}},"l2-vlan":[{"vlan":1}]}),[{"vlan":1}])
+        for meta in ({"count":1},{"count":None},{"offset":1},{"offset":False}):
+            with self.subTest(meta=meta), self.assertRaises(ValueError):
+                scoped_vlan_rows({"metadata":{"count_objects_in_module":{"ANY":0},**meta}})
+
+    def test_keyed_profile_explicit_null_count_or_offset_not_absent(self):
+        from aruba_central.central_tool import keyed_profile_read
+        profile={"name":"example","enable":False}
+        for metadata in ({"total":None},{"count":None},{"offset":None},
+                         {"count_objects_in_module":{"ANY":None}}):
+            for raw in ({**profile,"metadata":metadata},
+                        {"dns":profile,"metadata":metadata},
+                        {"profiles":[profile],"metadata":metadata}):
+                with self.subTest(raw=raw):
+                    result=keyed_profile_read(Fake([raw]),"dns","name","example",{},None)
+                    self.assertEqual(result["status"],"count_mismatch")
+                    self.assertNotIn("profile",result)
+                    self.assertEqual(result["raw"],raw)
+        self.assertEqual(keyed_profile_read(Fake([profile]),"dns","name","example",{},None)["status"],
+                         "identity_observed")
