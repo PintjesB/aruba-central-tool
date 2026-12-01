@@ -223,4 +223,26 @@ class MembershipReviewTests(unittest.TestCase):
         body["supported-persona"]=[{"name":"ACCESS_SWITCH"}]
         self.assertEqual(counts(),{"supported_persona_shape_unqualified":1})
         raw["deviceType"]="unknown"
+        self.assertEqual(counts(),{})
+        bundle["results"]["ACCESS_SWITCH"]["scopes"][0]["metadata"]["deviceType"]="unknown"
         self.assertEqual(counts(),{"exact_device_type_not_observed":1})
+
+    def test_inventory_platform_metadata_conflict_blocks_mapping_qualification(self):
+        from aruba_central.membership_review import inventory_input_qualification
+        raw={"scopeId":"3","serialNumber":"PRIVATE","deviceType":"SWITCH",
+             "deviceFunction":"ACCESS_SWITCH","model":"123","firmwareVersion":"None"}
+        metadata=dict(raw)
+        bundle={"inventory":[{"inventory":raw}],
+                "results":{"ACCESS_SWITCH":{"scopes":[{"id":"3","kind":"device",
+                    "metadata":metadata}]}}}
+        for field,value in (("deviceType","OTHER"),("deviceFunction","CAMPUS_AP"),
+                            ("model",123),("firmwareVersion",None)):
+            with self.subTest(field=field):
+                metadata[field]=value
+                report=inventory_input_qualification(bundle)
+                self.assertEqual(report["identity_states"],{"metadata_conflict":1})
+                self.assertEqual(report["exact_identity_persona_mapping_observations"],{})
+                self.assertNotIn("PRIVATE",json.dumps(report))
+                metadata[field]=raw[field]
+        self.assertEqual(inventory_input_qualification(bundle)["identity_states"],
+                         {"exact_inventory_scope_identity":1})
