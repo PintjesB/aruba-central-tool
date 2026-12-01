@@ -59,6 +59,29 @@ def default_gateway_policy_role(row):
             and row.get("source_scope_kind") == "library")
 
 
+def qualified_conditional_role_target(row):
+    """Qualify the literal role identity independently of runtime selection.
+
+    No graph promotion, inference of policy enablement, or recipient
+    applicability. An observed Library definition is sufficient for
+    identity; a contradictory device/individual observation blocks this
+    narrow qualification.
+    """
+    visibility = row.get("nac_target_visibility") or {}
+    states = visibility.get("device_states") or {}
+    return (row.get("source_evidence") == "nac_enforcement"
+            and row.get("status") == "conditional_enforcement_candidate"
+            and row.get("target_module") == "roles"
+            and isinstance(row.get("target"), str) and bool(row["target"].strip())
+            and row.get("attribute_status") == "explicit_role_attribute"
+            and row.get("nac_source_attributes_qualified") is True
+            and visibility.get("library_status") == "observed"
+            and states.get("individual_evidence_conflict", 0) == 0
+            and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous",
+                        "source_collection_ambiguous", "target_collection_ambiguous")))
+
+
 def reference_review(row):
     """Assess positive evidence separately from graph traversal status.
 
