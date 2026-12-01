@@ -201,10 +201,14 @@ def correlated_client_site(bundle,current,context):
 def client_events(client,mac,site,connection,hours,*,now=None,probe_extra=False):
     if normalized_mac(mac) is None or not isinstance(site,str) or not site.isascii() or not site.isdigit() or connection not in ("Wired","Wireless") or type(hours) is not int or not 1<=hours<=24:
         raise ValueError("Choose one site and wired/wireless client, up to 24 hours")
-    end=(now or datetime.now(timezone.utc))-timedelta(seconds=1)
+    clock=now or datetime.now(timezone.utc)
+    if clock.tzinfo is None or clock.utcoffset() is None:raise ValueError("Event clock must be timezone aware")
+    end=clock.astimezone(timezone.utc)-timedelta(seconds=1)
+    end=end.replace(microsecond=end.microsecond//1000*1000)
+    start=end-timedelta(hours=hours)
     fmt=lambda d:d.isoformat(timespec="milliseconds").replace("+00:00","Z")
     params={"context-type":"WIRED_CLIENT" if connection=="Wired" else "WIRELESS_CLIENT",
-            "context-identifier":mac,"site-id":site,"start-at":fmt(end-timedelta(hours=hours)),
+            "context-identifier":mac,"site-id":site,"start-at":fmt(start),
             "end-at":fmt(end),"limit":100,"sort":"timeAt desc"}
     result={"status":"unqualified","window_hours":hours,"complete":False,"rows":[]}
     try:payload=client.get("/network-troubleshooting/v1/events",**params)
@@ -244,7 +248,7 @@ def client_events(client,mac,site,connection,hours,*,now=None,probe_extra=False)
     shape["client_mac_conflict_rows"]=sum(value is not None and value!=normalized for value in returned)
     if probe_extra:
         from .client_event_attributes import extra_attribute_probe
-        result["extra_attributes"]=extra_attribute_probe(client,raw,mac,site)
+        result["extra_attributes"]=extra_attribute_probe(client,raw,mac,site,window=(start,end))
     rows=[{k:row[k] for k in EVENT_FIELDS if type(row.get(k)) in (str,int)} for row in raw]
     return {**result,"status":"client_scoped_request_observations","rows":rows,
             "cursor_present":shape["cursor_state"]=="present","response_event_identity_verified":False}
