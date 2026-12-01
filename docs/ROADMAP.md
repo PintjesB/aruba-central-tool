@@ -20,7 +20,7 @@ The original roadmap remains the authoritative full-acceptance count. See [the a
 
 ## Central-only retrieval boundary
 
-**Current decision:** use only Aruba Central APIs, including its documented configuration, monitoring and troubleshooting endpoints. Do not introduce direct switch SSH, native AOS-CX REST, device credentials or connectivity requirements.
+**Current decision:** use only Aruba Central APIs, including its documented configuration, monitoring and troubleshooting endpoints. Do not introduce direct switch SSH, native AOS-CX REST, device credentials or connectivity requirements. Owner clarification (2026-12-01): no GreenLake workspace/service-manager API integration, additional API credentials, or undocumented GUI API dependency. Qualify tenant identity and continuity only through documented Aruba Central APIs; otherwise retain conservative continuity guards and disclose the limitation. Defer R18 until a Central-native authoritative identity contract exists. External platform integration is outside product scope.
 
 - [x] Verify retrieval of VLAN voice state, DHCPv4 and DHCPv6 snooping on a sampled switch (29/29 VLANs). Retain actual observed values and their sources; broader tenant coverage still requires validation.
 - [x] Recognize valid empty IGMP/MLD routed-interface responses without treating them as Layer 2 snooping state.
