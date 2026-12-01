@@ -230,3 +230,40 @@ class ActionFirstBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)
+
+    def test_library_visibility_and_matrix_use_single_context_controls(self):
+        bundle=synthetic_bundle()
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            snapshot=Path(directory)/name
+            snapshot.write_text(json.dumps(bundle))
+            original=snapshot.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    self.assertEqual(tab.goto(address+"library?"+urlencode({"snapshot":name,"module":"layer2-vlan"})).status,200)
+                    visibility=tab.locator('select[name="visibility"]')
+                    self.assertEqual(visibility.count(),1)
+                    visibility.select_option("unknown_devices")
+                    tab.get_by_role("button",name="Filter profiles",exact=True).click()
+                    self.assertEqual(tab.locator('select[name="visibility"]').input_value(),"unknown_devices")
+                    self.assertEqual(tab.goto(address+"library?"+urlencode({"snapshot":name,"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"})).status,200)
+                    form=tab.locator("form[data-scope-filters]")
+                    self.assertEqual(form.count(),1)
+                    self.assertEqual(form.locator("button[type=submit]").count(),1)
+                    persona=form.locator('select[name="persona"]')
+                    cohort=form.locator('select[name="cohort"]')
+                    persona.select_option("CAMPUS_AP")
+                    expected=[""]+[s["id"] for s in bundle["results"]["CAMPUS_AP"]["scopes"] if s["kind"] in ("global","collection","site","group","device")]
+                    self.assertEqual(cohort.locator("option").evaluate_all("(items)=>items.map(o=>o.value)"),expected)
+                    form.get_by_role("button",name="Compare",exact=True).click()
+                    self.assertEqual(tab.locator('select[name="persona"]').input_value(),"CAMPUS_AP")
+                    summary=tab.locator("details").filter(has=tab.locator("summary",has_text="Current window summary"))
+                    self.assertFalse(summary.evaluate("(el)=>el.open"))
+                    summary.locator(":scope > summary").click()
+                    self.assertTrue(summary.locator("table").is_visible() or summary.locator("[data-table-empty]").is_visible())
+                    self.assertEqual(summary.locator("[data-table-search]").count(),0)
+                finally:
+                    browser.close()
+            self.assertEqual(snapshot.read_bytes(),original)
