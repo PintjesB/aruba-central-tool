@@ -93,6 +93,48 @@ def selector_plan(references):
             "names": names, "summary": summary, "field_targets": field_targets}
 
 
+def residual_candidate_summary(references, membership):
+    """Fixed anonymous counts from the exact outstanding investigation rows."""
+    names, roles = defaultdict(Counter), Counter()
+    categories = Counter()
+    nac = Counter()
+    for i in membership:
+        row = references[i]
+        category = reference_review(row)[0]
+        categories[category] += 1
+        if row.get("source_evidence") == "nac_enforcement":
+            nac["observations"] += 1
+            nac["policy_enabled"] += row.get("policy_enabled") is True
+            nac["policy_disabled"] += row.get("policy_enabled") is False
+            nac["policy_state_unknown"] += row.get("policy_enabled") is None
+            nac["rule_enabled"] += row.get("rule_enabled") is True
+            nac["rule_disabled"] += row.get("rule_enabled") is False
+            nac["rule_state_unknown_or_default"] += row.get("rule_enabled") is None
+            nac["qualified_candidate_attributes"] += row.get("enforcement_qualified") is True
+            continue
+        field = field_category(row)
+        review = row.get("role_vlan_name_review") or {}
+        if field in ("gateway_access_vlan_name", "nested_access_vlan_name"):
+            counts = names[field]
+            counts["observations"] += 1
+            counts["named_vlan_candidate"] += any(o.get("status") == "identity_observed"
+                for o in review.get("named_vlan_observations", []))
+            counts["named_vlan_conflict"] += any(o.get("status") == "individual_evidence_conflict"
+                for o in review.get("named_vlan_observations", []))
+            counts["operational_name_candidate"] += any(o.get("status") == "identity_observed"
+                for o in review.get("operational_name_observations", []))
+            counts["numeric_access_vlan_sibling"] += review.get("numeric_access_vlan") is not None
+            counts["configured_layer2_name_candidate"] += review.get("status") in ("single_candidate_id", "multiple_candidate_ids")
+        elif field == "policy_role":
+            roles["observations"] += 1
+            roles["exact_wlan_role_reference"] += bool(row.get("default_gateway_role_context"))
+            roles["wlan_reference_observations"] += len(row.get("default_gateway_role_context", []))
+    return {"investigation_categories": dict(sorted(categories.items())),
+            "role_vlan_candidates": [{"field": field, **dict(counts)} for field, counts in sorted(names.items())],
+            "policy_role_context": dict(roles),
+            "conditional_nac_context": dict(nac)}
+
+
 def qualification(bundle, references, client=None, *, budget=40, discover=qualified_scopes):
     if type(budget) is not int or not 10 <= budget <= 100:
         raise ValueError("Invalid GET budget")
@@ -112,6 +154,7 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     grouped, membership = reference_action_groups(references)
     report["remaining_investigation_observations"] = len(membership)
     report["grouped_investigations"] = len(grouped)
+    report["residual_candidate_evidence"] = residual_candidate_summary(references, membership)
     report["ap_access_profile_context"] = [
         {"observations": g[7], "device_contexts": g[8], "definition_observations": g[9],
          "settings": g[11], "observed_port_references": g[12],
