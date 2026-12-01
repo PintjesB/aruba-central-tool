@@ -527,24 +527,13 @@ def advisor_view(workspace, query):
             review_control,
             attrs=f' data-readiness="{readiness}" data-source-count="{len(sources)}" data-action="{e(action)}" data-module="{e(f["module"])}" data-persona="{e(f["persona"])}" data-search="{e(profile+" "+str([s["name"] for s in sources]))}"'))
     # Shortcuts are views of the existing filter, not independent state.
-    quick_categories = (
-        ("opportunities", "Consolidate", sum(counts[k] for k in OPPORTUNITIES)),
-        ("review", "Investigate", counts["conflict"] + counts["default_review"]),
-        ("optional", "Optional reuse", counts["create_library"] + counts["unassigned_library"]),
-        ("", "All", len(findings)),
-    )
-    quick_filters = '<div class="advisor-quick-filters" role="group" aria-label="Recommendation categories">' + "".join(
-        f'<button type="button" data-advisor-category="{e(key)}" aria-pressed="{str(key == selected_recommendation).lower()}">'
-        f'{e(label)} <span class="category-count">{count}</span></button>'
-        for key, label, count in quick_categories) + '</div>'
-    specific = selected_recommendation in ACTION_GUIDE
     filters = (
-        '<div class="advisor-filter-shell">' + quick_filters + '<div class="filter-bar advisor-filters">'
-        + '<label class="searchbox">Search<input id="search" type="search" placeholder="Profile or scope"></label>'
-        + f'<button id="advisor-filter-toggle" type="button" aria-expanded="{str(specific).lower()}" aria-controls="advisor-extra-filters">Filters <span id="advisor-filter-count" hidden></span></button>'
-        + '<button id="clear" type="button" class="quiet">Reset</button></div>'
-        + f'<div class="filter-bar advisor-extra-filters" id="advisor-extra-filters"{"" if specific else " hidden"}>'
+        '<div class="advisor-filter-shell"><div class="filter-bar advisor-filters">'
         + select("finding-type", recommendation_options, selected_recommendation, "Recommendation")
+        + '<label class="searchbox">Search<input id="search" type="search" placeholder="Profile or scope"></label>'
+        + '<button id="advisor-filter-toggle" type="button" aria-expanded="false" aria-controls="advisor-extra-filters">Filters <span id="advisor-filter-count" hidden></span></button>'
+        + '<button id="clear" type="button" class="quiet">Reset</button></div>'
+        + '<div class="filter-bar advisor-extra-filters" id="advisor-extra-filters" hidden>'
         + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted({f["module"] for f in findings})], label="Module")
         + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted({f["persona"] for f in findings})], label="Device function")
         + select("readiness", [("", "All findings"), ("preview", "Preview candidates"), ("blocked", "Evidence blocks preview"), ("review", "Inspection only")], label="Review readiness")
@@ -575,12 +564,7 @@ def advisor_view(workspace, query):
 ADVISOR_CSS = """
 .advisor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.advisor-head h2{margin:0}.advisor-head .muted{font-size:12px}
 .advisor-filter-shell{margin-bottom:10px}
-.advisor-quick-filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.advisor-quick-filters button{min-height:34px;padding:5px 10px;font-size:13px;font-weight:600}
-.advisor-quick-filters button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent)}
-.advisor-quick-filters .category-count{font-variant-numeric:tabular-nums;font-weight:500;color:var(--muted)}
-.advisor-quick-filters button[aria-pressed=true] .category-count{color:inherit}
-.filter-bar.advisor-filters{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end}
+.filter-bar.advisor-filters{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1fr) auto auto;gap:8px;align-items:end}
 .advisor-filters label,.advisor-filters select,.advisor-filters .searchbox{min-width:0;width:100%;max-width:none}
 .advisor-filters select,.advisor-filters input{font-size:13px}.advisor-filters label{font-size:11px}
 .advisor-extra-filters{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
@@ -588,7 +572,7 @@ ADVISOR_CSS = """
 #advisor-filter-toggle[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
 #advisor-filter-count{font-size:11px;border-radius:12px;background:var(--soft);padding:1px 6px;color:var(--accent)}
 .advisor-list-actions{display:flex;gap:8px;flex-wrap:wrap}
-@media(max-width:760px){.filter-bar.advisor-filters{grid-template-columns:minmax(0,1fr) auto auto}.advisor-filters .searchbox{grid-column:auto}}
+@media(max-width:760px){.filter-bar.advisor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.advisor-filters .searchbox{grid-column:auto}}
 @media(max-width:440px){.filter-bar.advisor-filters{grid-template-columns:1fr 1fr}.advisor-filters label{grid-column:span 2}.advisor-list-actions{gap:6px}}
 .advisor-inspector-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:8px 0 16px}
 .evidence-disclosure{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:10px 14px;background:var(--surface)}
@@ -618,7 +602,6 @@ function filter(reset=true){
  if(reset)page=0;
  const terms=$('search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const action=$('finding-type').value;
- for(const button of document.querySelectorAll('[data-advisor-category]'))button.setAttribute('aria-pressed',String(button.dataset.advisorCategory===action));
  const readiness=$('readiness').value;
  filtered=rows.filter(r=>(!action||(categories[action]?categories[action].includes(r.dataset.action):r.dataset.action===action))&&(!$('module').value||r.dataset.module===$('module').value)&&(!$('persona').value||r.dataset.persona===$('persona').value)&&(!readiness||(readiness==='preview'?['selectable','destination'].includes(r.dataset.readiness):r.dataset.readiness===readiness))&&terms.every(term=>(r.dataset.search+' '+r.textContent).toLowerCase().includes(term)));
  const ordered=$('advisor-sort').value==='copies'?rows.slice().sort((a,b)=>Number(b.dataset.sourceCount)-Number(a.dataset.sourceCount)):rows;
@@ -633,7 +616,7 @@ function filter(reset=true){
  $('advisor-empty').hidden=filtered.length>0;
  $('advisor-export-csv').disabled=!filtered.length;
  $('advisor-prev').parentElement.hidden=pages<=1;
- const active=['module','persona','readiness','advisor-sort'].filter(k=>$(k).value).length+Number(Boolean(action)&&!categories[action]);
+ const active=['module','persona','readiness','advisor-sort'].filter(k=>$(k).value).length;
  $('advisor-filter-count').textContent=String(active);
  $('advisor-filter-count').hidden=!active;
  updateHiddenSelection();
@@ -887,7 +870,6 @@ $('advisor-filter-toggle').addEventListener('click',()=>{
  $('advisor-filter-toggle').setAttribute('aria-expanded',String(!panel.hidden));
 });
 for(const k of ['module','persona','finding-type','readiness','advisor-sort'])$(k).addEventListener('change',()=>filter());
-for(const button of document.querySelectorAll('[data-advisor-category]'))button.addEventListener('click',()=>{$('finding-type').value=button.dataset.advisorCategory;filter();});
 $('search').addEventListener('input',()=>filter());
 $('clear').addEventListener('click',()=>{$('finding-type').value='opportunities';$('module').value='';$('persona').value='';$('readiness').value='';$('advisor-sort').value='';$('search').value='';filter();});
 $('advisor-prev').addEventListener('click',()=>{page--;filter(false);});$('advisor-next').addEventListener('click',()=>{page++;filter(false);});
