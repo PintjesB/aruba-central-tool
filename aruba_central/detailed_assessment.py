@@ -298,8 +298,15 @@ def detailed_sections(workspace, bundle):
         for key, state in (("absent", "count-confirmed absence"), ("unknown", "unknown"),
                            ("individual_conflicts", "contradictory individual evidence")):
             for device in group[key]:
+                label = state
+                if key == "individual_conflicts":
+                    left, right = device.get("collection_body"), device.get("individual_body")
+                    if (isinstance(left, dict) and isinstance(right, dict)
+                            and device.get("collection_state") == "present"
+                            and profile_conflict_kind(group["module"], left, right) == "server_count_consistent_omission"):
+                        label = "Consistent count omission; raw conflict retained"
                 vm.append([gid, "", device.get("persona", group["persona"]), "device", device["scope"],
-                           device["name"], state])
+                           device["name"], label])
         for kind, members in group.get("membership_distribution", {}).items():
             for member in members:
                 for n in member["variant_numbers"]:
@@ -413,7 +420,7 @@ def detailed_sections(workspace, bundle):
                     pr.append([*base, reason, "", "", "", count, "", "Qualify the unsupported rule evidence."])
     sections = [
         ("Policy variants", "Divergent policy variants", "One row per observed same-name body group, including evidence-only omissions and cross-function comparisons. Review the evidence classification before treating a group as divergent settings. Variant 1 is not the desired configuration.",
-         ["Group ID","Module","Profile","Function","Evidence","Variants","Observed device pairs","Count-confirmed absent","Unknown","Conflicts","Recommended review"], vg),
+         ["Group ID","Module","Profile","Function","Evidence","Variants","Observed device pairs","Count-confirmed absent","Unknown","Raw response conflicts","Recommended review"], vg),
         ("Variant members", "Variant membership", "Join by group ID and variant number. Absence, unknown and conflicting observations are separate; ancestor rows show membership distribution, not deployment.",
          ["Group ID","Variant","Function","Scope kind","Scope ID","Scope or device","Evidence"], vm),
         ("Variant differences", "Explicit returned field differences", "Both variants returned non-null values. Differences are literal, not proof of different behavior. Arrays compare literal positions; sensitive values remain masked.",
