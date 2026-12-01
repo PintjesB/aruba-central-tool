@@ -108,10 +108,18 @@ class ResidualRoleRuntimeTests(unittest.TestCase):
         from aruba_central.residual_role_runtime_probe import attach_rule_names
         bundle=snapshot()
         bundle["nac_configuration"]={"authz-policies":{"status":"list_parsed","profiles":{
-            "policy":{"rule":[{"name":"Private rule A","position":3},{"name":"Private rule B","position":1}]}}}}
+            "policy":{"rule":[{"rule-name":"Private rule A","position":3},{"rule-name":"Private rule B","position":1}]}}}}
         rows=[{"policy_id":"policy","captured_rule_index":0,"rule_position":3},
               {"policy_id":"policy","captured_rule_index":1,"rule_position":1},
               {"policy_id":"policy","captured_rule_index":0,"rule_position":1},
               {"policy_id":"policy","captured_rule_index":None,"rule_position":1}]
         attach_rule_names(bundle,rows)
         self.assertEqual([r["rule_name"] for r in rows],["Private rule A","Private rule B",None,None])
+
+    def test_documented_rule_name_and_conflicting_alias(self):
+        from aruba_central.residual_role_runtime_probe import captured_rule_name
+        self.assertEqual(captured_rule_name({"rule-name": "Exact name"}), "Exact name")
+        self.assertIsNone(captured_rule_name({"name": "Policy name"}))
+        self.assertIsNone(captured_rule_name({"rule-name": "Exact name", "name": "Different"}))
+        self.assertIsNone(captured_rule_name({"rule-name": ""}))
+        self.assertEqual(captured_rule_name({"rule-name": "Exact name", "name": "Exact name"}), "Exact name")
