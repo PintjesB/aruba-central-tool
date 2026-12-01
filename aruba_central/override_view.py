@@ -348,16 +348,17 @@ def overrides_view(workspace, query):
         counts_for_row = f["assessment"]["counts"]
         evidence_line = ""
         if p["global_reference"] is not None:
-            evidence_line = '<small class="field-counts">' + " · ".join(
-                f'{counts_for_row[key]} {label}' for key, label in (("matching", "match"), ("different", "different"),
-                        ("unavailable", "unavailable"), ("conflict", "conflict")) if counts_for_row[key]) + '</small>'
+            attention = " · ".join(f'{counts_for_row[key]} {label}' for key, label in
+                (("different", "different"), ("unavailable", "unavailable"), ("conflict", "conflict"))
+                if counts_for_row[key])
+            evidence_line = " · " + e(attention) if attention else ""
         source = f["fallback"].get("source")
         fallback_summary = (e(source["kind"].title() + " / " + source["name"]) if source else '<span class="muted">Not established</span>')
-        fallback_summary += '<small>' + e(f["fallback"]["status"].replace("_", " ")) + '</small>'
+        if f["fallback"]["status"] != "matching_fallback":
+            fallback_summary += ' · ' + e(pretty(f["fallback"]["status"]))
         rows.append(tr(f'<strong>{e(f["device_name"])}</strong>',
-                       f'<strong>{e(label)}</strong><small>{e(module_label(f["module"]))}</small>',
-                       badge(RESULTS[state], "good" if state == "identical" else "warn" if state == "different" else "info" if state in ("partial_match", "effective_match") else "neutral")
-                       + evidence_line, fallback_summary,
+                       f'<strong>{e(label)}</strong>', e(module_label(f["module"])),
+                       e(RESULTS[state]) + evidence_line, fallback_summary,
                        f'<strong title="{e(next_step)}">{e(action_label)}</strong>',
                        control))
     result_summary = '<div class="result-summary" aria-label="Comparison results">' + "".join(
@@ -387,12 +388,12 @@ def overrides_view(workspace, query):
         paging += f'<a class="button" href="{url(root, "overrides", **params)}">Return to first batch</a>'
     body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
             + '<section class="worklist"><div class="worklist-controls">' + filters + '</div>'
-            + '<div class="worklist-summary"><h2>Device-local configuration</h2></div><details class="context-help"><summary>Comparison breakdown</summary>' + result_summary + '</details>'
-            + '<details class="context-help"><summary>Matching Global is not removal readiness</summary><p>Nearest-scope matches use observed precedence. Review actual inheritance before removing local settings.</p></details>'
+            + '<div class="worklist-summary"><h2>Device-local configuration</h2></div>'
             + '<div class="result-summary" aria-label="Removal readiness">' + "".join(
-                f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items()) + '</div>'
+                f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items() if readiness_counts[key]) + '</div>'
             + paging
-            + table(("Device", "Profile / configuration", "Global / reference comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
+            + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
             + f'<p class="filter-hint">{len(missing)} device/module reads unavailable. VLAN 1 is protected; device-only interfaces are excluded. Review only.</p></section>'
-            + report)
+            + '<details><summary>Comparison counts and evidence</summary>' + result_summary
+            + '<p>Matching Global does not establish removal readiness. Review actual inheritance before removing local settings.</p>' + report + '</details>')
     return page("Device overrides", body, workspace.nav(name))
