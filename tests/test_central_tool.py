@@ -2253,3 +2253,47 @@ class EmptyCollectionCountConsistencyTests(unittest.TestCase):
             result = module_view({"metadata": metadata, **envelope}, "name", "LOCAL")
             self.assertTrue(result["count_confirmed"])
             self.assertEqual(result["profiles"], {})
+
+
+    def test_collection_contract_rejects_non_object_rows_and_null_counts(self):
+        from aruba_central.central_tool import module_view, read_raw_profile_collection
+        valid = {"name": "example"}
+        for row in (None, 42, "profile", ["example"]):
+            raw = {"metadata": {"total": 1}, "profiles": [row]}
+            result = read_raw_profile_collection(Fake([raw]), "dns", {})
+            self.assertEqual(result["status"], "schema_unresolved")
+            self.assertFalse(result["collection_count_verified"])
+            self.assertEqual(result["raw"], raw)
+        for metadata in ({"count": None, "total": 1}, {"total": None, "count": 1},
+                         {"total": 1, "count_objects_in_module": {"ANY": None}}):
+            raw = {"metadata": metadata, "profiles": [valid]}
+            self.assertEqual(module_view(raw, "name")["status"], "count_mismatch")
+            self.assertFalse(read_raw_profile_collection(Fake([raw]), "dns", {})["collection_count_verified"])
+
+    def test_counted_pagination_rejects_boolean_metadata_and_bad_rows(self):
+        from aruba_central.central_tool import read_module_view, read_raw_profile_collection
+        a, b = {"name": "a"}, {"name": "b"}
+        initial = {"metadata": {"total": 2, "count": 1}, "profiles": [a]}
+        for reader in (lambda c: read_module_view(c, "dns", "name", {}),
+                       lambda c: read_raw_profile_collection(c, "dns", {})):
+            for change in ({"count": True}, {"offset": False}):
+                malformed = {"metadata": {"total": 2, "count": 1, "offset": 0, **change}, "profiles": [a]}
+                client = Fake([initial, malformed])
+                result = reader(client)
+                self.assertFalse(result.get("count_confirmed", result.get("collection_count_verified", False)))
+                self.assertEqual(result["raw"], initial)
+                self.assertEqual(len(client.calls), 2)
+            result = reader(Fake([initial, {"metadata": {"total": 2, "count": 2}, "profiles": [a, None]}]))
+            self.assertFalse(result.get("count_confirmed", result.get("collection_count_verified", False)))
+            self.assertEqual(result["raw"], initial)
+        result = read_module_view(Fake([{"metadata": {"total": 2, "count": True}, "profiles": [a]}]), "dns", "name", {})
+        self.assertEqual(result["status"], "count_mismatch")
+
+    def test_inventory_and_offset_reject_malformed_cursor_and_oversized_page(self):
+        for cursor in (False, 0, [], {}, " "):
+            with self.assertRaises(ValueError):
+                inventory(Fake([{"items": [{"id": "1"}], "next": cursor}]))
+        with self.assertRaises(ValueError):
+            inventory(Fake([{"items": [{"id": str(i)} for i in range(101)], "total": 101}]))
+        with self.assertRaises(ValueError):
+            offset_rows(Fake([{"items": [{"id": "1"}, {"id": "2"}], "total": 2}]), "/example", ("items",), page_size=1)
