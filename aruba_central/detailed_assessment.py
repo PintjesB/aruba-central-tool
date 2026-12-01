@@ -393,6 +393,8 @@ def detailed_sections(workspace, bundle):
             alternatives.append(" / ".join(str(o.get(k, "")) for k in ("context", "persona", "scope", "vlan_id", "status")))
         for o in name_review.get("named_vlan_observations", []):
             alternatives.append(" / ".join(str(o.get(k, "")) for k in ("context", "persona", "scope", "profile", "status")))
+        for o in r.get("default_gateway_role_context", []):
+            alternatives.append("WLAN role reference / " + " / ".join(str(o.get(k, "")) for k in ("persona", "scope", "profile", "view", "field")))
         conflicts = []
         for key in ("source_conflict_kind", "target_conflict_kind", "source_collection_ambiguous",
                     "target_collection_ambiguous", "scope_identity_ambiguous", "source_body_conflict",
