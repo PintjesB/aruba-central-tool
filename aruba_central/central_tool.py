@@ -730,7 +730,8 @@ def discover_shared_scopes(client, *, require_total=False):
         ("site", "sites", ("items", "sites")),
         ("group", "device-groups", ("items", "deviceGroups", "device-groups")),
     ):
-        for row in offset_rows(client, CONFIG + "/" + path, keys, require_total=require_total):
+        for row in offset_rows(client, CONFIG + "/" + path, keys,
+                               **({"require_total": True} if require_total else {})):
             scopes.append({"id": scope_id(row), "kind": kind, "name": row.get("scopeName", ""),
                            "metadata": row})
     return scopes
