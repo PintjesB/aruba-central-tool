@@ -399,6 +399,19 @@ def detailed_sections(workspace, bundle):
             alternatives.append("Explicit sibling access VLAN ID / " + name_review["numeric_access_vlan"])
         for o in r.get("default_gateway_role_context", []):
             alternatives.append("WLAN role reference / " + " / ".join(str(o.get(k, "")) for k in ("persona", "scope", "profile", "view", "field")))
+        if conditional:
+            def enable_label(value):
+                return "Enabled" if value is True else "Disabled" if value is False else "Not returned or unqualified"
+            alternatives.append("NAC policy: " + enable_label(r.get("policy_enabled")))
+            alternatives.append("NAC rule: " + (enable_label(r.get("rule_enabled"))
+                if r.get("rule_index") is not None else "Default enforcement"))
+            alternatives.append("Candidate attributes: " + ("Qualified" if r.get("enforcement_qualified") is True else "Unqualified"))
+            visibility = r.get("nac_target_visibility") or {}
+            alternatives.append("Library target: " + visibility.get("library_status", "unverified"))
+            states = visibility.get("device_states") or {}
+            alternatives.append("Device target visibility: " + (", ".join(
+                f"{state}: {count}" for state, count in sorted(states.items())) if states else "No device observations"))
+            alternatives.append("Actual authorization: unverified")
         conflicts = []
         for key in ("source_conflict_kind", "target_conflict_kind", "source_collection_ambiguous",
                     "target_collection_ambiguous", "scope_identity_ambiguous", "source_body_conflict",

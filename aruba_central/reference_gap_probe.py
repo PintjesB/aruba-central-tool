@@ -111,6 +111,20 @@ def residual_candidate_summary(references, membership):
             nac["rule_disabled"] += row.get("rule_enabled") is False
             nac["rule_state_unknown_or_default"] += row.get("rule_enabled") is None
             nac["qualified_candidate_attributes"] += row.get("enforcement_qualified") is True
+            visibility = row.get("nac_target_visibility") or {}
+            library = visibility.get("library_status")
+            states = visibility.get("device_states") or {}
+            nac["library_target_observed"] += library == "observed"
+            nac["library_target_individual_only"] += library == "individual_only"
+            nac["library_target_count_confirmed_absent"] += library == "count_confirmed_absence"
+            nac["library_target_conflicting"] += library == "individual_evidence_conflict"
+            nac["library_target_unverified_or_not_assessed"] += library not in (
+                "observed", "individual_only", "count_confirmed_absence", "individual_evidence_conflict")
+            nac["target_observed_on_at_least_one_device"] += states.get("observed", 0) > 0
+            nac["target_individual_only_on_at_least_one_device"] += states.get("individual_only", 0) > 0
+            nac["target_count_confirmed_absent_on_at_least_one_device"] += states.get("count_confirmed_absence", 0) > 0
+            nac["target_conflicting_on_at_least_one_device"] += states.get("individual_evidence_conflict", 0) > 0
+            nac["target_without_device_observations"] += not bool(states)
             continue
         field = field_category(row)
         review = row.get("role_vlan_name_review") or {}
