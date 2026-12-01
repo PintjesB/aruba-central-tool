@@ -695,6 +695,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(result["active_issues"]["A"]["raw"]["issues"][0]["message"], "deployment failed")
         self.assertFalse(result["safe_to_apply"])
 
+    def test_configuration_health_rejects_conflicting_page_metadata(self):
+        from aruba_central.central_tool import capture_configuration_health
+        first = {"devices": [{"serial": "A"}], "total": 2, "count": 1, "offset": 0}
+        for changes in ({"count": None}, {"count": True}, {"count": 0},
+                        {"offset": 0}, {"offset": False},
+                        {"metadata": {"count": 2}}, {"metadata": {"offset": 2}},
+                        {"metadata": {"offset": None}}):
+            second = {"devices": [{"serial": "B"}], "total": 2,
+                      "count": 1, "offset": 1, **changes}
+            with self.subTest(changes=changes):
+                fake = Fake([first, second, {"issues": []}])
+                result = capture_configuration_health(fake, [], workers=1)
+                self.assertEqual(result["summary_status"], "count_mismatch")
+                self.assertFalse(result["count_confirmed"])
+                self.assertEqual(result["devices"], first["devices"])
+                self.assertEqual(result["summary_pages"][-1]["raw"], second)
+                self.assertEqual(set(result["active_issues"]), {"A"})
+        second = {"devices": [{"serial": "B"}], "metadata":
+                  {"total": 2, "count": 1, "offset": 1}}
+        result = capture_configuration_health(
+            Fake([first, second, {"issues": []}, {"issues": []}]), [], workers=1)
+        self.assertTrue(result["count_confirmed"])
+
     def test_configuration_health_does_not_accept_repeated_pages(self):
         from aruba_central.central_tool import capture_configuration_health
         page = {"devices": [{"serial": "A"}]}
