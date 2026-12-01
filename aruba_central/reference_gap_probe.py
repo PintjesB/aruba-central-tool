@@ -157,7 +157,15 @@ def residual_candidate_summary(references, membership):
                 for o in review.get("observations", []))
             counts["configured_layer2_name_candidate"] += review.get("status") in ("single_candidate_id", "multiple_candidate_ids")
         elif field == "policy_role":
+            from .dependency_evidence import gateway_lifecycle_candidate
             roles["observations"] += 1
+            roles["retained_system_policy_candidates"] += gateway_lifecycle_candidate(row)
+            lifecycle = row.get("gateway_lifecycle_evidence") or {}
+            roles["wlan_library_count_confirmed_absence"] += lifecycle.get("library_wlan_state") == "count_confirmed_absence"
+            roles["role_definition_observations"] += lifecycle.get("role_definition_observations", 0)
+            roles["wlan_definition_observations"] += lifecycle.get("wlan_definition_observations", 0)
+            roles["unqualified_views"] += lifecycle.get("unqualified_views", 0)
+            roles["conflicting_observations"] += lifecycle.get("conflicting_observations", 0)
             roles["exact_wlan_role_reference"] += bool(row.get("default_gateway_role_context"))
             roles["wlan_reference_observations"] += len(row.get("default_gateway_role_context", []))
     return {"investigation_categories": dict(sorted(categories.items())),
