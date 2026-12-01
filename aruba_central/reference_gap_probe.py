@@ -14,7 +14,7 @@ from pathlib import Path
 from .central_tool import (Central, CONFIG_MODULES, keyed_profile_contracts,
                            keyed_profile_read, read_module_view, write_private,
                            parse_reference_ids)
-from .dependency_evidence import reference_review, reference_semantics
+from .dependency_evidence import reference_review, reference_semantics, qualified_conditional_role_target
 from .coverage_diagnostics import raw_shape, safe_status
 from .standard_evidence import collection_count_qualified
 from .live_collection_probe import qualified_scopes
@@ -185,6 +185,13 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     grouped, membership = reference_action_groups(references)
     report["remaining_investigation_observations"] = len(membership)
     report["grouped_investigations"] = len(grouped)
+    # Retain the original total. Split out fully identified conditional
+    # targets so unresolved identities are not conflated with runtime checks.
+    qualified_conditional = sum(qualified_conditional_role_target(references[i]) for i in membership)
+    report["qualified_conditional_role_targets"] = qualified_conditional
+    report["remaining_reference_investigations_excluding_qualified_conditional_targets"] = len(membership) - qualified_conditional
+    report["conditional_runtime_investigation_observations"] = sum(
+        references[i].get("source_evidence") == "nac_enforcement" for i in membership)
     report["residual_candidate_evidence"] = residual_candidate_summary(references, membership)
     report["ap_access_profile_context"] = [
         {"observations": g[7], "device_contexts": g[8], "definition_observations": g[9],
