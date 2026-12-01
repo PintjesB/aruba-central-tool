@@ -13,7 +13,7 @@ from .customer_assessment import REPORT_CSS, PRINT_CSS
 from .central_tool import field_differences, canonical, classify_vlan_difference
 from .private_xlsx import workbook
 from .dependency_evidence import reference_review
-from .standard_evidence import profile_conflict_kind
+from .variant_review_evidence import expanded_differences, variant_pairs, consistent_count_omission
 
 # Only explicitly reviewed scalar fields are eligible for literal value output.
 # Everything else retains its path, type and comparison state.
@@ -81,28 +81,6 @@ def display_value(diff, side, module=None):
     return f"{type(value).__name__} (value omitted)"
 
 
-def expanded_differences(left, right, path=()):
-    """Expose literal positions in ordered arrays, never infer rule alignment."""
-    if isinstance(left, list) and isinstance(right, list):
-        for i in range(max(len(left), len(right))):
-            if i >= len(left):
-                yield {"path": [*path, i], "kind": "missing_local", "reference_value": right[i]}
-            elif i >= len(right):
-                yield {"path": [*path, i], "kind": "missing_reference", "local_value": left[i]}
-            else:
-                yield from expanded_differences(left[i], right[i], (*path, i))
-    elif isinstance(left, dict) and isinstance(right, dict):
-        for key in sorted(left.keys() | right.keys()):
-            if key not in left:
-                yield {"path": [*path, key], "kind": "missing_local", "reference_value": right[key]}
-            elif key not in right:
-                yield {"path": [*path, key], "kind": "missing_reference", "local_value": left[key]}
-            else:
-                yield from expanded_differences(left[key], right[key], (*path, key))
-    else:
-        yield from field_differences(left, right, path)
-
-
 def variant_evidence_rows(module, left, right):
     """Preserve omissions as evidence; reveal safe nested scalar observations.
 
@@ -158,8 +136,7 @@ def variant_conflict_rows(group_id, group):
             yield [*base, "Unqualified conflict", "/", "Body unavailable", "Body unavailable",
                    "Inspect saved response evidence"]
             continue
-        kind = profile_conflict_kind(module, left, right)
-        if kind == "server_count_consistent_omission":
+        if consistent_count_omission(module, observation):
             yield [*base, "Consistent API count omission", "/servers-count",
                    literal(left["servers-count"]), "Omitted by API; unknown",
                    "Count matches the returned server list; remaining bodies match exactly"]
@@ -300,10 +277,7 @@ def detailed_sections(workspace, bundle):
             for device in group[key]:
                 label = state
                 if key == "individual_conflicts":
-                    left, right = device.get("collection_body"), device.get("individual_body")
-                    if (isinstance(left, dict) and isinstance(right, dict)
-                            and device.get("collection_state") == "present"
-                            and profile_conflict_kind(group["module"], left, right) == "server_count_consistent_omission"):
+                    if consistent_count_omission(group["module"], device):
                         label = "Consistent count omission; raw conflict retained"
                 vm.append([gid, "", device.get("persona", group["persona"]), "device", device["scope"],
                            device["name"], label])
@@ -312,9 +286,7 @@ def detailed_sections(workspace, bundle):
                 for n in member["variant_numbers"]:
                     vm.append([gid, n, group["persona"], kind, member["scope"], member["name"],
                                "membership unknown" if member["scope"] is None else "observed member scope"])
-        pairs = ([(c["left_variant"], c["right_variant"]) for c in group["comparisons"]] if cross else
-                 [(1, n) for n in range(2, len(group["variants"]) + 1)])
-        for left, right in pairs:
+        for left, right in variant_pairs(group):
             for uncertain, evidence in variant_evidence_rows(group["module"],
                     group["variants"][left-1]["body"], group["variants"][right-1]["body"]):
                 (ve if uncertain else vd).append([gid, left, right, *evidence])
