@@ -473,6 +473,15 @@ def variant_cards(sections):
     """Prioritize returned differences; collapse uncertainty-only groups."""
     groups, members, differences, omissions = (sections[i][-1] for i in range(4))
     by_member, by_diff, by_omission = defaultdict(list), defaultdict(list), defaultdict(list)
+    by_conflict = defaultdict(list)
+    for row in next((s[-1] for s in sections if s[0] == "Variant conflicts"), []):
+        by_conflict[row[0]].append(row)
+    def conflict_counts(g):
+        rows = by_conflict[g[0]]
+        projected = {(r[1], r[2]) for r in rows if r[4] == "Consistent API count omission"}
+        other = {(r[1], r[2]) for r in rows if r[4] != "Consistent API count omission"}
+        return len(projected - other), max(0, g[9] - len(projected - other))
+
     for row in members:
         if row[3] == "device":
             by_member[row[0]].append(row)
@@ -492,11 +501,12 @@ def variant_cards(sections):
     def render_card(g, collapsed=False):
         gid,module,identity,persona,status,number,present,absent,unknown,conflicts,recommendation = g
         explicit, omitted = by_diff[gid], by_omission[gid]
-        heading = '<div class="variant-heading"><div><small>'+e(module)+' / '+e(persona)+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(number)+' bodies</span></div>'
-        totals = '<p><strong>'+e(len(explicit))+'</strong> returned field differences · '+e(len(omitted))+' omitted/null fields · '+e(conflicts)+' conflicts</p>'
+        projection_count, unresolved_count = conflict_counts(g)
+        heading = '<div class="variant-heading"><div><small>'+e(module)+' / '+e(persona)+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(str(number)+' comparable bodies' if number else 'No comparable bodies')+'</span></div>'
+        totals = '<p><strong>'+e(len(explicit))+'</strong> returned field differences · '+e(len(omitted))+' omitted/null fields · '+e(unresolved_count)+' unresolved conflicts · '+e(projection_count)+' consistent count omissions</p>'
         body = '<div class="variant-card">'
         if collapsed:
-            body += '<details class="variant-evidence-only"><summary>'+e(module)+' / '+e(identity)+' ('+e(persona)+') · '+e(len(omitted))+' evidence gaps</summary>'
+            body += '<details class="variant-evidence-only"><summary>'+e(module)+' / '+e(identity)+' ('+e(persona)+') · '+e(len(omitted))+' omitted/null fields · '+e(projection_count)+' count omissions</summary>'
         body += heading + totals
         body += '<p class="report-muted">'+e(gid)+' · '+e(status.replace("_"," "))+' · '+e(present)+' observed device pairs · '+e(absent)+' absent · '+e(unknown)+' unknown</p>'
         body += '<div class="variant-grid"><div><h4>Device observations</h4>'
@@ -505,23 +515,34 @@ def variant_cards(sections):
         if len(by_member[gid])>12:
             body += '<p class="report-muted">Additional '+str(len(by_member[gid])-12)+' device observations in Excel.</p>'
         body += '</div><div><h4>Explicit returned differences</h4>'
-        body += field_rows(explicit) if explicit else '<p>No differing non-null returned values in the compared pairs. This does not establish behavioral equality.</p>'
+        if number < 2:
+            body += '<p>No comparable variant pair. Inspect collection versus keyed response evidence below.</p>'
+        else:
+            body += field_rows(explicit) if explicit else '<p>No differing non-null returned values in the compared pairs. This does not establish behavioral equality.</p>'
+        if by_conflict[gid]:
+            body += '<h4>Collection versus keyed responses</h4>'
+            if projection_count:
+                body += '<p class="report-muted">Consistent count omissions are API representation differences. Raw conflict exclusions remain in effect.</p>'
+            for row in by_conflict[gid][:8]:
+                body += '<div class="variant-diff"><strong>'+e(row[3])+' · '+e(row[5])+'</strong><small>'+e(row[4])+' · '+e(row[8])+'</small><div class="variant-values"><span>Collection: '+e(row[6])+'</span><span>Keyed: '+e(row[7])+'</span></div></div>'
+            if len(by_conflict[gid])>8:
+                body += '<p class="report-muted">Additional '+str(len(by_conflict[gid])-8)+' response evidence rows in Excel.</p>'
         if omitted:
             counts = Counter(row[7] for row in omitted)
             body += '<details class="variant-omissions"><summary>'+str(len(omitted))+' omitted or null fields</summary><p class="report-muted">'+e("; ".join(f"{n} × {reason}" for reason,n in sorted(counts.items())))+'</p>'+field_rows(omitted)+'</details>'
         body += '</div></div><p class="report-muted">'+e(recommendation)+'</p>'
         return body+('</details>' if collapsed else '')+'</div>'
 
-    review = [g for g in groups if by_diff[g[0]] or g[9]]
-    uncertain = [g for g in groups if not by_diff[g[0]] and not g[9]]
+    review = [g for g in groups if by_diff[g[0]] or conflict_counts(g)[1]]
+    uncertain = [g for g in groups if not by_diff[g[0]] and not conflict_counts(g)[1]]
     body = '<section class="customer-section"><h2>Policy variant profiles</h2><p class="report-muted">Returned differences are shown first. Missing or null fields alone do not prove a configuration discrepancy. Cross-function comparisons require separate applicability review. Full membership and evidence are in Excel.</p>'
-    body += '<p><strong>'+str(len(review))+'</strong> groups with returned differences or conflicts · <strong>'+str(len(uncertain))+'</strong> evidence-only groups</p>'
+    body += '<p><strong>'+str(len(review))+'</strong> groups with returned differences or unresolved conflicts · <strong>'+str(len(uncertain))+'</strong> evidence-only groups</p>'
     for g in review[:30]:
         body += render_card(g)
     if len(review)>30:
         body += '<p class="report-notice">Additional '+str(len(review)-30)+' groups with returned differences or conflicts in Excel.</p>'
     if uncertain:
-        body += '<details class="variant-evidence-only"><summary>Evidence-only variant groups ('+str(len(uncertain))+')</summary><p class="report-muted">No differing non-null returned values were found in the compared pairs. Expand to inspect omissions and default candidates.</p>'
+        body += '<details class="variant-evidence-only"><summary>Evidence-only variant groups ('+str(len(uncertain))+')</summary><p class="report-muted">Expand to inspect omitted fields, default candidates and consistent API count omissions. No comparable pair does not establish equality.</p>'
         for g in uncertain[:30]:
             body += render_card(g, collapsed=True)
         if len(uncertain)>30:
