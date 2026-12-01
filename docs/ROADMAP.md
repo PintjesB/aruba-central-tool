@@ -1,5 +1,7 @@
 # Configuration management roadmap
 
+> **Historical acceptance record.** Owner decision, 2026-12-01: the [active product roadmap](ACTIVE_ROADMAP.md) supersedes this document for delivery priorities and routine progress reporting. Original criteria and evidence below are retained for traceability, not as active tasks. No production execution safety gate is relaxed.
+
 ## Objective
 
 Reduce configuration duplication and unnecessary scope overrides in New Central while preserving the intended effective configuration and network behavior. Prioritize workflows that save engineering time on existing customer deployments. Read-only analysis must remain useful even when some profile types are unqualified.
