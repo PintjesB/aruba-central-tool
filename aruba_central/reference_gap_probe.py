@@ -14,7 +14,7 @@ from pathlib import Path
 from .central_tool import (Central, CONFIG_MODULES, keyed_profile_contracts,
                            keyed_profile_read, read_module_view, write_private,
                            parse_reference_ids)
-from .dependency_evidence import reference_review, reference_semantics
+from .dependency_evidence import reference_review, reference_semantics, qualified_conditional_role_target
 from .coverage_diagnostics import raw_shape, safe_status
 from .standard_evidence import collection_count_qualified
 from .live_collection_probe import qualified_scopes
@@ -26,6 +26,7 @@ FIELDS = {
     ("vlan-parameters", "access-vlan"): "role_access_vlan",
     ("access-vlan-name",): "gateway_access_vlan_name",
     ("vlan-parameters", "access-vlan-name"): "nested_access_vlan_name",
+    ("vlan-parameters", "wired-access-vlan-name"): "wired_access_vlan_name",
 }
 MODULES = {"layer2-vlan", "roles"}
 AP_PERSONAS = {"CAMPUS_AP", "MICROBRANCH_AP"}
@@ -135,7 +136,7 @@ def residual_candidate_summary(references, membership):
             continue
         field = field_category(row)
         review = row.get("role_vlan_name_review") or {}
-        if field in ("gateway_access_vlan_name", "nested_access_vlan_name"):
+        if field in ("gateway_access_vlan_name", "nested_access_vlan_name", "wired_access_vlan_name"):
             counts = names[field]
             counts["observations"] += 1
             counts["named_vlan_candidate"] += any(o.get("status") == "identity_observed"
@@ -145,6 +146,7 @@ def residual_candidate_summary(references, membership):
             counts["operational_name_candidate"] += any(o.get("status") == "identity_observed"
                 for o in review.get("operational_name_observations", []))
             counts["numeric_access_vlan_sibling"] += review.get("numeric_access_vlan") is not None
+            counts["numeric_wired_access_vlan_sibling"] += review.get("numeric_wired_access_vlan") is not None
             counts["gateway_id_selector"] += review.get("gateway_vlan_selector") == "VLAN_ID"
             counts["gateway_name_selector"] += review.get("gateway_vlan_selector") == "VLAN_NAME"
             counts["gateway_numeric_id_sibling"] += review.get("gateway_access_vlan_id") is not None
@@ -183,6 +185,13 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     grouped, membership = reference_action_groups(references)
     report["remaining_investigation_observations"] = len(membership)
     report["grouped_investigations"] = len(grouped)
+    # Retain the original total. Split out fully identified conditional
+    # targets so unresolved identities are not conflated with runtime checks.
+    qualified_conditional = sum(qualified_conditional_role_target(references[i]) for i in membership)
+    report["qualified_conditional_role_targets"] = qualified_conditional
+    report["remaining_reference_investigations_excluding_qualified_conditional_targets"] = len(membership) - qualified_conditional
+    report["conditional_runtime_investigation_observations"] = sum(
+        references[i].get("source_evidence") == "nac_enforcement" for i in membership)
     report["residual_candidate_evidence"] = residual_candidate_summary(references, membership)
     report["ap_access_profile_context"] = [
         {"observations": g[7], "device_contexts": g[8], "definition_observations": g[9],

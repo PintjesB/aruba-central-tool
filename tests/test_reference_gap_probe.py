@@ -144,3 +144,26 @@ class ReferenceGapProbeTests(unittest.TestCase):
         self.assertNotIn('"123"', json.dumps(report))
         self.assertNotIn('"20"', json.dumps(report))
         self.assertFalse(report["safe_to_apply"])
+
+
+    def test_exact_conditional_role_target_counts_do_not_hide_runtime_or_conflicts(self):
+        from aruba_central.dependency_evidence import qualified_conditional_role_target
+        row = {**library_role(), "source_module":"authz-policies",
+               "source_evidence":"nac_enforcement", "status":"conditional_enforcement_candidate",
+               "attribute_status":"explicit_role_attribute", "nac_source_attributes_qualified":True,
+               "enforcement_qualified":False, "nac_default_profile_state":"omitted",
+               "nac_target_visibility":{"library_status":"observed",
+                   "device_states":{"observed":1,"count_confirmed_absence":2}}}
+        self.assertTrue(qualified_conditional_role_target(row))
+        report=qualification({},[row])
+        self.assertEqual(report["remaining_investigation_observations"],1)
+        self.assertEqual(report["qualified_conditional_role_targets"],1)
+        self.assertEqual(report["remaining_reference_investigations_excluding_qualified_conditional_targets"],0)
+        self.assertEqual(report["conditional_runtime_investigation_observations"],1)
+        self.assertFalse(report["safe_to_apply"])
+        for change in ({"attribute_status":"exact_role_name_candidate_not_attribute_semantics"},
+                       {"target":None},{"nac_source_attributes_qualified":False},
+                       {"nac_target_visibility":{"library_status":"unverified"}},
+                       {"nac_target_visibility":{"library_status":"observed","device_states":{"individual_evidence_conflict":1}}},
+                       {"source_body_conflict":True}):
+            self.assertFalse(qualified_conditional_role_target({**row,**change}))

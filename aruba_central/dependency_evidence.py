@@ -59,6 +59,29 @@ def default_gateway_policy_role(row):
             and row.get("source_scope_kind") == "library")
 
 
+def qualified_conditional_role_target(row):
+    """Qualify the literal role identity independently of runtime selection.
+
+    No graph promotion, inference of policy enablement, or recipient
+    applicability. An observed Library definition is sufficient for
+    identity; a contradictory device/individual observation blocks this
+    narrow qualification.
+    """
+    visibility = row.get("nac_target_visibility") or {}
+    states = visibility.get("device_states") or {}
+    return (row.get("source_evidence") == "nac_enforcement"
+            and row.get("status") == "conditional_enforcement_candidate"
+            and row.get("target_module") == "roles"
+            and isinstance(row.get("target"), str) and bool(row["target"].strip())
+            and row.get("attribute_status") == "explicit_role_attribute"
+            and row.get("nac_source_attributes_qualified") is True
+            and visibility.get("library_status") == "observed"
+            and states.get("individual_evidence_conflict", 0) == 0
+            and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous",
+                        "source_collection_ambiguous", "target_collection_ambiguous")))
+
+
 def reference_review(row):
     """Assess positive evidence separately from graph traversal status.
 
@@ -360,7 +383,8 @@ def qualify_reference_edges(bundle, references, effective):
     # neither a Library match nor a same-site match proves gateway binding.
     # https://developer.arubanetworks.com/new-central-config/reference/updaterolesrolebyid
     from .central_tool import parse_reference_ids
-    role_paths = (("access-vlan-name",), ("vlan-parameters","access-vlan-name"))
+    role_paths = (("access-vlan-name",), ("vlan-parameters","access-vlan-name"),
+                  ("vlan-parameters","wired-access-vlan-name"))
     def role_body(ref):
         path = tuple(ref.get("path", []))
         if ref["source_module"] != "roles" or ref["target_module"] != "layer2-vlan" or path not in role_paths:
@@ -648,7 +672,9 @@ def qualify_reference_edges(bundle, references, effective):
                 state = ("conflicting_evidence" if conflicted else "multiple_candidate_ids" if len(positive)>1 else
                          "single_candidate_id" if positive else "no_observed_candidate")
                 ref["role_vlan_name_review"] = {"status":state,"configured_name":name,
-                    "field_context":"gateway_access_vlan_name" if ref["path"] == ["access-vlan-name"] else "nested_access_vlan_name",
+                    "field_context": {("access-vlan-name",): "gateway_access_vlan_name",
+                        ("vlan-parameters", "access-vlan-name"): "nested_access_vlan_name",
+                        ("vlan-parameters", "wired-access-vlan-name"): "wired_access_vlan_name"}[tuple(ref["path"])],
                     "observations":observations,"safe_to_apply":False}
                 named_candidates = named_library.get(name, []) + (named_sites.get((site, name), []) if site is not None else [])
                 if named_candidates:
@@ -669,14 +695,21 @@ def qualify_reference_edges(bundle, references, effective):
                     if type(sibling) in (str, int) and str(sibling).isascii() and str(sibling).isdigit():
                         if parse_reference_ids(sibling) == {str(sibling)}:
                             ref["role_vlan_name_review"]["gateway_access_vlan_id"] = str(sibling)
-                if isinstance(body, dict) and tuple(ref["path"]) == ("vlan-parameters", "access-vlan-name"):
+                if isinstance(body, dict) and tuple(ref["path"]) in (
+                        ("vlan-parameters", "access-vlan-name"),
+                        ("vlan-parameters", "wired-access-vlan-name")):
                     parameters = body.get("vlan-parameters")
                     if isinstance(parameters, dict):
-                        sibling = parameters.get("access-vlan")
-                        if type(sibling) in (str, int) and str(sibling).isascii() and str(sibling).isdigit():
-                            ids = parse_reference_ids(sibling)
-                            if len(ids) == 1 and str(sibling) in ids:
-                                ref["role_vlan_name_review"]["numeric_access_vlan"] = str(sibling)
+                        # Preserve the two literal field families separately.
+                        # HPE Central exposes both access and wired access names;
+                        # a wired ID is not a generic access-name binding.
+                        # https://arubanetworking.hpe.com/techdocs/hpe-central/content/get-started-with-hpe-aruba-networking-central/create-a-role.html
+                        for key, label in (("access-vlan", "numeric_access_vlan"),
+                                           ("wired-access-vlan-id", "numeric_wired_access_vlan")):
+                            sibling = parameters.get(key)
+                            if type(sibling) in (str, int) and str(sibling).isascii() and str(sibling).isdigit():
+                                if parse_reference_ids(sibling) == {str(sibling)}:
+                                    ref["role_vlan_name_review"][label] = str(sibling)
         elif ref["status"] == "unresolved" and ref.get("target") is not None:
             observations = alternatives(persona,sid,ref["target_module"],ref["target"])
             if observations:
