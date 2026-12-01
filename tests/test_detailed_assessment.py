@@ -267,8 +267,15 @@ class DetailedAssessmentTests(unittest.TestCase):
                         self.assertEqual(outer.count(), 1)
                         self.assertFalse(outer.evaluate("(el) => el.open"))
                         outer.locator(":scope > summary").click()
-                        radius_card = tab.locator(".variant-card").filter(has=tab.get_by_role("heading", name="radius", exact=True))
-                        radius_card.locator("summary").first.click()
+                        # Hidden headings are excluded from accessibility locators
+                        # until their enclosing details element has been opened.
+                        radius_summary = outer.locator(".variant-card > details > summary").filter(
+                            has_text="server-groups / radius (ACCESS_SWITCH)")
+                        self.assertEqual(radius_summary.count(), 1)
+                        self.assertTrue(radius_summary.is_visible())
+                        radius_summary.click()
+                        radius_card = tab.locator(".variant-card").filter(
+                            has=tab.get_by_role("heading", name="radius", exact=True))
                         self.assertTrue(radius_card.get_by_text("No comparable variant pair.", exact=False).is_visible())
                         self.assertTrue(radius_card.get_by_text("Collection: 1", exact=True).first.is_visible())
                         self.assertTrue(tab.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
