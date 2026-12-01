@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 from aruba_central.customer_report_export import export_customer_reports
 from aruba_central.detailed_assessment import expanded_differences, display_value, workbook_parts
 from aruba_central.private_xlsx import NS
+from aruba_central.dependency_evidence import reference_review
 from test_consolidation import fixture
 
 
@@ -26,9 +27,11 @@ class DetailedAssessmentTests(unittest.TestCase):
                 report=export_customer_reports(root,out,detailed=True)
             self.assertTrue(report["detailed_html_written"])
             self.assertEqual(report["central_api_requests"],0)
-            self.assertEqual(report["detailed_tables"],11)
+            self.assertEqual(report["detailed_tables"],12)
             html=(out/"engineering-assessment.html").read_text(encoding="utf-8")
             self.assertIn("Divergent policy variants",html)
+            self.assertIn("References with positive contextual evidence",html)
+            self.assertIn("Reference evidence requiring investigation",html)
             self.assertIn("Switch A",html)
             self.assertIn("Switch B",html)
             self.assertIn("Different",html)
@@ -36,7 +39,10 @@ class DetailedAssessmentTests(unittest.TestCase):
             self.assertNotIn("SECRET-A",html)
             self.assertNotIn("SECRET-B",html)
             self.assertNotIn("Switch A",(out/"customer-assessment.html").read_text(encoding="utf-8"))
-            with ZipFile(out/"engineering-assessment.xlsx") as z:
+            workbooks = sorted(out.glob("engineering-assessment*.xlsx"))
+            self.assertEqual(len(workbooks), report["detailed_workbooks_written"])
+            self.assertTrue(workbooks)
+            with ZipFile(workbooks[0]) as z:
                 self.assertIsNone(z.testzip())
                 for name in z.namelist():
                     ET.fromstring(z.read(name))
@@ -64,3 +70,72 @@ class DetailedAssessmentTests(unittest.TestCase):
         exported=[r for p in parts for name,_,rows in p if name=="Test" for r in rows]
         self.assertEqual(exported,section[-1])
         self.assertGreater(len(parts),1)
+
+
+class ReferenceReviewTests(unittest.TestCase):
+    def test_contextual_vlan_is_not_a_missing_dependency_or_proof_of_binding(self):
+        row = {"status": "unresolved", "target_module": "layer2-vlan",
+               "target": "20", "source_module": "ap-port-profiles",
+               "path": ["switchport", "trunk-vlan-ranges"],
+               "target_alternative_observations": [
+                   {"context": "library_definition", "status": "identity_observed"},
+                   {"context": "same_site_observation", "status": "identity_observed"}]}
+        before = json.dumps(row, sort_keys=True)
+        category, context, action = reference_review(row)
+        self.assertEqual(category, "VLAN member observed in related scope")
+        self.assertTrue(context)
+        self.assertIn("forwarding", action)
+        self.assertEqual(json.dumps(row, sort_keys=True), before)
+        for module, path in (("wlan-ssids", ["vlan-id-range"]),
+                             ("named-vlan", ["vlan", "vlan-id-ranges"])):
+            self.assertTrue(reference_review({**row, "source_module": module, "path": path})[1])
+        self.assertFalse(reference_review({**row, "path": ["native-vlan"]})[1])
+        self.assertFalse(reference_review({**row, "target_alternative_observations":
+                                          row["target_alternative_observations"][:1]})[1])
+        self.assertFalse(reference_review({**row, "status": "not_observed"})[1])
+        self.assertFalse(reference_review({**row, "target": None})[1])
+
+    def test_conflict_precedes_positive_context_and_individual_evidence(self):
+        row = {"status": "unresolved", "target_module": "layer2-vlan",
+               "target": "20", "source_module": "ap-port-profiles",
+               "path": ["allowed-vlans"], "target_individual_status": "identity_observed"}
+        self.assertTrue(reference_review(row)[1])
+        for conflict in (
+            {"status": "conflicting_observation"},
+            {"target_alternative_observations": [
+                {"context": "same_site_observation", "status": "individual_evidence_conflict"}]},
+            {"role_vlan_name_review": {"status": "conflicting_evidence"}},
+        ):
+            self.assertEqual(reference_review({**row, **conflict})[:2], ("Conflicting evidence", False))
+
+    def test_compact_ranges_nac_and_named_vlan_candidates_are_not_resolved(self):
+        row = {"status": "unresolved", "target_module": "layer2-vlan",
+               "target": None, "source_module": "roles", "path": ["access-vlan-name"]}
+        for extra, expected in (
+            ({"target_member_ranges": [[1, 4094]]}, "VLAN member range unqualified"),
+            ({"source_evidence": "nac_enforcement"}, "Conditional NAC"),
+            ({"role_vlan_name_review": {"status": "single_candidate_id"}}, "Named VLAN candidate observed"),
+            ({"role_vlan_name_review": {"status": "multiple_candidate_ids"}}, "Ambiguous VLAN name"),
+            ({}, "Target identity unqualified"),
+        ):
+            self.assertEqual(reference_review({**row, **extra})[:2], (expected, False))
+
+
+    def test_exact_server_count_projection_is_not_a_configuration_discrepancy(self):
+        row = {"status": "conflicting_observation", "source_module": "server-groups",
+               "target_module": "auth-servers", "target": "radius",
+               "target_evidence": "identity_observed",
+               "source_body_conflict": True,
+               "source_conflict_kind": "server_count_consistent_omission"}
+        self.assertEqual(reference_review(row)[:2], ("Consistent API count omission", True))
+        reverse = {**row, "source_module": "wlan-ssids", "target_module": "server-groups",
+                   "source_body_conflict": False, "source_conflict_kind": None,
+                   "target_body_conflict": True, "target_conflict_kind": "server_count_consistent_omission"}
+        self.assertEqual(reference_review(reverse)[:2], ("Consistent API count omission", True))
+        for changes in ({"source_conflict_kind": "server_count_mismatch"},
+                        {"source_conflict_kind": "server_count_list_unavailable"},
+                        {"target_body_conflict": True},
+                        {"target_evidence": "target_collection_incomplete"},
+                        {"source_collection_ambiguous": True},
+                        {"source_module": "roles"}):
+            self.assertEqual(reference_review({**row, **changes})[:2], ("Conflicting evidence", False))
