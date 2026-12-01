@@ -97,9 +97,9 @@ def device_view(workspace, query):
         for title, route, extra in (
             ("Structured configuration", "report", {"scope": device, "view": "all"}),
             ("Review local overrides", "overrides", {"device": device}),
-            ("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),
+            *((("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),) if not missing_modules else ()),
             ("Compare with another device", "compare", {"left": device}))) + '</div>'
-    body += f'<div class="workspace-actions"><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a>'
+    body += f'<details class="context-help"><summary>Specialized investigations</summary><div class="workspace-actions"><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a>'
     from .central_tool import PERSONAS, AP_PERSONAS, GATEWAY_PERSONAS
     if persona in PERSONAS | GATEWAY_PERSONAS:
         body += f'<a class="button" href="{url(root, "scopes", **params, mode="routing", device=device)}">Review routing configuration</a>'
@@ -107,7 +107,7 @@ def device_view(workspace, query):
         body += f'<a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a>'
     if persona in PERSONAS:
         body += f'<a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a>'
-    body += '</div><p class="muted">Uncounted collections do not prove absence.</p></section>'
+    body += '</div></details><p class="muted">Uncounted collections do not prove absence.</p></section>'
     membership_html = '<details><summary>Observed scope membership</summary>' + table(("Scope type", "Scope", ""), [
         tr(e(kind.title()), e((scope.get("name") or scope["id"]) if scope else "Not established"),
            f'<a href="{url(root, "report", **params, scope=scope["id"], view="all")}">Inspect configuration</a>' if scope else "")
