@@ -75,6 +75,57 @@ def review(rows, observations, *, now=None):
             "central_mutations": 0, "complete": False, "safe_to_apply": False}
 
 
+def review_browser_records(rows, evidence, *, now=None):
+    """Correlate sanitized records exported by an operator's authenticated GUI.
+
+    An import is not an independent API read. Exact names are required, so a
+    historical rule name cannot qualify a renamed rule or current deployment.
+    """
+    if (not isinstance(evidence, dict)
+            or set(evidence) != {"schema", "kind", "records"}
+            or type(evidence["schema"]) is not int or evidence["schema"] != 1
+            or evidence["kind"] != "private_nac_browser_records"
+            or not isinstance(evidence["records"], list)
+            or len(evidence["records"]) > 200):
+        raise ValueError("Invalid browser evidence envelope")
+    now = now or datetime.now(timezone.utc)
+    fields = {"policy", "rule", "role", "authType", "authenticated",
+              "authorized", "status", "timestamp"}
+    outcomes = Counter()
+    accepted = []
+    for record in evidence["records"]:
+        if (not isinstance(record, dict) or set(record) != fields
+                or not all(isinstance(record[k], str) and record[k].strip()
+                           for k in ("policy", "rule", "role", "authType", "status", "timestamp"))
+                or type(record["authenticated"]) is not bool
+                or type(record["authorized"]) is not bool):
+            outcomes["invalid_records"] += 1
+            continue
+        try:
+            stamp = datetime.strptime(record["timestamp"], "%Y-%m-%d %H:%M:%S.%f %z UTC")
+            if stamp.utcoffset() != timezone.utc.utcoffset(stamp) or stamp > now:
+                raise ValueError("Invalid record time")
+        except ValueError:
+            outcomes["invalid_records"] += 1
+            continue
+        if not (record["authenticated"] and record["authorized"] and record["status"] == "accept"):
+            outcomes["not_successful"] += 1
+            continue
+        accepted.append({"policy": record["policy"], "rule": record["rule"],
+                         "role": record["role"], "authentication_time": stamp.isoformat()})
+    result = review(rows, accepted, now=now)
+    result["kind"] = "anonymous_browser_nac_decision_correlation"
+    result["source"] = "operator_supplied_sanitized_central_gui_graphql"
+    result["browser_records"] = len(evidence["records"])
+    result["successful_browser_records"] = len(accepted)
+    result["browser_correlated_candidates"] = result.pop("operator_correlated_candidates")
+    result["remaining_without_browser_correlation"] = result.pop("remaining_without_operator_correlation")
+    result["browser_record_outcomes"] = dict(outcomes)
+    result["current_configuration_at_authentication_verified"] = False
+    result["independent_api_reads"] = 0
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
@@ -83,6 +134,7 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--prepare", action="store_true", help="Write a private worklist; keep local")
     group.add_argument("--evidence", type=Path, help="Read the filled private worklist; output anonymous counts")
+    group.add_argument("--browser-evidence", type=Path, help="Import sanitized GUI GraphQL records; output anonymous counts")
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():
         parser.error("Choose a new report filename")
@@ -101,6 +153,9 @@ def main():
             result = {"schema": 1, "kind": "private_nac_decision_worklist",
                       "capture_binding": binding, "snapshot": name,
                       "candidates": rows, "observations": []}
+        elif args.browser_evidence:
+            evidence = json.loads(args.browser_evidence.read_text(encoding="utf-8-sig"))
+            result = review_browser_records(rows, evidence)
         else:
             evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
             if (evidence.get("schema") != 1 or evidence.get("kind") != "private_nac_decision_worklist"
