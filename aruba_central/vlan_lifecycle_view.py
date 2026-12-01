@@ -1,10 +1,10 @@
 """VLAN lifecycle review across captured device contexts."""
 from .vlan_lifecycle import vlan_lifecycle,vlan_target_review
 from .workspace_views import load,url,scope_filter_form
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,badge,persona_label
+from .workspace_ui import e,page,intro,table,tr,pretty,property_table,badge,persona_label
 
 def vlan_lifecycle_view(workspace,query):
-    loaded,empty=load(workspace,query,"Scopes","scopes")
+    loaded,empty=load(workspace,query,"Scopes","scopes",presets=False)
     if empty:return empty
     root,name,bundle,picker=loaded
     personas=sorted(bundle["results"])
@@ -53,9 +53,9 @@ def vlan_lifecycle_view(workspace,query):
             body = intro("VLAN identity review",f"VLAN {identity}: {expected_name}",picker)
             body += f'<p><a class="button" href="{url(root,"scopes",snapshot=name,mode="vlan-lifecycle",persona=persona,identity=identity,cohort=cohort)}">Back to VLAN lifecycle</a></p>'
             body += f'<p class="note">Uncertain membership: {result["uncertain_membership"]} devices excluded from the selected cohort.</p>' if result["uncertain_membership"] else ''
-            body+='<section><h2>Proposed VLAN identity review</h2><p>Target name: '+e(expected_name)+'. Count-confirmed absence is captured evidence only; it does not authorize provisioning. Existing references and routing protections remain relevant.</p>'
-            body+=metrics([(pretty(k),v,"Known cohort devices") for k,v in sorted(target["counts"].items())]+[("Library",pretty(target["library_state"]),"Separate definition evidence")])
-            body+=table(("Device","Captured VLAN name","Review state"),[tr(e(names.get(row["scope"],row["scope"])),e(row["name"] if row["name"] is not None else "Unavailable"),e(pretty(row["state"]))) for row in target["rows"]],search=True)+'</section>'
+            body+='<section><h2>Proposed VLAN identity review</h2><p>Review captured definitions. Absence does not authorize provisioning; existing references and routing protections still apply.</p>'
+            body+='<div class="assignment-summary">'+" · ".join(f'<strong>{v}</strong> {e(pretty(k).lower())}' for k,v in sorted(target["counts"].items()) if v) + ' · Library: <strong>'+e(pretty(target["library_state"]))+'</strong></div>'
+            body+=table(("Device","Captured VLAN name","Review state"),[tr(e(names.get(row["scope"],row["scope"])),e(row["name"] if row["name"] is not None else "Unavailable"),e(pretty(row["state"]))) for row in target["rows"]],search=True,view_options=False)+'</section>'
         else:
             body += f'<details><summary>Review a proposed VLAN name</summary><form method="get" class="filter-bar" action="{e(root+"scopes")}">' + "".join(f'<input type="hidden" name="{key}" value="{e(value)}">' for key,value in (("snapshot",name),("mode","vlan-lifecycle"),("persona",persona),("identity",identity),("cohort",cohort))) + '<label>Proposed VLAN name<input name="expected_name" maxlength="128" required></label><button>Review name</button></form></details>'
     return page("Scopes",body,workspace.nav(name),context_title="VLAN lifecycle review")
