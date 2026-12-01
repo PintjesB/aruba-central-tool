@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -113,12 +113,12 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
         controls = ('<div class="table-toolbar">' + search_control +
                     '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
-                    '<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
+                    + ('<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
                     '<strong>Table appearance</strong><label><input type="checkbox" data-compact-table> Compact rows</label>'
                     '<div data-column-options></div><small>Search and CSV still include all named columns.</small>'
-                    '<button type="button" data-reset-table-view>Restore default view</button></div></details>'
-                    + ('<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button>'
-                       if local_search else '<button type="button" data-export-csv title="Download every record in this loaded batch">Export batch CSV</button>') + '</div></div>')
+                    '<button type="button" data-reset-table-view>Restore default view</button></div></details>' if view_options else "")
+                    + (('<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button>'
+                       if local_search else '<button type="button" data-export-csv title="Download every record in this loaded batch">Export batch CSV</button>') if export_csv else "") + '</div></div>')
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
              '<span data-page class="muted"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
     empty = ('<p data-table-empty class="empty-grid-message">No records in this view.</p>' if no_records else
@@ -1277,7 +1277,7 @@ function initGrid(grid){
    filtered=terms.length?ordered.filter(record=>terms.every(term=>record.search.includes(term))):ordered;
    lastTerms=termKey;
   }
-  exportButton.disabled=filtered.length===0;
+  if(exportButton)exportButton.disabled=filtered.length===0;
   if(clear)clear.hidden=!search.value;
   grid.toggleAttribute('data-filter-empty',filtered.length===0&&rows.length>0);
   const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
@@ -1308,7 +1308,7 @@ function initGrid(grid){
   for(const record of ordered)fragment.append(record.row);
   tbody.append(fragment);update(true,true);
  });
- exportButton.addEventListener('click',()=>{
+ exportButton?.addEventListener('click',()=>{
   const columns=headers.map(button=>({index:Number(button.dataset.sortColumn),label:button.textContent.trim()}));
   function csvCell(value){
    let text=String(value??'');
@@ -1395,7 +1395,7 @@ function revealCoverageAnchor(){
 window.addEventListener('hashchange',revealCoverageAnchor);
 revealCoverageAnchor();
 function initSectionIndex(){
- if(main.querySelector('[data-page-section-nav]'))return;
+ if(main.querySelector('[data-page-section-nav], [data-no-section-index]'))return;
  const previous=main.querySelector(':scope > .section-index');
  const wasOpen=previous?previous.open:false;
  if(previous)previous.remove();
