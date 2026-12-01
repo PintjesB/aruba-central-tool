@@ -530,7 +530,7 @@ class BrowserLayoutTests(unittest.TestCase):
                 self.assertFalse(short.locator("[data-page-size]").is_visible())
                 self.assertEqual(short.locator("[data-table-search]").count(),0)
                 self.assertEqual(short.locator("[data-table-view]").count(),0)
-                self.assertEqual(short.locator("[data-table-count]").inner_text(),"1 records")
+                self.assertEqual(short.locator("[data-table-count]").inner_text(),"1 record")
                 self.assertTrue(short.locator("[data-export-csv]").is_enabled())
                 self.assertTrue(short.locator("tbody tr").is_visible())
                 self.assertLessEqual(tab.locator("[data-selection-grid] th").first.bounding_box()["width"],50)
