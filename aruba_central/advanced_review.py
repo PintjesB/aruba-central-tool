@@ -408,7 +408,7 @@ def reference_value_shape(body,path):
     return "other"
 
 
-def profile_reference_observations(module, identity, body, vlans, *, known_ids=None):
+def profile_reference_observations(module, identity, body, vlans, *, known_ids=None, persona=None):
     """Use identical reference extraction for all qualified source reads."""
     from .vlan_membership import member_targets
     handled = set()
@@ -448,6 +448,19 @@ def profile_reference_observations(module, identity, body, vlans, *, known_ids=N
                     yield "layer2-vlan", vid, ["vlan-id-range"]
             else:
                 yield "layer2-vlan", None, ["vlan-id-range"]
+    # A gateway role explicitly selecting VLAN_NAME refers to the Named VLAN
+    # mapping profile, not a display name in the numeric Layer2 VLAN namespace.
+    # HPE Central AOS-10 migration guide: Named VLAN Profiles
+    # https://arubanetworking.hpe.com/techdocs/VSG/docs/035-campus-migrate/esp-campus-migrate-074-1-aos8to10-pre-onboarding/
+    # https://developer.arubanetworks.com/new-central-config/reference/updaterolesrolebyid
+    # Keep the existing applicability review for non-gateway device fields;
+    # do not change nested AOS-CX name references or infer an omitted selector.
+    if (module == "roles" and persona in (None, "Library", "BRANCH_GW", "MOBILITY_GW")
+            and body.get("vlan-type") == "VLAN_NAME"
+            and "access-vlan-name" in body and "access-vlan-id" not in body):
+        name = body["access-vlan-name"]
+        handled.add("access-vlan-name")
+        yield "named-vlan", name if isinstance(name, str) and name.strip() else None, ["access-vlan-name"]
     # GVRP mode is an enum, not a VLAN identity.
     # https://developer.arubanetworks.com/new-central-config/reference/updateethernetinterfacesinterfacebyid
     if module == "ethernet-interfaces" and body.get("unknown-vlans") in ("BLOCK", "DISABLE", "LEARN"):
@@ -587,7 +600,7 @@ def advanced_analysis(bundle):
                 vlans = vlan_view.get("profiles", {}) if vlan_view.get("status") == "list_parsed" else {}
                 for identity, raw in view["profiles"].items():
                     body = profile_body(raw)
-                    for target, ref, path in profile_reference_observations(module, identity, body, vlans, known_ids=known_ids):
+                    for target, ref, path in profile_reference_observations(module, identity, body, vlans, known_ids=known_ids, persona=persona):
                         emit(module, identity, target, ref, path, body)
                     if module == "ethernet-interfaces" and persona.endswith("_SWITCH"):
                         if body.get("routing") is True or PORT_TOPOLOGY & body.keys():
@@ -741,7 +754,7 @@ def advanced_analysis(bundle):
         vlans = vlan_view.get("profiles", {}) if vlan_view.get("status") == "list_parsed" else {}
         for identity, raw in profiles.items():
             body = profile_body(raw)
-            for target, target_id, path in profile_reference_observations(module, identity, body, vlans, known_ids=known_ids):
+            for target, target_id, path in profile_reference_observations(module, identity, body, vlans, known_ids=known_ids, persona=persona):
                 view = target_views.get(target, {})
                 # Existence in Library is not proof of device applicability.
                 state, reason = target_reference_evidence(view, target_id, definition=True)
@@ -786,7 +799,7 @@ def advanced_analysis(bundle):
                 vlans = vlan_view.get("profiles", {}) if vlan_view.get("status") == "list_parsed" else {}
                 for identity, raw in actual["profiles"].items():
                     body = profile_body(raw)
-                    for target, target_id, path in profile_reference_observations(module, identity, body, vlans, known_ids=known_ids):
+                    for target, target_id, path in profile_reference_observations(module, identity, body, vlans, known_ids=known_ids, persona=persona):
                         target_view = persona_views[persona].get(target, {}).get(sid, {})
                         result["references"].append({"persona": persona, "scope": sid, "device": meta.get("name") or sid,
                             "source_scope_kind": "device", "source_view": "effective", "source_module": module, "source": identity,
@@ -829,7 +842,7 @@ def advanced_analysis(bundle):
                         continue
                     vlan_view = targets.get("layer2-vlan", {})
                     vlans = vlan_view.get("profiles", {}) if vlan_view.get("status") == "list_parsed" else {}
-                    for target, target_id, path in profile_reference_observations(module, identity, profile_body(body), vlans, known_ids=known_ids):
+                    for target, target_id, path in profile_reference_observations(module, identity, profile_body(body), vlans, known_ids=known_ids, persona=persona):
                         key = (persona, scope_id, module, identity, source_view, tuple(path), target)
                         if target_id in existing[key]:
                             continue
