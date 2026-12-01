@@ -192,3 +192,23 @@ class ReferenceReviewTests(unittest.TestCase):
                             {"context": "same_site_observation", "persona": "CAMPUS_AP", "status": "identity_observed"}]},
                         {"status": "conflicting_observation"}, {"status": "not_observed"}):
             self.assertFalse(reference_review({**row, **changes})[1])
+
+
+    def test_inactive_ap_vlan_field_requires_explicit_mode_and_preserves_conflicts(self):
+        row = {"status": "unresolved", "source_module": "ap-port-profiles",
+               "target_module": "layer2-vlan", "path": ["switchport", "access-vlan"],
+               "target": "20", "ap_port_interface_mode": "TRUNK",
+               "target_evidence": "target_view_unqualified"}
+        before = json.dumps(row, sort_keys=True)
+        self.assertEqual(reference_review(row)[:2],
+                         ("VLAN field inactive in configured AP port mode", True))
+        self.assertEqual(json.dumps(row, sort_keys=True), before)
+        self.assertTrue(reference_review({**row, "path": ["switchport", "native-vlan"],
+                                         "ap_port_interface_mode": "ACCESS"})[1])
+        for changes in ({"ap_port_interface_mode": "ACCESS"},
+                        {"ap_port_interface_mode": None}, {"target": None},
+                        {"source_module": "roles"}, {"status": "conflicting_observation"},
+                        {"path": ["other", "access-vlan"]},
+                        {"target_alternative_observations": [
+                            {"context": "library_definition", "status": "individual_evidence_conflict"}]}):
+            self.assertFalse(reference_review({**row, **changes})[1])
