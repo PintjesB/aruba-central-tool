@@ -14,7 +14,7 @@
       "id": "G01",
       "title": "Collection envelopes, keyed bodies and counts",
       "state": "needs_authoritative_evidence",
-      "next": "Existing saved captures and bounded GETs show unqualified empty/partial responses. Qualify specific changed selectors or documented count contracts; no indiscriminate repeat."
+      "next": "December 1: alternate roles/AAA committed GETs still empty without counts; 85 saved Library collections lack count metadata, two partial system-info reads remain. Qualify specific changed selectors or documented count contracts; no indiscriminate repeat."
     },
     {
       "id": "G02",
@@ -55,14 +55,14 @@
     {
       "id": "G08",
       "title": "Client detail identity",
-      "state": "needs_authoritative_evidence",
-      "next": "Exact individual client detail contract and identity-qualified result; existing scoped list/event evidence does not substitute."
+      "state": "qualified_tested_contract",
+      "next": "Accepted December 1: selected direct client detail HTTP 200, exact MAC and device identity, eight of eight shared fields matched. Do not repeat this probe absent contract changes; linked milestones retain independent acceptance gates."
     },
     {
       "id": "G09",
       "title": "Operational adapter counts and identities",
       "state": "needs_authoritative_evidence",
-      "next": "Specific LAG and deployment issue envelopes and identity/count evidence; independently qualify each adapter."
+      "next": "December 1: one LAG row with top-level count=1, no total; deployment response lacks device identity. Need authoritative total/identity contracts, not repeat of the same request."
     },
     {
       "id": "G10",
@@ -152,9 +152,9 @@
         "G08",
         "G09"
       ],
-      "evidence": "Pinned catalog, keyed capture, scoped operational and firmware review; adapter budget ledger (#815, #833, #835)",
+      "evidence": "Pinned catalog, keyed capture, scoped operational and firmware review; adapter budget ledger (#815, #833, #835); Dec 1 G08 direct-detail contract accepted",
       "remaining": "Reconcile remaining documented operations and qualify response semantics without sensitive collection.",
-      "original": "Reconcile the remaining documented keyed and specialized GET operations, including singleton/non-name-keyed resources, configuration health, firmware policy, scope metadata, NAC configuration and operational context. Do not collect credential exports, private keys or unrelated client records merely because an endpoint exists. Qualify response semantics and individual-object completeness."
+      "original": "Reconcile the remaining documented keyed and specialized GET operations, including singleton/non-name-keyed resources, configuration health, firmware policy, scope metadata, NAC configuration and operational context. Do not collect credential exports, private keys or unrelated client records merely because an endpoint exists. Qualify response semantics and individual-object completeness. Direct client detail accepted for the tested contract on December 1 (G08); remaining collection and operational gates stay open."
     },
     {
       "id": "R08",
@@ -258,9 +258,9 @@
         "G08",
         "G06"
       ],
-      "evidence": "Scoped client picker, reported role/VLAN and event observations, no matched-rule inference",
+      "evidence": "Scoped client picker, reported role/VLAN and event observations, no matched-rule inference; Dec 1 G08 direct-detail contract accepted",
       "remaining": "Authoritative actual authorization and resultant behavior; separate write qualification for bulk administration.",
-      "original": "Qualify actual client authorization results and resultant role/VLAN behavior in a live tenant. Controlled bulk administration requires separate write qualification."
+      "original": "Qualify actual client authorization results and resultant role/VLAN behavior in a live tenant. Controlled bulk administration requires separate write qualification. Exact direct client-detail monitoring qualified December 1; reported outcome fields are not authoritative NAC rule decisions."
     },
     {
       "id": "R17",
@@ -304,9 +304,9 @@
         "G07",
         "G08"
       ],
-      "evidence": "Full literal condition inspection (#840), 11 occurrences in nine sampled contexts",
+      "evidence": "Full literal condition inspection (#840), 11 occurrences in nine sampled contexts; Dec 1 G08 direct-detail contract accepted",
       "remaining": "Qualify supported operators, criteria and explicit operational evidence without inferred outcomes.",
-      "original": "Extend supported policy and NAC criteria and explicit operational evidence. #840 inspects all captured criterion occurrences, including non-tag attributes, malformed groups and additional fields. Boolean/operator semantics and authoritative operational outcomes remain unqualified. Customer offline acceptance: nine NAC condition contexts, eleven literal criterion occurrences, zero truncated contexts. No actual rule-selection, Boolean/operator or authorization outcome verified."
+      "original": "Extend supported policy and NAC criteria and explicit operational evidence. #840 inspects all captured criterion occurrences, including non-tag attributes, malformed groups and additional fields. Boolean/operator semantics and authoritative operational outcomes remain unqualified. Customer offline acceptance: nine NAC condition contexts, eleven literal criterion occurrences, zero truncated contexts. No actual rule-selection, Boolean/operator or authorization outcome verified. Exact direct client-detail monitoring qualified December 1; reported outcome fields are not authoritative NAC rule decisions."
     },
     {
       "id": "R21",
@@ -352,9 +352,9 @@
         "G08",
         "G09"
       ],
-      "evidence": "Targeted switch/client/migration workflows exercised; incomplete counts and identity remain",
+      "evidence": "Targeted switch/client/migration workflows exercised; incomplete counts and identity remain; Dec 1 G08 direct-detail contract accepted",
       "remaining": "Actual tenant response/count acceptance of all added live adapters.",
-      "original": "Qualify all added live adapters against actual tenant responses and counts."
+      "original": "Qualify all added live adapters against actual tenant responses and counts. Direct client detail accepted for the tested contract on December 1 (G08); remaining collection and operational gates stay open."
     },
     {
       "id": "R25",
@@ -411,9 +411,9 @@
         "G07",
         "G08"
       ],
-      "evidence": "Scoped list and event qualified; keyed preflight five exact bodies matched",
-      "remaining": "Separately qualify direct client detail identity, individual fresh observations and authoritative NAC event/rule.",
-      "original": "Qualify direct client-detail response, individual fresh definition observations and authoritative NAC event/rule evidence separately."
+      "evidence": "Scoped list and event qualified; keyed preflight five exact bodies matched; Dec 1 G08 direct-detail contract accepted",
+      "remaining": "Individual fresh definition coverage beyond qualified observations and authoritative NAC event/rule evidence; direct client-detail contract accepted.",
+      "original": "Qualify direct client-detail response, individual fresh definition observations and authoritative NAC event/rule evidence separately. December 1 targeted live probe: scoped client list contained nine valid selectable MACs. One selected exact direct client GET with literal colon-separated MAC returned HTTP 200, nine known fields, eight shared fields all equal, and matching device identity. G08 is accepted for the tested direct-detail contract; actual rule-selection, authorization and broader adapter acceptance remain independent."
     },
     {
       "id": "R30",
@@ -423,9 +423,9 @@
         "G01",
         "G09"
       ],
-      "evidence": "Known empty/count and operational response gaps tracked",
+      "evidence": "Known empty/count and operational response gaps tracked; Dec 1 returned LAG count agrees, local alternate reads empty, deployment identity absent",
       "remaining": "Independent count/identity acceptance for local empty, LAG and deployment issue responses.",
-      "original": "Qualify count/identity evidence gaps for local empty collections, LAG monitoring and deployment issue responses independently."
+      "original": "Qualify count/identity evidence gaps for local empty collections, LAG monitoring and deployment issue responses independently. December 1 targeted probe: one LAG row with top-level count=1 but no total; active issue response had four list fields and no device identity in saved or fresh shape. Returned count agreement is distinct from complete collection or authoritative device identity. No identical probe required. December 1 follow-up: both selected roles and AAA unfiltered committed reads returned empty objects without count metadata. All 85 Library captures lack count metadata (62 parsed lists, 23 empty objects, 398 rows with matching identity); the two system-info partial collections still lack count qualification. No absence or completeness inferred."
     },
     {
       "id": "R31",
