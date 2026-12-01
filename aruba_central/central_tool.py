@@ -536,6 +536,8 @@ def offset_rows(client, path, keys, *, page_size=100, **params):
         except APIError as exc:
             raise APIError(f"{path} (limit={page_size}, offset={offset})", exc.status) from None
         batch = rows(payload, keys)
+        if len(batch) > page_size:
+            raise ValueError("Offset page exceeds requested limit")
         total = inventory_page_total(payload, batch, total)
         signatures = [canonical(row) for row in batch]
         if len(set(signatures)) != len(signatures) or seen.intersection(signatures):
@@ -555,6 +557,8 @@ def inventory(client):
     for _ in range(10000):
         payload = client.get(INVENTORY, limit=100, **({"next": cursor} if cursor else {}))
         batch = rows(payload, ("items",))
+        if len(batch) > 100:
+            raise ValueError("Inventory page exceeds requested limit")
         total = inventory_page_total(payload, batch, total)
         signatures = [canonical(row) for row in batch]
         if len(set(signatures)) != len(signatures) or records.intersection(signatures):
@@ -564,11 +568,11 @@ def inventory(client):
         cursor = payload.get("next")
         if total is not None and len(result) > total:
             raise ValueError("Inventory total mismatch")
-        if not cursor:
+        if cursor is None or cursor == "":
             if total is not None and len(result) != total:
                 raise ValueError("Inventory total mismatch")
             return result
-        if not batch or not isinstance(cursor, str) or cursor in cursors:
+        if not batch or not isinstance(cursor, str) or not cursor.strip() or cursor in cursors:
             raise ValueError("Invalid or repeated inventory cursor")
         cursors.add(cursor)
     raise ValueError("Inventory pagination safety limit reached")
@@ -1704,8 +1708,11 @@ def module_view(payload, identity, object_type="ANY"):
     envelope, items = lists[0]
     if "offset" in metadata and (type(metadata["offset"]) is not int or metadata["offset"] not in (0, len(items))):
         return {"status": "count_mismatch", "profiles": {}}
-    for count in (metadata.get("total"), metadata.get("count"), expected):
-        if count is not None and (type(count) is not int or count != len(items)):
+    declared = [metadata[key] for key in ("total", "count") if key in metadata]
+    if object_type in counts:
+        declared.append(expected)
+    for count in declared:
+        if type(count) is not int or count != len(items):
             return {"status": "count_mismatch", "profiles": {}}
     profiles = {}
     for item in items:
@@ -1937,7 +1944,10 @@ def read_module_view(client, module, identity, params, *, paginate_uncounted=Fal
         if (not isinstance(page_meta, dict)
                 or page_meta.get("total", page_meta.get("count_objects_in_module", {}).get(object_type) if isinstance(page_meta.get("count_objects_in_module", {}), dict) else None) != total
                 or not isinstance(batch, list) or not batch
+                or len(batch) > limit
+                or type(page_meta.get("count", len(batch))) is not int
                 or page_meta.get("count", len(batch)) != len(batch)
+                or type(page_meta.get("offset", len(items))) is not int
                 or page_meta.get("offset", len(items)) not in (len(items), len(items) + len(batch))
                 or page_meta.get("count_objects_in_module", {}) != counts
                 or len(items) + len(batch) > total):
@@ -2365,14 +2375,17 @@ def read_raw_profile_collection(client, module, params, *, paginate_uncounted=Fa
     if not isinstance(meta, dict) or len(lists) != 1 or set(raw) - {"metadata", lists[0][0]}:
         return result
     envelope, initial = lists[0]
+    if not all(isinstance(item, dict) for item in initial):
+        return {**result, "status": "schema_unresolved"}
     def declared_total(metadata):
         counts = metadata.get("count_objects_in_module", {})
         if not isinstance(counts, dict):
             return None, False
         expected = counts.get(params.get("object-type", "ANY"))
         total = metadata.get("total", expected)
-        valid = ((total is None or (type(total) is int and total >= 0))
-                 and (expected is None or (type(expected) is int and expected == total)))
+        valid = (("total" not in metadata or type(metadata["total"]) is int and metadata["total"] >= 0)
+                 and (params.get("object-type", "ANY") not in counts or type(expected) is int and expected == total)
+                 and (total is None or type(total) is int and total >= 0))
         return total, valid
     total, valid = declared_total(meta)
     if (not valid or ("count" in meta and (type(meta["count"]) is not int or meta["count"] != len(initial)))
@@ -2414,7 +2427,10 @@ def read_raw_profile_collection(client, module, params, *, paginate_uncounted=Fa
         if (not isinstance(batch, list) or not batch or not isinstance(page_meta, dict)
                 or declared_total(page_meta) != (total, True)
                 or page_meta.get("count_objects_in_module", {}) != meta.get("count_objects_in_module", {})
+                or len(batch) > limit or not all(isinstance(item, dict) for item in batch)
+                or type(page_meta.get("count", len(batch))) is not int
                 or page_meta.get("count", len(batch)) != len(batch)
+                or type(page_meta.get("offset", len(combined))) is not int
                 or page_meta.get("offset", len(combined)) not in (len(combined), len(combined) + len(batch))
                 or len(combined) + len(batch) > total):
             return incomplete("count_or_offset_changed")
