@@ -30,4 +30,4 @@ class RoadmapAcceptanceRegisterTests(unittest.TestCase):
         for gate in gates:
             self.assertTrue(gate["next"])
             self.assertIn(gate["state"],{"needs_authoritative_evidence","blocked_vendor",
-                "blocked_access_or_contract","blocked_lab","needs_operator"})
+                "blocked_access_or_contract","blocked_lab","needs_operator","qualified_tested_contract"})
