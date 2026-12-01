@@ -108,6 +108,15 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
               "complete": False, "safe_to_apply": False}
     from .residual_reference_evidence import residual_capture_evidence
     report["saved_target_contexts"] = residual_capture_evidence(bundle, references)
+    from .detailed_assessment import reference_action_groups
+    grouped, membership = reference_action_groups(references)
+    report["remaining_investigation_observations"] = len(membership)
+    report["grouped_investigations"] = len(grouped)
+    report["ap_access_profile_context"] = [
+        {"observations": g[7], "device_contexts": g[8], "definition_observations": g[9],
+         "settings": g[11], "observed_port_references": g[12]}
+        for g in grouped if g[2] == "ap-port-profiles" and g[3] == "/switchport/access-vlan"
+    ]
     if client is None:
         return report
     if client.base != bundle["region"]:
