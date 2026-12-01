@@ -744,6 +744,7 @@ table[data-sticky-action] > tbody > tr > td:last-child .inspect-trigger { text-a
 .table-toolbar { align-items: center; justify-content: space-between; margin: 0 0 12px; row-gap:var(--space-control); }
 main .assessment-nav { gap:var(--space-control); margin:0 0 var(--space-section); }
 main .assessment-nav + section, main .assessment-nav + [data-nac-task] { margin-top:0; }
+main .filter-bar + :is(.data-grid,#bulk-review-table) { margin-top:var(--space-content); }
 main section > :last-child { margin-bottom:0; }
 main section > h3:not(:first-child) { margin-top:var(--space-content); }
 main > details:not(.section-index) + details:not(.section-index) { margin-top:var(--space-control); }
