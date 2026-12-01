@@ -259,6 +259,77 @@ def input_qualification_probe(client, previous, budget=100):
             "complete": False, "safe_to_apply": False}
 
 
+def site_assignment_probe(client, previous, budget=100):
+    """Reconcile the documented ASSIGNED/UNASSIGNED inventory partitions.
+
+    Use the same Central credential, explicit totals and two unfiltered
+    inventories. A stable partition is observed API membership evidence,
+    not tenant authority or proof of inherited configuration.
+    """
+    from .targeted_device_review import ReadBudget
+    from .central_tool import canonical, scope_id
+    from .membership_review import membership_review
+    if type(budget) is not int or not 20 <= budget <= 200:
+        raise ValueError("Invalid site assignment qualification budget")
+    if client.base != previous.get("region"):
+        raise ValueError("Region mismatch")
+    reader = ReadBudget(client, budget)
+
+    def index(devices):
+        result = {}
+        for device in devices:
+            serial = health_serial(device)
+            if serial is None or serial in result:
+                raise ValueError("Inventory device identity unqualified")
+            result[serial] = canonical({k: device[k] for k in ("scopeId", "scopeID", "siteId")
+                                       if k in device})
+        return result
+
+    initial = inventory(reader, require_total=True)
+    before = index(initial)
+    scopes = discover_shared_scopes(reader)
+    current = {"region": client.base, "results": {"observed": {"scopes": scopes}},
+               "inventory": [{"inventory": row} for row in initial]}
+    continuity = snapshot_identity_checks(previous, current)
+    assigned = index(inventory(reader, site_assignment="ASSIGNED", require_total=True))
+    unassigned = index(inventory(reader, site_assignment="UNASSIGNED", require_total=True))
+    after = index(inventory(reader, require_total=True))
+    union = assigned.keys() | unassigned.keys()
+    overlap = assigned.keys() & unassigned.keys()
+    changed = {key for part in (assigned, unassigned) for key in part.keys() & before.keys()
+               if part[key] != before[key]}
+    stable = before == after
+    reconciled = stable and not overlap and union == before.keys() and not changed
+    membership = membership_review(current)
+    resolved_sites = set()
+    for row in membership["rows"]:
+        if row["kind"] == "site" and row["state"] != "scope_identity_conflict":
+            resolved_sites.update(row["observed_members"])
+    def observed_site(device):
+        try:
+            return scope_id(device) in resolved_sites
+        except ValueError:
+            return False
+    assigned_with_site = sum(health_serial(row) in assigned and observed_site(row) for row in initial)
+    unassigned_with_site = sum(health_serial(row) in unassigned and observed_site(row) for row in initial)
+    return {"schema": 1, "kind": "anonymous_site_assignment_qualification",
+            "inventory_rows": len(before), "assigned_rows": len(assigned),
+            "unassigned_rows": len(unassigned), "partition_overlap": len(overlap),
+            "missing_from_partitions": len(before.keys() - union),
+            "outside_baseline": len(union - before.keys()),
+            "partition_metadata_conflicts": len(changed),
+            "baseline_identity_and_site_fields_stable": stable,
+            "reported_site_assignment_partition_reconciled": reconciled,
+            "assigned_with_exact_observed_site": assigned_with_site,
+            "assigned_without_exact_observed_site": len(assigned) - assigned_with_site,
+            "unassigned_with_observed_site_conflict": unassigned_with_site,
+            "common_saved_serials": continuity["common_serial_count"],
+            "logical_get_attempts": reader.attempted, "central_mutations": 0,
+            "authoritative_tenant_identity_verified": False,
+            "configuration_authority_verified": False,
+            "collection_parentage_verified": False, "complete": False, "safe_to_apply": False}
+
+
 def specialized_probe(client, previous):
     """Bound live verification of outstanding API contracts to observed scopes.
 
@@ -787,6 +858,7 @@ def main():
     parser.add_argument("--sample", type=int, choices=range(1, 5), default=2)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--input-qualification", action="store_true", help="Saved input qualification and bounded new firmware read validation")
+    modes.add_argument("--site-assignment", action="store_true", help="Reconcile documented assigned/unassigned inventory partitions against stable current inventory")
     modes.add_argument("--specialized", action="store_true", help="Bounded probe of management-server, custom-get-api, failed hierarchy scopes, assignment identities and portal assets")
     modes.add_argument("--nac-service", action="store_true", help="Bounded anonymous DPP and job list/detail qualification")
     modes.add_argument("--performance", action="store_true", help="Bounded selector and page-size qualification")
@@ -813,6 +885,8 @@ def main():
         client = Central(previous["region"], token, client_id, secret)
         if args.input_qualification:
             report = input_qualification_probe(client, previous)
+        elif args.site_assignment:
+            report = site_assignment_probe(client, previous)
         elif args.nac_service:
             from .nac_service_probe import nac_service_probe
             qualified_scopes(client, previous)
