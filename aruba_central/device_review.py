@@ -88,29 +88,30 @@ def device_view(workspace, query):
                      ("Matching fallback candidates", count["review_removal"], "Review only; not proven safe"),
                      ("Needs validation", count["verification_required"], "Removal candidates with evidence gaps"),
                      ("Higher-scope differences", count["higher_scope_differs"], "Potential removal changes")])
-    body += '<section><h2>Device review actions</h2><p class="muted">Comparable profiles can be reviewed even when collection counts are incomplete. Do not interpret an uncounted collection as proof of absence.</p>'
+    body += '<section><h2>Device review actions</h2>'
     if missing_modules:
-        body += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' structured modules need evidence review</strong><p>Saved or effective settings could not be fully compared. This is not a device fault or proof of missing configuration.</p></div>'
+        body += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' modules need evidence review</strong><p>Incomplete evidence, not a confirmed device fault.</p></div>'
         body += f'<a class="button" href="{url(root, "report", **params, scope=device, view="diagnostics")}">Review incomplete evidence</a></div>'
-    body += '<div class="filter-bar">' + " ".join(
+    body += '<div class="workspace-actions">' + " ".join(
         f'<a class="button" href="{url(root, route, **params, **extra)}">{e(title)}</a>'
         for title, route, extra in (
             ("Structured configuration", "report", {"scope": device, "view": "all"}),
             ("Review local overrides", "overrides", {"device": device}),
             ("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),
-            ("Compare with another device", "compare", {"left": device}))) + '</div></section>'
-    body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a></p>'
+            ("Compare with another device", "compare", {"left": device}))) + '</div>'
+    body += f'<div class="workspace-actions"><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a>'
     from .central_tool import PERSONAS, AP_PERSONAS, GATEWAY_PERSONAS
     if persona in PERSONAS | GATEWAY_PERSONAS:
-        body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="routing", device=device)}">Review routing configuration</a></p>'
+        body += f'<a class="button" href="{url(root, "scopes", **params, mode="routing", device=device)}">Review routing configuration</a>'
     if persona in AP_PERSONAS:
-        body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a></p>'
+        body += f'<a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a>'
     if persona in PERSONAS:
-        body += f'<p><a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a></p>'
-    body += '<section><h2>Observed scope membership</h2>' + table(("Scope type", "Scope", ""), [
+        body += f'<a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a>'
+    body += '</div><p class="muted">Uncounted collections do not prove absence.</p></section>'
+    membership_html = '<details><summary>Observed scope membership</summary>' + table(("Scope type", "Scope", ""), [
         tr(e(kind.title()), e((scope.get("name") or scope["id"]) if scope else "Not established"),
            f'<a href="{url(root, "report", **params, scope=scope["id"], view="all")}">Inspect configuration</a>' if scope else "")
-        for kind, scope in report["membership"].items()]) + '</section>'
+        for kind, scope in report["membership"].items()]) + '</details>'
     rows = []
     for row in sorted(modules, key=lambda row: (row["qualified"], row["module"])):
         module = row["module"]
@@ -129,21 +130,22 @@ def device_view(workspace, query):
             cleanup = '<span class="muted">Not assessed</span>'
         reads = '<div class="device-read-pair"><small>Saved</small>' + status(row["local"]) + '<small>'+("Count qualified" if row["local_count_qualified"] else "Count unverified")+'</small><small>Effective</small>' + status(row["effective"]) + '<small>'+("Count qualified" if row["effective_count_qualified"] else "Count unverified")+'</small></div>'
         comparison = badge("Ambiguous collection" if row["ambiguous"] else "Comparable" if row["qualified"] else "Evidence gap", "good" if row["qualified"] else "warn")
-        rows.append(tr(f'<strong>{e(module_label(module))}</strong><small>{e(module)}</small>', reads,
-                       comparison, str(row["profiles"]) if row["qualified"] else "Unknown",
-                       local_review, cleanup, actions))
-    body += '<section><h2>Configuration by module</h2>' + table(("Module", "Collection evidence", "Comparison", "Profiles", "Local definitions", "Removal review", "Actions"), rows, search=True) + '</section>'
+        rows.append(tr(f'<strong>{e(module_label(module))}</strong><small>{e(module)}</small>', comparison,
+                       cleanup, str(row["profiles"]) if row["qualified"] else "Unknown",
+                       local_review, '<details><summary>Saved / effective</summary>' + reads + '</details>', actions))
+    body += '<section id="device-module-worklist"><h2>Configuration by module</h2>' + table(("Module", "Comparison", "Removal review", "Profiles", "Local definitions", "Collection evidence", "Actions"), rows, search=True) + '</section>'
+    body += membership_html
     supplemental = report["supplemental"]
     if supplemental:
-        body += '<section><h2>Supplemental configuration evidence</h2><p>Additional raw observations at this exact device scope. Unfiltered reads do not establish device-function applicability.</p>'
+        body += '<details><summary>Supplemental configuration evidence</summary><p>Additional raw observations at this exact device scope. Unfiltered reads do not establish device-function applicability.</p>'
         body += table(("Module", "Request selector", "Committed read", "Effective read", "Count-confirmed reads", ""), [
             tr(e(module_label(row["module"])), e(persona_label(row["selector"])), status(row["committed"]), status(row["effective"]),
                str(row["count_confirmed"]) + "/2",
                f'<a href="{url(root, "unadapted", snapshot=name, persona=row["selector"], module=row["module"], scope=device)}">Inspect complete response</a> · '
                f'<a href="{url(root, "report", snapshot=name, mode="search", persona=row["selector"], module=row["module"], scope=device, q=device)}">Search captured settings</a>')
-            for row in supplemental], search=True) + '</section>'
+            for row in supplemental], search=True) + '</details>'
     if report["keyed"]:
-        body += '<section><h2>Individual profile evidence</h2><p>Individual reads and collection-only markers are separate. Review discrepancies in the exact device scope and request selector.</p>'
+        body += '<details><summary>Individual profile evidence</summary><p>Individual reads and collection-only markers are separate. Review discrepancies in the exact device scope and request selector.</p>'
         rows = []
         for row in report["keyed"]:
             c = row["counts"]
@@ -152,7 +154,7 @@ def device_view(workspace, query):
             links += f' · <a href="{url(root, "assessment", snapshot=name, mode="keyed", persona=selector, scope=device, category="all")}">All observations</a>'
             rows.append(tr(e(persona_label(selector)), str(c.get("unqualified", 0)), str(c.get("different", 0) + c.get("order_only", 0)),
                            str(c.get("not_compared", 0)), str(c.get("identical", 0)), str(c.get("sampled", 0)), links))
-        body += table(("Request selector", "Unqualified", "Different", "Not compared", "Exact matches", "Collection-only", ""), rows) + '</section>'
+        body += table(("Request selector", "Unqualified", "Different", "Not compared", "Exact matches", "Collection-only", ""), rows) + '</details>'
     body += '<p class="note">Structured module counts only. Unknown membership and unqualified reads are not evidence of absence. Device-only modules are not assessed for reusable profile cleanup. No live changes.</p>'
     body += '<details><summary>Captured device inventory metadata</summary>' + property_table(report["device"].get("metadata") or {}) + '</details>'
     return page("Scopes", body, workspace.nav(name), extra_css=DEVICE_CSS, context_title="Device review")
