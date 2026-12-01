@@ -21,8 +21,8 @@ class BrowserUncertainPlanOverlapTests(unittest.TestCase):
                                       args=["--no-sandbox"])
             try:
                 page=browser.new_page()
-                page.evaluate("window.dependencyOrder=chosen=>({order:chosen.map(f=>f.id),blocked:[],relationships:[]})")
-                page.evaluate(script+";window.bulkReview=bulkReview;")
+                page.evaluate("() => { window.dependencyOrder=chosen=>({order:chosen.map(f=>f.id),blocked:[],relationships:[]}); }")
+                page.evaluate("() => {" + script + ";window.bulkReview=bulkReview;}")
                 common={"module":"roles","identity":"r","persona":"ACCESS_SWITCH","action":"reuse_library","sources":[]}
                 first={**common,"id":"a","recipient_evidence":{"known":[],"unknown":[{"scope":"1"}]}}
                 second={**common,"id":"b","recipient_evidence":{"known":[{"scope":"1"}],"unknown":[]}}
