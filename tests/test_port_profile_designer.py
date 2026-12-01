@@ -35,3 +35,26 @@ class PortProfileDesignerTests(unittest.TestCase):
         self.assertEqual(report["counts"],{"literal_difference":1,"topology_review_required":1,"field_unavailable":1})
         self.assertFalse(report["safe_to_apply"])
         with self.assertRaises(ValueError):review_port_template(data,"ACCESS_SWITCH",[("1","1/1/1"),("2","1/1/1")],{"routing":False})
+
+    def test_designer_shows_device_names_and_retains_exact_scope_links(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        data=fixture()
+        entry=data["results"]["ACCESS_SWITCH"]
+        for row in entry["modules"]["ethernet-interfaces"]["scope_results"]:
+            if row["scope"] in ("3","4"):
+                row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":1500}}}
+                row["local_view"]={"status":"list_parsed","profiles":{}}
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(data))
+            html=Workspace(directory).advanced({"snapshot":name,"workflow":"port-designer","persona":"ACCESS_SWITCH",
+                "ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu"})
+            self.assertIn("Switch A / 1/1/1",html)
+            self.assertIn("Switch B / 1/1/1",html)
+            self.assertIn("scope=3",html)
+            self.assertIn("<summary>Exact prerequisite observations</summary>",html)
+

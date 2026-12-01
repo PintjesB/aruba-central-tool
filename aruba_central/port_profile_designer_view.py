@@ -34,7 +34,10 @@ def port_designer_view(workspace,query):
     body+='<p><small>Available field candidates: '+e(", ".join(sorted(PORT_FIELDS-{"routing"})))+'. This is an exact captured field comparison, not a validated API payload.</small></p></section>'
     device=query.get("device","")
     keyword=query.get("port_q","")
-    choices=[("", "Choose captured device")]+[(s["id"],s.get("name") or s["id"]) for s in bundle["results"][persona]["scopes"] if s["kind"]=="device"]
+    names = {s["id"]: s.get("name") or s["id"] for s in bundle["results"][persona]["scopes"] if s["kind"]=="device"}
+    choices=[("", "Choose captured device")]+sorted(names.items(),key=lambda item:(item[1].casefold(),item[0]))
+    def port_label(row):
+        return names.get(row["scope"],row["scope"])+" / "+row["port"]
     body+=f'<section><h2>Find captured ports</h2><form method="get" id="port-search-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer"><input type="hidden" name="persona" value="{e(persona)}"><input type="hidden" name="ports" value="{e(ports)}"><input type="hidden" name="fields" value="{e(fields)}"><input type="hidden" name="template" value="{e(template)}"><input type="hidden" name="action" value="search">'
     body+=select("device",choices,device,"Device")+f'<label>Port identity contains<input name="port_q" maxlength="128" value="{e(keyword)}"></label><button>Find ports</button></form>'
     if device:
@@ -79,18 +82,18 @@ def port_designer_view(workspace,query):
                 body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(result["candidate_fields"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save common fields as template</button></form>'
         body+='</section>'
         body+='<section><h2>Selected ports and retained fields</h2>'+table(("Device / port","Evidence","Retain locally"),[
-            tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(r["scope"]+" / "+r["port"])}</a>',e(pretty(r["state"])),property_table(r["retained_fields"])) for r in result["ports"]],search=True)+'</section>'
+            tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(port_label(r))}</a><small>Scope {e(r["scope"])}</small>',e(pretty(r["state"])),property_table(r["retained_fields"])) for r in result["ports"]],search=True)+'</section>'
         body+='<section><h2>Candidate dependency review</h2>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in result["dependencies"]["counts"].items()])
         deps=result["dependencies"]
-        body+='<h3>Exact prerequisite observations</h3>'+table(("Context","Target","Field path","Evidence"),[
-            tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["target_module"]+" / "+(r["target"] or "Unresolved or set")),e("/".join(str(p) for p in r["path"])),e(pretty(r["status"]))) for r in deps["references"]],search=True)
+        body+='<details><summary>Exact prerequisite observations</summary>'+table(("Context","Target","Field path","Evidence"),[
+            tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["target_module"]+" / "+(r["target"] or "Unresolved or set")),e("/".join(str(p) for p in r["path"])),e(pretty(r["status"]))) for r in deps["references"]],search=True)+'</details>'
         if deps["truncated"]:body+='<p class="note">Prerequisite evidence is truncated. Do not interpret missing rows as absence.</p>'
         body+=private_export("private-port-design",{"snapshot":name,"persona":persona,"design":result})+'</section>'
         if template.strip():
             target=review_port_template(bundle,persona,pairs,json.loads(template))
             body+='<section><h2>Literal target template comparison</h2><p>Explicit desired values only. Missing or protected fields require review; the template is not a deployment payload.</p>'
             body+=metrics([(pretty(k),v,"Field observations") for k,v in sorted(target["counts"].items())])
-            body+=table(("Scope / port","Field","Captured value","Target value","Evidence"),[tr(e(row["scope"]+" / "+row["port"]),e(row["field"]),e(json.dumps(row["observed"],ensure_ascii=False)) if "observed" in row else "Unavailable",e(json.dumps(row["expected"],ensure_ascii=False)),e(pretty(row["state"]))) for row in target["rows"]],search=True)
+            body+=table(("Device / port","Field","Captured value","Target value","Evidence"),[tr(e(port_label(row))+'<small>Scope '+e(row["scope"])+'</small>',e(row["field"]),e(json.dumps(row["observed"],ensure_ascii=False)) if "observed" in row else "Unavailable",e(json.dumps(row["expected"],ensure_ascii=False)),e(pretty(row["state"]))) for row in target["rows"]],search=True)
             body+='<h3>Target prerequisites</h3>'+table(("Evidence","Observations"),[tr(e(pretty(k)),str(v)) for k,v in target["dependencies"]["counts"].items()])
             body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(target["template"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save reusable port template</button></form>'
             body+=private_export("private-port-target-template",{"snapshot":name,"persona":persona,"review":target})+'</section>'
