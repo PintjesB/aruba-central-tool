@@ -81,6 +81,16 @@ class ProfileTemplateTests(unittest.TestCase):
                 query={"snapshot":name,"collection_id":"private"}
                 html=collection_view(workspace,query)
                 self.assertIn("Preview rebound collection",html)
+                from html import unescape
+                import re
+                choices = json.loads(unescape(re.search(r'data-rebind-choices="([^"]*)"', html).group(1)))
+                context = choices["layer2-vlan"]["ACCESS_SWITCH"]
+                self.assertIn(["all", "All scopes"], context["scope"])
+                self.assertIn(["2", "site / Site"], context["scope"])
+                self.assertIn(["30", "30"], context["identity"])
+                self.assertIn('list="rebind-scope-0"', html)
+                self.assertIn('list="rebind-identity-0"', html)
+                self.assertIn("confirmation.checked=false", html)
                 result=collection_view(workspace,{**query,"rebind":"preview","rebind_confirmed":"yes",
                     "target_persona_0":"ACCESS_SWITCH","target_scope_0":"2","identity_mode_0":"exact",
                     "target_identity_0":"20","rebind_name":"Customer B"})
