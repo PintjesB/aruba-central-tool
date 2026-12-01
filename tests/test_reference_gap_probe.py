@@ -41,6 +41,40 @@ class ReferenceGapProbeTests(unittest.TestCase):
         self.assertNotIn('"123"', json.dumps(report))
         self.assertFalse(report["safe_to_apply"])
 
+    def test_residual_candidate_counts_are_anonymous_and_reconcile(self):
+        named = {**ap("123", "access-vlan", None), "source_module": "roles",
+                 "path": ["vlan-parameters", "access-vlan-name"],
+                 "role_vlan_name_review": {"configured_name": "private-vlan",
+                     "status": "no_observed_candidate", "numeric_access_vlan": "37",
+                     "named_vlan_observations": [{"status": "identity_observed", "profile": "private-name"}],
+                     "operational_name_observations": [{"status": "identity_observed", "vlan_id": "37"}]}}
+        policy = {**library_role(), "default_gateway_role_context": [
+            {"persona": "CAMPUS_AP", "scope": "123", "profile": "private-wlan"}]}
+        nac = {**library_role(), "source_module": "authz-policies",
+               "source_evidence": "nac_enforcement", "status": "conditional_enforcement_candidate",
+               "policy_enabled": True, "rule_enabled": False, "enforcement_qualified": True}
+        rows = [named, policy, nac, {**named, "status": "observed"}]
+        before = json.dumps(rows, sort_keys=True)
+        report = qualification({}, rows)
+        evidence = report["residual_candidate_evidence"]
+        self.assertEqual(sum(evidence["investigation_categories"].values()), 3)
+        self.assertEqual(report["remaining_investigation_observations"], 3)
+        counts = evidence["role_vlan_candidates"][0]
+        self.assertEqual(counts["observations"], 1)
+        self.assertEqual(counts["named_vlan_candidate"], 1)
+        self.assertEqual(counts["operational_name_candidate"], 1)
+        self.assertEqual(counts["numeric_access_vlan_sibling"], 1)
+        self.assertEqual(counts["configured_layer2_name_candidate"], 0)
+        self.assertEqual(evidence["policy_role_context"]["exact_wlan_role_reference"], 1)
+        self.assertEqual(evidence["conditional_nac_context"]["policy_enabled"], 1)
+        self.assertEqual(evidence["conditional_nac_context"]["rule_disabled"], 1)
+        self.assertEqual(evidence["conditional_nac_context"]["qualified_candidate_attributes"], 1)
+        self.assertEqual(json.dumps(rows, sort_keys=True), before)
+        self.assertNotIn("private", json.dumps(report))
+        self.assertNotIn('"37"', json.dumps(report))
+        self.assertNotIn('"123"', json.dumps(report))
+        self.assertFalse(report["safe_to_apply"])
+
     def test_gateway_only_and_membership_edges_do_not_request_scalar_lookups(self):
         row = {**ap("123", "access-vlan", None), "source_module": "roles",
                "path": ["access-vlan-name"], "role_vlan_name_review": {
