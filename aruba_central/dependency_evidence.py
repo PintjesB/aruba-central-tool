@@ -218,8 +218,12 @@ def reference_review(row):
             return ("Exact Named VLAN profile candidate", False,
                     "A separate Named VLAN profile has the configured name. Verify the applicable role field, device function, scope and forwarding context; do not infer a Layer2 VLAN ID or gateway binding.")
     if name_review.get("status") == "no_observed_candidate" and name_review.get("operational_name_observations"):
-        return ("Exact operational VLAN name candidate", False,
-                "The name is reported by switch monitoring. Verify the configured role binding and VLAN ID in the applicable scope; operational name evidence is not a configuration definition.")
+        if any(o.get("status") == "operational_name_conflict" for o in name_review["operational_name_observations"]):
+            return ("Conflicting operational VLAN names", False,
+                    "Central monitoring and the saved switch VLAN table disagree for the same ID. Reconcile capture time and actual name before changing the role.")
+        if any(o.get("status") == "identity_observed" for o in name_review["operational_name_observations"]):
+            return ("Exact operational VLAN name candidate", False,
+                    "Central monitoring or the saved switch VLAN table reports the name. Verify the configured role binding and VLAN ID in the applicable scope; operational name evidence is not a configuration definition.")
     if membership and row.get("target") is not None and contexts.intersection(
         ("same_site_observation", "other_function_same_scope")
     ):
@@ -501,6 +505,39 @@ def qualify_reference_edges(bundle, references, effective):
                     if evidence["status"] == "observed" and evidence["fields"].get("name") == name:
                         operational_names[name].append({"context": "operational_vlan_name",
                             "persona": persona, "scope": sid, "vlan_id": vid, "status": "identity_observed"})
+    # Reuse the existing Central-collected show vlan table, without
+    # running a new command. Keep disagreement with monitoring explicit.
+    if name_needed:
+        for persona, scopes in (bundle.get("switch_vlan_cli") or {}).items():
+            if persona not in ("ACCESS_SWITCH", "AGG_SWITCH", "CORE_SWITCH"):
+                continue
+            for sid, read in scopes.items():
+                if kinds.get((persona, sid)) != "device" or read.get("status") != "observed":
+                    continue
+                vlans = read.get("vlans")
+                if not isinstance(vlans, dict):
+                    continue
+                for vid, profile in vlans.items():
+                    if parse_reference_ids(vid) != {vid} or not isinstance(profile, dict):
+                        continue
+                    name = profile.get("name")
+                    if not isinstance(name, str) or name not in name_needed:
+                        continue
+                    monitoring = configuration_operational_vlan(bundle, persona, sid, vid)
+                    monitored_name = monitoring.get("fields", {}).get("name") if monitoring.get("status") == "observed" else None
+                    status = ("operational_name_conflict" if isinstance(monitored_name, str) and monitored_name != name
+                              else "identity_observed")
+                    operational_names[name].append({"context": "central_show_vlan_name",
+                        "persona": persona, "scope": sid, "vlan_id": vid, "status": status})
+        for name, observations in operational_names.items():
+            for obs in observations:
+                if obs["context"] != "operational_vlan_name":
+                    continue
+                cli = (bundle.get("switch_vlan_cli") or {}).get(obs["persona"], {}).get(obs["scope"], {})
+                vlans = cli.get("vlans", {})
+                profile = vlans.get(obs["vlan_id"], {}) if cli.get("status") == "observed" and isinstance(vlans, dict) else {}
+                if isinstance(profile, dict) and isinstance(profile.get("name"), str) and profile["name"] != name:
+                    obs["status"] = "operational_name_conflict"
     alternatives_cache = {}
     def alternatives(persona,sid,module,identity):
         key = persona,sid,module,identity
