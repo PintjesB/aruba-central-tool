@@ -75,6 +75,6 @@ class NACPolicyWorkbenchTests(unittest.TestCase):
                 self.assertIn('href="#'+anchor+'"',html)
                 self.assertIn('id="'+anchor+'"',html)
             self.assertIn('<summary>Duplicate registration identities</summary>',html)
-            self.assertIn('<summary>Additional NAC service inventory</summary>',html)
+            self.assertIn('<section id="nac-services"><h2>Service inventory</h2>',html)
             self.assertIn("policy=p",html)
 
