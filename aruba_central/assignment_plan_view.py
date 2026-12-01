@@ -109,11 +109,6 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
                      ("Unknown membership", len(result["unknown_members"]), "Distinct unresolved devices"),
                      ("Different effective body", counts["different_body"], "Observed comparison only"),
                      ("Overlapping proposed targets", sum(r["multiple_proposed_targets"] for r in result["recipients"]), "Same device in multiple selected scopes")])
-    body += '<section><h2>Scope placement review</h2>' + table(("Destination", "Type", "Same assignment", "Known devices", "Unknown membership", "Evidence"), [
-        tr(e(row["name"]), e(pretty(row["kind"])), "Observed" if row["assignment_observed"] else "Not observed",
-           str(row["known_members"]), str(row["unknown_members"]),
-           f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=module, identity=identity, scope=row["scope"])}">Observed assignments</a>')
-        for row in result["targets"]], search=True) + '</section>'
     if result["conflicting_assignment_identities"]:
         body += '<section class="review-decision"><h2>Conflicting assignment records</h2><p>Multiple different bodies share the same exact assignment identity. Observed placement does not establish a qualified assignment; resolve the contradiction before further review.</p>'+table(
             ("Scope","Function","Module","Profile"),[
@@ -121,7 +116,7 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
                 for sid,function,resource,profile in result["conflicting_assignment_identities"]])+'</section>'
     if result["library_individual_conflict"]:
         body += '<section class="review-decision"><strong>Library collection and individual profile evidence disagree.</strong> Review before planning a change.</section>'
-    body += '<section><h2>Recipient review</h2><p>Matching bodies do not prove assignment source. Multiple destinations or existing atomic-module profiles require precedence review.</p>' + table(
+    body += '<section><h2>Recipient review</h2><p>Review differences and overlapping placements. Matching settings do not prove assignment source.</p>' + table(
         ("Device", "Selected destinations", "Current effective comparison", "Observed same-profile recipient", "Existing relevant placements", "Review"),
         [tr(e(row["name"]), e(", ".join(names[sid] for sid in row["targets"])), e(pretty(row["status"])),
             "Observed" if row["existing_same_profile_recipient"] else "Not observed",
@@ -129,14 +124,19 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
             + ("<small>Other atomic profile observed</small>" if row["other_atomic_profile_observed"] else ""),
             (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>'
              if module in entry["modules"] else f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
-         for row in result["recipients"]], search=True) + '</section>'
+         for row in sorted(result["recipients"], key=lambda row: (row["status"] in ("matching_shared", "matching_source_unverified"), not row["multiple_proposed_targets"], row["name"].casefold()))], search=True) + '</section>'
+    body += '<section><h2>Scope placement review</h2>' + table(("Destination", "Type", "Same assignment", "Known devices", "Unknown membership", "Evidence"), [
+        tr(e(row["name"]), e(pretty(row["kind"])), "Observed" if row["assignment_observed"] else "Not observed",
+           str(row["known_members"]), str(row["unknown_members"]),
+           f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=module, identity=identity, scope=row["scope"])}">Observed assignments</a>')
+        for row in result["targets"]], search=True) + '</section>'
     local_rows = []
     for target in result["targets"]:
         local_rows.append((target["scope"], target["name"], "Selected destination", target["local_definition_review"]))
     for recipient in result["recipients"]:
         if recipient["device"] not in {target["scope"] for target in result["targets"]}:
             local_rows.append((recipient["device"], recipient["name"], "Recipient device", recipient["local_definition_review"]))
-    body += '<section><h2>Committed definition review</h2><p>Inspect existing local definitions separately from effective settings and Library placements. A matching local body does not establish that a shared assignment can coexist with it. Other observed identities in an atomic module require cardinality and replacement review.</p>'
+    body += '<section><h2>Committed definition review</h2><details class="context-help"><summary>Local definitions and coexistence limits</summary><p>Matching local settings do not prove coexistence with a shared assignment. Other identities in an atomic module require replacement review.</p></details>'
     local_counts = Counter(obs["state"] for _, _, _, review in local_rows for obs in review["observations"])
     body += metrics([("Different local bodies", local_counts["different_local_body"], "Same identity, different captured settings"),
                      ("Other atomic identities", local_counts["other_atomic_identity_observed"], "Potential replacement requires review"),
@@ -151,7 +151,7 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
     dependencies = result["dependencies"]
     dep_counts = Counter(row["status"] for row in dependencies["rows"])
     from .vlan_membership import target_label
-    body += '<section><h2>Destination dependency evidence</h2><p>Reference candidates extracted from the selected Library body are evaluated separately against each known destination device. Named VLAN mappings can differ by device. A matching identity or body is not proof of usable configuration; unresolved identities, set membership and conflicting evidence need review. Follow qualified downstream bodies in the same device effective capture. A downstream body can differ from the Library definition. Unqualified targets, sets and repeated nodes stop traversal. This is not a prospective effective configuration or a completeness claim.</p>'
+    body += '<section><h2>Destination dependency evidence</h2><details class="context-help"><summary>Reference interpretation and traversal limits</summary><p>References are evaluated separately against each known destination device. Named VLAN mappings can differ. Matching settings do not prove usable configuration. Traversal follows qualified captured downstream bodies, which can differ from Library settings; unqualified targets, sets and repeated nodes stop traversal. This is not a prospective configuration or completeness claim.</p></details>'
     body += metrics([("Observed reference candidates", len(dependencies["rows"]), "Device / field observations"),
                      ("Target observed", dep_counts["observed"], "Current collection identity"),
                      ("Unresolved or not observed", dep_counts["unresolved"] + dep_counts["not_observed"] + dep_counts["individual_only"], "Includes incomplete collection evidence"),
