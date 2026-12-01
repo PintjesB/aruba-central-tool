@@ -151,9 +151,6 @@ def assessment_view(workspace, query):
     records = [(row, key, read_disposition(workspace.directory, key)) for row, key in records]
     overview = review_overview(records)
     records = prioritized_reviews(records)
-    body += metrics([("Open findings", overview["states"].get("open", 0), ""),
-                     ("Investigate", overview["states"].get("investigate", 0), ""),
-                     ("Observed device/function pairs", report["device_function_pairs"], "")])
     def review_row(row, key, disposition):
         reduction = reduction_scenario(row)
         reduction_label = (str(reduction["count"]) + " " + reduction["unit"] if reduction["count"] is not None else "Not estimated")
@@ -213,12 +210,12 @@ def assessment_view(workspace, query):
              + '<button type="submit">Filter worklist</button></form>')
     review_rows = [review_row(row, key, disposition) for row, key, disposition in records if not category or row["category"] == category]
     visible_count = sum(row is not None for row in review_rows)
-    body += f'<p class="filter-hint"><strong>{visible_count}</strong> findings in this worklist · {overview["total"]} total review groups.</p>'
+
     body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
                   [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True) + '</div>'
     body += ('<div class="table-toolbar"><button type="button" id="bulk-select-page">Select visible page</button>'
-             '<button type="button" id="bulk-clear">Clear selection</button><span id="bulk-selection" aria-live="polite">0 selected</span></div>'
-             f'<form id="bulk-review-form" method="post" action="{e(root + "bulk-review-disposition")}">'
+             '<button type="button" id="bulk-clear" hidden>Clear selection</button><span id="bulk-selection" aria-live="polite"></span></div>'
+             f'<form id="bulk-review-form" hidden method="post" action="{e(root + "bulk-review-disposition")}">'
              f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
              '<input type="hidden" name="keys" value="[]">'
              + return_fields
@@ -227,10 +224,10 @@ def assessment_view(workspace, query):
              '<label>Shared note<input name="note" maxlength="500"></label>'
              '<label><input type="checkbox" name="confirmed" value="yes" required>Confirm local status update only</label>'
              '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
-             '<p class="note">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p>')
+             '<p class="note" id="bulk-review-help" hidden>Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p>')
     body += '</section><script>' + BULK_REVIEW_JS + '</script>'
     body += overview_panel(overview, categories, STATES)
-    body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
+    body += '<details><summary>Related optimization worklists</summary>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</details>'
     body += '<details class="assessment-diagnostics" id="assessment-evidence"><summary>Technical evidence and collection limitations</summary><p class="note">These observations support engineering review. Counts may overlap; incomplete data is not a defect.</p>'
     body += metrics([("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
                      ("Count-confirmed views", f"{confirmed}/{expected}", "Captured collection evidence")])
@@ -282,6 +279,11 @@ BULK_REVIEW_JS = r"""
  function update() {
    const selected = boxes.filter(box => box.checked);
    const hidden = selected.filter(box => !visible(box)).length;
+   form.hidden = selected.length === 0;
+   document.querySelector('#bulk-review-help').hidden = form.hidden;
+   document.querySelector('#bulk-clear').hidden = form.hidden;
+   document.querySelector('#bulk-select-page').hidden = !boxes.some(visible);
+   count.hidden = form.hidden;
    count.textContent = selected.length + ' selected' + (hidden ? ' (' + hidden + ' outside visible page)' : '') + (selected.length > 200 ? ' — maximum 200' : '');
    form.elements.keys.value = JSON.stringify(selected.map(box => box.dataset.bulkKey));
    submit.disabled = !selected.length || selected.length > 200 || !confirmed.checked;
