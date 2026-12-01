@@ -42,6 +42,25 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     self.assertFalse(evidence.evaluate("(el)=>el.open"))
                     self.assertTrue(tab.locator("#optimization-worklist").is_visible())
                     self.assertLess(tab.locator("#bulk-review-table").bounding_box()["y"], 850)
+                    support=tab.locator(".assessment-support")
+                    self.assertFalse(support.evaluate("(el)=>el.open"))
+                    self.assertEqual(tab.locator("main").get_by_text("Saved filters",exact=True).count(),0)
+                    self.assertEqual(tab.locator("#optimization-worklist .data-grid > .table-toolbar:not(.paging)").count(),1)
+                    self.assertEqual(tab.locator("#optimization-worklist .table-toolbar .assessment-filters").count(),1)
+                    for width in (390,1440):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                        self.assertEqual(tab.locator("#optimization-worklist table[data-sticky-action]").count(),0)
+                        if width==390:
+                            row=tab.locator("#bulk-review-table tbody tr:visible").first
+                            bounds=row.bounding_box()
+                            for cell in row.locator("td").all():
+                                box=cell.bounding_box()
+                                self.assertGreaterEqual(box["x"],bounds["x"]-1)
+                                self.assertLessEqual(box["x"]+box["width"],bounds["x"]+bounds["width"]+1)
+                            self.assertLessEqual(row.bounding_box()["y"],450)
+                            self.assertGreaterEqual(tab.locator("#bulk-review-table [data-table-search]").bounding_box()["width"],280)
+                    support.locator(":scope > summary").click()
                     self.assertLess(tab.locator("#optimization-worklist").bounding_box()["y"], tab.locator(".review-overview").bounding_box()["y"])
                     evidence.locator(":scope > summary").click()
                     self.assertTrue(evidence.get_by_role("heading",name="Evidence to resolve").is_visible())
