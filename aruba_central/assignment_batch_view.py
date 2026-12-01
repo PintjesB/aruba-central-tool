@@ -140,15 +140,6 @@ def assignment_batch_view(workspace, query):
             tr(e(module_label(row["module"])),e(", ".join(row["identities"]))) for row in result["atomic_module_collisions"]])+'</section>'
     def label(node):
         return module_label(node[0])+" / "+node[1]
-    body += '<section><h2>Candidate dependency review order</h2><p>Direct literal Library references remain visible even without known recipients. Recipient-specific references add separate current target observations. No Library display-name mapping is assumed to apply to a device. Review order is incomplete and never an execution sequence. A selected prerequisite does not resolve its current absence or prove that it will deploy.</p>'+table(("Review layer","Selected profiles"),[
-        tr(str(index+1),e("; ".join(label(node) for node in layer))) for index,layer in enumerate(result["review_layers"])]) 
-    if result["cycle_or_dependent_nodes"]:
-        body += '<p class="note">Cycle or dependency on a cycle: '+e("; ".join(label(node) for node in result["cycle_or_dependent_nodes"]))+'</p>'
-    body += table(("Prerequisite","Consumer","Library field evidence","Known devices","Current target observations"),[
-        tr(e(label(row["prerequisite"])),e(label(row["consumer"])),
-           e("; ".join(" / ".join(map(str,path)) for path in row["library_paths"]) or "Not established") + ("<small>Conflicting source evidence</small>" if row["library_source_conflict"] else ""),
-           str(len(row["devices"])),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items()) or "No recipient observation"))
-        for row in result["selected_reference_candidates"]],search=True)+'</section>'
     def summary(plan):
         counts=Counter(r["status"] for r in plan["recipients"])
         gaps=sum(r["status"]!="observed" for r in plan["dependencies"]["rows"])
@@ -159,4 +150,13 @@ def assignment_batch_view(workspace, query):
     body += '<section><h2>Individual profile reviews</h2><p>Every profile retains its original destination, recipient, committed and dependency evidence. No combined deployment is simulated.</p>'+table(
         ("Profile","Known devices","Unknown membership","Different effective bodies","Unqualified effective evidence","Reference gaps","Truncated devices","Review"),
         [summary(plan) for plan in result["plans"]],search=True)+'</section>'
+    body += '<section><h2>Candidate dependency review order</h2><p>Review order only. This is not an execution sequence.</p><details class="context-help"><summary>Reference evidence and limitations</summary><p>Direct Library references remain visible without known recipients. Recipient-specific observations are separate. No Library display-name mapping is assumed to apply to a device. Selecting a prerequisite does not establish its deployment or resolve current absence.</p></details>'+table(("Review layer","Selected profiles"),[
+        tr(str(index+1),e("; ".join(label(node) for node in layer))) for index,layer in enumerate(result["review_layers"])]) 
+    if result["cycle_or_dependent_nodes"]:
+        body += '<p class="note">Cycle or dependency on a cycle: '+e("; ".join(label(node) for node in result["cycle_or_dependent_nodes"]))+'</p>'
+    body += table(("Prerequisite","Consumer","Library field evidence","Known devices","Current target observations"),[
+        tr(e(label(row["prerequisite"])),e(label(row["consumer"])),
+           e("; ".join(" / ".join(map(str,path)) for path in row["library_paths"]) or "Not established") + ("<small>Conflicting source evidence</small>" if row["library_source_conflict"] else ""),
+           str(len(row["devices"])),e(", ".join(pretty(k)+": "+str(v) for k,v in row["states"].items()) or "No recipient observation"))
+        for row in result["selected_reference_candidates"]],search=True)+'</section>'
     return page("Library assignments",body+"</div>",workspace.nav(name), context_title="Multi-profile placement")

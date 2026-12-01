@@ -58,6 +58,7 @@ class AssignmentPlanTests(unittest.TestCase):
                 "module": "layer2-vlan", "identity": "30", "scope_ids": "6,7,3"})
             self.assertIn('data-assignment-target="6"', html)
             self.assertIn("Additional observed recipients", html)
+            self.assertLess(html.index("<h2>Recipient review</h2>"), html.index("<h2>Scope placement review</h2>"))
             self.assertIn("Unresolved destination membership", html)
             self.assertIn("No operations generated", html)
 

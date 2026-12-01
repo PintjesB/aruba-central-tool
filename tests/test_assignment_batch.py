@@ -55,6 +55,7 @@ class AssignmentBatchTests(unittest.TestCase):
                    "profiles":json.dumps([["roles","role"],["layer2-vlan","30"]]),"scope_ids":"6,7"}
             html=w.assignments(query)
             self.assertIn("Candidate dependency review order",html)
+            self.assertLess(html.index("<h2>Individual profile reviews</h2>"), html.index("<h2>Candidate dependency review order</h2>"))
             self.assertIn("Inspect full profile review",html)
             request=export_query(html)
             result=payload(w.assignments(request))
