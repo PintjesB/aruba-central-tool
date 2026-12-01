@@ -97,3 +97,27 @@ class SwitchOperationalTests(unittest.TestCase):
         report=monitor_switch(client,{"serialNumber":"ABC"})
         self.assertTrue(report["interfaces"]["count_confirmed"])
         self.assertTrue(report["lags"]["count_confirmed"])
+
+    def test_string_offset_and_anonymous_rejected_page_evidence(self):
+        from aruba_central.switch_operational_review import interface_summary
+        import json
+        read=Mock(side_effect=[
+            {"items":[{"name":"PRIVATE","serialNumber":"PRIVATE"}],"count":1,"total":2,"offset":"0"},
+            {"items":[{"name":"OTHER","serialNumber":"PRIVATE"}],"count":1,"total":2,"offset":"1"}])
+        result=interface_summary(read,"PRIVATE")
+        self.assertTrue(result["count_confirmed"])
+        self.assertEqual(result["page_evidence"][0]["fields"]["offset"]["kind"],"decimal_string")
+        self.assertEqual(result["page_evidence"][1]["row_identity"],{"matches_selector":1})
+        for offset in ("00","1","PRIVATE",False,None):
+            result=interface_summary(Mock(return_value={"items":[{"name":"PRIVATE"}],
+                         "count":1,"total":1,"offset":offset}),"PRIVATE")
+            self.assertEqual(result["state"],"count_conflict")
+            self.assertFalse(result["count_confirmed"])
+            self.assertNotIn("PRIVATE",json.dumps(result["page_evidence"]))
+        result=interface_summary(Mock(return_value={"items":[{"name":"PRIVATE"}],
+                     "count":2,"total":1,"offset":"0"}),"PRIVATE")
+        self.assertEqual(result["state"],"count_conflict")
+        self.assertEqual(result["page_evidence"][0]["returned_rows"],1)
+        self.assertEqual(result["page_evidence"][0]["fields"]["count"]["integer_value"],2)
+        self.assertFalse(result["page_evidence"][0]["fields"]["count"]["matches_returned_rows"])
+

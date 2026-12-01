@@ -107,3 +107,31 @@ class OperationalGapQualificationTests(unittest.TestCase):
         self.assertEqual(report["state"],"baseline_unqualified")
         self.assertEqual(client.get.call_count,2)
 
+    def test_documented_ports_enable_independent_filter_when_baseline_is_unqualified(self):
+        from aruba_central.operational_gap_qualification import lag_membership_corroboration
+        rows=[{"name":"PRIVATE-PORT","lag":"PRIVATE-LAG","serialNumber":"PRIVATE"}]
+        client=Mock()
+        client.get.side_effect=[
+            {"items":rows,"count":2,"total":1,"offset":"0"},
+            {"items":[{"name":"PRIVATE-LAG","ports":["PRIVATE-PORT"],"count":1}],"count":1},
+            {"items":rows,"count":1,"total":1,"offset":"0"}]
+        report=lag_membership_corroboration(client,{"serialNumber":"PRIVATE"})
+        self.assertEqual(report["state"],"sampled_summary_filters_reconciled")
+        self.assertFalse(report["interface_count_confirmed"])
+        self.assertFalse(report["complete_lag_enumeration_verified"])
+        self.assertEqual(report["observations"][0]["state"],"counted_summary_filter_reconciled")
+        self.assertTrue(report["observations"][0]["exact_summary_port_set_match"])
+        self.assertFalse(report["observations"][0]["exact_interface_identity_set_match"])
+        self.assertEqual(report["interface_page_evidence"][0]["fields"]["count"]["integer_value"],2)
+        self.assertNotIn("PRIVATE",json.dumps(report))
+
+    def test_invalid_summary_count_or_conflicting_members_cannot_select_new_filter(self):
+        from aruba_central.operational_gap_qualification import lag_membership_corroboration
+        for changes in ({"count":2},{"count":True},{"members":["OTHER"]},{"ports":["p","p"],"count":2}):
+            client=Mock()
+            client.get.side_effect=[{"items":[{"name":"p","lag":"l"}],"count":2,"total":1},
+                {"items":[{"name":"l","ports":["p"],"count":1,**changes}],"count":1}]
+            report=lag_membership_corroboration(client,{"serialNumber":"S"})
+            self.assertEqual(report["state"],"baseline_unqualified")
+            self.assertEqual(client.get.call_count,2)
+
