@@ -39,6 +39,7 @@ def lag_summary(lag_payload):
     return lag
 
 def monitor_switch(client,metadata,*,max_pages=5):
+    if type(max_pages) is not int or not 1<=max_pages<=20:raise ValueError("Invalid interface page budget")
     serial=health_serial(metadata)
     if not serial or len(serial)>16:raise ValueError("Switch serial selector unqualified")
     base="/network-monitoring/v1/switches/"+quote(serial,safe="")
@@ -48,27 +49,39 @@ def monitor_switch(client,metadata,*,max_pages=5):
             if exc.status in (401,429):raise
             return None
         except (RuntimeError,ValueError,OSError):return None
-    interface={"state":"unqualified","rows":[],"count_confirmed":False}
+    interface={"state":"unqualified","rows":[],"count_confirmed":False,"pages":0,
+               "returned_count_state":"not_observed"}
     seen=set();total=None
     for page in range(max_pages):
         payload=read("/interfaces",limit=200,offset=len(interface["rows"]))
         rows=records(payload,("interfaces","items"))
-        if rows is None or len(rows)>200:break
+        if rows is None or len(rows)>200:
+            if interface["rows"]:interface["state"]="partial_observation"
+            break
+        interface["pages"]+=1
         names=[row.get("name") for row in rows]
-        if any(not isinstance(n,str) or not n for n in names) or len(set(names))!=len(names) or seen.intersection(names):
+        if any(not isinstance(n,str) or not n.strip() for n in names) or len(set(names))!=len(names) or seen.intersection(names):
             interface["state"]="ambiguous_identity";break
+        if "count" in payload:
+            if type(payload["count"]) is not int or payload["count"]!=len(rows):
+                interface.update(state="count_conflict",returned_count_state="conflicting_or_invalid");break
+            interface["returned_count_state"]="matches_returned_rows"
+        if "offset" in payload and (type(payload["offset"]) is not int or payload["offset"]!=len(seen)):
+            interface["state"]="count_conflict";break
         n=payload.get("total")
-        if n is not None and (type(n) is not int or n<0 or total is not None and total!=n):
+        if "total" in payload and (type(n) is not int or n<0 or total is not None and total!=n):
             interface["state"]="count_conflict";break
         if n is not None:total=n
+        if total is not None and len(seen)+len(rows)>total:
+            interface["state"]="count_conflict";break
         seen.update(names)
         interface["rows"].extend({k:row[k] for k in FIELDS if k in row} for row in rows)
-        if total is not None and len(seen)>total:
-            interface["state"]="count_conflict";break
         if total is not None and len(seen)==total:
             interface.update(state="observed",count_confirmed=True);break
-        if len(rows)<200:
+        if not rows:
             interface["state"]="partial_observation" if total is not None else "observed_count_unqualified";break
+        if len(rows)<200 and total is None:
+            interface["state"]="observed_count_unqualified";break
         interface["state"]="page_limit_reached"
     lag=lag_summary(read("/lag"))
     return {"interfaces":interface,"lags":lag,"selector_identity":serial,"forwarding_verified":False,"response_device_identity_verified":False}
