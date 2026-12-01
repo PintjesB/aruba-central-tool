@@ -611,3 +611,28 @@ class ReferenceReviewTests(unittest.TestCase):
         self.assertNotEqual(members[0], members[3])
         self.assertNotIn(4, members)
         self.assertEqual(json.dumps(rows, sort_keys=True), before)
+
+
+    def test_annex_search_is_local_bounded_and_print_restores_rows(self):
+        from aruba_central.detailed_assessment import detailed_html, HTML_ROW_LIMIT
+        sections = [
+            ("Policy variants", "Policy variants", "Review", ["Identity"],
+             []),
+            ("Variant members", "Variant members", "Review", ["Identity"], []),
+            ("Variant differences", "Variant differences", "Review", ["Identity"], []),
+            ("Variant field evidence", "Variant field evidence", "Review", ["Identity"], []),
+            ("Example", "Example", "Review", ["Identity"],
+             [[f"example-{i}"] for i in range(HTML_ROW_LIMIT)] + [["NOT_RENDERED"]]),
+        ]
+        html = detailed_html(sections, None, ["engineering-assessment.xlsx"])
+        self.assertIn('for="filter-4"', html)
+        self.assertIn('id="filter-4" type="search"', html)
+        self.assertIn("Search this displayed table", html)
+        self.assertIn("150 displayed rows", html)
+        self.assertIn("Showing 150 of 151 rows", html)
+        self.assertNotIn("NOT_RENDERED", html)
+        self.assertIn("row.textContent.toLowerCase()", html)
+        self.assertIn("status.textContent", html)
+        self.assertIn(".detail-filtered { display:table-row !important; }", html)
+        self.assertNotIn("<script src=", html)
+        self.assertIn("example-149", html)
