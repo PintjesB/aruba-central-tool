@@ -2004,6 +2004,29 @@ class Tests(unittest.TestCase):
         self.assertNotEqual(read_vlan_instance(fake, "ACCESS_SWITCH", "12", "1", True)["status"], "observed")
         self.assertEqual(read_vlan_instance(fake, "ACCESS_SWITCH", "12", "1", False)["status"], "source_unverified")
 
+    def test_vlan_singleton_envelope_rejects_conflicting_metadata(self):
+        from aruba_central.central_tool import interpret_vlan_instance
+        annotation = {"aruba-annotation:object_type": "LOCAL",
+                      "aruba-annotation:inherited": False}
+        profile = {"vlan": 1, "@": annotation}
+        for effective, object_type in ((True, "ANY"), (False, "LOCAL")):
+            for metadata in ({"count": 0}, {"total": None}, {"offset": True},
+                             {"count_objects_in_module": {object_type: 2}}):
+                raw = {"l2-vlan": profile, "metadata": metadata}
+                with self.subTest(effective=effective, metadata=metadata):
+                    result = interpret_vlan_instance(raw, "1", effective)
+                    self.assertEqual(result["status"], "count_mismatch")
+                    self.assertNotIn("profile", result)
+                    self.assertEqual(result["raw"], raw)
+            for metadata in (None, {"count_objects_in_module": None}):
+                self.assertEqual(interpret_vlan_instance(
+                    {"l2-vlan": profile, "metadata": metadata}, "1", effective
+                )["status"], "schema_unresolved")
+            self.assertEqual(interpret_vlan_instance(
+                {"l2-vlan": profile, "metadata": {"count": 1, "offset": 1,
+                    "count_objects_in_module": {object_type: 1}}}, "1", effective
+            )["status"], "observed")
+
     def test_vlan_instance_capture_only_targets_omitted_fields(self):
         from aruba_central.central_tool import capture_vlan_instance_details
         from unittest.mock import patch

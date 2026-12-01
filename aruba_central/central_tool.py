@@ -2867,6 +2867,25 @@ def read_vlan_instance(client, persona, scope, vid, effective):
     return interpret_vlan_instance(raw, vid, effective)
 
 
+def singleton_metadata_failure(raw, object_type):
+    """Reject malformed or contradictory metadata for an individual object."""
+    metadata = raw.get("metadata", {})
+    if not isinstance(metadata, dict):
+        return "schema_unresolved"
+    counts = metadata.get("count_objects_in_module", {})
+    if not isinstance(counts, dict):
+        return "schema_unresolved"
+    declared = [metadata[key] for key in ("count", "total") if key in metadata]
+    if object_type in counts:
+        declared.append(counts[object_type])
+    if any(type(count) is not int or count != 1 for count in declared):
+        return "count_mismatch"
+    offset = metadata.get("offset")
+    if "offset" in metadata and (type(offset) is not int or offset not in (0, 1)):
+        return "count_mismatch"
+    return None
+
+
 def interpret_vlan_instance(raw, vid, effective):
     """Apply VLAN-specific source validation to an exact individual response."""
     result = {"status": "schema_unresolved", "raw": raw}
@@ -2880,6 +2899,9 @@ def interpret_vlan_instance(raw, vid, effective):
     elif parse_reference_ids(raw.get("vlan")) == {vid} and "metadata" not in raw:
         profile = raw
     elif set(raw) - {"metadata"} == {"l2-vlan"} and isinstance(raw["l2-vlan"], dict) and parse_reference_ids(raw["l2-vlan"].get("vlan")) == {vid}:
+        failure = singleton_metadata_failure(raw, "ANY" if effective else "LOCAL")
+        if failure:
+            return {**result, "status": failure}
         profile = raw["l2-vlan"]
     else:
         return result
@@ -2962,21 +2984,9 @@ def keyed_profile_read(client, module, identity_key, identity, params, collectio
             if identity_key == "vlan":
                 return parse_reference_ids(value[identity_key]) == {identity}
             return str(value[identity_key]) == identity
-        metadata = raw.get("metadata", {})
-        if not isinstance(metadata, dict):
-            return result
-        counts = metadata.get("count_objects_in_module", {})
-        if not isinstance(counts, dict):
-            return result
-        declared = [metadata[key] for key in ("count", "total") if key in metadata]
-        object_type = params.get("object-type", "ANY")
-        if object_type in counts:
-            declared.append(counts[object_type])
-        if any(type(count) is not int or count != 1 for count in declared):
-            return {**result, "status": "count_mismatch"}
-        offset = metadata.get("offset")
-        if "offset" in metadata and (type(offset) is not int or offset not in (0, 1)):
-            return {**result, "status": "count_mismatch"}
+        failure = singleton_metadata_failure(raw, params.get("object-type", "ANY"))
+        if failure:
+            return {**result, "status": failure}
         fields = {key: value for key, value in raw.items() if key != "metadata"}
         if matches(fields):
             profile = fields
