@@ -52,11 +52,16 @@ def nac_view(workspace, query):
                      ("Enabled registrations", sum(r["enabled"] is True for r in rows), "Registration state, not authentication result"),
                      ("Duplicate MAC groups", len(report["duplicate_mac_groups"]), "Distinct registration IDs"),
                      ("Observed tag definitions", len(report["tag_definitions"]), pretty(report["tag_definition_status"]))])
+    body += '<nav class="assessment-nav" aria-label="NAC worklists">' + " ".join(
+        f'<a class="button" href="#{anchor}">{label}</a>'
+        for anchor,label in (("nac-registrations","MAC registrations"),("nac-policies","Authorization policies"),
+                             ("nac-tags","Static tags"),("nac-vlan","VLAN enforcement"),
+                             ("nac-roles","Role enforcement"),("nac-services","Service inventory"))) + '</nav>'
     if not report["count_confirmed"]:
         body += '<p class="note">Registration count not confirmed. Missing identities or tags are not evidence of absence.</p>'
     services = bundle.get("nac_service_inventory")
     service_html = ""
-    service_html += '<section id="nac-services"><h2>Additional NAC service inventory</h2>'
+    service_html += '<details id="nac-services"><summary>Additional NAC service inventory</summary>'
     if not services:
         service_html += '<p class="muted">Not collected in this snapshot. Available in new Deep captures.</p>'
     else:
@@ -73,11 +78,17 @@ def nac_view(workspace, query):
                        for row in services.get("operations", []) if row.get("operation") in ("cnac-dpp-reg/:id", "cnac-job/:job-id/status")]
         service_html += table(("Individual operation", "Attempts", "Evidence"), detail_rows)
         service_html += '<p class="note">Bounded first-page reads and up to two observed identity checks per endpoint. No raw registration credentials, job payloads or downloads are retained. An unverified count does not establish absence. Populated schema and full pagination remain unqualified.</p>'
-    service_html += '</section>'
+    service_html += '</details>'
     body += '<section id="nac-registrations"><h2>MAC registration worklist</h2>'
     listing = []
     duplicates = {v["mac"] for v in report["duplicate_mac_groups"]}
-    for index, row in enumerate(rows):
+    def registration_priority(item):
+        index,row=item
+        return (row["mac"] not in duplicates and bool(row["mac"]),
+                -sum(ref["status"] in ("ambiguous","unresolved") for ref in row["references"]),
+                str(row["display_name"] or "").casefold(),index)
+    body += '<p class="filter-hint">Duplicate or invalid MAC identities first, then unresolved tag references. Registration state is not a live authentication result.</p>'
+    for index, row in sorted(enumerate(rows),key=registration_priority):
         tag_status = "Not returned" if not row["tags_observed"] else ", ".join(str(ref["value"]) for ref in row["references"]) or "Explicitly empty"
         listing.append(tr(e(row["display_name"] or ""), e(row["record"].get("macAddress") or "Unavailable"),
                           badge("Enabled" if row["enabled"] is True else "Disabled" if row["enabled"] is False else "Unknown"),
@@ -85,13 +96,13 @@ def nac_view(workspace, query):
                           badge("Duplicate MAC" if row["mac"] in duplicates else "Identity observed" if row["mac"] else "Invalid or missing MAC"),
                           f'<a href="{url(root, "nac", snapshot=name, registration=index, binding=binding)}">Review registration</a>'))
     body += table(("Name", "MAC address", "State", "Static tags", "Unresolved tags", "Identity", ""), listing, search=True) + '</section>'
-    body += '<section><h2>Static tag definitions</h2><details class="context-help"><summary>Observed registration usage only</summary><p>Counts are exact captured registration values, not a complete policy-use inventory. Name matches do not establish immutable identity.</p></details>'
+    body += '<section id="nac-tags"><h2>Static tag definitions</h2><details class="context-help"><summary>Observed registration usage only</summary><p>Counts are exact captured registration values, not a complete policy-use inventory. Name matches do not establish immutable identity.</p></details>'
     body += table(("Tag ID", "Name", "ID occurrences", "Name occurrences", ""), [
         tr(e(identity), f'<a href="{url(root, "nac", snapshot=name, tag=identity)}">{e(profile.get("name") or identity)}</a>', str(report["tag_usage"].get(identity, 0)),
            str(report["tag_usage"].get(profile.get("name") or "", 0)),
            inspect("Static tag evidence", property_table(profile), "Inspect")) for identity, profile in report["tag_definitions"].items()], search=True) + '</section>'
-    body += '<section><h2>Duplicate registration identities</h2>' + table(("Normalized MAC", "Registration IDs"), [
-        tr(e(row["mac"]), list_items(row["ids"])) for row in report["duplicate_mac_groups"]]) + '</section>'
+    body += '<details><summary>Duplicate registration identities</summary>' + table(("Normalized MAC", "Registration IDs"), [
+        tr(e(row["mac"]), list_items(row["ids"])) for row in report["duplicate_mac_groups"]]) + '</details>'
     def refs(value):
         return table(("Identity store reference", "Evidence"), [
             tr(e(row["identity"]), badge(pretty(row["status"]))) for row in value["references"]]) if value["status"] == "observed" else '<p>Identity store list not qualified.</p>'
@@ -137,7 +148,7 @@ def nac_view(workspace, query):
                tr(e(v["policy"]), policy_context_link(root, name, binding, v),
                   e(v["attribute"]), e(v["operator"]), e(v["value"])) for v in tag["condition_observations"]]), "Review"))
         for tag in bindings["tag_summary"]], search=True) + '</section>'
-    body += '<section><h2>Configured VLAN enforcement</h2><details class="context-help"><summary>Configured VLAN visibility, not client authorization</summary><p>A missing VLAN does not prove that a switch is affected. Client location and actual authorization are unverified.</p></details>'
+    body += '<section id="nac-vlan"><h2>Configured VLAN enforcement</h2><details class="context-help"><summary>Configured VLAN visibility, not client authorization</summary><p>A missing VLAN does not prove that a switch is affected. Client location and actual authorization are unverified.</p></details>'
     vlan_rows = []
     for target in bindings["vlan_targets"]:
         visibility = bindings["vlan_visibility"].get(target["vlan_id"], [])
@@ -150,7 +161,7 @@ def nac_view(workspace, query):
                             inspect("Switch VLAN evidence", details, "Review")))
     body += table(("Policy", "Rule position", "VLAN attribute", "Evidence", "Observed", "Confirmed absent", "Other evidence", ""), vlan_rows, search=True) + '</section>'
     role_review=bindings["role_enforcement"]
-    body+='<section><h2>Role enforcement evidence</h2><details class="context-help"><summary>Role visibility, not client authorization</summary><p>Explicit ATTR_ARUBA_ROLE and Aruba-User-Role attributes remain distinct from exact role-name candidates. Partial enforcement means the full rule output is not qualified. Similar names are not aliases; applicability is unverified.</p></details>'
+    body+='<section id="nac-roles"><h2>Role enforcement evidence</h2><details class="context-help"><summary>Role visibility, not client authorization</summary><p>Explicit ATTR_ARUBA_ROLE and Aruba-User-Role attributes remain distinct from exact role-name candidates. Partial enforcement means the full rule output is not qualified. Similar names are not aliases; applicability is unverified.</p></details>'
     role_rows=[]
     for target in role_review["targets"]:
         evidence=role_review["visibility"][target["role_identity"]]

@@ -65,3 +65,16 @@ class NACPolicyWorkbenchTests(unittest.TestCase):
             path.write_text(path.read_text()+" ")
             with self.assertRaises(ValueError):
                 w.nac({**query,"rule":"0"})
+
+    def test_nac_overview_worklist_navigation_is_complete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(policy_fixture()))
+            html=Workspace(directory).nac({"snapshot":name})
+            for anchor in ("nac-registrations","nac-policies","nac-tags","nac-vlan","nac-roles","nac-services"):
+                self.assertIn('href="#'+anchor+'"',html)
+                self.assertIn('id="'+anchor+'"',html)
+            self.assertIn('<summary>Duplicate registration identities</summary>',html)
+            self.assertIn('<summary>Additional NAC service inventory</summary>',html)
+            self.assertIn("policy=p",html)
+
