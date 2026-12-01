@@ -289,9 +289,9 @@ def customer_assessment_xlsx(report, *, bundle=None):
     ]
     gaps=[
         ["Reference observations requiring investigation",engineering["references_requiring_investigation"],"Prerequisite","Review exact unresolved dependencies; conditional NAC observations are counted separately."],
-        ["Unresolved variant conflict groups",report["variants"]["unresolved_conflict_groups"],"Prerequisite","Review collection versus keyed differences; consistent count omissions are excluded here, but raw safety checks remain."],
+        ["Unresolved variant conflict groups",report["variants"]["unresolved_conflict_groups"],"Prerequisite","Review collection versus keyed differences; consistent count omissions and zero-count-only membership gaps are excluded here, but raw safety checks remain."],
         ["Contextual reference observations",engineering["contextual_reference_observations"],"Review","Contextual evidence or applicability review; not a verified binding or a defect."],
-        ["Evidence-only variant groups",report["variants"]["evidence_only_groups"],"Review","Omitted/null fields or consistent count omissions; no differing non-null returned values established."],
+        ["Evidence-only variant groups",report["variants"]["evidence_only_groups"],"Review","Omitted/null fields, consistent count omissions or zero-count membership gaps; no differing non-null returned values established."],
         ["Unresolved assignment scopes",report["assignments"]["unknown_scopes"],"Prerequisite","Validate scope membership and intended recipients."],
         ["Contradictory policy bodies",report["policy_rules"]["individual_conflict_groups"],"Prerequisite","Resolve conflicting observations before interpretation."],
         ["Unsupported policy groups",report["policy_rules"]["groups_with_unsupported_rules"],"Prerequisite","Qualify rule schema and predicate interpretation."],

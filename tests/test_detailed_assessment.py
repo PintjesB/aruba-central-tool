@@ -119,6 +119,63 @@ class DetailedAssessmentTests(unittest.TestCase):
         self.assertNotIn("2001:db8::1", json.dumps(list(variant_evidence_rows("roles", alias("2001:db8::1"), alias("2001:db8::2")))))
         self.assertNotIn("SECRET", json.dumps(list(variant_evidence_rows("aliases", alias("SECRET"), alias("2001:db8::2")))))
 
+    def test_prefixed_and_scoped_alias_addresses_preserve_returned_values(self):
+        def alias(ip):
+            return {"default-value": {"ipv6-address-type-value": {"ipv6-addresses": [{"address": ip}]}}}
+        for left, right in (("2001:db8::1/64", "2001:db8::2/64"),
+                            ("fe80::1%vlan1", "fe80::2%vlan1"),
+                            ("fe80::1%vlan1/64", "fe80::2%vlan1/64")):
+            row = list(variant_evidence_rows("aliases", alias(left), alias(right)))[0][1]
+            self.assertEqual(row[2:4], [json.dumps(left), json.dumps(right)])
+        for invalid in ("SECRET", "fe80::1%SECRET TOKEN", "2001:db8::1/129", "192.0.2.1"):
+            row = list(variant_evidence_rows("aliases", alias(invalid), alias("2001:db8::2")))[0][1]
+            self.assertEqual(row[2], "str (value omitted)")
+
+    def test_system_vlan_alias_fallback_is_exact_and_private(self):
+        def alias(value, **fields):
+            return {"name": "sys_vlan_1_ipv6", "type": "ALIAS_IPV6_SYSTEM_VLAN",
+                    "default-value": {"ipv6-address-type-value": {"ipv6-addresses": [{"address": value}]}},
+                    **fields}
+        row = list(variant_evidence_rows("aliases", alias("unfamiliar-address-form"), alias("2001:db8::2")))[0][1]
+        self.assertEqual(row[2], '"unfamiliar-address-form" [address format unverified]')
+        for fields in ({"name":"other-alias"}, {"type":"ALIAS_SECRET_VALUE"}):
+            rows = list(variant_evidence_rows("aliases", alias("PRIVATE-MARKER", **fields),
+                                                alias("2001:db8::2", **fields)))
+            self.assertNotIn("PRIVATE-MARKER", json.dumps(rows))
+
+    def test_zero_count_without_list_is_evidence_only_not_confirmed_empty(self):
+        from aruba_central.variant_review_evidence import variant_review_summary
+        collection = {"name":"radius","servers-count":0}
+        individual = {"name":"radius"}
+        obs = {"scope":"1","name":"Switch A","collection_state":"present",
+               "collection_body":collection,"individual_body":individual}
+        group = {"module":"server-groups","persona":"ACCESS_SWITCH","variants":[],
+                 "individual_conflicts":[obs]}
+        rows = list(variant_conflict_rows("G", group))
+        self.assertEqual(rows[0][4:8], ["Zero count; membership unverified","/servers-count","0","Omitted by API; unknown"])
+        self.assertIn("no confirmed empty group", rows[0][8])
+        summary = variant_review_summary([group])
+        self.assertEqual(summary["evidence_only_groups"], 1)
+        self.assertEqual(summary["zero_count_only_omission_groups"], 1)
+        self.assertEqual(summary["consistent_count_omission_groups"], 0)
+        self.assertEqual(summary["unresolved_conflict_groups"], 0)
+        for other in (
+            {**obs,"collection_body":{**collection,"servers-count":1}},
+            {**obs,"collection_body":{**collection,"servers":None},"individual_body":{**individual,"servers":None}},
+            {**obs,"individual_body":{**individual,"type":"RADIUS"}},
+            {**obs,"collection_body":{**collection,"servers":[{"name":"r1"}]},"individual_body":{**individual,"servers":[{"name":"r1"}]}},
+        ):
+            self.assertEqual(variant_review_summary([{**group,"individual_conflicts":[other]}])["unresolved_conflict_groups"], 1)
+        groups = [["G","server-groups","radius","ACCESS_SWITCH","individual_evidence_conflict",0,0,0,0,1,"Review"]]
+        sections = [(name,"","",[],data) for name,data in (
+            ("Policy variants",groups),("Variant members",[]),("Variant differences",[]),
+            ("Variant field evidence",[]),("Variant conflicts",rows))]
+        html = variant_cards(sections)
+        self.assertIn("Evidence-only variant groups (1)",html)
+        self.assertIn("1 zero-count membership gaps",html)
+        self.assertIn("0 unresolved conflicts",html)
+        self.assertIn("Raw conflict exclusions remain in effect",html)
+
     def test_conflict_rows_distinguish_exact_count_omission_from_real_conflict(self):
         collection = {"name":"radius","servers-count":1,"servers":[{"name":"r1"}]}
         individual = {"name":"radius","servers":[{"name":"r1"}]}
@@ -164,11 +221,11 @@ class DetailedAssessmentTests(unittest.TestCase):
         def alias(ip):
             return {"name": "sys_vlan_1_ipv6", "default-value": {
                 "ipv6-address-type-value": {"ipv6-addresses": [{"address": ip}]}}}
-        collection = {"name": "radius", "servers-count": 1, "servers": [{"name": "r1"}]}
-        individual = {"name": "radius", "servers": [{"name": "r1"}]}
+        collection = {"name": "radius", "servers-count": 0}
+        individual = {"name": "radius"}
         entry["modules"]["aliases"] = module({
-            "3": {"sys_vlan_1_ipv6": alias("2001:db8::1")},
-            "4": {"sys_vlan_1_ipv6": alias("2001:db8::2")}, "5": {}})
+            "3": {"sys_vlan_1_ipv6": alias("2001:db8::1/64")},
+            "4": {"sys_vlan_1_ipv6": alias("2001:db8::2/64")}, "5": {}})
         entry["modules"]["server-groups"] = module({
             sid: {"radius": collection} for sid in ("3", "4", "5")})
         data["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {
@@ -204,10 +261,10 @@ class DetailedAssessmentTests(unittest.TestCase):
             vlan = next(g for g in groups if g[1:3] == ["layer2-vlan", "90"])
             alias_rows = [r for r in sections["Variant differences"] if r[0] == alias_group[0]]
             self.assertEqual(len(alias_rows), 1)
-            self.assertEqual(set(alias_rows[0][5:7]), {'"2001:db8::1"', '"2001:db8::2"'})
+            self.assertEqual(set(alias_rows[0][5:7]), {'"2001:db8::1/64"', '"2001:db8::2/64"'})
             radius_rows = [r for r in sections["Variant conflicts"] if r[0] == radius[0]]
             self.assertEqual(len(radius_rows), 3)
-            self.assertTrue(all(r[4] == "Consistent API count omission" for r in radius_rows))
+            self.assertTrue(all(r[4] == "Zero count; membership unverified" for r in radius_rows))
             self.assertEqual(radius[5], 0)
             self.assertFalse(any(r[0] == vlan[0] for r in sections["Variant differences"]))
             vlan_rows = [r for r in sections["Variant field evidence"] if r[0] == vlan[0]]
@@ -215,7 +272,7 @@ class DetailedAssessmentTests(unittest.TestCase):
             self.assertTrue(all(r[7] == "Documented default candidate; not verified" for r in vlan_rows))
             explicit = {r[0] for r in sections["Variant differences"]}
             unresolved = {r[0] for r in sections["Variant conflicts"]
-                          if r[4] != "Consistent API count omission"}
+                          if r[4] not in ("Consistent API count omission", "Zero count; membership unverified")}
             self.assertEqual(summary["variants"]["review_groups"], len(explicit | unresolved))
             self.assertEqual(summary["variants"]["evidence_only_groups"], len(groups) - len(explicit | unresolved))
             self.assertEqual(summary["variants"]["returned_difference_groups"], len(explicit))
@@ -230,9 +287,9 @@ class DetailedAssessmentTests(unittest.TestCase):
 
             private_html = (out / "engineering-assessment.html").read_text(encoding="utf-8")
             public_html = (out / "customer-assessment.html").read_text(encoding="utf-8")
-            self.assertIn("2001:db8::1", private_html)
-            self.assertIn("2001:db8::2", private_html)
-            self.assertNotIn("2001:db8::1", public_html)
+            self.assertIn("2001:db8::1/64", private_html)
+            self.assertIn("2001:db8::2/64", private_html)
+            self.assertNotIn("2001:db8::1/64", public_html)
             self.assertNotIn("sys_vlan_1_ipv6", public_html)
             self.assertIn(f'<strong>{len(explicit | unresolved)}</strong> groups with returned differences or unresolved conflicts', private_html)
             all_private_xml = []
@@ -240,10 +297,10 @@ class DetailedAssessmentTests(unittest.TestCase):
                 with ZipFile(path) as archive:
                     all_private_xml.extend(archive.read(n).decode() for n in archive.namelist()
                                            if n.startswith("xl/worksheets/"))
-            self.assertTrue(any("2001:db8::1" in xml and "2001:db8::2" in xml for xml in all_private_xml))
-            self.assertTrue(any("Consistent API count omission" in xml for xml in all_private_xml))
+            self.assertTrue(any("2001:db8::1/64" in xml and "2001:db8::2/64" in xml for xml in all_private_xml))
+            self.assertTrue(any("Zero count; membership unverified" in xml for xml in all_private_xml))
             with ZipFile(out / "customer-assessment.xlsx") as archive:
-                self.assertNotIn("2001:db8::1", str([archive.read(n) for n in archive.namelist()]))
+                self.assertNotIn("2001:db8::1/64", str([archive.read(n) for n in archive.namelist()]))
                 self.assertNotIn("sys_vlan_1_ipv6", str([archive.read(n) for n in archive.namelist()]))
 
             # Exercise the actual exported HTML, not a mock card.
@@ -261,8 +318,8 @@ class DetailedAssessmentTests(unittest.TestCase):
                         tab = browser.new_page(viewport={"width": width, "height": 900})
                         tab.set_content(private_html)
                         card = tab.locator(".variant-card").filter(has=tab.get_by_role("heading", name="sys_vlan_1_ipv6", exact=True))
-                        self.assertTrue(card.get_by_text('"2001:db8::1"', exact=True).is_visible())
-                        self.assertTrue(card.get_by_text('"2001:db8::2"', exact=True).is_visible())
+                        self.assertTrue(card.get_by_text('"2001:db8::1/64"', exact=True).is_visible())
+                        self.assertTrue(card.get_by_text('"2001:db8::2/64"', exact=True).is_visible())
                         outer = tab.locator(".customer-section > details.variant-evidence-only")
                         self.assertEqual(outer.count(), 1)
                         self.assertFalse(outer.evaluate("(el) => el.open"))
@@ -277,7 +334,7 @@ class DetailedAssessmentTests(unittest.TestCase):
                         radius_card = tab.locator(".variant-card").filter(
                             has=tab.get_by_role("heading", name="radius", exact=True))
                         self.assertTrue(radius_card.get_by_text("No comparable variant pair.", exact=False).is_visible())
-                        self.assertTrue(radius_card.get_by_text("Collection: 1", exact=True).first.is_visible())
+                        self.assertTrue(radius_card.get_by_text("Collection: 0", exact=True).first.is_visible())
                         self.assertTrue(tab.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
                         tab.close()
                 finally:

@@ -27,9 +27,9 @@ def report_view(workspace, query, *, standalone=False):
     ]
     gaps = [
         ("Reference observations requiring investigation", engineering["references_requiring_investigation"], "Review exact unresolved dependencies; conditional NAC observations are counted separately.", "Prerequisite"),
-        ("Unresolved variant conflict groups", report["variants"]["unresolved_conflict_groups"], "Review collection versus keyed differences; consistent count omissions are excluded here, but raw safety checks remain.", "Prerequisite"),
+        ("Unresolved variant conflict groups", report["variants"]["unresolved_conflict_groups"], "Review collection versus keyed differences; consistent count omissions and zero-count-only membership gaps are excluded here, but raw safety checks remain.", "Prerequisite"),
         ("Contextual reference observations", engineering["contextual_reference_observations"], "Contextual evidence or applicability review; not a verified binding or a defect.", "Review"),
-        ("Evidence-only variant groups", report["variants"]["evidence_only_groups"], "Omitted/null fields or consistent count omissions; no differing non-null returned values established.", "Review"),
+        ("Evidence-only variant groups", report["variants"]["evidence_only_groups"], "Omitted/null fields, consistent count omissions or zero-count membership gaps; no differing non-null returned values established.", "Review"),
         ("Assignments with unresolved scope", assignments["unknown_scopes"], "Validate scope membership and intended recipients.", "Prerequisite"),
         ("Contradictory policy bodies", report["policy_rules"]["individual_conflict_groups"], "Resolve conflicting observations before rule interpretation.", "Prerequisite"),
         ("Unsupported policy rule evidence", report["policy_rules"]["groups_with_unsupported_rules"], "Qualify rule schema and predicate interpretation.", "Prerequisite"),
