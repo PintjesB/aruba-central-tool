@@ -54,3 +54,34 @@ class ResidualNacDecisionTests(unittest.TestCase):
             rules[1]["rule-name"] = "First"
             rows = candidate_rows(bundle, [])
             self.assertTrue(all(not r["qualified"] for r in rows))
+
+
+    def test_browser_records_exact_matching_status_and_timestamp(self):
+        from aruba_central.residual_nac_decision_review import review_browser_records
+        rows = [{"policy": "Private policy", "rule": "Current", "role": "Private role", "qualified": True},
+                {"policy": "Private policy", "rule": "Other", "role": "Private role", "qualified": True}]
+        record = {"policy": "Private policy", "rule": "Current", "role": "Private role",
+                  "authType": "MAB", "authenticated": True, "authorized": True,
+                  "status": "accept", "timestamp": "2026-01-01 04:19:13.704 +0000 UTC"}
+        evidence = {"schema": 1, "kind": "private_nac_browser_records",
+                    "records": [record, record, {**record, "rule": "Historical"},
+                                {**record, "rule": "Other", "authorized": False},
+                                {**record, "authenticated": "true"},
+                                {**record, "status": "reject"},
+                                {**record, "timestamp": "2027-01-01 04:19:13.704 +0000 UTC"},
+                                {**record, "mac": "Private identifier"}]}
+        now = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        result = review_browser_records(rows, evidence, now=now)
+        self.assertEqual(result["browser_records"], 8)
+        self.assertEqual(result["successful_browser_records"], 3)
+        self.assertEqual(result["browser_correlated_candidates"], 1)
+        self.assertEqual(result["remaining_without_browser_correlation"], 1)
+        self.assertEqual(result["outcomes"]["unmatched_or_ambiguous_observations"], 1)
+        self.assertEqual(result["browser_record_outcomes"], {"invalid_records": 3, "not_successful": 2})
+        self.assertEqual(result["authorization_decisions_verified"], 0)
+        self.assertEqual(result["independent_api_reads"], 0)
+        self.assertFalse(result["current_configuration_at_authentication_verified"])
+        self.assertFalse(result["safe_to_apply"])
+        self.assertNotIn("Private", json.dumps(result))
+        with self.assertRaises(ValueError):
+            review_browser_records(rows, {**evidence, "schema": True}, now=now)
