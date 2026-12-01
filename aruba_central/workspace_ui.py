@@ -252,6 +252,13 @@ def property_table(data):
                                         for key, value in sorted(data.items())], style="setting-table")
 
 
+def review_table(headers, rows, *, search=False):
+    """Report-owned export; small result sets need no worklist toolbar."""
+    rows = list(rows)
+    return table(headers, rows, search=search and len(rows) > 8,
+                 export_csv=False, view_options=False)
+
+
 def metrics(items):
     cards = []
     for item in items:
