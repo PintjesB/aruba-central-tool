@@ -564,8 +564,8 @@ def advisor_view(workspace, query):
 
 ADVISOR_CSS = """
 .advisor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.advisor-head h2{margin:0}.advisor-head .muted{font-size:12px}
-.advisor-filter-shell{margin-bottom:10px}
-.filter-bar.advisor-filters{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1fr) auto auto;gap:8px;align-items:end}
+.advisor-filter-shell{margin-bottom:var(--space-content)}
+.filter-bar.advisor-filters{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1fr) auto auto;gap:12px;align-items:end}
 .advisor-filters label,.advisor-filters select,.advisor-filters .searchbox{min-width:0;width:100%;max-width:none}
 .advisor-filters select,.advisor-filters input{font-size:13px}.advisor-filters label{font-size:11px}
 .advisor-extra-filters{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
@@ -580,7 +580,7 @@ ADVISOR_CSS = """
 .evidence-disclosure>summary{font-weight:650;cursor:pointer;color:var(--text);padding:4px 0;margin:0}
 .evidence-disclosure[open]>summary{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
 .evidence-disclosure h3:first-of-type{font-size:14px}
-.advisor-table{min-width:760px;table-layout:auto}.advisor-table td{padding:8px 10px;vertical-align:middle}.advisor-table td strong{font-size:13px}
+.advisor-table{min-width:760px;table-layout:auto}.advisor-table td{padding:11px 12px;vertical-align:middle}.advisor-table td strong{font-size:13px}
 .advisor-table td small{font-size:11px;line-height:1.35}.advisor-table td:nth-child(2){width:23%}.advisor-table td:nth-child(3){width:23%}.advisor-table td:nth-child(4){width:13%}
 .advisor-table :is(td,th):last-child{position:sticky;right:0;background:var(--surface);z-index:1;min-width:76px;border-left:1px solid var(--line)}.advisor-table th:last-child{background:var(--bg)}
 .advisor-table .tag{font-size:11px;padding:2px 6px}.advisor-table .tag:before{display:none}
