@@ -236,7 +236,7 @@ def detailed_sections(workspace, bundle):
          ["Group ID","Function","Device","Scope ID","Port","Matching Library profiles","Unsupported fields","Evidence","Recommended review","Blockers"], ports),
         ("Reference gaps", "Reference evidence requiring investigation", "One row per graph observation, not a unique defect. Count-confirmed absence is limited to the captured view. Conditional NAC is not an authorization outcome. " + reference_counts(refs),
          reference_headers, refs),
-        ("Reference context", "References with positive contextual evidence", "Target identity or VLAN membership has positive evidence, or an exact API representation difference has been qualified. Consistent API count omissions are not configuration discrepancies. Related-scope evidence does not prove effective binding or forwarding. The original graph status and removal safeguards are unchanged. " + reference_counts(contexts),
+        ("Reference context", "References with positive contextual evidence", "Separate review of positive target evidence, documented field applicability, literal allowed ranges and qualified API representation differences. Allowed ranges do not require a VLAN definition for every member. Related-scope evidence does not establish effective binding or forwarding. Original graph status and removal safeguards are unchanged. " + reference_counts(contexts),
          reference_headers, contexts),
         ("Assignment gaps", "Assignments requiring review", "Unresolved scope and non-matching recipient observations are distinct rows, not unique assignment counts.",
          ["Function","Module","Profile","Assignment scope ID","Assignment scope","Recipient scope ID","Recipient","Evidence","Recommended review"], ag),
