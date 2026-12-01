@@ -196,6 +196,9 @@ def reference_review(row):
         if any(o.get("status") == "identity_observed" for o in named_profiles):
             return ("Exact Named VLAN profile candidate", False,
                     "A separate Named VLAN profile has the configured name. Verify the applicable role field, device function, scope and forwarding context; do not infer a Layer2 VLAN ID or gateway binding.")
+    if name_review.get("status") == "no_observed_candidate" and name_review.get("operational_name_observations"):
+        return ("Exact operational VLAN name candidate", False,
+                "The name is reported by switch monitoring. Verify the configured role binding and VLAN ID in the applicable scope; operational name evidence is not a configuration definition.")
     if membership and row.get("target") is not None and contexts.intersection(
         ("same_site_observation", "other_function_same_scope")
     ):
@@ -333,7 +336,7 @@ def qualify_reference_edges(bundle, references, effective):
     # https://developer.arubanetworks.com/new-central-config/reference/updaterolesrolebyid
     from .central_tool import parse_reference_ids
     role_paths = (("access-vlan-name",), ("vlan-parameters","access-vlan-name"))
-    def role_name(ref):
+    def role_body(ref):
         path = tuple(ref.get("path", []))
         if ref["source_module"] != "roles" or ref["target_module"] != "layer2-vlan" or path not in role_paths:
             return None
@@ -350,8 +353,13 @@ def qualify_reference_edges(bundle, references, effective):
             profile = view.get("profiles",{}).get(ref["source"]) if view.get("status") == "list_parsed" else None
         if not isinstance(profile,dict):
             return None
-        value = profile_body(profile)
-        for key in path:
+        return profile_body(profile)
+
+    def role_name(ref):
+        value = role_body(ref)
+        if value is None:
+            return None
+        for key in ref["path"]:
             if not isinstance(value,dict):
                 return None
             value = value.get(key)
@@ -407,6 +415,36 @@ def qualify_reference_edges(bundle, references, effective):
                 if site is not None:
                     index_named_profiles(view, persona, sid, named_sites, site)
 
+    # Monitoring names may differ from configuration display names. Index
+    # only unique observed VLAN IDs on qualified switch devices; a name
+    # match does not establish a configured role binding.
+    from .central_tool import configuration_operational_vlan
+    operational_names = defaultdict(list)
+    if name_needed:
+        for persona, scopes in (bundle.get("operational_vlans") or {}).items():
+            if persona not in ("ACCESS_SWITCH", "AGG_SWITCH", "CORE_SWITCH"):
+                continue
+            for sid, read in scopes.items():
+                if kinds.get((persona, sid)) != "device" or read.get("status") != "response_received":
+                    continue
+                payload = read.get("payload")
+                if not isinstance(payload, dict):
+                    continue
+                lists = [v for k, v in payload.items() if k != "metadata" and isinstance(v, list)]
+                if len(lists) != 1 or not all(isinstance(v, dict) for v in lists[0]):
+                    continue
+                for item in lists[0]:
+                    name = item.get("name")
+                    if not isinstance(name, str) or name not in name_needed:
+                        continue
+                    ids = parse_reference_ids(item.get("id"))
+                    if len(ids) != 1:
+                        continue
+                    vid = next(iter(ids))
+                    evidence = configuration_operational_vlan(bundle, persona, sid, vid)
+                    if evidence["status"] == "observed" and evidence["fields"].get("name") == name:
+                        operational_names[name].append({"context": "operational_vlan_name",
+                            "persona": persona, "scope": sid, "vlan_id": vid, "status": "identity_observed"})
     alternatives_cache = {}
     def alternatives(persona,sid,module,identity):
         key = persona,sid,module,identity
@@ -517,6 +555,22 @@ def qualify_reference_edges(bundle, references, effective):
                 named_candidates = named_library.get(name, []) + (named_sites.get((site, name), []) if site is not None else [])
                 if named_candidates:
                     ref["role_vlan_name_review"]["named_vlan_observations"] = named_candidates
+                # Limit device name matches to exact scope or known same-site
+                # contexts. Library definitions may have multiple consumers.
+                operational = [o for o in operational_names.get(name, [])
+                    if persona == "Library" or (o["persona"], o["scope"]) == (persona, sid)
+                    or (site is not None and sites.get((o["persona"], o["scope"])) == site)]
+                if operational:
+                    ref["role_vlan_name_review"]["operational_name_observations"] = operational
+                body = role_body(ref)
+                if isinstance(body, dict) and tuple(ref["path"]) == ("vlan-parameters", "access-vlan-name"):
+                    parameters = body.get("vlan-parameters")
+                    if isinstance(parameters, dict):
+                        sibling = parameters.get("access-vlan")
+                        if type(sibling) in (str, int) and str(sibling).isascii() and str(sibling).isdigit():
+                            ids = parse_reference_ids(sibling)
+                            if len(ids) == 1 and str(sibling) in ids:
+                                ref["role_vlan_name_review"]["numeric_access_vlan"] = str(sibling)
         elif ref["status"] == "unresolved" and ref.get("target") is not None:
             observations = alternatives(persona,sid,ref["target_module"],ref["target"])
             if observations:
