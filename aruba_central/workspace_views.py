@@ -2356,7 +2356,7 @@ def coverage_view(workspace, query):
                          if k not in dimensions and k != "expected" and v)
     body += controls + table(("Function", "Module", "Scope kind", "View", "Expected", "Observed outcomes"), [
         tr(e(persona_label(r["persona"])), e(module_label(r["module"])), e(pretty(r["scope_kind"])),
-           e(pretty(r["view"])), str(r.get("expected", 0)), e(matrix_outcomes(r))) for r in batch], search=True)
+           e(pretty(r["view"])), str(r.get("expected", 0)), e(matrix_outcomes(r))) for r in batch], search=True, local_search=False)
     body += '<p class="note">Device-only Library exclusions: ' + e(", ".join(matrix["device_only_library_exclusions"]) or "None") + '. No excluded view is treated as verified absence.</p></section>'
     from .module_contract_register import module_contract_register
     contracts = module_contract_register(bundle, matrix)["rows"]
@@ -2374,7 +2374,7 @@ def coverage_view(workspace, query):
     body += controls + table(("Module","Parser identity","Documented keyed identity","Inheritance review","Local observations","Effective observations","Library observations"),[
         tr(e(r["module"]),e(r["identity_field"]),e(r["documented_keyed_identity"] or "Not qualified"),
            e(pretty(r["inheritance_review_mode"])),e(side_summary(r,"local")),
-           e(side_summary(r,"effective")),e(side_summary(r,"library"))) for r in batch], search=True)+'</section>'
+           e(side_summary(r,"effective")),e(side_summary(r,"library"))) for r in batch], search=True, local_search=False)+'</section>'
     body += '<section id="coverage-module-references"><h2>Named module reference evidence</h2><p>Existing graph records by source family and captured view; compact VLAN member records count once. Counts describe references, not deployment or complete dependency coverage.</p>'
     if query.get("coverage_table") == "module-references":
         from .module_contract_register import module_reference_evidence
@@ -2385,7 +2385,7 @@ def coverage_view(workspace, query):
             tr(e(r["module"]),e(pretty(r["view"])),str(r["records"]),
                str(r.get("observed",0)+r.get("definition_observed",0)),str(r.get("not_observed",0)),
                str(r.get("unresolved",0)),str(r.get("conflicting_observation",0)),str(r.get("compact_member_records",0)))
-            for r in batch],search=True)
+            for r in batch],search=True, local_search=False)
     else:
         body += f'<p><a class="button" href="{url(root,"coverage",snapshot=name,coverage_table="module-references")}#coverage-module-references">Open module reference evidence</a> (compute graph only when requested)</p>'
     body += '</section>'
@@ -2419,7 +2419,7 @@ def coverage_view(workspace, query):
         gap_rows.append(tr(e(module_label(module)), e(source), e(g["reason"]),
                            str(g["observations"]), '<a href="' + link + '">Inspect evidence</a>'))
     body += f'<p class="filter-hint">{len(selected_gaps)} matching module/context/reason groups of {len(gaps)}.</p>' + gap_controls
-    body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True) + '</section>'
+    body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True, local_search=False) + '</section>'
     body = header + body + supporting_evidence
     health = bundle.get("configuration_health")
     if health:
@@ -2505,7 +2505,7 @@ def coverage_view(workspace, query):
                    status(r["status"]), "Identical" if r.get("body_matches_inventory") is True else
                    "Different" if r.get("body_matches_inventory") is False else "Unavailable",
                    evidence("assignment", index))
-                for index, r in assignment_batch], search=True)
+                for index, r in assignment_batch], search=True, local_search=False)
         body += '</section>'
     from .library_visibility import visibility_summary
     visibility = visibility_summary(bundle)
@@ -2522,7 +2522,7 @@ def coverage_view(workspace, query):
            str(v["assignment_visibility"].get("count_confirmed_absence", 0)),
            str(v["assignment_visibility"].get("unverified", 0) + v["assignment_visibility"].get("library_definition_unobserved", 0)),
            f'<a href="{url(root, "assignments", snapshot=name, module=v["module"])}">Review assignments</a> · <a href="{url(root, "library", snapshot=name, module=v["module"])}">Library and references</a>')
-        for v in visibility_batch], search=True) + '</section>'
+        for v in visibility_batch], search=True, local_search=False) + '</section>'
     from .nac_authorization import nac_collection
     nac_rows = []
     for module in ("auth-profiles", "authz-policies", "identity-stores", "static-tag"):
@@ -2648,7 +2648,7 @@ def coverage_view(workspace, query):
                                      str(row["attempted"]), str(row["received"]), e(outcomes or "None"),
                                      e(DISPOSITIONS[row["disposition"]]) + "<small>" +
                                      e(gap_handling(row, gap_context)) + "</small>"))
-        body += table(("Category", "GET path", "Read result", "Attempts", "Responses", "Outcomes", "Current handling / next step"), operation_rows, search=True)
+        body += table(("Category", "GET path", "Read result", "Attempts", "Responses", "Outcomes", "Current handling / next step"), operation_rows, search=True, local_search=False)
         body += '<p class="note">Current handling describes tool policy, not whether the saved capture attempted or qualified the endpoint. A path selector is not the only possible required parameter.</p>'
         body += '<p>Other or ambiguous GET paths: ' + str(sum(ledger.get("unmatched_get_outcomes", {}).values())) + ' calls. These are not attributed to a documented path.</p></section>'
     else:
@@ -2660,7 +2660,7 @@ def coverage_view(workspace, query):
     rows = [tr(e(persona_label(r["persona"])), e(module_label(r["module"])), f'{r["qualified"]}/{r["total"]}', status(r["status"]),
                f'<a href="{url(root, "report", snapshot=name, persona=r["persona"], module=r["module"], view="diagnostics")}">View evidence</a>')
             for r in structured_batch]
-    body += '<section id="coverage-structured"><h2>Scoped configuration</h2>' + structured_controls + table(("Device function", "Module", "Qualified scopes", "Read status", ""), rows, search=True) + '</section>'
+    body += '<section id="coverage-structured"><h2>Scoped configuration</h2>' + structured_controls + table(("Device function", "Module", "Qualified scopes", "Read status", ""), rows, search=True, local_search=False) + '</section>'
     structured_library = library.get("modules", {})
     library_records = [(m, "structured", v) for m, v in sorted(structured_library.items())]
     library_records += [(m, "raw", additional.get(m, {}).get("library", {}))
@@ -2685,7 +2685,7 @@ def coverage_view(workspace, query):
                            e("Count confirmed" if v.get("collection_count_verified") else "Count unverified"),
                            f'<a href="{url(root, "unadapted", snapshot=name, module=m)}">Inspect evidence</a>'))
     body += '<section id="coverage-library"><h2>Distinct Library profile collections</h2><p>Modules with both structured and supplemental reads appear once. Supplemental evidence remains available from the collection or the scoped evidence table.</p>' + library_controls + table(
-        ("Profile type", "Interpretation", "Library read", "Parsed profiles", "Collection count", ""), rows, search=True) + '</section>'
+        ("Profile type", "Interpretation", "Library read", "Parsed profiles", "Collection count", ""), rows, search=True, local_search=False) + '</section>'
     if additional:
         supplemental_records = []
         for m, v in sorted(additional.items()):
@@ -2702,7 +2702,7 @@ def coverage_view(workspace, query):
                      f'<a href="{url(root, "unadapted", snapshot=name, module=m)}">Inspect settings</a>')
                   for m, attempted, captured, total, counted, gap in supplemental_batch]
         body += '<section id="coverage-supplemental"><h2>Additional scoped configuration</h2><p class="filter-hint">These reads preserve returned data without assuming profile identity or scope applicability. Scopes not surveyed are not verified empty. Fast catalog may miss previously unobserved local-only configuration; use Deep catalog for all supplemental scope surveys. Rejected or incomplete reads remain visible.</p>' + supplemental_controls + table(
-            ("Profile type", "Scope views attempted", "Responses captured", "Count-confirmed reads", "Unfiltered scopes not surveyed", ""), scoped, search=True) + '</section>'
+            ("Profile type", "Scope views attempted", "Responses captured", "Count-confirmed reads", "Unfiltered scopes not surveyed", ""), scoped, search=True, local_search=False) + '</section>'
 
     return page("Module coverage", body, workspace.nav(name), extra_css=COVERAGE_CSS)
 
