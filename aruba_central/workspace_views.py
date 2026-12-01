@@ -1229,21 +1229,23 @@ def policy_variant_detail(finding, root, name):
     variants = finding["variants"]
     if finding.get("comparison_kind") == "cross_function":
         detail = '<p>Literal comparisons across device functions. Schema equivalence, policy intent and applicability are not verified. No cross-function standard or migration is proposed.</p>'
-        for i, variant in enumerate(variants, 1):
-            detail += '<h3>Variant ' + str(i) + ' · ' + e(persona_label(variant["persona"])) + ' · ' + str(len(variant["devices"])) + ' devices</h3>' + property_table(variant["body"])
-            detail += table(("Device", "Source evidence"), [tr(e(d["name"]), f'<a href="{url(root, "sources", snapshot=name, persona=d["persona"], device=d["scope"], module=finding["module"], identity=finding["identity"])}">Trace source</a>') for d in variant["devices"]])
         for pair in finding["comparisons"]:
             left, right = pair["left_variant"], pair["right_variant"]
             detail += '<h3>Variant ' + str(left) + ' versus ' + str(right) + '</h3>' + diff_table(pair["differences"], "Variant " + str(left), "Variant " + str(right))
+        for i, variant in enumerate(variants, 1):
+            detail += '<details><summary>Variant ' + str(i) + ' · ' + e(persona_label(variant["persona"])) + ' · ' + str(len(variant["devices"])) + ' devices</summary>' + property_table(variant["body"])
+            detail += table(("Device", "Source evidence"), [tr(e(d["name"]), f'<a href="{url(root, "sources", snapshot=name, persona=d["persona"], device=d["scope"], module=finding["module"], identity=finding["identity"])}">Trace source</a>') for d in variant["devices"]]) + '</details>'
         for key, label in (("absent", "Count-confirmed absent within observed functions"), ("unknown", "Unqualified presence"), ("individual_conflicts", "Contradictory individual evidence")):
             detail += '<h3>' + label + '</h3>' + table(("Function", "Device", "Evidence"), [tr(e(persona_label(d["persona"])), e(d["name"]), raw(d) if key == "individual_conflicts" else "—") for d in finding[key]])
         return detail
     detail = '<p>The largest observed variant is a comparison reference only; it is not automatically an approved standard.</p>'
     for i, variant in enumerate(variants, 1):
-        detail += '<h3>Variant ' + str(i) + ' · ' + str(len(variant["devices"])) + ' devices</h3>' + property_table(variant["body"])
+        label = variant["body"].get("name") if isinstance(variant["body"], dict) else None
+        detail += '<h3>Variant ' + str(i) + ' · ' + str(len(variant["devices"])) + ' devices' + ((' · ' + e(label)) if isinstance(label, str) and label else '') + '</h3>'
         if variant["differences"]:
             detail += diff_table(variant["differences"], "Largest variant", "This variant")
-        detail += table(("Device", "Source evidence"), [tr(e(d["name"]), f'<a href="{url(root, "sources", snapshot=name, persona=finding["persona"], device=d["scope"], module=finding["module"], identity=finding["identity"])}">Trace source</a>') for d in variant["devices"]])
+        detail += '<details><summary>Full captured settings</summary>' + property_table(variant["body"]) + '</details>'
+        detail += '<details><summary>Affected devices (' + str(len(variant["devices"])) + ')</summary>' + table(("Device", "Source evidence"), [tr(e(d["name"]), f'<a href="{url(root, "sources", snapshot=name, persona=finding["persona"], device=d["scope"], module=finding["module"], identity=finding["identity"])}">Trace source</a>') for d in variant["devices"]]) + '</details>'
     distributions = finding.get("membership_distribution",{})
     detail += '<h3>Observed membership distribution</h3><p>Multiple variant numbers in one scope indicate mixed settings within that observed membership; a single variant does not establish approved policy or intentional exceptions.</p>'
     detail += table(("Membership type","Scope","Observed variants"),[
@@ -1771,7 +1773,7 @@ def engineering_view(workspace, query):
     evidence_only_rows = []
     variant_headers = ("Profile", "Function", "Variants", "Observed devices", "Review finding", "")
     if selected == "variants":
-        from .variant_review_evidence import variant_review_summary
+        from .variant_review_evidence import variant_review_summary, variant_pairs, expanded_differences
         categorized = [(index, finding, variant_review_summary([finding]))
                        for index, finding in enumerate(variants)]
         categorized.sort(key=lambda item: (-item[1]["present_count"], item[1]["module"], item[1]["identity"], item[0]))
@@ -1779,6 +1781,20 @@ def engineering_view(workspace, query):
             reasons = []
             if summary["returned_difference_groups"]:
                 reasons.append("Returned settings differ")
+            # Show only explicitly differing returned settings, never omissions.
+            changed_paths = []
+            for left, right in variant_pairs(finding):
+                for diff in expanded_differences(finding["variants"][left-1]["body"], finding["variants"][right-1]["body"]):
+                    if diff["kind"] in ("missing_local", "missing_reference", "null_vs_value"):
+                        continue
+                    path = ".".join(map(str, diff["path"])) or "(root)"
+                    if path not in changed_paths:
+                        changed_paths.append(path)
+                    if len(changed_paths) == 4:
+                        break
+                if len(changed_paths) == 4:
+                    break
+            changed_summary = ", ".join(changed_paths[:3]) + (" + more" if len(changed_paths) > 3 else "")
             if summary["unresolved_conflict_groups"]:
                 reasons.append("Conflicting responses")
             if not reasons:
@@ -1787,10 +1803,13 @@ def engineering_view(workspace, query):
                         if finding.get("comparison_kind") == "cross_function" else persona_label(finding["persona"]))
             row = tr(f'<strong>{e(finding["identity"])}</strong><small>{e(module_label(finding["module"]))}</small>',
                      e(function), str(len(finding["variants"])), str(finding["present_count"]),
-                     e("; ".join(reasons)) + f'<small>{len(finding["unknown"])} unknown · {len(finding.get("individual_conflicts", []))} disputed</small>',
+                     '<strong>' + e("; ".join(reasons)) + '</strong>'
+                     + (f'<small>{e(changed_summary)}</small>' if changed_summary else "")
+                     + (f'<small>{len(finding["unknown"])} unknown · {len(finding.get("individual_conflicts", []))} disputed</small>'
+                        if finding["unknown"] or finding.get("individual_conflicts") else ""),
                      policy_control("variants", index, "Compare variants"))
             (rows if summary["review_groups"] else evidence_only_rows).append(row)
-    panel("variants", "Policy variants", "Compare same-identity captured profiles with explicit differences or conflicting responses. Evidence-only groups remain available separately. A difference may be intentional; no common standard or migration is assumed.",
+    panel("variants", "Policy variants", "Review different settings and conflicting responses. Differences may be intentional; no common standard is assumed.",
           variant_headers, rows, counts["variants"])
     if selected == "variants":
         key, label, count, content = panels[-1]
