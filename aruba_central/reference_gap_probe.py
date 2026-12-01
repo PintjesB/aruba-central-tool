@@ -26,6 +26,13 @@ FIELDS = {
     ("vlan-parameters", "access-vlan-name"): "nested_access_vlan_name",
 }
 MODULES = {"layer2-vlan", "roles"}
+AP_PERSONAS = {"CAMPUS_AP", "MICROBRANCH_AP"}
+
+
+def sample_supported(module, persona):
+    # The existing VLAN adapter is switch-only. Qualify, rather than assume,
+    # whether the documented device-function selector accepts AP scopes.
+    return persona in CONFIG_MODULES[module][1] or (module == "layer2-vlan" and persona in AP_PERSONAS)
 
 
 def residual_rows(references):
@@ -61,7 +68,7 @@ def selector_plan(references):
         if isinstance(target, str) and target.strip():
             targets[key].add(target)
             libraries.add((module, target))
-            if r.get("source_scope_kind") == "device" and r.get("source_view") == "effective" and persona in CONFIG_MODULES[module][1]:
+            if r.get("source_scope_kind") == "device" and r.get("source_view") == "effective" and sample_supported(module, persona):
                 scope = str(r.get("scope", ""))
                 if scope.isascii() and scope.isdigit():
                     samples[persona, module, target].add(scope)
@@ -89,8 +96,9 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     report = {"schema": 1, "kind": "anonymous_reference_gap_qualification",
               "fields": plan["summary"], "distinct_library_selectors": len(plan["library"]),
               "device_samples_planned": len(plan["devices"]),
+              "outside_adapter_samples": sum(p not in CONFIG_MODULES[m][1] for p, m, _, _, _ in plan["devices"]),
               "distinct_unmatched_vlan_names": len(plan["names"]),
-              "library_reads": {}, "device_reads": {}, "vlan_name_matches": None,
+              "library_reads": [], "device_reads": [], "vlan_name_matches": None,
               "logical_get_attempts": 0, "central_mutations": 0,
               "complete": False, "safe_to_apply": False}
     if client is None:
@@ -140,6 +148,8 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
             if isinstance(name, str) and name in plan["names"] and parse_reference_ids(vid) == {vid}:
                 by_name[name].add(vid)
         report["vlan_name_matches"] = {
+            "collection_status": view.get("status") if view.get("status") in ("list_parsed", "read_failed", "empty_object", "permission_denied", "request_rejected", "count_mismatch") else "unqualified",
+            "count_confirmed": view.get("count_confirmed") is True,
             "single_candidate": sum(len(by_name[n]) == 1 for n in plan["names"]),
             "multiple_candidates": sum(len(by_name[n]) > 1 for n in plan["names"]),
             "not_observed": sum(not by_name[n] for n in plan["names"]),
