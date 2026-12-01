@@ -10,7 +10,7 @@ The equivalent manual PowerShell command is:
 python -m aruba_central app --directory "$env:USERPROFILE\.aruba-central-tool"
 ```
 
-On Linux/macOS, use a private directory such as `~/.aruba-central-tool`. Select an existing snapshot, or enter transient API credentials to collect one. See [workspace workflows](#engineering-evidence-workflows), [safety boundary](#safety-boundary), and [the roadmap](docs/ROADMAP.md).
+On Linux/macOS, use a private directory such as `~/.aruba-central-tool`. Select an existing snapshot, or enter transient API credentials to collect one. See [workspace workflows](#engineering-evidence-workflows), [safety boundary](#safety-boundary), and [the active product roadmap](docs/ACTIVE_ROADMAP.md).
 
 ## Repository layout
 
@@ -104,9 +104,9 @@ When the observed assignment or scope-map inventories identify a module without 
 
 ## Development roadmap
 
-See [functional capability audit](docs/FEATURE_AUDIT.md) for implemented workflows, limitations and remaining acceptance gates. Quick navigation also exposes secondary policy, precedence, reference, single-profile placement, identity, health, workload history and customer-report workbenches without adding more default dashboard cards.
+See [functional capability audit](docs/FEATURE_AUDIT.md) for implemented workflows and historical technical evidence. Quick navigation also exposes secondary policy, precedence, reference, single-profile placement, identity, health, workload history and customer-report workbenches without adding more default dashboard cards.
 
-See [ROADMAP.md](docs/ROADMAP.md) for the configuration consolidation workflows, Library selection criteria, safety gates and delivery order.
+See [ACTIVE_ROADMAP.md](docs/ACTIVE_ROADMAP.md) for current product delivery, usability priorities and acceptance. The original engineering roadmap is retained for historical reference.
 
 ### Audit progress and performance
 
@@ -192,7 +192,7 @@ New configuration audits also collect best-effort switch VLAN monitoring using d
 
 The normal collector, browser workspace, qualification utilities and review exports never issue Central configuration mutations. OAuth token issuance can use POST. Local browser POSTs can update private review records, initiate read-only collection or validate manifests; they are not Central writes. The standalone laboratory VLAN adapter has explicit mutation operations and guarded compensation, requires separate approval and is never exposed as a browser Apply action. Do not use it against production. Candidate findings and review exports are not executable plans. Central APIs include alpha and versioned contracts; real tenant response shapes, group access, annotation semantics and Classic/New authority remain subject to qualification. Scope IDs are strings, not floating-point numbers.
 
-Remaining release gates: live read-only tenant/UI acceptance, authoritative tenant identity and unresolved API contracts, and isolated laboratory deployment and rollback verification. Exact configuration equality is not proof of operational equivalence. No full Deep refresh is needed to use the offline toolbox.
+Active release acceptance covers supported read-only workflows and their usability. Historical technical limitations do not block read-only product delivery; existing execution safety gates remain unchanged. Exact configuration equality is not proof of operational equivalence. No full Deep refresh is needed to use the offline toolbox.
 
 ## References
 
