@@ -1,4 +1,5 @@
 import unittest
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,10 +17,8 @@ class BrowserUncertainPlanOverlapTests(unittest.TestCase):
         end=source.index("function selection(){",start)
         script=source[start:end].replace("__ATOMIC_MODULES__",'["dns"]')
         with sync_playwright() as p:
-            try:
-                browser=p.chromium.launch()
-            except Exception:
-                self.skipTest("Chromium unavailable")
+            browser=p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                                      args=["--no-sandbox"])
             try:
                 page=browser.new_page()
                 page.evaluate("window.dependencyOrder=chosen=>({order:chosen.map(f=>f.id),blocked:[],relationships:[]})")
