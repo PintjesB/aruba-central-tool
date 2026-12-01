@@ -136,7 +136,7 @@ def assignments_view(workspace, query):
             profile += '<span class="row-context">' + e("; ".join(findings)) + '</span>'
         scope_label = e(row["scope_name"])
         if not row["scope_resolved"]:
-            scope_label += ' · ' + e(pretty(row["scope_resolution"]))
+            scope_label += ' · Scope unresolved: ' + e(pretty(row["scope_resolution"]))
         listing.append(tr(e(module_label(row["module"])), profile, e(persona_label(row["persona"])),
                           scope_label, e(pretty(row["scope_kind"])), str(row["known_count"]) if row["scope_resolved"] else "Unknown",
                           str(row["unknown_count"]) if row["scope_resolved"] else "Unknown",
