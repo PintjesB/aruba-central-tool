@@ -33,6 +33,7 @@ def nac_dependency_references(bundle):
     result=[]
     seen=set()
     visibility_cache = {}
+    policies_by_id = {p["id"]: p for p in policies["policies"]}
     for module,targets in (("layer2-vlan",bindings["vlan_targets"]),("roles",bindings["role_enforcement"]["targets"])):
         for row in targets:
             identity=row.get("vlan_id") if module=="layer2-vlan" else row["role_identity"]
@@ -45,6 +46,16 @@ def nac_dependency_references(bundle):
                  "enforcement_qualified":row.get("enforcement_qualified") is True if module=="roles" else row["status"]=="conditional_vlan_candidate",
                  "policy_enabled":row["policy_enabled"],
                  "rule_enabled":row["rule_enabled"],"rule_position":row["rule"],"rule_index":row["rule_index"]}
+            policy = policies_by_id[row["policy_id"]]
+            rule = policy["rules"][row["rule_index"]] if row["rule_index"] is not None else None
+            default_state = ("omitted" if not policy["default_returned"] else
+                             "unqualified" if policy["default_gaps"] else "qualified")
+            source_qualified = (not policy["default_gaps"] if row["source"] == "default" else
+                                rule is not None and rule.get("rule_attribute_gaps") == [])
+            ref["nac_source_attributes_qualified"] = source_qualified
+            ref["nac_default_profile_state"] = default_state
+            # The literal source can qualify independently; the existing
+            # enforcement_qualified flag still requires the complete union.
             key = (module, identity)
             if key not in visibility_cache:
                 visibility_cache[key] = candidate_visibility(module, identity, bindings)

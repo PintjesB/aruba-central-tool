@@ -111,6 +111,13 @@ def residual_candidate_summary(references, membership):
             nac["rule_disabled"] += row.get("rule_enabled") is False
             nac["rule_state_unknown_or_default"] += row.get("rule_enabled") is None
             nac["qualified_candidate_attributes"] += row.get("enforcement_qualified") is True
+            nac["qualified_literal_source_attributes"] += row.get("nac_source_attributes_qualified") is True
+            default_state = row.get("nac_default_profile_state")
+            nac["default_profile_omitted"] += default_state == "omitted"
+            nac["default_profile_qualified"] += default_state == "qualified"
+            nac["default_profile_unqualified_or_unknown"] += default_state not in ("omitted", "qualified")
+            nac["rule_occurrences_state_unknown"] += row.get("rule_index") is not None and row.get("rule_enabled") is None
+            nac["default_enforcement_occurrences"] += "rule_index" in row and row["rule_index"] is None
             visibility = row.get("nac_target_visibility") or {}
             library = visibility.get("library_status")
             states = visibility.get("device_states") or {}

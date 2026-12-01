@@ -114,3 +114,15 @@ class NACAuthorizationTests(unittest.TestCase):
         attrs,gaps=enforcement_attributes(radius(("ATTR_VLAN_ID","20"),("ATTR_VLAN_ID","30"),("ATTR_VLAN_ID","40")))
         self.assertFalse(attrs)
         self.assertTrue(gaps)
+
+
+    def test_profile_name_is_validated_capture_metadata_not_enforcement(self):
+        profile={"profile-id":"p","profile-name":"Observed profile","type":"RADIUS",
+                 "radius-profile":{"defined-attr":[{"attr-name":"ATTR_ARUBA_ROLE","value":"Guest"}]}}
+        attrs,gaps=enforcement_attributes([profile])
+        self.assertEqual(attrs,{("defined-attr","ATTR_ARUBA_ROLE"):"Guest"})
+        self.assertEqual(gaps,[])
+        for name in (None, {}, "", 42):
+            _,issues=enforcement_attributes([{**profile,"profile-name":name}])
+            self.assertTrue(issues)
+        self.assertTrue(enforcement_attributes([{**profile,"unknown-field":"value"}])[1])

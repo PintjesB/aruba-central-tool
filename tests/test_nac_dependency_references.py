@@ -54,3 +54,36 @@ class NACDependencyTests(unittest.TestCase):
                          {"library_status":"unverified","device_states":{}})
         self.assertEqual(candidate_visibility("layer2-vlan",None,bindings),
                          {"library_status":"unverified","device_states":{}})
+
+
+    def test_actual_wrapper_and_omitted_defaults_qualify_literal_not_combined_attributes(self):
+        from aruba_central.nac_dependency_references import nac_dependency_references
+        from aruba_central.reference_gap_probe import qualification
+        profile={"profile-id":"p","profile-name":"private-profile","type":"RADIUS",
+                 "radius-profile":{"defined-attr":[{"attr-name":"ATTR_ARUBA_ROLE","value":"Office"}]}}
+        policy={"name":"Policy","position":1,"enable":True,
+                "rule":[{"position":1,"enf-profile":[profile]}]}
+        bundle={"results":{},"library":{"modules":{"roles":captured({"Office":{"name":"Office"}})}},
+                "nac_configuration":{"authz-policies":captured({"p":policy})}}
+        refs=nac_dependency_references(bundle)
+        self.assertEqual(len(refs),1)
+        ref=refs[0]
+        self.assertTrue(ref["nac_source_attributes_qualified"])
+        self.assertFalse(ref["enforcement_qualified"])
+        self.assertEqual(ref["nac_default_profile_state"],"omitted")
+        self.assertIsNone(ref["rule_enabled"])
+        self.assertEqual(ref["status"],"conditional_enforcement_candidate")
+        counts=qualification(bundle,refs)["residual_candidate_evidence"]["conditional_nac_context"]
+        self.assertEqual(counts["qualified_literal_source_attributes"],1)
+        self.assertEqual(counts["qualified_candidate_attributes"],0)
+        self.assertEqual(counts["default_profile_omitted"],1)
+        self.assertEqual(counts["rule_occurrences_state_unknown"],1)
+        self.assertEqual(counts["default_enforcement_occurrences"],0)
+        policy["default-enf-profile"]=[]
+        ref=nac_dependency_references(bundle)[0]
+        self.assertTrue(ref["enforcement_qualified"])
+        self.assertEqual(ref["nac_default_profile_state"],"qualified")
+        profile["profile-name"]=42
+        ref=nac_dependency_references(bundle)[0]
+        self.assertFalse(ref["nac_source_attributes_qualified"])
+        self.assertFalse(ref["enforcement_qualified"])
