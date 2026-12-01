@@ -44,16 +44,60 @@ def collection_view(workspace,query,document=None):
         saved=""
         body+='<p class="note">Rebound review prepared. Evaluate the new selectors and save a separate local copy if desired. The original is unchanged.</p>'
     if saved and document is not None:
-        body+=f'<section><h2>Reuse in this customer workspace</h2><p>Explicitly select target function, scope and profile for every rule. No scope names are automatically mapped.</p><form method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="collection_id" value="{e(saved)}"><input type="hidden" name="rebind" value="preview">'
+        from .profile_template_view import template_selector_choices
+        choices = {}
+        for module in sorted({rule["module"] for rule in document["rules"]}):
+            choices[module] = {}
+            for persona, entry in sorted(bundle["results"].items()):
+                if module not in entry["modules"]:
+                    continue
+                context = template_selector_choices(bundle, "Library", "", module, persona)
+                choices[module][persona] = {"scope": [("all", "All scopes")] + context["cohort"],
+                                            "identity": context["target_identity"]}
+        body+=f'<section><h2>Reuse in this customer workspace</h2><p>Explicitly select target function, scope and profile for every rule. Choose captured scope and identity suggestions or enter exact selectors. No scope names are automatically mapped.</p><form id="audit-rebind-form" data-rebind-choices="{e(json.dumps(choices, ensure_ascii=False))}" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="collection_id" value="{e(saved)}"><input type="hidden" name="rebind" value="preview">'
         body+='<label>New collection name<input name="rebind_name" value="Rebound collection" maxlength="100" required></label>'
         for i,rule in enumerate(document["rules"]):
             functions=[p for p,entry in sorted(bundle["results"].items()) if rule["module"] in entry["modules"]]
-            body+='<fieldset><legend>'+e(rule["name"])+'</legend><p class="muted">'+e(rule["module"])+' · original scope '+e(rule.get("scope","All"))+' · original identity '+e(rule.get("identity","All"))+'</p>'
+            body+=f'<fieldset data-rebind-module="{e(rule["module"])}" data-rebind-index="{i}"><legend>'+e(rule["name"])+'</legend><p class="muted">'+e(rule["module"])+' · original scope '+e(rule.get("scope","All"))+' · original identity '+e(rule.get("identity","All"))+'</p>'
             body+=select(f"target_persona_{i}",[("","Choose target function")]+[(p,p) for p in functions],"","Function")
-            body+=f'<label>Target scope ID or all<input name="target_scope_{i}" maxlength="256" required></label>'
+            body+=f'<label>Target scope ID or all<input name="target_scope_{i}" list="rebind-scope-{i}" maxlength="256" required></label><datalist id="rebind-scope-{i}"><option value="all" label="All scopes"></option></datalist>'
             body+=select(f"identity_mode_{i}",[("","Choose identity mode"),("exact","Exact identity"),("all","All profiles")],"","Profile selection")
-            body+=f'<label>Exact profile identity<input name="target_identity_{i}" maxlength="256"></label></fieldset>'
+            body+=f'<label>Exact profile identity<input name="target_identity_{i}" list="rebind-identity-{i}" maxlength="256"></label><datalist id="rebind-identity-{i}"></datalist></fieldset>'
         body+='<label><span><input type="checkbox" name="rebind_confirmed" value="yes" required> Confirm every target mapping</span></label><button>Preview rebound collection</button></form></section>'
+        body+="""<script>
+        (()=>{
+            const form=document.getElementById('audit-rebind-form');
+            const choices=JSON.parse(form.dataset.rebindChoices);
+            form.querySelectorAll('[data-rebind-index]').forEach(fieldset=>{
+                const i=fieldset.dataset.rebindIndex;
+                const persona=form.elements['target_persona_'+i];
+                const scope=form.elements['target_scope_'+i];
+                const identity=form.elements['target_identity_'+i];
+                const mode=form.elements['identity_mode_'+i];
+                const confirmation=form.elements.rebind_confirmed;
+                function fill(id, rows) {
+                    const list=document.getElementById(id);
+                    list.replaceChildren(...rows.map(([value,label])=>{
+                        const option=document.createElement('option');
+                        option.value=value;option.label=label;return option;
+                    }));
+                }
+                function update() {
+                    const context=choices[fieldset.dataset.rebindModule]?.[persona.value];
+                    fill('rebind-scope-'+i,context?.scope || [['all','All scopes']]);
+                    fill('rebind-identity-'+i,context?.identity || []);
+                }
+                persona.addEventListener('change',()=>{
+                    scope.value='';identity.value='';mode.value='';
+                    confirmation.checked=false;update();
+                });
+                [scope,identity,mode].forEach(el=>el.addEventListener('input',()=>{
+                    confirmation.checked=false;
+                }));
+                update();
+            });
+        })();
+        </script>"""
     payload=json.dumps(document if document is not None else EXAMPLE,ensure_ascii=False)
     body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
         tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True)+'</section>'
