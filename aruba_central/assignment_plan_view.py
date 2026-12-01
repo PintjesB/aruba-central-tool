@@ -102,18 +102,19 @@ def assignment_plan_view(workspace, query):
         kind="library-assignment-review", title="Bulk assignment planning")
     if exported:
         return export_content
-    body = intro("Assignment review", f"{module_label(module)} / {identity} · {len(targets)} selected destinations", picker)
+    body = intro("Assignment review", f"{module_label(module)} / {identity} · {len(targets)} selected scope" + ("s" if len(targets) != 1 else ""), picker)
     body += '<div data-placement-results data-no-section-index><div class="workspace-actions">'
     body += f'<a class="button primary" href="{url(root,"assignments",snapshot=name,**selection,edit="1")}">Change selection</a>' + export_content + '</div>'
     body += '<p class="note">Review only. Membership, precedence, applicability and deployment remain unverified.</p>'
     counts = Counter(row["status"] for row in result["recipients"])
-    body += '<div class="assignment-summary">' + " · ".join([
-        f'<strong>{len(result["recipients"])}</strong> observed recipients',
-        f'<strong>{len(result["additional_observed_recipients"])}</strong> additional recipients',
-        f'<strong>{len(result["unknown_members"])}</strong> unknown membership',
-        f'<strong>{counts["different_body"]}</strong> different effective settings',
-        f'<strong>{sum(counts[k] for k in ("unqualified","individual_only","individual_evidence_conflict","ambiguous_collection"))}</strong> unqualified effective evidence',
-        f'<strong>{sum(r["multiple_proposed_targets"] for r in result["recipients"])}</strong> overlapping targets']) + '</div>'
+    summary = [f'<strong>{len(result["recipients"])}</strong> observed recipients',
+               f'<strong>{len(result["additional_observed_recipients"])}</strong> additional recipients']
+    attention = [(len(result["unknown_members"]), "unknown membership"),
+                 (counts["different_body"], "different effective settings"),
+                 (sum(counts[k] for k in ("unqualified","individual_only","individual_evidence_conflict","ambiguous_collection")), "unqualified effective evidence"),
+                 (sum(r["multiple_proposed_targets"] for r in result["recipients"]), "overlapping targets")]
+    summary.extend(f'<strong>{value}</strong> {label}' for value, label in attention if value)
+    body += '<div class="assignment-summary">' + " · ".join(summary) + '</div>'
     if result["conflicting_assignment_identities"]:
         body += '<section class="review-decision"><h2>Conflicting assignment records</h2><p>Multiple different bodies share the same exact assignment identity. Observed placement does not establish a qualified assignment; resolve the contradiction before further review.</p>'+review_table(
             ("Scope","Function","Module","Profile"),[
@@ -122,7 +123,7 @@ def assignment_plan_view(workspace, query):
     if result["library_individual_conflict"]:
         body += '<section class="review-decision"><strong>Library collection and individual profile evidence disagree.</strong> Review before planning a change.</section>'
     body += '<section><h2>Recipient review</h2><p>Review differences and overlapping placements. Matching settings do not prove assignment source.</p>' + review_table(
-        ("Device", "Selected destinations", "Current effective comparison", "Observed same-profile recipient", "Existing relevant placements", "Review"),
+        ("Device", "Selected destinations", "Effective settings", "Existing assignment", "Existing placements", "Review"),
         [tr(e(row["name"]), e(", ".join(names[sid] for sid in row["targets"])), e(pretty(row["status"])),
             "Observed" if row["existing_same_profile_recipient"] else "Not observed",
             e(", ".join(names.get(p["scope"], p["scope"]) + " / " + p["identity"] for p in row["existing_placements"]) or "None observed")

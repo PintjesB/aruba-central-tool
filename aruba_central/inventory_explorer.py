@@ -83,14 +83,8 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
             and (not tier or row["subscription_tier"]==tier)]
     counts = Counter(row["kind"] for row in rows)
     body = intro("Inventory", "Explore captured scopes, device membership and configuration read coverage.", picker)
-    body += '<nav class="assessment-nav" aria-label="Inventory workbenches">' + " ".join(
-        f'<a class="button" href="{url(root,"scopes",snapshot=name,mode=mode,**({"persona":persona} if persona else {}))}">{e(label)}</a>'
-        for mode,label in (("topology","Configuration topology"),("vlan-lifecycle","VLAN lifecycle"),("prospective","Prospective inheritance")))+'</nav>'
-    body += metrics([("Matching scope / function pairs",len(rows),f"{len(all_rows)} captured pairs before filters"),
-                     ("Device entries",counts["device"],"Within selected device functions"),
-                     ("Pairs requiring evidence review",sum(row["evidence"]!="complete_observed_pairs" for row in rows),
-                      "Not a device health or configuration fault"),
-                     ("Ambiguous observations",sum(row["evidence"]=="ambiguous" for row in rows),"Duplicate scope or collection records")])
+    review_count = sum(row["evidence"]!="complete_observed_pairs" for row in rows)
+    body += '<div class="assignment-summary">' + f'<strong>{len(rows)}</strong> scope/function pairs · <strong>{counts["device"]}</strong> devices' + (f' · <strong>{review_count}</strong> need evidence review' if review_count else "") + '</div>'
     body += (f'<section><h2>Captured inventory</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("persona",[("","All device functions")]+[(p,persona_label(p)) for p in personas],persona,"Device function")
@@ -109,24 +103,21 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
         if row["scope_records"]!=1:
             return '<span class="muted">Identity ambiguous</span>'
         params={"snapshot":name,"persona":row["persona"]}
-        links=[]
         if row["kind"]=="device":
-            links.append(f'<a href="{url(root,"scopes",**params,mode="device",device=row["scope"])}" aria-label="Review device">Device</a>')
-            links.append(f'<a href="{url(root,"overrides",**params,device=row["scope"])}" aria-label="Compare overrides">Overrides</a>')
-        links.append(f'<a href="{url(root,"report",**params,scope=row["scope"])}" aria-label="Open configuration">Configuration</a>')
-        return '<div class="inventory-row-actions">' + "".join(links) + '</div>'
+            return f'<a href="{url(root,"scopes",**params,mode="device",device=row["scope"])}" aria-label="Review device">Review</a>'
+        return f'<a href="{url(root,"report",**params,scope=row["scope"])}" aria-label="Open configuration">Review</a>'
     listing=[]
     for row in rows:
         total=row["observed_pairs"]
         label = EVIDENCE[row["evidence"]]
-        evidence=badge(label,"good" if row["evidence"]=="complete_observed_pairs" else "neutral")
+        evidence=e(label)
         if row["ambiguous_pairs"]:
-            evidence += '<small>'+str(row["ambiguous_pairs"])+' ambiguous module pair(s)</small>'
+            evidence += ' · '+str(row["ambiguous_pairs"])+' ambiguous pairs'
         tier_label=TIER_LABELS.get(row["subscription_tier"],"Not applicable")
-        listing.append(tr(f'<strong>{e(row["name"])}</strong><small>{e(row["scope"])}</small><small>{e(tier_label)}</small>',
+        listing.append(tr(f'<strong>{e(row["name"])}</strong>', e(row["scope"]), e(tier_label),
             e(pretty(row["kind"])),e(persona_label(row["persona"])),member(row,"site"),member(row,"group"),
             str(row["reviewable_pairs"])+"/"+str(total) if total else "Not collected",
             str(row["counted_pairs"])+"/"+str(total) if total else "Not collected",evidence,action(row)))
-    body += table(("Scope / device","Type","Function","Site","Device group","Reviewable pairs","Count-qualified pairs","Evidence","Review"),listing,search=True) + '</section>'
-    body += tool_launcher(root,name,inventory=True)
+    body += table(("Scope / device","Scope ID","Subscription tier","Type","Function","Site","Device group","Reviewable pairs","Count-qualified pairs","Evidence","Review"),listing,search=True,default_hidden=("Scope ID","Subscription tier","Count-qualified pairs")) + '</section>'
+    body += '<details><summary>Other inventory tasks</summary>' + tool_launcher(root,name,inventory=True) + '</details>'
     return page("Scopes",body,workspace.nav(name))
