@@ -618,21 +618,26 @@ def scoped_vlan_rows(payload, object_type="ANY"):
     if not isinstance(counts, dict):
         raise ValueError("Unexpected scoped VLAN object counts")
     expected = counts.get(object_type)
-    if expected is not None and (type(expected) is not int or expected < 0):
+    if object_type in counts and (type(expected) is not int or expected < 0):
         raise ValueError("Invalid scoped VLAN object count")
     if isinstance(payload.get("l2-vlan"), list):
         batch = rows(payload, ("l2-vlan",))
         if "total" in meta and (type(meta["total"]) is not int or meta["total"] != len(batch)):
             raise ValueError("Incomplete scoped VLAN response")
-        if not batch and expected is not None and expected > 0:
-            raise ValueError("Empty scoped VLAN list contradicts positive object count")
+        if expected is not None and expected != len(batch):
+            raise ValueError("Scoped VLAN list contradicts requested object count")
+        if "count" in meta and (type(meta["count"]) is not int or meta["count"] != len(batch)):
+            raise ValueError("Scoped VLAN page count mismatch")
+        if "offset" in meta and (type(meta["offset"]) is not int or meta["offset"] not in (0, len(batch))):
+            raise ValueError("Scoped VLAN page offset unqualified")
         return batch
     # Some scoped responses omit the module when no objects are present.
     # Require explicit zero for the requested view, no unexpected response
     # fields, and no conflicting pagination total. Never infer zero from {}.
     if (payload.get("l2-vlan") is None and set(payload) <= {"metadata", "l2-vlan"}
             and type(expected) is int and expected == 0
-            and ("total" not in meta or (type(meta["total"]) is int and meta["total"] == 0))):
+            and all(key not in meta or (type(meta[key]) is int and meta[key] == 0)
+                    for key in ("total", "count", "offset"))):
         return []
     safe_counts = {k: counts[k] for k in ("LOCAL", "SHARED", "ANY")
                    if type(counts.get(k)) is int}
@@ -2955,11 +2960,14 @@ def keyed_profile_read(client, module, identity_key, identity, params, collectio
         counts = metadata.get("count_objects_in_module", {})
         if not isinstance(counts, dict):
             return result
-        for count in (metadata.get("count"), metadata.get("total"), counts.get(params.get("object-type", "ANY"))):
-            if count is not None and (type(count) is not int or count != 1):
-                return {**result, "status": "count_mismatch"}
+        declared = [metadata[key] for key in ("count", "total") if key in metadata]
+        object_type = params.get("object-type", "ANY")
+        if object_type in counts:
+            declared.append(counts[object_type])
+        if any(type(count) is not int or count != 1 for count in declared):
+            return {**result, "status": "count_mismatch"}
         offset = metadata.get("offset")
-        if offset is not None and (type(offset) is not int or offset not in (0, 1)):
+        if "offset" in metadata and (type(offset) is not int or offset not in (0, 1)):
             return {**result, "status": "count_mismatch"}
         fields = {key: value for key, value in raw.items() if key != "metadata"}
         if matches(fields):
