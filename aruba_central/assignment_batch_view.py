@@ -8,7 +8,7 @@ from .workspace_views import load, select, url
 
 
 def assignment_batch_view(workspace, query):
-    loaded, empty = load(workspace, query, "Library assignments", "assignments")
+    loaded, empty = load(workspace, query, "Library assignments", "assignments", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
@@ -130,11 +130,11 @@ def assignment_batch_view(workspace, query):
     body += '<div data-placement-results data-no-section-index><div class="workspace-actions">'
     body += f'<a class="button primary" href="{url(root,"assignments",snapshot=name,**selection,edit="1")}">Change selection</a>' + content + '</div>'
     body += '<p class="note">Review only. No combined deployment is simulated.</p>'
-    body += metrics([("Selected profiles",len(selected),"Distinct exact Library identities"),
-                     ("Known recipients",result["known_recipient_count"],"Common observed target union"),
-                     ("Profile / recipient pairs",result["profile_recipient_pairs"],"Separate single-profile reviews"),
-                     ("Atomic module collisions",len(result["atomic_module_collisions"]),"Multiple selected identities in one atomic module"),
-                     ("Selected reference candidates",len(result["selected_reference_candidates"]),"Not complete dependency evidence")])
+    body += '<div class="assignment-summary">' + " · ".join([
+        f'<strong>{result["known_recipient_count"]}</strong> known recipients',
+        f'<strong>{result["profile_recipient_pairs"]}</strong> profile / recipient pairs',
+        f'<strong>{len(result["atomic_module_collisions"])}</strong> atomic module conflicts',
+        f'<strong>{len(result["selected_reference_candidates"])}</strong> reference candidates']) + '</div>'
     if result["atomic_module_collisions"]:
         body += '<section><h2>Atomic module conflicts</h2><p>Review these profiles separately. Multiple identities for a known atomic module are not treated as a valid combined placement.</p>'+review_table(("Module","Selected identities"),[
             tr(e(module_label(row["module"])),e(", ".join(row["identities"]))) for row in result["atomic_module_collisions"]])+'</section>'
