@@ -26,7 +26,7 @@
       "id": "G03",
       "title": "Inheritance, defaults, references and applicability",
       "state": "needs_authoritative_evidence",
-      "next": "Family-specific contract and behavior evidence; use lab where state changes are needed. Do not equate body equality with behavior."
+      "next": "December 1: 76 reference investigation observations in 13 groups remain after #866–#874, down from 2,709. One enabled AP ACCESS VLAN is not observed in captured configuration or monitoring; no direct port or interface-profile mapping is observed. Two VLAN names and one policy role remain unmatched; four STP membership observations require intent. Reopen targeted collection only with changed selectors, contracts or scope evidence. Require source intent, applicable forwarding context and family-specific inheritance/default behavior; no absence or non-use inferred."
     },
     {
       "id": "G04",
@@ -50,7 +50,7 @@
       "id": "G07",
       "title": "Policy and NAC decision semantics",
       "state": "needs_authoritative_evidence",
-      "next": "Authoritative policy attachment, predicate/side-effect and actual rule-selection/authorization evidence; output attributes are not proof."
+      "next": "December 1: seven conditional NAC observations remain; no actual matched-rule authorization evidence. Require authoritative policy attachment, predicate/side-effect and actual rule-selection/authorization evidence; output attributes are not proof."
     },
     {
       "id": "G08",
@@ -68,7 +68,7 @@
       "id": "G10",
       "title": "Operator report usability",
       "state": "needs_operator",
-      "next": "Review the existing customer printable report and Excel output; confirm useful, readable and correct or report concrete defects."
+      "next": "Review regenerated actual customer printable report and Excel plus private engineering annex, including the 13 grouped reference investigations, exact variant differences and source context (#862–#874). Confirm readability, usefulness and correctness or report concrete defects; no automated rerun substitutes for operator feedback."
     }
   ],
   "entries": [
@@ -115,7 +115,7 @@
         "G03",
         "G07"
       ],
-      "evidence": "86 named adapters; 13,279 matching identities; module contract/reference register (#842, #845)",
+      "evidence": "86 named adapters; 13,279 matching identities; module contract/reference register (#842, #845); #866–#874 qualify reference evidence and explicit mode/applicability, add exact interface-profile mapping paths and consolidate 76 remaining observations into 13 review groups on the actual saved capture",
       "remaining": "Qualify schemas, defaults, applicability, cardinality and reference completeness for every supported module.",
       "original": "Establish profile schema, identity, cardinality (additive versus replacement), default semantics, applicability and references for each supported module. Read-only inference must not authorize writes. #842 exposes all named parser contracts, documented keyed identities, per-view captured identity/cardinality and literal default annotation counts. #845 adds existing source-module reference graph evidence, separate from completeness. These are aggregate evidence registers, not qualification of all module semantics. Customer saved-capture acceptance on 2026-11-30: 86 named modules, 2,355 parsed collection observations (62 counted zero, 1,077 counted single, 1,006 counted multiple, 210 cardinality unverified); all 13,279 reported profile identities matched. Literal default annotations: 7,231 true, 4,748 false, 1,300 unverified. These counts do not establish replacement/additive or default behavior."
     },
@@ -315,7 +315,7 @@
       "gates": [
         "G10"
       ],
-      "evidence": "Printable report and five-sheet XLSX generated on actual customer capture; 86 module rows and reconciled totals (#841, #844, #848); Dec 1 repeat consistent",
+      "evidence": "Printable report and five-sheet XLSX generated on actual customer capture; 86 module rows and reconciled totals (#841, #844, #848); Dec 1 repeat consistent; #862–#874 redesign exports and add private named variant and grouped reference investigation annexes",
       "remaining": "Operator usability acceptance of the actual report and workbook, not another automated rerun.",
       "original": "Extend professional exports and customer-snapshot usability acceptance. #841 adds named-adapter totals to printable customer assessment and per-module accounting to Excel. #844 adds bounded offline customer-report rendering and worksheet accounting verification, plus aggregate acceptance of the other four workbench areas. Actual customer-snapshot execution and user usability remain separate acceptance gates. Run python -m aruba_central.workbench_sprint_acceptance against the existing private saved capture; no new Central requests are needed for this offline check. Customer-snapshot programmatic acceptance on 2026-11-30 passed: printable report and five-sheet XLSX generated, 86 module rows, worksheet totals reconciled, unchanged capture, zero Central API requests and mutations. Actual operator usability remains unverified; no repeat of the same offline report is required. The December 1 repeat reproduced successful report generation and reconciled totals; no operator usability acceptance is implied."
     },
