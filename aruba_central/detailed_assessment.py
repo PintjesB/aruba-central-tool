@@ -91,6 +91,8 @@ def reference_action_groups(references):
     An incoming configuration reference is not proof of traffic or deployment.
     """
     incoming = defaultdict(set)
+    template_incoming = defaultdict(set)
+    template_definitions = defaultdict(set)
     for r in references:
         if (r.get("status") in ("observed", "definition_observed")
                 and r.get("source_module") == "ethernet-interfaces"
@@ -102,6 +104,20 @@ def reference_action_groups(references):
                 and not r.get("collection_conflict")
                 and not r.get("source_body_conflict") and not r.get("target_body_conflict")):
             incoming[r.get("persona"), r.get("scope"), r["target"]].add(r["source"])
+        path = tuple(r.get("path", ()))
+        if (r.get("status") in ("observed", "definition_observed")
+                and r.get("source_module") == "interface-profiles"
+                and r.get("target_module") == "ap-port-profiles"
+                and (path == ("ap", "uplink-port-profile") or
+                     (len(path) == 4 and path[:2] == ("ap", "ap-downlink-port-map")
+                      and type(path[2]) is int and path[3] == "port-profile"))
+                and r.get("target") is not None
+                and not r.get("collection_conflict")
+                and not r.get("source_body_conflict") and not r.get("target_body_conflict")):
+            if r.get("source_view") == "effective" and r.get("source_scope_kind") == "device":
+                template_incoming[r.get("persona"), r.get("scope"), r["target"]].add((r["source"], path))
+            elif r.get("source_view") in ("library", "saved"):
+                template_definitions[r["target"]].add((r.get("persona"), r.get("scope"), r["source"], path))
 
     groups = {}
     membership = {}
@@ -130,7 +146,7 @@ def reference_action_groups(references):
         if key not in groups:
             groups[key] = {"id": row_id("RG", *key), "rows": 0, "devices": set(),
                            "sources": set(), "definitions": 0, "ports": set(),
-                           "settings": set(), "action": action}
+                           "settings": set(), "templates": set(), "template_definitions": set(), "action": action}
         group = groups[key]
         group["rows"] += 1
         group["sources"].add(r["source"])
@@ -140,9 +156,12 @@ def reference_action_groups(references):
             if r["source_module"] == "ap-port-profiles":
                 for port in incoming[r.get("persona"), r.get("scope"), r["source"]]:
                     group["ports"].add((r.get("persona"), r.get("scope"), port))
+                for template, mapping in template_incoming[r.get("persona"), r.get("scope"), r["source"]]:
+                    group["templates"].add((r.get("persona"), r.get("scope"), template, mapping))
         elif r.get("source_view") in ("library", "saved"):
             group["definitions"] += 1
         if r["source_module"] == "ap-port-profiles":
+            group["template_definitions"].update(template_definitions[r["source"]])
             enabled = r.get("ap_port_enable")
             group["settings"].add(" / ".join((
                 "Enabled" if enabled is True else "Disabled" if enabled is False else "Enable not returned",
@@ -153,13 +172,15 @@ def reference_action_groups(references):
         category, source_module, path, target_module, kind, value, _ = key
         action = group["action"]
         if source_module == "ap-port-profiles" and target_module == "layer2-vlan" and path == ("switchport", "access-vlan"):
-            action = ("Check exact port-profile attachment, enable state and forwarding mode. "
+            action = ("Check direct Ethernet and interface-profile mappings, enable state and forwarding mode. "
                       "For bridged traffic verify the upstream switch VLAN; for tunneled traffic verify the gateway scope. "
                       "Missing attachment evidence is not proof that the profile is unused.")
         output.append([group["id"], category, source_module, path_label(path), target_module, kind, value,
                        group["rows"], len(group["devices"]), group["definitions"],
                        "; ".join(sorted(group["sources"])), "; ".join(sorted(group["settings"])),
-                       len(group["ports"]) if source_module == "ap-port-profiles" else "", action])
+                       len(group["ports"]) if source_module == "ap-port-profiles" else "", action,
+                       len(group["templates"]) if source_module == "ap-port-profiles" else "",
+                       len(group["template_definitions"]) if source_module == "ap-port-profiles" else ""])
     return output, membership
 
 
@@ -314,8 +335,8 @@ def detailed_sections(workspace, bundle):
          ["Group ID","Module","Profile","Candidate","Assignment count","Reference count","Shared device observations","Unknown devices","Recommended review"], ld),
         ("Repeated ports", "Repeated port settings", "One row per port in an existing group. Preserve port identities and review hardware, dependencies and lab evidence.",
          ["Group ID","Function","Device","Scope ID","Port","Matching Library profiles","Unsupported fields","Evidence","Recommended review","Blockers"], ports),
-        ("Reference actions", "Grouped reference investigations", "Grouped by exact source field, target identity and evidence category. Counts are observations, not broken configurations. Device contexts and observed Ethernet-port references are distinct; a zero port count does not prove non-use. Join the investigation ID to the full reference evidence table.",
-         ["Investigation ID","Review category","Source module","Field path","Target module","Identity kind","Target","Observations","Device contexts","Definition observations","Source profiles","AP profile settings","Observed port references","Recommended action"], reference_actions),
+        ("Reference actions", "Grouped reference investigations", "Grouped by exact source field, target identity and evidence category. Counts are observations, not broken configurations. Device contexts, explicit Ethernet-port references and interface-profile template mappings are distinct. A template mapping does not prove a physical port binding, and a zero count does not prove non-use. Join the investigation ID to the full reference evidence table.",
+         ["Investigation ID","Review category","Source module","Field path","Target module","Identity kind","Target","Observations","Device contexts","Definition observations","Source profiles","AP profile settings","Observed port references","Recommended action","Effective template mappings","Template definition mappings"], reference_actions),
         ("Reference gaps", "Reference evidence requiring investigation", "One row per graph observation, not a unique defect. Count-confirmed absence is limited to the captured view. Conditional NAC is not an authorization outcome. " + reference_counts(refs),
          reference_headers, refs),
         ("Reference context", "References with positive contextual evidence", "Separate review of positive target evidence, documented field applicability, literal allowed ranges and qualified API representation differences. Allowed ranges do not require a VLAN definition for every member. Related-scope evidence does not establish effective binding or forwarding. Original graph status and removal safeguards are unchanged. " + reference_counts(contexts),

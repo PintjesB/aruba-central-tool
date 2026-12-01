@@ -230,11 +230,19 @@ class ReferenceReviewTests(unittest.TestCase):
                  "source_scope_kind": "library", "source_view": "library"},
                 {**row, "target": "21"}, port, {**port, "source": "2", "scope": "999"},
                 {**port, "source": "3", "status": "conflicting_observation"}]
+        template = {**port, "source_module": "interface-profiles", "source": "tpl",
+                    "path": ["ap", "ap-downlink-port-map", 0, "port-profile"]}
+        rows.extend([template, {**template, "scope": "999"},
+                     {**template, "persona": "Library", "scope": "Library",
+                      "source_view": "library", "source_scope_kind": "library",
+                      "status": "definition_observed"},
+                     {**template, "status": "conflicting_observation"}])
         before = json.dumps(rows, sort_keys=True)
         groups, members = reference_action_groups(rows)
         first = next(g for g in groups if g[6] == "20")
         self.assertEqual(first[7:10], [3, 2, 1])
         self.assertEqual(first[12], 1)
+        self.assertEqual(first[14:16], [1, 1])
         self.assertEqual(first[11], "Disabled / ACCESS / BRIDGE")
         self.assertEqual(members[0], members[1])
         self.assertEqual(members[0], members[2])
