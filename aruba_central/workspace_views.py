@@ -523,7 +523,7 @@ def advisor_view(workspace, query):
             f'<input type="checkbox" class="choose" aria-label="Select {e(profile)}" data-plan="{e(json.dumps(plan, ensure_ascii=False))}"{" disabled" if not selectable else ""}>',
             summary, f'<strong title="{e(SHORT_REASON[action])}">{e(short[action])}</strong>'
             + ('<span class="row-context">' + e(readiness_text) + '</span>' if readiness != "selectable" else ''),
-            f'<strong>{len(sources)}</strong> <span title="{e(names or "Library definition")}">{e("sources" if sources else "local sources")}</span>', placement, device_summary,
+            f'<strong title="{e(names or "Library definition")}">{len(sources)}</strong>', placement, device_summary,
             review_control,
             attrs=f' data-readiness="{readiness}" data-source-count="{len(sources)}" data-action="{e(action)}" data-module="{e(f["module"])}" data-persona="{e(f["persona"])}" data-search="{e(profile+" "+str([s["name"] for s in sources]))}"'))
     # Shortcuts are views of the existing filter, not independent state.
@@ -551,9 +551,9 @@ def advisor_view(workspace, query):
               '</div></dialog>')
     return page("Consolidation advisor", intro("Consolidation", "Find duplicate configurations and review differences.", picker)
                 + '<section><div id="snapshot-label" hidden data-snapshot="' + e(name) + '" data-binding="' + e(binding) + '" data-export-endpoint="' + e(root+"advisor-plan") + '"></div>'
-                + '<div class="advisor-head"><h2>Recommendations</h2><span class="muted">Read-only review</span></div>'
+                + '<div class="advisor-head"><h2>Recommendations</h2></div>'
                 + filters + '<div class="table-toolbar"><span id="visible-count" class="muted" aria-live="polite"></span>'
-                '<div class="advisor-list-actions"><button id="select-visible" type="button" title="Select preview-eligible recommendations across all filtered pages">Select eligible</button>'
+                '<div class="advisor-list-actions"><button id="select-visible" type="button" hidden title="Select preview-eligible recommendations across all filtered pages">Select eligible</button>'
                 '<button id="advisor-export-csv" type="button" title="Export all recommendations matching the current filters, including other pages">Export CSV</button></div>'
                 '<div><button id="advisor-prev" type="button">Previous</button> <span id="advisor-page" class="muted"></span> '
                 '<button id="advisor-next" type="button">Next</button></div></div>'
@@ -586,7 +586,7 @@ ADVISOR_CSS = """
 
 #advisor-table td:nth-child(2){min-width:125px}#advisor-table td:nth-child(5){max-width:225px;min-width:120px}
 #advisor-table td:nth-child(5) select{width:100%;font-size:12px}
-#advisor-table th:first-child{font-size:0;width:38px}.selection-bar{position:sticky;bottom:12px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 5px 24px #0002;border-radius:10px}
+#advisor-table th:first-child{font-size:0;width:38px}#advisor-table[data-no-eligible] :is(th,td):first-child{display:none}.selection-bar{position:sticky;bottom:12px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 5px 24px #0002;border-radius:10px}
 .selection-bar small{display:block}.selection-actions{display:flex;gap:8px;flex-wrap:wrap}.plan-content{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px}.plan-item{padding:14px 0;border-bottom:1px solid var(--line)}.plan-item h3{margin:0 0 5px}.preview-metrics,.preview-transition{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0}.preview-metrics>div,.preview-transition>div,.preview-decision{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0;overflow-wrap:anywhere}.preview-metrics strong{font-size:24px}.preview-metrics small,.preview-transition small{display:block;color:var(--muted)}.preview-decision{background:var(--bg)}.preview-transition ul{padding-left:18px;margin-bottom:0}.plan-item p{margin:4px 0}.tabs button[aria-pressed=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:700}
 """
 from .inheritance_review import ATOMIC as _ATOMIC_MODULES
@@ -615,6 +615,9 @@ function filter(reset=true){
  $('advisor-page').textContent=(page+1)+' / '+pages;$('advisor-prev').disabled=page===0;$('advisor-next').disabled=page+1>=pages;
  $('advisor-empty').hidden=filtered.length>0;
  $('advisor-export-csv').disabled=!filtered.length;
+ const eligible=filtered.filter(r=>!r.querySelector('.choose').disabled).length;
+ $('select-visible').hidden=eligible===0;
+ $('advisor-table').toggleAttribute('data-no-eligible',eligible===0);
  $('advisor-prev').parentElement.hidden=pages<=1;
  const active=['module','persona','readiness','advisor-sort'].filter(k=>$(k).value).length;
  $('advisor-filter-count').textContent=String(active);
