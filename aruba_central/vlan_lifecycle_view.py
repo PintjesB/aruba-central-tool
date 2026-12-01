@@ -52,6 +52,7 @@ def vlan_lifecycle_view(workspace,query):
             target=vlan_target_review(result,identity,expected_name)
             body = intro("VLAN identity review",f"VLAN {identity}: {expected_name}",picker)
             body += f'<p><a class="button" href="{url(root,"scopes",snapshot=name,mode="vlan-lifecycle",persona=persona,identity=identity,cohort=cohort)}">Back to VLAN lifecycle</a></p>'
+            body += f'<p class="note">Uncertain membership: {result["uncertain_membership"]} devices excluded from the selected cohort.</p>' if result["uncertain_membership"] else ''
             body+='<section><h2>Proposed VLAN identity review</h2><p>Target name: '+e(expected_name)+'. Count-confirmed absence is captured evidence only; it does not authorize provisioning. Existing references and routing protections remain relevant.</p>'
             body+=metrics([(pretty(k),v,"Known cohort devices") for k,v in sorted(target["counts"].items())]+[("Library",pretty(target["library_state"]),"Separate definition evidence")])
             body+=table(("Device","Captured VLAN name","Review state"),[tr(e(names.get(row["scope"],row["scope"])),e(row["name"] if row["name"] is not None else "Unavailable"),e(pretty(row["state"]))) for row in target["rows"]],search=True)+'</section>'
