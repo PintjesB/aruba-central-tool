@@ -36,3 +36,29 @@ class RoleVlanNameTests(unittest.TestCase):
         review=qualify_reference_edges(bundle,[dict(base)],effective)[0]["role_vlan_name_review"]
         self.assertEqual(review["status"],"no_observed_candidate")
         self.assertFalse(review["observations"])
+
+
+    def test_exact_ap_source_mode_qualification(self):
+        from aruba_central.dependency_evidence import reference_review
+        bundle = {"results": {"CAMPUS_AP": {"scopes": [{"id": "ap", "kind": "device", "metadata": {}}],
+                    "modules": {}}},
+                  "library": {"modules": {}}}
+        profile = {"switchport": {"interface-mode": "TRUNK", "access-vlan": 20}}
+        effective = {"CAMPUS_AP": {"ap-port-profiles": {"ap": {
+            "status": "list_parsed", "profiles": {"p": profile}}}}}
+        row = {"persona": "CAMPUS_AP", "scope": "ap", "source_scope_kind": "device",
+               "source_module": "ap-port-profiles", "source": "p", "source_view": "effective",
+               "target_module": "layer2-vlan", "target": "20", "path": ["switchport", "access-vlan"],
+               "status": "unresolved", "target_evidence": "target_view_unqualified"}
+        result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
+        self.assertEqual(result["ap_port_interface_mode"], "TRUNK")
+        self.assertTrue(reference_review(result)[1])
+        self.assertEqual(result["status"], "unresolved")
+        for changed in ({**row, "target": "21"}, {**row, "source": "other"}):
+            result = qualify_reference_edges(bundle, [dict(changed)], effective)[0]
+            self.assertNotIn("ap_port_interface_mode", result)
+            self.assertFalse(reference_review(result)[1])
+        profile["switchport"].pop("interface-mode")
+        result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
+        self.assertNotIn("ap_port_interface_mode", result)
+        self.assertFalse(reference_review(result)[1])

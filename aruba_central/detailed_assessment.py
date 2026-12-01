@@ -174,7 +174,7 @@ def detailed_sections(workspace, bundle):
                 conflicts.append(f"{key}: {r[key]}")
         row = [category, r["persona"], r.get("device", ""), r["scope"], r.get("source_view", ""),
                r["source_module"], r["source"], path_label(r.get("path", [])), r["target_module"], target,
-               r["status"], r.get("target_evidence", ""), r.get("reference_semantics", ""),
+               r["status"], r.get("target_evidence", ""), r.get("reference_semantics", "") + ((" / interface-mode: " + r["ap_port_interface_mode"]) if r.get("ap_port_interface_mode") in ("ACCESS", "TRUNK") else ""),
                r.get("target_individual_status", "not_requested"), "; ".join(sorted(set(alternatives))),
                "; ".join(conflicts), name_review.get("status", ""), action]
         (contexts if context_only else refs).append(row)
