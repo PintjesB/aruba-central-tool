@@ -39,7 +39,10 @@ class DetailedAssessmentTests(unittest.TestCase):
             self.assertNotIn("SECRET-A",html)
             self.assertNotIn("SECRET-B",html)
             self.assertNotIn("Switch A",(out/"customer-assessment.html").read_text(encoding="utf-8"))
-            with ZipFile(out/"engineering-assessment.xlsx") as z:
+            workbooks = sorted(out.glob("engineering-assessment*.xlsx"))
+            self.assertEqual(len(workbooks), report["detailed_workbooks_written"])
+            self.assertTrue(workbooks)
+            with ZipFile(workbooks[0]) as z:
                 self.assertIsNone(z.testzip())
                 for name in z.namelist():
                     ET.fromstring(z.read(name))
@@ -116,3 +119,23 @@ class ReferenceReviewTests(unittest.TestCase):
             ({}, "Target identity unqualified"),
         ):
             self.assertEqual(reference_review({**row, **extra})[:2], (expected, False))
+
+
+    def test_exact_server_count_projection_is_not_a_configuration_discrepancy(self):
+        row = {"status": "conflicting_observation", "source_module": "server-groups",
+               "target_module": "auth-servers", "target": "radius",
+               "target_evidence": "identity_observed",
+               "source_body_conflict": True,
+               "source_conflict_kind": "server_count_consistent_omission"}
+        self.assertEqual(reference_review(row)[:2], ("Consistent API count omission", True))
+        reverse = {**row, "source_module": "wlan-ssids", "target_module": "server-groups",
+                   "source_body_conflict": False, "source_conflict_kind": None,
+                   "target_body_conflict": True, "target_conflict_kind": "server_count_consistent_omission"}
+        self.assertEqual(reference_review(reverse)[:2], ("Consistent API count omission", True))
+        for changes in ({"source_conflict_kind": "server_count_mismatch"},
+                        {"source_conflict_kind": "server_count_list_unavailable"},
+                        {"target_body_conflict": True},
+                        {"target_evidence": "target_collection_incomplete"},
+                        {"source_collection_ambiguous": True},
+                        {"source_module": "roles"}):
+            self.assertEqual(reference_review({**row, **changes})[:2], ("Conflicting evidence", False))
