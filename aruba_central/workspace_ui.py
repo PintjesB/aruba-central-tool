@@ -261,7 +261,7 @@ def metrics(items):
         if isinstance(value, str):
             numeric = bool(re.fullmatch(r"[0-9][0-9., /%+-]*", value))
         value_class = "metric-value" if numeric else "metric-value metric-status"
-        content = f'<span>{e(label)}</span><strong class="{value_class}">{e(value)}</strong><small>{e(note)}</small>'
+        content = f'<span>{e(label)}</span><strong class="{value_class}">{e(value)}</strong>' + (f'<small>{e(note)}</small>' if note else "")
         if len(item) == 4:
             cards.append(f'<a class="metric-card metric-link" href="{e(item[3])}">' + content + icon("arrow") + '</a>')
         else:
@@ -528,6 +528,7 @@ h3 { font-size: 14px; font-weight: 680; margin: 0 0 8px; }
 h4 { font-size: 13px; margin: 0 0 6px; }
 p { margin: 0 0 12px; }
 .muted,small { color: var(--muted); } small { font-size: 12px; }
+.row-context { display:block; font-size:12px; color:var(--text); line-height:1.35; }
 .muted { font-size: 13px; } .page-intro p { margin: 0; font-size: 14px; max-width: 760px; }
 .app-shell section { background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: none; padding: 16px; margin: 0 0 14px; min-width: 0; }

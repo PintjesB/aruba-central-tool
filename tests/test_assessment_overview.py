@@ -44,7 +44,7 @@ class AssessmentOverviewTests(unittest.TestCase):
             (Path(directory) / name).write_text(json.dumps(fixture()))
             html = Workspace(directory).assessment({"snapshot": name})
             self.assertIn('class="compact-review-table"', html)
-            for label in ("Configuration count", "Device/function impact", "Conditional reduction:",
+            for label in ("Copies / records", "Recipients", "Conditional reduction",
                           "Preview blocked", "Review finding", "Set status", "How to interpret the counts"):
                 self.assertIn(label, html)
 
@@ -70,7 +70,7 @@ class AssessmentOverviewTests(unittest.TestCase):
             html = workspace.assessment({"snapshot":name})
             self.assertTrue(rows)
             for row in rows:
-                self.assertIn("<strong>"+escape(row["profile"])+"</strong><small>",html)
+                self.assertIn("<strong>"+escape(row["profile"])+"</strong> · ",html)
             self.assertIn('<details class="assessment-diagnostics" id="assessment-evidence">',html)
             self.assertIn('<details class="assessment-tools">',html)
             self.assertLess(html.index("Prioritized optimization worklist"),html.index("Optimization opportunities"))

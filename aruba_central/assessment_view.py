@@ -151,9 +151,9 @@ def assessment_view(workspace, query):
     records = [(row, key, read_disposition(workspace.directory, key)) for row, key in records]
     overview = review_overview(records)
     records = prioritized_reviews(records)
-    body += metrics([("Open findings", overview["states"].get("open", 0), "Review groups"),
-                     ("Investigate", overview["states"].get("investigate", 0), "Marked for investigation"),
-                     ("Observed devices", report["device_function_pairs"], "Device/function pairs")])
+    body += metrics([("Open findings", overview["states"].get("open", 0), ""),
+                     ("Investigate", overview["states"].get("investigate", 0), ""),
+                     ("Observed device/function pairs", report["device_function_pairs"], "")])
     def review_row(row, key, disposition):
         reduction = reduction_scenario(row)
         reduction_label = (str(reduction["count"]) + " " + reduction["unit"] if reduction["count"] is not None else "Not estimated")
@@ -170,9 +170,10 @@ def assessment_view(workspace, query):
                 + f'<label>Review note<input name="note" maxlength="500" value="{e(disposition["note"])}"></label>'
                 + '<button type="submit">Save review status</button></form>'
                 '<p class="note">Local review record only. It is not approval or change authorization. A changed snapshot requires review again.</p>')
-        finding_label = f'<strong>{e(row["profile"])}</strong><small>{e(categories[row["category"]])} · {e(module_label(row["module"]))}</small><small>{e(persona_label(row["persona"]))}</small>'
-        workload = f'<strong>{row["instances"]}</strong> {e(row["unit"])}<small>Conditional reduction: {reduction_cell}</small>'
-        impact = f'<strong>{row["known"]}</strong> observed<small>' + (f'{row["unknown"]} unknown' if row["unknown"] is not None else "Unknown impact not assessed") + '</small>'
+        finding_label = f'<strong>{e(row["profile"])}</strong> · {e(categories[row["category"]])}'
+        context = e(module_label(row["module"])) + " / " + e(persona_label(row["persona"]))
+        workload = f'<strong>{row["instances"]}</strong> {e(row["unit"])}'
+        impact = f'<strong>{row["known"]}</strong> observed' + (f' / {row["unknown"]} unknown' if row["unknown"] else " / unknown not assessed" if row["unknown"] is None else "")
         next_step = e(row["next_step"])
         finding = findings_by_id.get(row["params"].get("group"),{})
         if row["next_step"] == "Evidence blocks preview":
@@ -202,7 +203,7 @@ def assessment_view(workspace, query):
             review += f'<small class="review-note-preview">{e(disposition["note"])}</small>'
         actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a><div>' + inspect("Review disposition", form, "Set status") + '</div>'
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
-                  finding_label, workload, impact, next_step, review, actions)
+                  finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
     body += '<section id="optimization-worklist"><h2>Prioritized optimization worklist</h2>'
     body += '<p class="muted">Open and investigation findings first, then larger observed impact.</p>'
     body += '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
@@ -213,7 +214,7 @@ def assessment_view(workspace, query):
     review_rows = [review_row(row, key, disposition) for row, key, disposition in records if not category or row["category"] == category]
     visible_count = sum(row is not None for row in review_rows)
     body += f'<p class="filter-hint"><strong>{visible_count}</strong> findings in this worklist · {overview["total"]} total review groups.</p>'
-    body += '<div id="bulk-review-table">' + table(("", "Finding", "Configuration count", "Device/function impact", "Next step", "Review status", "Actions"),
+    body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
                   [row for row in review_rows if row is not None], search=True, style="compact-review-table") + '</div>'
     body += ('<div class="table-toolbar"><button type="button" id="bulk-select-page">Select visible page</button>'
              '<button type="button" id="bulk-clear">Clear selection</button><span id="bulk-selection" aria-live="polite">0 selected</span></div>'
