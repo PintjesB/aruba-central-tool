@@ -81,13 +81,15 @@ OVERVIEW_CSS = """
   #optimization-worklist .compact-review-table { display:block; min-width:0; width:100%; }
   #optimization-worklist .compact-review-table thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
   #optimization-worklist .compact-review-table tbody { display:grid; gap:12px; }
-  #optimization-worklist .compact-review-table tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
+  #optimization-worklist .compact-review-table tbody tr { display:grid; grid-template-columns:24px repeat(2,minmax(0,1fr)); gap:8px 12px; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
   #optimization-worklist .compact-review-table tbody tr[hidden] { display:none!important; }
   #optimization-worklist .compact-review-table tbody td { display:block; padding:0; border:0; min-width:0; width:auto; white-space:normal; overflow-wrap:anywhere; background:transparent; }
   #optimization-worklist .compact-review-table td:first-child { grid-column:1; grid-row:1; width:auto; }
-  #optimization-worklist .compact-review-table td:nth-child(2) { grid-column:1/-1; grid-row:2; font-size:15px; }
-  #optimization-worklist .compact-review-table td:nth-child(3) { grid-column:1/-1; }
-  #optimization-worklist .compact-review-table td:nth-child(7) { grid-column:1/-1; }
+  #optimization-worklist .compact-review-table td:nth-child(2) { grid-column:2/-1; grid-row:1; font-size:15px; }
+  #optimization-worklist .compact-review-table td:nth-child(3) { grid-column:2/-1; }
+  #optimization-worklist .compact-review-table td:nth-child(4), #optimization-worklist .compact-review-table td:nth-child(6), #optimization-worklist .compact-review-table td:nth-child(8) { grid-column:2; }
+  #optimization-worklist .compact-review-table td:nth-child(5), #optimization-worklist .compact-review-table td:last-child { grid-column:3; }
+  #optimization-worklist .compact-review-table td:nth-child(7) { grid-column:2/-1; }
   #optimization-worklist .compact-review-table td:nth-child(n+4):nth-child(-n+8)::before { display:block; color:var(--muted); font-size:11px; font-weight:600; margin-bottom:2px; }
   #optimization-worklist .compact-review-table td:nth-child(4)::before { content:"Copies / records"; }
   #optimization-worklist .compact-review-table td:nth-child(5)::before { content:"Conditional reduction"; }
