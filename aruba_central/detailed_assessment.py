@@ -5,7 +5,8 @@ identities and scopes remain private customer information. Literal comparisons
 are not intended configuration, behavioral equivalence or deployment approval.
 """
 import json
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_interface
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from .workspace_ui import e
@@ -13,7 +14,7 @@ from .customer_assessment import REPORT_CSS, PRINT_CSS
 from .central_tool import field_differences, canonical, classify_vlan_difference
 from .private_xlsx import workbook
 from .dependency_evidence import reference_review
-from .variant_review_evidence import expanded_differences, variant_pairs, consistent_count_omission
+from .variant_review_evidence import expanded_differences, variant_pairs, consistent_count_omission, zero_count_only_omission
 
 # Only explicitly reviewed scalar fields are eligible for literal value output.
 # Everything else retains its path, type and comparison state.
@@ -55,10 +56,20 @@ def alias_address_value(module, path, value):
         return False
     family = {("ipv4-address-type-value", "ipv4-addresses"): 4,
               ("ipv6-address-type-value", "ipv6-addresses"): 6}.get(tuple(path[1:3]))
-    if family is None or "%" in value:
+    if family is None or len(value) > 160:
+        return False
+    # Interface addresses can include a prefix and IPv6 zone. Preserve the
+    # original returned text, not the normalized host/network address.
+    candidate = value.strip()
+    address, separator, prefix = candidate.partition("/")
+    if separator and not re.fullmatch(r"[0-9]{1,3}", prefix):
+        return False
+    host, zone_separator, zone = address.partition("%")
+    if zone_separator and (family != 6 or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,32}", zone)):
         return False
     try:
-        return ip_address(value).version == family
+        parsed = ip_interface(host + separator + prefix) if separator else ip_address(host)
+        return parsed.version == family
     except ValueError:
         return False
 
@@ -140,6 +151,11 @@ def variant_conflict_rows(group_id, group):
             yield [*base, "Consistent API count omission", "/servers-count",
                    literal(left["servers-count"]), "Omitted by API; unknown",
                    "Count matches the returned server list; remaining bodies match exactly"]
+            continue
+        if zero_count_only_omission(module, observation):
+            yield [*base, "Zero count; membership unverified", "/servers-count",
+                   "0", "Omitted by API; unknown",
+                   "Only the count differs; neither response returned a server list. Verify intended RADIUS membership; no confirmed empty group or differing configuration."]
             continue
         for _, row in variant_evidence_rows(module, left, right):
             path, _, collection, individual, explanation = row
@@ -279,6 +295,8 @@ def detailed_sections(workspace, bundle):
                 if key == "individual_conflicts":
                     if consistent_count_omission(group["module"], device):
                         label = "Consistent count omission; raw conflict retained"
+                    elif zero_count_only_omission(group["module"], device):
+                        label = "Zero count; membership unverified; raw conflict retained"
                 vm.append([gid, "", device.get("persona", group["persona"]), "device", device["scope"],
                            device["name"], label])
         for kind, members in group.get("membership_distribution", {}).items():
@@ -399,7 +417,7 @@ def detailed_sections(workspace, bundle):
          ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation","Interpretation"], vd),
         ("Variant field evidence", "Omitted or null variant fields", "These are evidence gaps, not confirmed configuration discrepancies. Documented VLAN defaults are candidates only; IGMP and MLD require independent state evidence. Nested object fields are shown when safe. No missing value is substituted.",
          ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation","Interpretation"], ve),
-        ("Variant conflicts", "Collection versus keyed response evidence", "Exact per-device discrepancies. A consistent servers-count omission is a qualified API representation difference, not a confirmed configuration discrepancy. Raw conflict exclusions and safety safeguards remain unchanged.",
+        ("Variant conflicts", "Collection versus keyed response evidence", "Exact per-device discrepancies. A consistent servers-count omission is a qualified API representation difference. A zero count without a server list is incomplete membership evidence, not confirmed emptiness or a configuration discrepancy. Raw conflict exclusions and safety safeguards remain unchanged.",
          ["Group ID","Function","Scope ID","Device","Evidence classification","Field path","Collection response","Keyed response","Interpretation"], vc),
         ("Consolidation", "Local profile consolidation", "Three existing optimization categories, one row per review proposal. Preview eligibility is not change approval.",
          ["Proposal ID","Opportunity","Function","Module","Profile","Local copies","Preview evidence","Blockers","Next steps"], cg),
@@ -458,8 +476,9 @@ def variant_cards(sections):
     def conflict_counts(g):
         rows = by_conflict[g[0]]
         projected = {(r[1], r[2]) for r in rows if r[4] == "Consistent API count omission"}
-        other = {(r[1], r[2]) for r in rows if r[4] != "Consistent API count omission"}
-        return len(projected - other), max(0, g[9] - len(projected - other))
+        zero = {(r[1], r[2]) for r in rows if r[4] == "Zero count; membership unverified"}
+        other = {(r[1], r[2]) for r in rows if r[4] not in ("Consistent API count omission", "Zero count; membership unverified")}
+        return len(projected - other - zero), max(0, g[9] - len((projected | zero) - other)), len(zero - other - projected)
 
     for row in members:
         if row[3] == "device":
@@ -480,12 +499,12 @@ def variant_cards(sections):
     def render_card(g, collapsed=False):
         gid,module,identity,persona,status,number,present,absent,unknown,conflicts,recommendation = g
         explicit, omitted = by_diff[gid], by_omission[gid]
-        projection_count, unresolved_count = conflict_counts(g)
+        projection_count, unresolved_count, zero_count = conflict_counts(g)
         heading = '<div class="variant-heading"><div><small>'+e(module)+' / '+e(persona)+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(str(number)+' comparable bodies' if number else 'No comparable bodies')+'</span></div>'
-        totals = '<p><strong>'+e(len(explicit))+'</strong> returned field differences · '+e(len(omitted))+' omitted/null fields · '+e(unresolved_count)+' unresolved conflicts · '+e(projection_count)+' consistent count omissions</p>'
+        totals = '<p><strong>'+e(len(explicit))+'</strong> returned field differences · '+e(len(omitted))+' omitted/null fields · '+e(unresolved_count)+' unresolved conflicts · '+e(projection_count)+' consistent count omissions · '+e(zero_count)+' zero-count membership gaps</p>'
         body = '<div class="variant-card">'
         if collapsed:
-            body += '<details class="variant-evidence-only"><summary>'+e(module)+' / '+e(identity)+' ('+e(persona)+') · '+e(len(omitted))+' omitted/null fields · '+e(projection_count)+' count omissions</summary>'
+            body += '<details class="variant-evidence-only"><summary>'+e(module)+' / '+e(identity)+' ('+e(persona)+') · '+e(len(omitted))+' omitted/null fields · '+e(projection_count)+' count omissions · '+e(zero_count)+' zero-count membership gaps</summary>'
         body += heading + totals
         body += '<p class="report-muted">'+e(gid)+' · '+e(status.replace("_"," "))+' · '+e(present)+' observed device pairs · '+e(absent)+' absent · '+e(unknown)+' unknown</p>'
         body += '<div class="variant-grid"><div><h4>Device observations</h4>'
@@ -500,6 +519,8 @@ def variant_cards(sections):
             body += field_rows(explicit) if explicit else '<p>No differing non-null returned values in the compared pairs. This does not establish behavioral equality.</p>'
         if by_conflict[gid]:
             body += '<h4>Collection versus keyed responses</h4>'
+            if zero_count:
+                body += '<p class="report-muted">Zero reported count without a server list is incomplete membership evidence, not a confirmed configuration difference. Raw conflict exclusions remain in effect.</p>'
             if projection_count:
                 body += '<p class="report-muted">Consistent count omissions are API representation differences. Raw conflict exclusions remain in effect.</p>'
             for row in by_conflict[gid][:8]:
@@ -521,7 +542,7 @@ def variant_cards(sections):
     if len(review)>30:
         body += '<p class="report-notice">Additional '+str(len(review)-30)+' groups with returned differences or conflicts in Excel.</p>'
     if uncertain:
-        body += '<details class="variant-evidence-only"><summary>Evidence-only variant groups ('+str(len(uncertain))+')</summary><p class="report-muted">Expand to inspect omitted fields, default candidates and consistent API count omissions. No comparable pair does not establish equality.</p>'
+        body += '<details class="variant-evidence-only"><summary>Evidence-only variant groups ('+str(len(uncertain))+')</summary><p class="report-muted">Expand to inspect omitted fields, default candidates and count-only API evidence. No comparable pair does not establish equality.</p>'
         for g in uncertain[:30]:
             body += render_card(g, collapsed=True)
         if len(uncertain)>30:
