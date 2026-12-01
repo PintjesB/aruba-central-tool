@@ -135,6 +135,8 @@ def workbook(sheets, *, customer=False):
                             SubElement(bar,"cfvo",type="num",val="0")
                             SubElement(bar,"cfvo",type="max")
                             SubElement(bar,"color",rgb=color)
+                elif name not in ("Overview","Qualification basis"):
+                    SubElement(ws,"autoFilter",ref="A1:"+column(len(headers))+str(number))
             else:
                 SubElement(ws,"autoFilter",ref="A1:"+column(len(headers))+str(number))
             z.writestr("xl/"+path,xml(ws))
@@ -148,7 +150,18 @@ def workbook(sheets, *, customer=False):
 def customer_widths(name,columns):
     sizes={"Overview":[43,23,68],"Optimization":[36,20,68],
            "Evidence gaps":[45,17,20,68],"Qualification basis":[24,100],
-           "Module qualification":[36,15,20,20,18,19,15,20,20]}
+           "Module qualification":[36,15,20,20,18,19,15,20,20],
+           "Policy variants":[24,23,32,22,32,12,16,16,14,14,64],
+           "Variant members":[24,12,22,18,22,32,36],
+           "Variant differences":[24,13,13,48,25,42,42],
+           "Consolidation":[27,30,22,25,32,15,25,70,70],
+           "Source context":[27,22,18,22,32,28,30],
+           "Library duplicates":[24,25,32,28,18,18,18,18,70],
+           "Repeated ports":[24,22,32,22,20,42,36,28,64,70],
+           "Reference gaps":[22,30,22,16,25,32,48,25,36,28,32,24,64],
+           "Assignment gaps":[22,25,32,22,32,22,32,30,64],
+           "Name collisions":[24,25,32,22,22,32,16,28,32,64],
+           "Policy rules":[22,25,32,22,32,30,12,15,15,64]}
     return sizes.get(name,[24]*columns)[:columns]
 
 
