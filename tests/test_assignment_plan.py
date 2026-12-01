@@ -54,10 +54,16 @@ class AssignmentPlanTests(unittest.TestCase):
             (Path(directory) / name).write_text(json.dumps(self.fixture()))
             workspace = Workspace(directory)
             self.assertIn("Plan bulk assignments", workspace.assignments({"snapshot": name}))
-            html = workspace.assignments({"snapshot": name, "mode": "plan", "persona": "ACCESS_SWITCH",
-                "module": "layer2-vlan", "identity": "30", "scope_ids": "6,7,3"})
-            self.assertIn('data-assignment-target="6"', html)
-            self.assertIn("Additional observed recipients", html)
+            selection = {"snapshot": name, "mode": "plan", "persona": "ACCESS_SWITCH",
+                "module": "layer2-vlan", "identity": "30", "scope_ids": "6,7,3"}
+            editor = workspace.assignments({**selection, "edit": "1"})
+            self.assertIn('data-assignment-target="6"', editor)
+            self.assertNotIn("data-placement-results data-no-section-index", editor)
+            html = workspace.assignments(selection)
+            self.assertNotIn('data-assignment-target="6"', html)
+            self.assertIn("additional recipients", html)
+            self.assertIn("Change selection", html)
+            self.assertNotIn("Export filtered CSV</button>", html)
             self.assertLess(html.index("<h2>Recipient review</h2>"), html.index("<h2>Scope placement review</h2>"))
             self.assertIn("Unresolved destination membership", html)
             self.assertIn("No operations generated", html)
