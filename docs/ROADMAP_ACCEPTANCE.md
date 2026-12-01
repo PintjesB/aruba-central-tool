@@ -18,15 +18,15 @@ Do not add the three implementation-delivered items to the accepted count. They 
 
 | Gate | State | Next evidence | Linked original items |
 |---|---|---|---|
-| G01 Collection envelopes, keyed bodies and counts | needs_authoritative_evidence | Existing saved captures and bounded GETs show unqualified empty/partial responses. Qualify specific changed selectors or documented count contracts; no indiscriminate repeat. | R01, R04, R05, R07, R09, R24, R29, R30 |
+| G01 Collection envelopes, keyed bodies and counts | needs_authoritative_evidence | December 1: alternate roles/AAA GETs still empty without counts; 85 Library collections lack counts; two partial system-info reads. Require changed selectors or documented count contracts. | R01, R04, R05, R07, R09, R24, R29, R30 |
 | G02 Tenant and membership authority | needs_authoritative_evidence | Documented authenticated tenant identifier and membership/authority semantics; exact region/serial continuity is not enough. | R02, R05, R18 |
 | G03 Inheritance, defaults, references and applicability | needs_authoritative_evidence | Family-specific contract and behavior evidence; use lab where state changes are needed. Do not equate body equality with behavior. | R03, R04, R09, R10, R13, R17, R19, R22, R26, R27 |
 | G04 Refreshed vendor catalog | blocked_vendor | New complete public sanitized catalog; compare against pinned revision and qualify useful candidates. | R07, R08, R09 |
 | G05 VLAN IGMP/MLD | blocked_access_or_contract | IGMP stream HTTP 403; Foundation switches, no documented MLD field. Revisit only when entitlement or source changes. | R06 |
 | G06 Isolated execution, mutation and rollback | blocked_lab | Owner has no isolated lab. Further executable adapters require authoritative contracts and an isolated environment; no production writes. | R03, R10, R11, R12, R13, R14, R15, R16, R22, R23, R26, R27, R31 |
 | G07 Policy and NAC decision semantics | needs_authoritative_evidence | Authoritative policy attachment, predicate/side-effect and actual rule-selection/authorization evidence; output attributes are not proof. | R04, R16, R17, R20, R22, R25, R28, R29 |
-| G08 Client detail identity | needs_authoritative_evidence | Exact individual client detail contract and identity-qualified result; existing scoped list/event evidence does not substitute. | R07, R16, R20, R24, R29 |
-| G09 Operational adapter counts and identities | needs_authoritative_evidence | Specific LAG and deployment issue envelopes and identity/count evidence; independently qualify each adapter. | R07, R13, R24, R30 |
+| G08 Client detail identity | qualified_tested_contract | December 1: selected direct detail HTTP 200, exact MAC and device identity, eight of eight shared fields equal; do not repeat absent contract changes. | R07, R16, R20, R24, R29 |
+| G09 Operational adapter counts and identities | needs_authoritative_evidence | December 1: one LAG row and count=1, no total; saved and fresh deployment issue response lack device identity. Require authoritative count/identity semantics, not an identical repeat. | R07, R13, R24, R30 |
 | G10 Operator report usability | needs_operator | Review the existing customer printable report and Excel output; confirm useful, readable and correct or report concrete defects. | R21 |
 
 ## All open original milestones
@@ -61,14 +61,14 @@ Do not add the three implementation-delivered items to the accepted count. They 
 | R26 | Direct source Library migration | partial | Read-only direct-source readiness; VLAN lab adapter limited to supported cases | Implement and qualify direct source-scope Library and additional family-specific mutation/inverse operations in isolated lab. | G06, G03 |
 | R27 | Same-scope coexistence | external | Simulation and guarded recovery tests only | Actual local/shared coexistence and safe migration order in isolated lab. | G06, G03 |
 | R28 | NAC decision evidence | external | Literal rule candidates and observed outcome attributes remain separate | Authoritative Central decision evidence identifying actual matched rule. | G07 |
-| R29 | Client detail and individual evidence | partial | Scoped list and event qualified; keyed preflight five exact bodies matched | Separately qualify direct client detail identity, individual fresh observations and authoritative NAC event/rule. | G01, G07, G08 |
+| R29 | Client detail and individual evidence | partial | Scoped list/event and selected direct detail qualified; keyed preflight five exact bodies matched | Remaining individual fresh observations and authoritative NAC event/rule. | G01, G07, G08 |
 | R30 | Local count and operational gaps | partial | Known empty/count and operational response gaps tracked | Independent count/identity acceptance for local empty, LAG and deployment issue responses. | G01, G09 |
 | R31 | Lab deployment and rollback | external | VLAN simulations, journal inspection and independent read-only postcheck | Isolated live deployment and restoration evidence. | G06 |
 
 ## Closure order
 
 1. G10 is the immediate operator acceptance opportunity. The existing actual customer-snapshot report passed programmatic generation and reconciliation; only operator usability feedback remains for R21.
-2. For G01/G02/G03/G07/G08/G09, start with changed or previously unqualified authoritative contracts, not feature expansion or repeated unchanged probes. Use bounded read-only requests only when a specific gap can be resolved.
-3. G04/G05/G06 remain externally blocked. Do not run repetitive checks or implement broader executable operations against production to bypass these gates.
+2. For G01/G02/G03/G07/G09, start with changed or previously unqualified authoritative contracts, not feature expansion or repeated unchanged probes. Use bounded read-only requests only when a specific gap can be resolved.
+3. G08 is accepted for the tested direct-detail contract. G04/G05/G06 remain externally blocked. Do not run repetitive checks or implement broader executable operations against production to bypass these gates.
 
 Whenever an original item is accepted, update its original checkbox and the register together in one PR. Preserve other linked gates until their independent acceptance criteria are met. Never change the denominator to make progress appear larger.
