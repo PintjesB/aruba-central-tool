@@ -1,0 +1,111 @@
+"""Interaction acceptance for the action-first engineering screens."""
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import urlencode, parse_qs, urlsplit
+
+from aruba_central.config_app import Workspace
+from test_toolbox_visual_audit import synthetic_bundle
+from test_management_workbench_browser import served, sync_playwright
+from test_consolidation import fixture
+import test_switch_security_review
+
+
+@unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+class ActionFirstBrowserTests(unittest.TestCase):
+    def test_assessment_variants_and_wireless_drilldown(self):
+        bundle=synthetic_bundle()
+        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for sid,body in (("3",{"vlan":777,"name":"Evidence only","enable":True}),
+                         ("4",{"vlan":777,"name":"Evidence only"})):
+            record=next(row for row in records if row["scope"]==sid)
+            record["effective_view"]["profiles"]["777"]=body
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            snapshot=Path(directory)/name
+            snapshot.write_text(json.dumps(bundle))
+            original=snapshot.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                tab=browser.new_page(viewport={"width":1440,"height":900})
+                tab.set_default_timeout(5000)
+                errors=[]
+                tab.on("pageerror",lambda exc:errors.append(str(exc)))
+                try:
+                    def go(route,**params):
+                        response=tab.goto(address+route+"?"+urlencode({"snapshot":name,**params}))
+                        self.assertEqual(response.status,200)
+                    go("assessment")
+                    evidence=tab.locator("#assessment-evidence")
+                    self.assertFalse(evidence.evaluate("(el)=>el.open"))
+                    self.assertTrue(tab.locator("#optimization-worklist").is_visible())
+                    evidence.locator(":scope > summary").click()
+                    self.assertTrue(evidence.get_by_role("heading",name="Evidence to resolve").is_visible())
+                    evidence.locator(":scope > summary").click()
+                    finding=tab.locator("#bulk-review-table").get_by_role("link",name="Review finding").first
+                    self.assertTrue(finding.is_visible())
+                    self.assertEqual(parse_qs(urlsplit(finding.get_attribute("href")).query)["snapshot"],[name])
+                    go("advanced",workflow="variants")
+                    gaps=tab.locator("details.variant-omissions")
+                    self.assertFalse(gaps.evaluate("(el)=>el.open"))
+                    gaps.locator(":scope > summary").click()
+                    row=gaps.locator("tbody tr").filter(has_text="777")
+                    self.assertEqual(row.count(),1)
+                    self.assertTrue(row.is_visible())
+                    row.get_by_role("button",name="Compare variants").click()
+                    inspector=tab.locator("#workspace-inspector-body")
+                    inspector.get_by_text("Variant 1",exact=False).first.wait_for(state="visible")
+                    self.assertIn("Evidence only",inspector.inner_text())
+                    go("scopes",mode="wireless",persona="CAMPUS_AP",fleet_identity="Office")
+                    groups=tab.locator("details.fleet-variant")
+                    self.assertEqual(groups.count(),2)
+                    groups.first.locator(":scope > summary").click()
+                    self.assertTrue(groups.first.get_by_text("Captured effective settings",exact=True).is_visible())
+                    devices=tab.locator("details.fleet-device-evidence")
+                    self.assertFalse(devices.evaluate("(el)=>el.open"))
+                    devices.locator(":scope > summary").click()
+                    link=devices.get_by_role("link",name="Review AP evidence").first
+                    self.assertTrue(link.is_visible())
+                    target=parse_qs(urlsplit(link.get_attribute("href")).query)
+                    self.assertEqual(target["snapshot"],[name])
+                    self.assertEqual(target["identity"],["Office"])
+                    self.assertEqual(target["persona"],["CAMPUS_AP"])
+                    for width in (390,1440):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    link.click()
+                    self.assertIn("Wireless access review",tab.locator("main h1").inner_text())
+                    self.assertTrue(tab.locator("#wireless-detail").is_visible())
+                    self.assertEqual(errors,[])
+                finally:
+                    browser.close()
+            self.assertEqual(snapshot.read_bytes(),original)
+
+    def test_switch_security_filter_keeps_all_fields_accessible(self):
+        bundle=test_switch_security_review.SwitchSecurityReviewTests().fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    tab.set_default_timeout(5000)
+                    response=tab.goto(address+"scopes?"+urlencode({"snapshot":name,"mode":"security","persona":"ACCESS_SWITCH","device":"3"}))
+                    self.assertEqual(response.status,200)
+                    control=tab.locator('select[name="security_state"]')
+                    self.assertEqual(control.input_value(),"useful")
+                    count=tab.get_by_role("link",name="Open profile",exact=True).count()
+                    self.assertGreater(count,0)
+                    control.select_option("all")
+                    tab.get_by_role("button",name="Review security").click()
+                    self.assertEqual(control.input_value(),"all")
+                    self.assertGreater(tab.get_by_role("link",name="Open profile",exact=True).count(),count)
+                    evidence=tab.locator("details.security-family-evidence")
+                    self.assertFalse(evidence.evaluate("(el)=>el.open"))
+                    evidence.locator(":scope > summary").click()
+                    self.assertTrue(evidence.locator("table").is_visible())
+                finally:
+                    browser.close()
