@@ -143,7 +143,18 @@ def collection_view(workspace,query,document=None):
                 if previous not in dict(choices):raise ValueError("Unknown comparison capture")
                 from .audit_collection_history import compare_collection
                 report=compare_collection(Workspace(workspace.directory).reviewed_snapshot(previous),bundle,document,confirmed=True)
-                body+='<p>Literal outcome changes only; unpaired, missing and unqualified observations remain separate.</p>'+table(("Rule","Earlier state","Current state","Match to difference","Difference to match","Unqualified"),[tr(e(r["name"]),e(pretty(r["before_state"])),e(pretty(r["after_state"])),str(r["directions"].get("match_to_difference",0)),str(r["directions"].get("difference_to_match",0)),str(r["transitions"].get("comparison_unqualified",0))) for r in report["rules"]])
+                body+='<p>Literal outcome changes only; unpaired, missing and unqualified observations remain separate. Transition counts describe returned result rows, not all selected devices.</p>'+table(("Rule","Earlier state","Current state","Match to difference","Difference to match","Unqualified rows"),[tr(e(r["name"]),e(pretty(r["before_state"])),e(pretty(r["after_state"])),str(r["directions"].get("match_to_difference",0)),str(r["directions"].get("difference_to_match",0)),str(r["transitions"].get("comparison_unqualified",0))) for r in report["rules"]])
+                coverage_rows=[]
+                for result in report["rules"]:
+                    for side,label in (("before","Earlier"),("after","Current")):
+                        counts=result[side+"_device_evidence"]
+                        values=[result[side+"_selected"],result[side+"_uncertain"]]
+                        values.extend((counts or {}).get(k) for k in ("inspected_collections","unparsed_collections","inspected_without_result_rows","selected_not_inspected"))
+                        coverage_rows.append(tr(e(result["name"]),label,e(pretty(result[side+"_state"])),
+                                                 *(str(v) if v is not None else "Unavailable" for v in values)))
+                body+='<h3>Historical comparison coverage</h3><p class="muted">Missing context is unavailable, not zero. Inspected collections can still contain incomplete results.</p>'+table(
+                    ("Rule","Capture","Evaluation","Selected devices","Uncertain membership","Inspected collections","Unparsed collections","Inspected without rows","Not inspected"),
+                    coverage_rows,search=True)
                 for rule,result in zip(document["rules"],report["rules"]):
                     rows=[r for r in result["rows"] if r["state"]!="same_literal_outcome"]
                     if not rows:continue
