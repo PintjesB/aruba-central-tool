@@ -1,18 +1,18 @@
 # Roadmap acceptance register
 
-Reconciled 2026-11-30 against main and the recorded customer evidence. This register is a dependency view of the existing roadmap, **not a replacement for its acceptance criteria**. The original 162 milestones are retained. The register records the 31 open items individually, preserving their original text in the machine-readable companion. The ten gate groups deduplicate follow-up work, not acceptance. Closing a gate requires reviewing each linked item independently.
+Reconciled 2026-12-01 against main and the recorded customer evidence. This register is a dependency view of the existing roadmap, **not a replacement for its acceptance criteria**. The original 162 milestones are retained. The register records the 30 open items individually, preserving their original text in the machine-readable companion. The nine gate groups deduplicate follow-up work, not acceptance. Closing a gate requires reviewing each linked item independently.
 
 ## Implementation versus full acceptance
 
 | Measure | Count |
 |---|---:|
-| Original accepted | 131 / 162 |
-| Open: delivered in current supported scope | 3 |
+| Original accepted | 132 / 162 |
+| Open: delivered in current supported scope | 2 |
 | Open: partial | 19 |
 | Open: external qualification only | 9 |
-| Distinct shared gate groups | 10 |
+| Distinct shared gate groups | 9 |
 
-Do not add the three implementation-delivered items to the accepted count. They still require the stated qualification. Partial does not imply a known percentage of completion. External does not establish that all desired software exists. No production authorization follows from this register.
+Do not add the two implementation-delivered items to the accepted count. They still require the stated qualification. Partial does not imply a known percentage of completion. External does not establish that all desired software exists. No production authorization follows from this register.
 
 ## Shared qualification gates
 
@@ -27,7 +27,6 @@ Do not add the three implementation-delivered items to the accepted count. They 
 | G07 Policy and NAC decision semantics | needs_authoritative_evidence | Optional offline GUI decision correlation demonstrated (#902–#903); supported API, independent decision verification and actual policy attachment/predicate/side-effect behavior remain unqualified. Do not require every configured rule to have historical traffic. | R04, R16, R17, R20, R22, R25, R28, R29 |
 | G08 Client detail identity | qualified_tested_contract | December 1: selected direct detail HTTP 200, exact MAC and device identity, eight of eight shared fields equal; do not repeat absent contract changes. | R07, R16, R20, R24, R29 |
 | G09 Operational adapter counts and identities | needs_authoritative_evidence | December 1: one LAG row and count=1, no total; saved and fresh deployment issue response lack device identity. Require authoritative count/identity semantics, not an identical repeat. | R07, R13, R24, R30 |
-| G10 Operator report usability | needs_operator | Five actual exported customer/engineering HTML and Excel files reconcile after #880; #881 refines DHCP tokens and assignment evidence. Operator must confirm readability, usefulness and correctness or report concrete defects. | R21 |
 
 ## All open original milestones
 
@@ -53,7 +52,6 @@ Do not add the three implementation-delivered items to the accepted count. They 
 | R18 | Authoritative tenant identity | external | Conservative region/Global/common-serial guard is not tenant authority | Documented authenticated tenant identity and live continuity validation. | G02 |
 | R19 | Full prospective simulation | partial | Four ancestor levels and exact bounded objective differences (#838, #843, #847); 2/32 matching literal site candidates; Dec 1 repeat: all eight collection memberships unverified | Full module-specific behavior and global optimization comparison beyond bounded literal evidence. | G03 |
 | R20 | Policy and NAC criteria | partial | Full literal condition inspection (#840), 11 occurrences in nine sampled contexts | Qualify supported operators, criteria and explicit operational evidence without inferred outcomes. | G07, G08 |
-| R21 | Professional exports and usability | delivered | Printable report and five-sheet XLSX generated on actual customer capture; 86 module rows and reconciled totals (#841, #844, #848); Dec 1 repeat consistent; redesigned exports and private named variant/reference annex (#862–#881); five actual uploaded exports reconciled after #880 | Operator usability acceptance of the actual report and workbook, not another automated rerun. | G10 |
 | R22 | Migration mappings and policy enforcement | partial | Read-only migration mappings and exact policy predicate evidence | Additional mappings, actual attachment/enforcement, address-group semantics and authoritative authorization. | G03, G06, G07 |
 | R23 | Isolated lab execution | external | Restricted VLAN adapter and simulator tests; owner has no isolated lab | Real isolated execution and rollback qualification before any production changes. | G06 |
 | R24 | Live adapter acceptance | partial | Targeted switch/client/migration workflows exercised; incomplete counts and identity remain | Actual tenant response/count acceptance of all added live adapters. | G01, G08, G09 |
@@ -87,12 +85,12 @@ The owner confirmed no isolated Central lab is available and explicitly deferred
 
 | Acceptance disposition | Count |
 |---|---:|
-| Fully accepted | 131 |
+| Fully accepted | 132 |
 | Deferred full acceptance due to lab dependency | 13 |
-| Non-lab outstanding acceptance | 18 |
+| Non-lab outstanding acceptance | 17 |
 | Original total | 162 |
 
-The active non-lab scope is 149 original milestones (131 accepted, 18 open). The maximum possible full acceptance without an isolated lab is 149/162, conditional on resolving all other gates. Do not equate this ceiling with delivery. The 13 deferred milestones retain their original acceptance criteria; read-only implementation portions can still advance. No recurring lab requests, production mutations, or speculative executable adapters.
+The active non-lab scope is 149 original milestones (132 accepted, 17 open). The maximum possible full acceptance without an isolated lab is 149/162, conditional on resolving all other gates. Do not equate this ceiling with delivery. The 13 deferred milestones retain their original acceptance criteria; read-only implementation portions can still advance. No recurring lab requests, production mutations, or speculative executable adapters.
 
 ### Non-lab contract investigation
 
@@ -104,7 +102,7 @@ These are source-backed qualification directions, not live acceptance or new ada
 
 ## Closure order
 
-1. G10 is the immediate operator acceptance opportunity. The five actual customer/engineering exports passed technical reconciliation. Operator usability acceptance remains separate; no unchanged automated rerun substitutes for it.
+1. G10 / R21 accepted on December 1. The owner explicitly approved readability, usefulness and correctness of the revised engineering HTML reports and Excel workbooks after technical reconciliation. No repeat is required.
 2. For G01/G02/G03/G07/G09, start with changed or previously unqualified authoritative contracts, not feature expansion or repeated unchanged probes. Use bounded read-only requests only when a specific gap can be resolved.
 3. G08 is accepted for the tested direct-detail contract. G04/G05 remain externally blocked; G06 is owner-deferred until an isolated lab becomes available. Do not run repetitive checks or implement broader executable operations against production to bypass these gates.
 
