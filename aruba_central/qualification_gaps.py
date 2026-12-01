@@ -36,8 +36,8 @@ GAPS = (
      "Region, Global ID and overlapping serials are continuity guards only",
      "Documented authoritative tenant ID bound to authenticated read context"),
     ("nac_rule_selection", "authz-policies", "Actual rule selection and authorization outcome", "contract_unqualified",
-     "Output attributes and policy candidates cannot identify the actual matched rule",
-     "Authoritative decision event with exact rule and client context"),
+     "Optional operator-exported GUI records correlate exact matched-rule identities; supported API contract unqualified",
+     "Supported Central decision contract and independently qualified rule/client context"),
 )
 
 
