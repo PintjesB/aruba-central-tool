@@ -165,6 +165,10 @@ class ToolboxVisualAudit(unittest.TestCase):
 
     def test_populated_workflows_are_usable_across_viewports(self):
         bundle=synthetic_bundle()
+        # A targeted device handoff requires a unique captured serial, not just a scope ID.
+        for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
+            if scope["kind"]=="device":
+                scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
         records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
         for sid, label in (("3","Reference example"),("4","Comparison example")):
             next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
