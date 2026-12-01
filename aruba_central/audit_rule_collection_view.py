@@ -167,7 +167,12 @@ def collection_view(workspace,query,document=None):
         for rule,result in zip(document["rules"],report["rules"]):
             if "rows" not in result:continue
             body+='<details><summary>'+e(rule["name"])+' · '+str(len(result["rows"]))+' result rows</summary>'
-            body+='<p>'+str(result.get("selected_devices",0))+' selected devices; '+str(result.get("uncertain_membership",0))+' uncertain memberships. Collection evidence: '+e(json.dumps(result.get("coverage",{}),ensure_ascii=False))+'</p>'
+            if "device_evidence" in result:
+                counts=result["device_evidence"]
+                body+='<p>'+str(result["selected_devices"])+' selected devices; '+str(result["uncertain_membership"])+' uncertain memberships. '+str(counts["inspected_collections"])+' collection contexts inspected; '+str(counts["unparsed_collections"])+' not parsed; '+str(counts["inspected_without_result_rows"])+' inspected without result rows; '+str(counts["selected_not_inspected"])+' selected devices not inspected. A missing result is not a match.</p>'
+                body+='<p class="muted">Collection evidence: '+e(json.dumps(result["coverage"],ensure_ascii=False))+'</p>'
+            else:
+                body+='<p class="note">Device coverage unavailable: '+e(pretty(result["state"]))+'. No literal result is established.</p>'
             body+=table(("Scope","Profile","Evidence","Captured value"),[
                 tr(e(row["scope"]),f'<a href="{url(root,"report",snapshot=name,persona=rule["persona"],module=rule["module"],scope=row["scope"],identity=row["identity"],view="all")}">{e(row["identity"])}</a>',e(pretty(row["status"])),e(json.dumps(row["value"],ensure_ascii=False)) if "value" in row else "Unavailable") for row in sorted(result["rows"],key=review_priority)[:20]])
             if len(result["rows"])>20:body+='<p>Showing up to 20 rows, prioritizing differences and unqualified evidence. Export the bounded result for remaining rows.</p>'

@@ -54,6 +54,8 @@ class ConfigAuditRuleTests(unittest.TestCase):
             (Path(directory)/name).write_text(json.dumps(fixture()))
             html=Workspace(directory).assessment({"snapshot":name,"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"20"})
             self.assertIn("Save reusable audit check",html)
+            self.assertIn("1 not parsed; 1 inspected without result rows; 0 selected devices not inspected",html)
+            self.assertIn("A missing result is not a match.",html)
             self.assertIn("audit-collection",html)
 
     def test_array_membership_preserves_literal_types(self):
@@ -90,3 +92,37 @@ class ConfigAuditRuleTests(unittest.TestCase):
         self.assertEqual(unknown["status"],"unqualified")
         self.assertEqual(unknown["collection_state"],"empty_object")
         self.assertEqual(unknown["definition_state"],"unqualified")
+
+
+    def test_device_evidence_distinguishes_unparsed_uninspected_and_empty_results(self):
+        data=fixture()
+        result=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",20)
+        self.assertEqual(result["device_evidence"],{
+            "inspected_collections":3,"parsed_collections":2,"unparsed_collections":1,
+            "inspected_without_result_rows":1,"selected_not_inspected":0})
+        limited=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",20,limit=1)
+        self.assertTrue(limited["truncated"])
+        self.assertEqual(limited["device_evidence"],{
+            "inspected_collections":1,"parsed_collections":1,"unparsed_collections":0,
+            "inspected_without_result_rows":0,"selected_not_inspected":2})
+        exact=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","vlan","equals",20,identity="20")
+        self.assertEqual(exact["device_evidence"]["unparsed_collections"],1)
+        self.assertEqual(exact["device_evidence"]["inspected_without_result_rows"],0)
+        self.assertFalse(exact["safe_to_apply"])
+
+
+    def test_collection_view_discloses_missing_results_and_unavailable_context(self):
+        import json,tempfile
+        from copy import deepcopy
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        from aruba_central.audit_rule_collection_view import collection_view, EXAMPLE
+        doc=deepcopy(EXAMPLE)
+        doc["rules"].append({**doc["rules"][0],"name":"Unavailable context","scope":"unknown"})
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(fixture()))
+            html=collection_view(Workspace(d),{"snapshot":name},document=doc)
+            self.assertIn("1 not parsed; 1 inspected without result rows; 0 selected devices not inspected",html)
+            self.assertIn("Device coverage unavailable:",html)
+            self.assertIn("No literal result is established.",html)

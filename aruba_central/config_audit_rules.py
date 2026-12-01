@@ -107,5 +107,15 @@ def audit_rule(bundle,persona,module,path,operator,value=None,*,limit=5000,scope
             if actual is not MISSING:row["value"]=actual
             rows.append(row)
         if truncated:break
+    inspected = sum(coverage.values())
+    with_rows = len({row["scope"] for row in rows})
+    device_evidence = {
+        "inspected_collections": inspected,
+        "parsed_collections": coverage["list_parsed"],
+        "unparsed_collections": inspected - coverage["list_parsed"],
+        "inspected_without_result_rows": inspected - with_rows,
+        "selected_not_inspected": len(devices) - inspected,
+    }
     return {"rows":rows,"coverage":dict(coverage),"counts":dict(Counter(r["status"] for r in rows)),
-            "truncated":truncated,"selected_devices":len(devices),"uncertain_membership":len(uncertain),"complete":False,"safe_to_apply":False}
+            "truncated":truncated,"selected_devices":len(devices),"uncertain_membership":len(uncertain),
+            "device_evidence":device_evidence,"complete":False,"safe_to_apply":False}
