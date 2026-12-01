@@ -168,3 +168,27 @@ class ReferenceReviewTests(unittest.TestCase):
                         {"target_evidence": "identity_unqualified"},
                         {"status": "conflicting_observation"}):
             self.assertFalse(reference_review({**row, **changes})[1])
+
+
+    def test_ap_direct_vlan_requires_positive_network_side_scope_evidence(self):
+        row = {"status": "unresolved", "persona": "CAMPUS_AP", "source_scope_kind": "device",
+               "source_view": "effective", "target_module": "layer2-vlan", "target": "20",
+               "source_module": "ap-port-profiles", "path": ["switchport", "native-vlan"],
+               "target_evidence": "target_view_unqualified",
+               "target_alternative_observations": [
+                   {"context": "library_definition", "persona": "Library", "status": "identity_observed"},
+                   {"context": "same_site_observation", "persona": "ACCESS_SWITCH", "status": "identity_observed"}]}
+        before = json.dumps(row, sort_keys=True)
+        self.assertEqual(reference_review(row)[:2], ("AP VLAN observed in network-side context", True))
+        self.assertEqual(json.dumps(row, sort_keys=True), before)
+        for changes in ({"path": ["switchport", "access-vlan"]},
+                        {"source_module": "roles", "path": ["vlan-parameters", "access-vlan"]}):
+            self.assertTrue(reference_review({**row, **changes})[1])
+        for changes in ({"persona": "Library"}, {"source_view": "saved"},
+                        {"source_scope_kind": "site"}, {"path": ["unknown-vlan"]},
+                        {"target_evidence": "target_collection_incomplete"},
+                        {"target_alternative_observations": row["target_alternative_observations"][:1]},
+                        {"target_alternative_observations": [
+                            {"context": "same_site_observation", "persona": "CAMPUS_AP", "status": "identity_observed"}]},
+                        {"status": "conflicting_observation"}, {"status": "not_observed"}):
+            self.assertFalse(reference_review({**row, **changes})[1])
