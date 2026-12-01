@@ -277,3 +277,41 @@ class ReferenceWorklistTests(unittest.TestCase):
                         get(address+"report?"+urlencode({f"x{i}":i for i in range(17)}))
                     self.assertEqual(err.exception.code,400)
 
+    def test_reference_filter_form_uses_one_submit_and_preserves_advanced_selection(self):
+        import shutil
+        from urllib.parse import urlencode
+        from test_management_workbench_browser import served, sync_playwright
+        if not sync_playwright:
+            self.skipTest("Browser test dependency unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-test.json"
+            capture=Path(directory)/name
+            capture.write_text(json.dumps(fixture()))
+            original=capture.read_bytes()
+            w=Workspace(directory)
+            base={"persona":"ACCESS_SWITCH","scope":"3","device":"Switch A",
+                  "source_view":"effective","source_module":"roles","path":["policy"],
+                  "target_module":"policies","target":"policy","status":"unresolved",
+                  "target_evidence":"target_collection_incomplete"}
+            refs=[{**base,"source":"role-A"},{**base,"source":"role-B","target":"other"}]
+            with patch.object(w,"advanced_snapshot",return_value={"references":refs,"shadowed":[],"port_groups":[],"library_duplicates":[]}):
+                with served(w) as address,sync_playwright() as pw:
+                    browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                    try:
+                        tab=browser.new_page(viewport={"width":1440,"height":900})
+                        self.assertEqual(tab.goto(address+"advanced?"+urlencode({"snapshot":name,"workflow":"references"})).status,200)
+                        form=tab.locator(".reference-filter-form")
+                        self.assertEqual(form.locator("button[type=submit]").count(),1)
+                        self.assertFalse(form.locator("details").evaluate("(el)=>el.open"))
+                        form.locator("details > summary").click()
+                        form.locator("input[name=ref_target]").fill("policy")
+                        form.get_by_role("button",name="Filter",exact=True).click()
+                        self.assertEqual(form.locator("input[name=ref_target]").input_value(),"policy")
+                        self.assertIn("of 1 matching observations",tab.locator("main").inner_text())
+                        self.assertEqual(form.locator("button[type=submit]").count(),1)
+                        form.get_by_role("link",name="Reset",exact=True).click()
+                        self.assertFalse(form.locator("details").evaluate("(el)=>el.open"))
+                        self.assertIn("of 2 matching observations",tab.locator("main").inner_text())
+                    finally:
+                        browser.close()
+            self.assertEqual(capture.read_bytes(),original)
