@@ -101,10 +101,15 @@ def rows(payload, keys):
 
 
 def scope_id(row):
-    value = row.get("scopeId", row.get("scopeID"))
-    if isinstance(value, bool) or not isinstance(value, (int, str)) or not str(value).isdigit():
+    if not isinstance(row, dict):
         raise ValueError("Missing or invalid scope ID")
-    return str(value)
+    values = [row[key] for key in ("scopeId", "scopeID") if key in row]
+    if not values or any(type(value) not in (int, str) or not str(value).isascii()
+                         or not str(value).isdigit() for value in values):
+        raise ValueError("Missing or invalid scope ID")
+    if len({str(value) for value in values}) != 1:
+        raise ValueError("Conflicting scope ID aliases")
+    return str(values[0])
 
 
 class Central:
