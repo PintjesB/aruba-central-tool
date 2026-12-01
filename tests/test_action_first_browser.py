@@ -148,3 +148,39 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)
 
+    def test_consolidation_category_shortcuts_share_filter_state(self):
+        bundle=synthetic_bundle()
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            snapshot=Path(directory)/name
+            snapshot.write_text(json.dumps(bundle))
+            original=snapshot.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    self.assertEqual(tab.goto(address+"advisor?"+urlencode({"snapshot":name})).status,200)
+                    group=tab.get_by_role("group",name="Recommendation categories")
+                    control=tab.locator("#finding-type")
+                    self.assertEqual(control.input_value(),"opportunities")
+                    for key in ("review","optional","","opportunities"):
+                        shortcut=group.locator('[data-advisor-category="'+key+'"]')
+                        shortcut.click()
+                        self.assertEqual(control.input_value(),key)
+                        self.assertEqual(shortcut.get_attribute("aria-pressed"),"true")
+                        self.assertEqual(group.locator('[aria-pressed="true"]').count(),1)
+                        if key=="review":
+                            rows=tab.locator("#advisor-table tbody > tr:visible")
+                            self.assertTrue(all(action in ("conflict","default_review") for action in
+                                                rows.evaluate_all("(rows)=>rows.map(r=>r.dataset.action)")))
+                    control.select_option("remove_override")
+                    self.assertEqual(group.locator('[aria-pressed="true"]').count(),0)
+                    tab.locator("#clear").click()
+                    self.assertEqual(control.input_value(),"opportunities")
+                    self.assertEqual(group.locator('[data-advisor-category="opportunities"]').get_attribute("aria-pressed"),"true")
+                    for width in (390,1440):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                finally:
+                    browser.close()
+            self.assertEqual(snapshot.read_bytes(),original)
