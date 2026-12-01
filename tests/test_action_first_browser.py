@@ -296,7 +296,7 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     self.assertEqual(registrations.get_by_text("1 unresolved tags",exact=True).count(),1)
                     self.assertFalse(tab.locator("#nac-services").evaluate("(el)=>el.open"))
                     tab.locator('nav[aria-label="NAC worklists"] a[href="#nac-services"]').click()
-                    self.assertTrue(tab.locator("#nac-services").evaluate("(el)=>el.open"))
+                    tab.locator("#nac-services[open]").wait_for(state="visible")
                     for width in (390,1440):
                         tab.set_viewport_size({"width":width,"height":900})
                         self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
