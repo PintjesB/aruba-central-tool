@@ -14,7 +14,7 @@ def ap(scope, field, target):
 
 
 def library_role():
-    return {"status": "unresolved", "source_module": "policies", "target_module": "roles",
+    return {"status": "unresolved", "source_module": "policies", "source": "private-policy", "target_module": "roles",
             "source_scope_kind": "library", "source_view": "library", "persona": "Library",
             "scope": "Library", "path": ["security-policy", "policy-rule", 1, "condition", "source", "role"],
             "target": "private-role", "target_evidence": "target_collection_incomplete"}
@@ -36,6 +36,7 @@ class ReferenceGapProbeTests(unittest.TestCase):
         self.assertEqual(report["grouped_investigations"], 4)
         self.assertEqual(len(report["ap_access_profile_context"]), 2)
         self.assertNotIn("private-ap-profile", json.dumps(report))
+        self.assertNotIn("private-policy", json.dumps(report))
         self.assertNotIn("private-role", json.dumps(report))
         self.assertNotIn('"123"', json.dumps(report))
         self.assertFalse(report["safe_to_apply"])
