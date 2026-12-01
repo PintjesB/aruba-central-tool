@@ -205,7 +205,7 @@ def assessment_view(workspace, query):
                   finding_label, workload, impact, next_step, review, actions)
     body += '<section id="optimization-worklist"><h2>Prioritized optimization worklist</h2>'
     body += '<p class="muted">Open and investigation findings first, then larger observed impact.</p>'
-    body += '<details><summary>How findings are prioritized and counted</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
+    body += '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
     body += (f'<form class="filter-bar" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", "All categories")] + list(categories.items()), category, "Category")
              + select("state", [("", "All review statuses")] + list(STATES.items()), state_filter, "Review status")
