@@ -126,3 +126,23 @@ class ConfigAuditRuleTests(unittest.TestCase):
             self.assertIn("1 not parsed; 1 inspected without result rows; 0 selected devices not inspected",html)
             self.assertIn("Device coverage unavailable:",html)
             self.assertIn("No literal result is established.",html)
+
+
+    def test_literal_audit_excludes_credential_paths_and_nested_values(self):
+        import json
+        data=fixture()
+        profile=data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][2]["effective_view"]["profiles"]["20"]
+        profile["authentication"]={"mode":"example","client-secret":"SYNTHETIC-CREDENTIAL-MARKER"}
+        profile["nested-list"]=[{"shared-secret":"SYNTHETIC-CREDENTIAL-MARKER"}]
+        for operator in ("equals","present","absent"):
+            with self.assertRaises(ValueError):
+                audit_rule(data,"ACCESS_SWITCH","layer2-vlan","authentication/client-secret",operator,None)
+        for field in ("authentication","nested-list"):
+            report=audit_rule(data,"ACCESS_SWITCH","layer2-vlan",field,"present",None,scope="3",identity="20")
+            self.assertEqual(report["rows"][0]["status"],"credential_value_excluded")
+            self.assertNotIn("value",report["rows"][0])
+            self.assertNotIn("SYNTHETIC-CREDENTIAL-MARKER",json.dumps(report))
+        report=audit_rule(data,"ACCESS_SWITCH","layer2-vlan","authentication/mode","equals","example",scope="3",identity="20")
+        self.assertEqual(report["rows"][0]["status"],"matches_rule")
+        with self.assertRaises(ValueError):
+            audit_rule(data,"ACCESS_SWITCH","layer2-vlan","authentication","equals",{"client-secret":"example"})
