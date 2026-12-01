@@ -526,6 +526,141 @@ def membership_qualification_probe(client, previous, budget=100):
             "complete":False,"safe_to_apply":False}
 
 
+def platform_mapping_probe(client, previous, budget=100):
+    """Read only previously unobserved exact device-type mapping keys.
+
+    Select one stable device context per literal type/function pair, without
+    assuming that different device types are aliases or that one sample proves
+    hardware/firmware support. No repeat of full membership partition tests.
+    """
+    from .targeted_device_review import ReadBudget
+    from .central_tool import canonical, scope_id, device_identity, profile_body
+    from .membership_review import persona_mapping_observation, DOCUMENTED_FUNCTION_PERSONAS
+    if client.base != previous.get("region") or type(budget) is not int or not 20 <= budget <= 200:
+        raise ValueError("Invalid region or qualification budget")
+    reader = ReadBudget(client, budget)
+    module = "device-persona-mapping"
+    keyed = (previous.get("keyed_profile_details") or {}).get("profiles", {})
+    library = (previous.get("library") or {}).get("modules", {}).get(module, {})
+    records = [r["inventory"] for r in previous.get("inventory", [])
+               if isinstance(r, dict) and isinstance(r.get("inventory"), dict)]
+    serials = Counter(health_serial(raw) for raw in records)
+    candidates = defaultdict(list)
+    states = Counter()
+    fields = ("deviceType", "deviceFunction", "model", "firmwareVersion")
+    for raw in records:
+        serial = health_serial(raw)
+        if not serial or serials[serial] != 1:
+            states["ambiguous_inventory_identity"] += 1
+            continue
+        try:
+            sid = scope_id(raw)
+        except ValueError:
+            states["invalid_scope"] += 1
+            continue
+        persona = device_identity(raw)["persona"]
+        dtype, function = raw.get("deviceType"), raw.get("deviceFunction")
+        if persona not in NETWORK_PERSONAS or not all(isinstance(raw.get(k), str) and raw[k].strip() not in ("", "-") for k in fields):
+            states["platform_fields_unqualified"] += 1
+            continue
+        matches = [(p, s) for p, entry in previous["results"].items() for s in entry["scopes"]
+                   if str(s["id"]) == sid]
+        if len(matches) != 1 or matches[0][0] != persona or matches[0][1]["kind"] != "device":
+            states["ambiguous_scope"] += 1
+            continue
+        metadata = matches[0][1].get("metadata") or {}
+        if health_serial(metadata) != serial or any(k in metadata and metadata[k] != raw[k] for k in fields):
+            states["saved_identity_conflict"] += 1
+            continue
+        state = persona_mapping_observation(previous, persona, sid, raw)
+        states[state] += 1
+        if state != "exact_device_type_not_observed":
+            continue
+        prior = keyed.get(persona, {}).get(sid, {}).get(module, {}).get(dtype, {}).get("effective", {})
+        # A recorded individual response (including a failed read) is not a
+        # new selector. Only uncollected or sampled keys merit a fresh GET.
+        if prior.get("status") not in (None, "not_collected", "collection_only_sampled"):
+            continue
+        candidates[dtype, function, persona].append((sid, serial, raw))
+    result = {"schema": 1, "kind": "anonymous_platform_mapping_probe",
+              "saved_mapping_outcomes": dict(states), "candidate_groups": len(candidates),
+              "candidate_devices": sum(map(len, candidates.values())), "observations": [],
+              "logical_get_attempts": 0, "central_mutations": 0,
+              "platform_applicability_verified": False, "configuration_authority_verified": False,
+              "authoritative_tenant_identity_verified": False, "complete": False, "safe_to_apply": False}
+    if not candidates:
+        return result
+    current = qualified_scopes(reader, previous)
+    if len(candidates) > 20:
+        raise ValueError("Too many distinct platform selectors; narrow the saved capture")
+    def summarize(observation, dtype, function):
+        state = safe_status(observation.get("status"))
+        body = observation.get("profile")
+        match = "not_observed"
+        if state == "identity_observed" and isinstance(body, dict) and body.get("device-type") == dtype:
+            entries = body.get("supported-persona")
+            if isinstance(entries, list) and all(isinstance(x, dict) and isinstance(x.get("value"), str)
+                                                  and x["value"].strip() for x in entries):
+                values = [x["value"] for x in entries]
+                normalized = [DOCUMENTED_FUNCTION_PERSONAS.get(v, v) for v in values]
+                if len(normalized) != len(set(normalized)):
+                    match = "ambiguous_values"
+                elif function in values:
+                    match = "literal_function_observed"
+                elif DOCUMENTED_FUNCTION_PERSONAS.get(function, function) in normalized:
+                    match = "documented_function_alias_observed"
+                else:
+                    match = "function_not_listed"
+            else:
+                match = "mapping_shape_unqualified"
+        error = observation.get("http_error")
+        return {"status": state, "function_evidence": match,
+                "http_error": error if type(error) is int and 400 <= error <= 599 else None}
+    library_reads = {}
+    for (dtype, function, persona), rows in sorted(candidates.items()):
+        selected = None
+        for sid, serial, raw in sorted(rows, key=lambda x: x[0]):
+            matches = [s for p, entry in current.items() for s in entry["scopes"]
+                       if p == persona and str(s["id"]) == sid and s["kind"] == "device"]
+            if len(matches) != 1:
+                continue
+            metadata = matches[0].get("metadata") or {}
+            if health_serial(metadata) == serial and all(k in metadata and type(metadata[k]) is type(raw[k])
+                                                        and metadata[k] == raw[k] for k in fields):
+                selected = sid
+                break
+        row = {"persona": persona, "devices_in_group": len(rows),
+               "selected_device_identity_stable": selected is not None}
+        result["observations"].append(row)
+        if selected is None:
+            continue
+        if dtype not in library_reads:
+            saved_body = (library.get("profiles") or {}).get(dtype) if library.get("status") == "list_parsed" else None
+            prior = keyed.get("Library", {}).get("", {}).get(module, {}).get(dtype, {}).get("library", {})
+            if prior.get("status") not in (None, "not_collected", "collection_only_sampled"):
+                library_reads[dtype] = ("saved_individual", prior)
+            elif isinstance(saved_body, dict) and saved_body.get("device-type") == dtype:
+                library_reads[dtype] = ("saved_collection", {"status": "identity_observed", "profile": profile_body(saved_body)})
+            else:
+                params = {"view-type": "LIBRARY", "detailed": "true"}
+                library_reads[dtype] = ("fresh_individual", keyed_profile_read(reader, module, "device-type", dtype, params, None))
+        source, observation = library_reads[dtype]
+        row["library"] = {"source": source, **summarize(observation, dtype, function)}
+        params = {"view-type": "LOCAL", "scope-id": selected, "device-function": persona,
+                  "detailed": "true", "effective": "true"}
+        scoped = keyed_profile_read(reader, module, "device-type", dtype, params, None)
+        row["selected_scope"] = summarize(scoped, dtype, function)
+        # Exact body agreement is evidence for one sampled context, not a
+        # replacement for the missing collection record or tenant authority.
+        row["exact_library_scope_body_agreement"] = (
+            observation.get("status") == scoped.get("status") == "identity_observed"
+            and isinstance(observation.get("profile"), dict) and isinstance(scoped.get("profile"), dict)
+            and canonical(observation["profile"]) == canonical(scoped["profile"]))
+    result["logical_get_attempts"] = reader.attempted
+    result["budget_exhausted"] = reader.exhausted
+    return result
+
+
 def specialized_probe(client, previous):
     """Bound live verification of outstanding API contracts to observed scopes.
 
@@ -1056,6 +1191,7 @@ def main():
     modes.add_argument("--input-qualification", action="store_true", help="Saved input qualification and bounded new firmware read validation")
     modes.add_argument("--site-assignment", action="store_true", help="Reconcile documented assigned/unassigned inventory partitions against stable current inventory")
     modes.add_argument("--membership-qualification", action="store_true", help="Qualify remaining group, collection and provisioning inventory evidence")
+    modes.add_argument("--platform-mapping", action="store_true", help="Bounded previously unobserved exact device-type mapping reads")
     modes.add_argument("--specialized", action="store_true", help="Bounded probe of management-server, custom-get-api, failed hierarchy scopes, assignment identities and portal assets")
     modes.add_argument("--nac-service", action="store_true", help="Bounded anonymous DPP and job list/detail qualification")
     modes.add_argument("--performance", action="store_true", help="Bounded selector and page-size qualification")
@@ -1086,6 +1222,8 @@ def main():
             report = site_assignment_probe(client, previous)
         elif args.membership_qualification:
             report = membership_qualification_probe(client, previous)
+        elif args.platform_mapping:
+            report = platform_mapping_probe(client, previous)
         elif args.nac_service:
             from .nac_service_probe import nac_service_probe
             qualified_scopes(client, previous)
