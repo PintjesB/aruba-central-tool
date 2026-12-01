@@ -163,12 +163,29 @@ def membership_review(bundle):
             "complete": False, "safe_to_apply": False}
 
 
+# Official Central device function display names and API persona identifiers.
+# https://developer.arubanetworks.com/new-central/docs/device-function-and-persona
+# Only these exact pairs are supported; no case-folded or device-type aliases.
+DOCUMENTED_FUNCTION_PERSONAS = {
+    "Access Switch": "ACCESS_SWITCH",
+    "Aggregation Switch": "AGG_SWITCH",
+    "Core Switch": "CORE_SWITCH",
+    "Campus Access Point": "CAMPUS_AP",
+    "Microbranch Access Point": "MICROBRANCH_AP",
+    "Mobility Gateway": "MOBILITY_GW",
+    "Branch Gateway": "BRANCH_GW",
+    "Bridge": "BRIDGE",
+    "Hybrid Network Access Control": "HYBRID_NAC",
+}
+
+
 def persona_mapping_observation(bundle, persona, sid, raw):
     """Compare the exact captured device type/function with the documented mapping.
 
     HPE documents device-type and supported-persona entries with a value,
-    label, name and sub-type. Only a literal value match is reported here.
-    Different inventory/mapping vocabularies, absent bodies and conflicts
+    label, name and sub-type. Inspect only the literal value field.
+    Literal values and explicitly documented function/persona pairs are
+    distinct observations. Device-type vocabulary, absent bodies and conflicts
     remain unresolved. No hardware/firmware or deployment inference.
     """
     from .central_tool import canonical, profile_body
@@ -196,14 +213,30 @@ def persona_mapping_observation(bundle, persona, sid, raw):
     values = [entry["value"] for entry in entries]
     if len(values) != len(set(values)):
         return "ambiguous_supported_persona_values"
+    # Do not silently normalize an ambiguous list of equivalent identifiers.
+    # An undocumented string can still be an exact observed value.
+    normalized = [DOCUMENTED_FUNCTION_PERSONAS.get(value, value) for value in values]
+    if len(set(normalized)) != len(normalized):
+        return "ambiguous_supported_persona_values"
+    exact = function in values
+    equivalent = (not exact and DOCUMENTED_FUNCTION_PERSONAS.get(function, function)
+                  in normalized)
     keyed = ((bundle.get("keyed_profile_details") or {}).get("profiles", {})
              .get(persona, {}).get(sid, {}).get(module, {}).get(dtype, {}).get("effective", {}))
     if keyed.get("status") == "identity_observed":
         individual = keyed.get("profile")
         if not isinstance(individual, dict) or canonical(profile_body(individual)) != canonical(profile_body(body)):
             return "collection_individual_conflict"
-        return "exact_function_keyed_body_agrees" if function in values else "function_not_listed_in_observed_body"
-    return "exact_function_collection_observed" if function in values else "function_not_listed_in_observed_body"
+        if exact:
+            return "exact_function_keyed_body_agrees"
+        if equivalent:
+            return "documented_function_alias_keyed_body_agrees"
+        return "function_not_listed_in_observed_body"
+    if exact:
+        return "exact_function_collection_observed"
+    if equivalent:
+        return "documented_function_alias_collection_observed"
+    return "function_not_listed_in_observed_body"
 
 
 def inventory_input_qualification(bundle):
