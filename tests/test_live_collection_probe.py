@@ -458,3 +458,60 @@ class InputQualificationProbeTests(unittest.TestCase):
         self.assertEqual(report["provisioning_filters"]["provisioned"]["state"],"filtered_membership_conflict")
         self.assertEqual(report["provisioning_filters"]["not_provisioned"]["state"],"filtered_membership_conflict")
         self.assertFalse(report["collection_parentage_verified"])
+
+class ExactPlatformMappingProbeTests(unittest.TestCase):
+    def fixture(self):
+        raw = {"scopeId": "123", "serialNumber": "PRIVATE-SERIAL",
+               "deviceType": "PRIVATE-TYPE", "deviceFunction": "CAMPUS_AP",
+               "model": "PRIVATE-MODEL", "firmwareVersion": "PRIVATE-FW"}
+        other = dict(raw, scopeId="124", serialNumber="PRIVATE-OTHER")
+        scopes = [{"id": r["scopeId"], "kind": "device", "metadata": dict(r)} for r in (raw, other)]
+        bundle = {"region": "https://example", "inventory": [{"inventory": r} for r in (raw, other)],
+                  "results": {"CAMPUS_AP": {"scopes": scopes, "modules": {
+                      "device-persona-mapping": {"scope_results": [
+                          {"scope": s["id"], "effective_view": {"status": "list_parsed", "profiles": {}}}
+                          for s in scopes]}}}}}
+        return bundle, {"CAMPUS_AP": {"scopes": scopes}}
+
+    def test_exact_key_once_per_distinct_pair(self):
+        from aruba_central.live_collection_probe import platform_mapping_probe
+        bundle, current = self.fixture()
+        client = Mock(base=bundle["region"])
+        body = {"device-type": "PRIVATE-TYPE",
+                "supported-persona": [{"value": "Campus Access Point"}]}
+        client.get.return_value = body
+        with patch("aruba_central.live_collection_probe.qualified_scopes", return_value=current):
+            result = platform_mapping_probe(client, bundle)
+        self.assertEqual(result["candidate_groups"], 1)
+        self.assertEqual(result["candidate_devices"], 2)
+        self.assertEqual(client.get.call_count, 2)
+        self.assertTrue(all(call.args[0].endswith("/device-persona-mapping/PRIVATE-TYPE") for call in client.get.call_args_list))
+        self.assertEqual(client.get.call_args_list[0].kwargs["view-type"], "LIBRARY")
+        self.assertEqual(client.get.call_args_list[1].kwargs["scope-id"], "123")
+        row = result["observations"][0]
+        self.assertEqual(row["selected_scope"]["function_evidence"], "documented_function_alias_observed")
+        self.assertTrue(row["exact_library_scope_body_agreement"])
+        self.assertFalse(result["platform_applicability_verified"])
+        self.assertNotIn("PRIVATE", json.dumps(result))
+
+    def test_no_repeat_and_no_drifted_scope(self):
+        from copy import deepcopy
+        from aruba_central.live_collection_probe import platform_mapping_probe
+        bundle, current = self.fixture()
+        current = deepcopy(current)
+        client = Mock(base=bundle["region"])
+        for scope in current["CAMPUS_AP"]["scopes"]:
+            scope["metadata"]["model"] = "DRIFTED"
+        with patch("aruba_central.live_collection_probe.qualified_scopes", return_value=current):
+            report = platform_mapping_probe(client, bundle)
+        self.assertFalse(report["observations"][0]["selected_device_identity_stable"])
+        client.get.assert_not_called()
+        bundle["keyed_profile_details"] = {"profiles": {"CAMPUS_AP": {
+            sid: {"device-persona-mapping": {"PRIVATE-TYPE": {"effective": {"status": "request_rejected"}}}}
+            for sid in ("123", "124")}}}
+        with patch("aruba_central.live_collection_probe.qualified_scopes") as discovery:
+            report = platform_mapping_probe(client, bundle)
+        self.assertEqual(report["candidate_groups"], 0)
+        discovery.assert_not_called()
+        client.get.assert_not_called()
+
