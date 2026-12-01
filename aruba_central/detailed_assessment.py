@@ -5,11 +5,13 @@ identities and scopes remain private customer information. Literal comparisons
 are not intended configuration, behavioral equivalence or deployment approval.
 """
 import json
+from collections import Counter
 from pathlib import Path
 from .workspace_ui import e
 from .customer_assessment import REPORT_CSS, PRINT_CSS
 from .central_tool import field_differences, canonical
 from .private_xlsx import workbook
+from .dependency_evidence import reference_review
 
 # Only explicitly reviewed scalar fields are eligible for literal value output.
 # Everything else retains its path, type and comparison state.
@@ -89,7 +91,7 @@ def detailed_sections(workspace, bundle):
     rules = workspace.policy_snapshot(bundle, "rules")
     assignments = workspace.assignment_snapshot(bundle)
     collisions = workspace.identity_snapshot(bundle)
-    vg, vm, vd, cg, cs, ld, ports, refs, ag, nc, pr = ([] for _ in range(11))
+    vg, vm, vd, cg, cs, ld, ports, refs, contexts, ag, nc, pr = ([] for _ in range(12))
     for group in variants:
         gid = row_id("PV", group["persona"], group["module"], group["identity"])
         cross = group.get("comparison_kind") == "cross_function"
@@ -152,13 +154,39 @@ def detailed_sections(workspace, bundle):
         conditional = r.get("source_evidence") == "nac_enforcement"
         if not conditional and r["status"] in ("observed", "definition_observed"):
             continue
+        category, context_only, action = reference_review(r)
         target = r.get("target")
         if target is None and r.get("target_member_ranges"):
             target = literal(r["target_member_ranges"])
-        refs.append([r["persona"], r.get("device", ""), r["scope"], r.get("source_view", ""),
-                     r["source_module"], r["source"], path_label(r.get("path", [])), r["target_module"], target,
-                     r["status"], r.get("target_evidence", ""), "Conditional NAC" if conditional else "Configuration reference",
-                     "Resolve target evidence and applicability before modifying the source."])
+        name_review = r.get("role_vlan_name_review") or {}
+        if target is None and name_review.get("configured_name"):
+            target = name_review["configured_name"]
+        alternatives = []
+        for o in r.get("target_alternative_observations", []):
+            alternatives.append(" / ".join(str(o.get(k, "")) for k in ("context", "persona", "scope", "status")))
+        for o in name_review.get("observations", []):
+            alternatives.append(" / ".join(str(o.get(k, "")) for k in ("context", "persona", "scope", "vlan_id", "status")))
+        conflicts = []
+        for key in ("source_conflict_kind", "target_conflict_kind", "source_collection_ambiguous",
+                    "target_collection_ambiguous", "scope_identity_ambiguous", "source_body_conflict",
+                    "target_body_conflict"):
+            if r.get(key):
+                conflicts.append(f"{key}: {r[key]}")
+        row = [category, r["persona"], r.get("device", ""), r["scope"], r.get("source_view", ""),
+               r["source_module"], r["source"], path_label(r.get("path", [])), r["target_module"], target,
+               r["status"], r.get("target_evidence", ""), r.get("reference_semantics", ""),
+               r.get("target_individual_status", "not_requested"), "; ".join(sorted(set(alternatives))),
+               "; ".join(conflicts), name_review.get("status", ""), action]
+        (contexts if context_only else refs).append(row)
+    for worklist in (refs, contexts):
+        worklist.sort(key=lambda r: (r[0] != "Conflicting evidence", r[0], str(r[5]), str(r[6]), str(r[3])))
+    reference_headers = ["Review category","Function","Device","Scope ID","View","Source module",
+                         "Source profile","Field path","Target module","Target identity or range",
+                         "Graph status","Target evidence","Reference semantics","Individual target status",
+                         "Related target observations (context / function / scope / status)",
+                         "Conflict details","VLAN name review","Recommended review"]
+    def reference_counts(rows):
+        return "; ".join(f"{name}: {count:,}" for name, count in sorted(Counter(r[0] for r in rows).items()))
     for a in assignments["rows"]:
         if not a["scope_resolved"]:
             ag.append([a["persona"], a["module"], a["identity"], a["scope"], a["scope_name"], "", "",
@@ -206,8 +234,10 @@ def detailed_sections(workspace, bundle):
          ["Group ID","Module","Profile","Candidate","Assignment count","Reference count","Shared device observations","Unknown devices","Recommended review"], ld),
         ("Repeated ports", "Repeated port settings", "One row per port in an existing group. Preserve port identities and review hardware, dependencies and lab evidence.",
          ["Group ID","Function","Device","Scope ID","Port","Matching Library profiles","Unsupported fields","Evidence","Recommended review","Blockers"], ports),
-        ("Reference gaps", "Unresolved references and conditional NAC", "One row per graph observation; compact member sets remain compact. Conditional NAC is not an actual authorization outcome.",
-         ["Function","Device","Scope ID","View","Source module","Source profile","Field path","Target module","Target identity or range","Evidence","Target evidence","Context","Recommended review"], refs),
+        ("Reference gaps", "Reference evidence requiring investigation", "One row per graph observation, not a unique defect. Count-confirmed absence is limited to the captured view. Conditional NAC is not an authorization outcome. " + reference_counts(refs),
+         reference_headers, refs),
+        ("Reference context", "References with positive contextual evidence", "Target identity or VLAN membership has positive evidence elsewhere. Effective binding and forwarding remain unverified. These rows are not missing-target findings; the original graph status and removal safeguards are unchanged. " + reference_counts(contexts),
+         reference_headers, contexts),
         ("Assignment gaps", "Assignments requiring review", "Unresolved scope and non-matching recipient observations are distinct rows, not unique assignment counts.",
          ["Function","Module","Profile","Assignment scope ID","Assignment scope","Recipient scope ID","Recipient","Evidence","Recommended review"], ag),
         ("Name collisions", "Similar profile identities", "Exact strings are retained. Similar spelling is not alias equivalence.",
