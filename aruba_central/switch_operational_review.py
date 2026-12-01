@@ -13,10 +13,17 @@ def records(payload,expected):
     if len(candidates)!=1 or not isinstance(candidates[0],list) or any(not isinstance(row,dict) for row in candidates[0]):return None
     return candidates[0]
 
-def lag_summary(lag_payload):
+def lag_summary(lag_payload, *, serial=None):
     lags=records(lag_payload,("lags","items","lag"))
     lag={"state":"schema_unqualified","rows":[],"count_confirmed":False,
          "returned_count_state":"not_observed"}
+    # A stack/conductor response may use different identity semantics. Never
+    # correlate explicitly contradictory or malformed identity to this selector.
+    if (serial is not None and isinstance(lag_payload,dict)
+            and any(k in lag_payload for k in ("serial","serialNumber"))
+            and health_serial(lag_payload)!=serial):
+        lag["state"]="response_identity_conflict"
+        return lag
     if lags is not None:
         lag.update(state="observed_count_unqualified",
                    rows=[{k:row[k] for k in FIELDS if k in row} for row in lags])
@@ -59,6 +66,9 @@ def monitor_switch(client,metadata,*,max_pages=5):
             if interface["rows"]:interface["state"]="partial_observation"
             break
         interface["pages"]+=1
+        if (any(k in payload for k in ("serial","serialNumber"))
+                and health_serial(payload)!=serial):
+            interface["state"]="response_identity_conflict";break
         names=[row.get("name") for row in rows]
         if any(not isinstance(n,str) or not n.strip() for n in names) or len(set(names))!=len(names) or seen.intersection(names):
             interface["state"]="ambiguous_identity";break
@@ -83,7 +93,7 @@ def monitor_switch(client,metadata,*,max_pages=5):
         if len(rows)<200 and total is None:
             interface["state"]="observed_count_unqualified";break
         interface["state"]="page_limit_reached"
-    lag=lag_summary(read("/lag"))
+    lag=lag_summary(read("/lag"),serial=serial)
     return {"interfaces":interface,"lags":lag,"selector_identity":serial,"forwarding_verified":False,"response_device_identity_verified":False}
 
 def correlate_switch(records,monitoring):
