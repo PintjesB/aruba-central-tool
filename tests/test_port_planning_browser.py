@@ -59,6 +59,9 @@ class PlanningBrowserTests(unittest.TestCase):
                     view.set_content(vlan)
                     self.assertIn("Proposed VLAN identity review",view.locator("main").inner_text())
                     self.assertIn("Uncertain membership",view.locator("main").inner_text())
+                    self.assertEqual(view.locator("main .metric-card").count(),0)
+                    self.assertEqual(view.get_by_text("Saved filters",exact=True).count(),0)
+                    self.assertIn("Library:",view.locator("main").inner_text())
                     self.assertEqual(errors,[])
                 finally:
                     browser.close()
