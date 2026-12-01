@@ -3,7 +3,7 @@ from collections import Counter
 from .wireless_fleet_review import ssid_fleet
 from .workspace_ui import e, metrics, pretty, property_table, table, tr
 from .workspace_views import url, select
-from .fleet_variant_diff import variant_difference_view
+from .fleet_variant_diff import variant_difference_view, fleet_variant_summary
 
 
 def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", left="", right=""):
@@ -34,12 +34,11 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
         if row["detail_observed"]:
             target += "#wireless-detail"
         return f'<a href="{target}">Review AP evidence</a>'
-    body += table(("Access point", "Saved evidence", "Effective evidence", "Literal variant", "Review"),
-                  [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
-                      str(r["group"]) if r["group"] is not None else "Not established", link(r))
-                   for r in rows], search=True)
+    body += fleet_variant_summary(rows, groups, "group", "APs")
     body += variant_difference_view(root, {"snapshot":snapshot,"mode":"wireless","persona":persona,
                                           "fleet_identity":identity,"fleet_cohort":cohort}, groups, left, right)
-    for group in groups:
-        body += f'<details><summary>Variant {group["number"]} · {group["devices"]} APs</summary>' + property_table(group["body"]) + '</details>'
+    body += '<details class="fleet-device-evidence"><summary>Individual device evidence</summary>' + table(("Access point", "Saved evidence", "Effective evidence", "Literal variant", "Review"),
+                  [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
+                      str(r["group"]) if r["group"] is not None else "Not established", link(r))
+                   for r in sorted(rows, key=lambda row: (row["effective"] == "observed", row["name"].casefold(), row["device"]))], search=True) + '</details>'
     return body + '</section>'

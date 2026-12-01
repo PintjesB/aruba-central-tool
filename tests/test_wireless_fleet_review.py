@@ -57,3 +57,14 @@ class WirelessFleetReviewTests(unittest.TestCase):
             detail = w.scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","device":"1","identity":"Office"})
             self.assertIn("Compare this SSID across access points",detail)
             self.assertIn("fleet_identity=Office",detail)
+
+    def test_variant_groups_precede_individual_device_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            html=Workspace(directory).scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"})
+            self.assertIn("Observed configuration groups",html)
+            self.assertIn('<details class="fleet-device-evidence">',html)
+            self.assertLess(html.index("Observed configuration groups"),html.index("Individual device evidence"))
+            self.assertIn("Review AP evidence",html)
+

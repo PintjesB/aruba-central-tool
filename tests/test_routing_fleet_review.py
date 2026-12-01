@@ -78,3 +78,14 @@ class RoutingFleetReviewTests(unittest.TestCase):
             self.assertIn("Compare this profile across devices",detail)
             self.assertIn("fleet_identity=default",detail)
             self.assertIn("fleet_cohort=site%3A10",detail)
+
+    def test_variant_groups_and_detail_preserve_all_device_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            html=Workspace(directory).scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH",
+                "fleet_module":"vrfs","fleet_identity":"default"})
+            self.assertIn('<details class="fleet-variant">',html)
+            self.assertIn('<details class="fleet-device-evidence">',html)
+            self.assertIn("Review device profile",html)
+

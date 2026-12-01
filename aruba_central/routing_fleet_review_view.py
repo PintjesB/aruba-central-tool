@@ -3,7 +3,7 @@ from collections import Counter
 from .routing_fleet_review import FLEET_ROUTING_MODULES, routing_fleet
 from .workspace_ui import e, metrics, module_label, pretty, property_table, table, tr
 from .workspace_views import select, url
-from .fleet_variant_diff import variant_difference_view
+from .fleet_variant_diff import variant_difference_view, fleet_variant_summary
 
 
 def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", left="", right="", cohort=""):
@@ -42,12 +42,11 @@ def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", 
             params["identity"] = identity
         target = url(root, "scopes", **params)
         return f'<a href="{target}">Review device profile</a>'
-    body += table(("Device", "Saved evidence", "Effective evidence", "Literal variant", "Review"),
-                  [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
-                      str(r["variant"]) if r["variant"] is not None else "Not established", link(r))
-                   for r in rows], search=True)
+    body += fleet_variant_summary(rows, variants, "variant", "devices")
     body += variant_difference_view(root, {"snapshot":snapshot,"mode":"routing","persona":persona,
                                           "fleet_module":module,"fleet_identity":identity,"fleet_cohort":cohort}, variants, left, right)
-    for variant in variants:
-        body += f'<details><summary>Variant {variant["number"]} · {variant["devices"]} devices</summary>' + property_table(variant["body"]) + '</details>'
+    body += '<details class="fleet-device-evidence"><summary>Individual device evidence</summary>' + table(("Device", "Saved evidence", "Effective evidence", "Literal variant", "Review"),
+                  [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
+                      str(r["variant"]) if r["variant"] is not None else "Not established", link(r))
+                   for r in sorted(rows, key=lambda row: (row["effective"] == "observed", row["name"].casefold(), row["device"]))], search=True) + '</details>'
     return body + '</section>'

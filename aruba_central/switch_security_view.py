@@ -19,10 +19,11 @@ def switch_security_view(workspace, query):
     persona = query.get("persona") or sorted(functions)[0]
     if persona not in functions:
         raise ValueError("Unknown switch function")
-    device, module, field, state = (query.get(k, "") for k in ("device", "module", "field", "security_state"))
+    device, module, field = (query.get(k, "") for k in ("device", "module", "field"))
+    state = query.get("security_state", "useful")
     if module and module not in FIELDS or field and field not in {f for fields in FIELDS.values() for f in fields}:
         raise ValueError("Unknown security setting selector")
-    states = {"": "All field observations", "observed": "Explicit settings observed", "unavailable": "Unavailable or unqualified", "conflict": "Individual read conflict"}
+    states = {"useful": "Observed settings or conflicts", "": "All field observations", "observed": "Explicit settings observed", "unavailable": "Unavailable or unqualified", "conflict": "Individual read conflict"}
     if state not in states:
         raise ValueError("Unknown evidence filter")
     controls = scope_filter_form(root, "scopes", name, {"results": functions}, persona,
@@ -38,11 +39,11 @@ def switch_security_view(workspace, query):
         return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")
     result = switch_security_review(bundle, persona, device)
     body += f'<p><a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=device)}">Review selected switch</a></p>'
-    body += '<section><h2>Captured profile families</h2>' + table(("Module", "Observed profile identities", "Saved collection", "Effective collection"), [
+    family_details = '<details class="security-family-evidence"><summary>Captured profile families and collection evidence</summary>' + table(("Module", "Observed profile identities", "Saved collection", "Effective collection"), [
         tr(e(module_label(row["module"])), str(row["identities"]),
            e(pretty(row["local_status"])) + '<small>' + ("Count confirmed" if row["local_count_confirmed"] else "Count unverified") + '</small>',
            e(pretty(row["effective_status"])) + '<small>' + ("Count confirmed" if row["effective_count_confirmed"] else "Count unverified") + '</small>')
-        for row in result["modules"]]) + '</section>'
+        for row in result["modules"]]) + '</details>'
     def observed(row):
         return any(v[source]["state"] == "settings_observed" for v in row["observations"].values() for source in ("collection", "individual"))
     rows = [row for row in result["rows"] if (not module or row["module"] == module) and (not field or row["field"] == field)]
@@ -50,7 +51,13 @@ def switch_security_view(workspace, query):
                      ("Explicit settings observed", sum(observed(r) for r in rows), "At least one captured nonempty object"),
                      ("No explicit settings observed", sum(not observed(r) for r in rows), "Not proof of disabled protection"),
                      ("Individual read conflicts", sum(r["conflict"] for r in rows), "Literal collection / direct field differences")])
-    rows = [r for r in rows if not state or state == "conflict" and r["conflict"] or state == "observed" and observed(r) or state == "unavailable" and not observed(r)]
+    total = len(rows)
+    rows = [r for r in rows if not state
+            or state == "useful" and (r["conflict"] or observed(r))
+            or state == "conflict" and r["conflict"]
+            or state == "observed" and observed(r)
+            or state == "unavailable" and not observed(r)]
+    body += f'<p class="filter-hint">Showing {len(rows)} of {total} field observations. Select All field observations to include missing or unqualified data.</p>'
     def evidence(row, side):
         source = row["observations"][side]
         def render(v):
@@ -62,4 +69,4 @@ def switch_security_view(workspace, query):
            ("<strong>Individual read conflict</strong><small>Review both sources</small>" if row["conflict"] else "")
            + f'<a href="{url(root, "report", snapshot=name, persona=persona, module=row["module"], scope=device, identity=row["identity"], view="all")}">Open profile</a>')
         for row in sorted(rows, key=lambda r: (not r["conflict"], not observed(r), r["module"], r["identity"], r["field"]))], search=True) + '</section>'
-    return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")
+    return page("Switch security evidence", body + family_details, workspace.nav(name), context_title="Switch security")

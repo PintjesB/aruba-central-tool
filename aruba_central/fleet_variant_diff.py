@@ -24,3 +24,30 @@ def variant_difference_view(root, params, variants, left="", right=""):
             fields = field_differences(by_number[left]["body"], by_number[right]["body"])
             body += f'<p>{len(fields)} literal field differences.</p>' + diff_table(fields, "Variant " + left, "Variant " + right)
     return body + '</section>'
+
+def fleet_variant_summary(rows, variants, group_key, device_label):
+    """Summarize exact captured variant membership before per-device details."""
+    from .workspace_ui import table, tr, property_table
+    grouped = {v["number"]: [] for v in variants}
+    for row in rows:
+        number = row.get(group_key)
+        if number in grouped:
+            grouped[number].append(row["name"])
+    body = '<section class="fleet-variant-summary"><h3>Observed configuration groups</h3>'
+    if not variants:
+        return body + '<p class="empty">No comparable effective configuration bodies were observed.</p></section>'
+    body += '<p>Devices in a group have identical captured effective settings. Group size is not a recommended baseline.</p>'
+    for variant in sorted(variants, key=lambda v: (-len(grouped[v["number"]]), v["number"])):
+        members = sorted(grouped[variant["number"]], key=lambda n: (n.casefold(), n))
+        preview = ", ".join(members[:4])
+        if len(members) > 4:
+            preview += f" +{len(members)-4} more"
+        body += (f'<details class="fleet-variant"><summary><strong>Variant {variant["number"]}</strong>'
+                 f' · {len(members)} {e(device_label)}<br><small>{e(preview)}</small></summary>'
+                 + '<h4>Member devices</h4>' + table(("Device",), [tr(e(name)) for name in members], search=len(members)>30)
+                 + '<h4>Captured effective settings</h4>' + property_table(variant["body"]) + '</details>')
+    other = sum(row.get(group_key) not in grouped for row in rows)
+    if other:
+        body += f'<p class="note">{other} devices have no established variant. Review their individual evidence below.</p>'
+    return body + '</section>'
+
