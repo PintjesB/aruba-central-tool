@@ -1240,7 +1240,8 @@ def policy_variant_detail(finding, root, name):
         return detail
     detail = '<p>The largest observed variant is a comparison reference only; it is not automatically an approved standard.</p>'
     for i, variant in enumerate(variants, 1):
-        detail += '<h3>Variant ' + str(i) + ' · ' + str(len(variant["devices"])) + ' devices</h3>'
+        label = variant["body"].get("name") if isinstance(variant["body"], dict) else None
+        detail += '<h3>Variant ' + str(i) + ' · ' + str(len(variant["devices"])) + ' devices' + ((' · ' + e(label)) if isinstance(label, str) and label else '') + '</h3>'
         if variant["differences"]:
             detail += diff_table(variant["differences"], "Largest variant", "This variant")
         detail += '<details><summary>Full captured settings</summary>' + property_table(variant["body"]) + '</details>'
