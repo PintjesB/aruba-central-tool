@@ -517,3 +517,53 @@ class NamedAdapterLedgerReconciliationTests(unittest.TestCase):
         self.assertFalse(report["difference_attribution_verified"])
         self.assertFalse(report["safe_to_apply"])
         self.assertNotIn("PRIVATE-ID", json.dumps(report))
+
+
+class ConsolidatedRoadmapQualificationTests(unittest.TestCase):
+    def test_offline_roadmap_reports_reinterpreted_counts_without_private_values(self):
+        from unittest.mock import patch
+        from aruba_central.coverage_diagnostics import roadmap_qualification
+        bundle = {"schema": 1, "kind": "configuration_audit", "results": {},
+                  "library": {"modules": {"roles": {"status": "list_parsed",
+                      "count_confirmed": True, "profiles": {"PRIVATE": {"name": "PRIVATE"}},
+                      "raw": {"profiles": [{"name": "PRIVATE"}], "metadata": {"total": None}}}}}}
+        with patch("aruba_central.engineering_qualification.engineering_qualification",
+                   return_value={"membership_review": {"complete": False}}), \
+             patch("aruba_central.remaining_gap_qualification.saved_gap_evidence", return_value={}), \
+             patch("aruba_central.keyed_qualification.keyed_qualification", return_value={}):
+            report = roadmap_qualification(bundle)
+        self.assertEqual(report["central_api_requests"], 0)
+        self.assertEqual(report["central_mutations"], 0)
+        self.assertFalse(report["complete"])
+        change = report["collection_reinterpretation"]["changed_groups"][0]
+        self.assertEqual(change["module"], "roles")
+        self.assertEqual(change["saved_counts"]["counted_positive"], 1)
+        self.assertEqual(change["current_counts"]["schema_unqualified"], 1)
+        self.assertNotIn("PRIVATE", json.dumps(report))
+
+    def test_roadmap_cli_binds_output_to_unchanged_snapshot(self):
+        import contextlib
+        import io
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from aruba_central.coverage_diagnostics import main
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "config-audit-test.json"
+            snapshot.write_text(json.dumps({"schema": 1, "kind": "configuration_audit"}))
+            output = root / "roadmap.json"
+            args = ["coverage_diagnostics.py", "--directory", tmp, "--roadmap-qualification",
+                    "--output", str(output)]
+            def changed(bundle):
+                snapshot.write_text(snapshot.read_text() + "\\n ")
+                return {"complete": False}
+            with patch("sys.argv", args), patch("aruba_central.coverage_diagnostics.roadmap_qualification",
+                                               side_effect=changed), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertFalse(output.exists())
+            with patch("sys.argv", args), patch("aruba_central.coverage_diagnostics.roadmap_qualification",
+                                               return_value={"complete": False}), contextlib.redirect_stdout(io.StringIO()):
+                main()
+            self.assertTrue(json.loads(output.read_text())["same_capture_verified"])
