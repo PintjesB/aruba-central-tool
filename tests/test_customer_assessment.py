@@ -55,3 +55,21 @@ class CustomerAssessmentTests(unittest.TestCase):
                     self.assertGreater(len(pdf), 1000)
                 finally:
                     browser.close()
+
+
+    def test_customer_report_visual_sections_and_standalone_export(self):
+        from aruba_central.customer_assessment import report_view
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            workspace=Workspace(directory)
+            html=report_view(workspace,{"snapshot":name},standalone=True)
+            self.assertIn('class="report-kpis"',html)
+            self.assertIn('class="report-stack"',html)
+            self.assertIn('class="report-opportunities"',html)
+            self.assertIn('class="report-findings"',html)
+            self.assertIn("not assessed risk severities",html)
+            self.assertIn("Detailed module rows are included in Excel",html)
+            self.assertNotIn('class="sidebar"',html)
+            self.assertNotIn(workspace.token,html)
+            self.assertNotIn("Switch A",html)
