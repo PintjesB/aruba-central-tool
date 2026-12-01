@@ -14,13 +14,13 @@
       "id": "G01",
       "title": "Collection envelopes, keyed bodies and counts",
       "state": "needs_authoritative_evidence",
-      "next": "December 1: alternate roles/AAA committed GETs still empty without counts; 85 saved Library collections lack count metadata, two partial system-info reads remain. Qualify specific changed selectors or documented count contracts; no indiscriminate repeat."
+      "next": "December 1: alternate roles/AAA committed GETs still empty without counts; 85 saved Library collections lack count metadata, two partial system-info reads remain. Qualify specific changed selectors or documented count contracts; no indiscriminate repeat. Vendor system-info documentation explicitly describes named profiles and limit/offset; do not assume singleton semantics or interpret the observed HTTP 400 continuation as completion. Documented Library view ignores other listed query parameters except detailed; no unsupported offset retries solely to force counts."
     },
     {
       "id": "G02",
       "title": "Tenant and membership authority",
       "state": "needs_authoritative_evidence",
-      "next": "Documented authenticated tenant identifier and membership/authority semantics; exact region/serial continuity is not enough."
+      "next": "Documented alternative: HPE unified GLP credentials use workspace-scoped token issuance and the same bearer for GLP and New Central. Workspace GET /workspaces/v1/workspaces/{workspaceId} returns a unique ID; service-manager provisions may identify Central regions. Qualify workspace identity, application-instance binding and same-tenant continuity independently, only with supported authentication and authorization. Existing Central-only credentials do not establish this identity. Membership/authority remain independent. Sources: https://developer.arubanetworks.com/new-central/docs/pycentral-authentication and https://developer.greenlake.hpe.com/docs/greenlake/services/workspace/public/openapi/workspace-management-v1/nb_openapi_workspace/nb-api-workspaces/get_workspace_workspaces_v1_workspaces__workspaceid__get."
     },
     {
       "id": "G03",
@@ -44,7 +44,7 @@
       "id": "G06",
       "title": "Isolated execution, mutation and rollback",
       "state": "blocked_lab",
-      "next": "Owner has no isolated lab. Further executable adapters require authoritative contracts and an isolated environment; no production writes."
+      "next": "Owner explicitly confirmed on 2026-12-01: no isolated Central lab is available. Defer all 13 linked full-acceptance milestones until an isolated environment becomes available and the owner reopens this gate. No production writes or further executable-adapter expansion to work around the deferral. Independent read-only portions of linked milestones may progress. Keep the original denominator and do not mark deferred items accepted."
     },
     {
       "id": "G07",
@@ -62,7 +62,7 @@
       "id": "G09",
       "title": "Operational adapter counts and identities",
       "state": "needs_authoritative_evidence",
-      "next": "December 1: one LAG row with top-level count=1, no total; deployment response lacks device identity. Need authoritative total/identity contracts, not repeat of the same request."
+      "next": "December 1: one LAG row with top-level count=1, no total; deployment response lacks device identity. Need authoritative total/identity contracts, not repeat of the same request. The documented active-issue endpoint takes a required serial query and describes device-scoped results; retain request association, but do not infer returned device identity or complete counts from successful HTTP status."
     },
     {
       "id": "G10",
