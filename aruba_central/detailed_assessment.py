@@ -363,7 +363,7 @@ def detailed_sections(workspace, bundle):
                 if count:
                     pr.append([*base, reason, "", "", "", count, "", "Qualify the unsupported rule evidence."])
     sections = [
-        ("Policy variants", "Divergent policy variants", "One row per observed same-name variant group, including cross-function comparisons. Variant 1 is only the largest observed within-function body, not the desired configuration.",
+        ("Policy variants", "Divergent policy variants", "One row per observed same-name body group, including evidence-only omissions and cross-function comparisons. Review the evidence classification before treating a group as divergent settings. Variant 1 is not the desired configuration.",
          ["Group ID","Module","Profile","Function","Evidence","Variants","Observed device pairs","Count-confirmed absent","Unknown","Conflicts","Recommended review"], vg),
         ("Variant members", "Variant membership", "Join by group ID and variant number. Absence, unknown and conflicting observations are separate; ancestor rows show membership distribution, not deployment.",
          ["Group ID","Variant","Function","Scope kind","Scope ID","Scope or device","Evidence"], vm),
@@ -419,38 +419,65 @@ def workbook_parts(sections, captured_at):
 
 
 def variant_cards(sections):
-    """Show actual member and difference previews together, keyed by group."""
-    from collections import defaultdict
-    groups, members, differences = (sections[i][-1] for i in range(3))
-    by_member, by_diff = defaultdict(list), defaultdict(list)
+    """Prioritize returned differences; collapse uncertainty-only groups."""
+    groups, members, differences, omissions = (sections[i][-1] for i in range(4))
+    by_member, by_diff, by_omission = defaultdict(list), defaultdict(list), defaultdict(list)
     for row in members:
-        if row[3]=="device":
+        if row[3] == "device":
             by_member[row[0]].append(row)
     for row in differences:
         by_diff[row[0]].append(row)
-    body = '<section class="customer-section"><h2>Policy variant profiles</h2><p class="report-muted">Profile-by-profile review. Up to 30 groups, 12 device observations and 8 field differences per card; full membership and differences are in Excel. The comparison does not designate a correct variant.</p>'
-    for g in groups[:30]:
+    for row in omissions:
+        by_omission[row[0]].append(row)
+
+    def field_rows(rows, limit=8):
+        result = ""
+        for row in rows[:limit]:
+            result += '<div class="variant-diff"><strong>'+e(row[3])+'</strong><small>Variant '+e(row[1])+' vs '+e(row[2])+' · '+e(row[7])+'</small><div class="variant-values"><span>'+e(row[5])+'</span><span>'+e(row[6])+'</span></div></div>'
+        if len(rows) > limit:
+            result += '<p class="report-muted">Additional '+str(len(rows)-limit)+' rows in Excel.</p>'
+        return result
+
+    def render_card(g, collapsed=False):
         gid,module,identity,persona,status,number,present,absent,unknown,conflicts,recommendation = g
-        body += '<div class="variant-card"><div class="variant-heading"><div><small>'+e(module)+' / '+e(persona)+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(number)+' bodies</span></div>'
-        body += '<p class="report-muted">'+e(gid)+' · '+e(status.replace("_"," "))+'</p>'
-        body += '<p><strong>'+e(present)+'</strong> observed device pairs · '+e(absent)+' absent · '+e(unknown)+' unknown · '+e(conflicts)+' conflicts</p>'
+        explicit, omitted = by_diff[gid], by_omission[gid]
+        heading = '<div class="variant-heading"><div><small>'+e(module)+' / '+e(persona)+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(number)+' bodies</span></div>'
+        totals = '<p><strong>'+e(len(explicit))+'</strong> returned field differences · '+e(len(omitted))+' omitted/null fields · '+e(conflicts)+' conflicts</p>'
+        body = '<div class="variant-card">'
+        if collapsed:
+            body += '<details class="variant-evidence-only"><summary>'+e(module)+' / '+e(identity)+' ('+e(persona)+') · '+e(len(omitted))+' evidence gaps</summary>'
+        body += heading + totals
+        body += '<p class="report-muted">'+e(gid)+' · '+e(status.replace("_"," "))+' · '+e(present)+' observed device pairs · '+e(absent)+' absent · '+e(unknown)+' unknown</p>'
         body += '<div class="variant-grid"><div><h4>Device observations</h4>'
         for row in by_member[gid][:12]:
             body += '<div class="variant-member"><span>'+e("Variant "+str(row[1]) if row[1]!="" else row[6])+'</span><strong>'+e(row[5])+'</strong><small>'+e(row[2])+'</small></div>'
         if len(by_member[gid])>12:
             body += '<p class="report-muted">Additional '+str(len(by_member[gid])-12)+' device observations in Excel.</p>'
-        body += '</div><div><h4>Field differences</h4>'
-        for row in by_diff[gid][:8]:
-            body += '<div class="variant-diff"><strong>'+e(row[3])+'</strong><small>Variant '+e(row[1])+' → '+e(row[2])+'</small><div class="variant-values"><span>'+e(row[5])+'</span><span>'+e(row[6])+'</span></div></div>'
-        if not by_diff[gid]:
-            body += '<p>No compared body differences; review contradictory evidence if present.</p>'
-        if len(by_diff[gid])>8:
-            body += '<p class="report-muted">Additional '+str(len(by_diff[gid])-8)+' differences in Excel.</p>'
-        body += '</div></div><p class="report-muted">'+e(recommendation)+'</p></div>'
+        body += '</div><div><h4>Explicit returned differences</h4>'
+        body += field_rows(explicit) if explicit else '<p>No differing non-null returned values in the compared pairs. This does not establish behavioral equality.</p>'
+        if omitted:
+            counts = Counter(row[7] for row in omitted)
+            body += '<details class="variant-omissions"><summary>'+str(len(omitted))+' omitted or null fields</summary><p class="report-muted">'+e("; ".join(f"{n} × {reason}" for reason,n in sorted(counts.items())))+'</p>'+field_rows(omitted)+'</details>'
+        body += '</div></div><p class="report-muted">'+e(recommendation)+'</p>'
+        return body+('</details>' if collapsed else '')+'</div>'
+
+    review = [g for g in groups if by_diff[g[0]] or g[9]]
+    uncertain = [g for g in groups if not by_diff[g[0]] and not g[9]]
+    body = '<section class="customer-section"><h2>Policy variant profiles</h2><p class="report-muted">Returned differences are shown first. Missing or null fields alone do not prove a configuration discrepancy. Cross-function comparisons require separate applicability review. Full membership and evidence are in Excel.</p>'
+    body += '<p><strong>'+str(len(review))+'</strong> groups with returned differences or conflicts · <strong>'+str(len(uncertain))+'</strong> evidence-only groups</p>'
+    for g in review[:30]:
+        body += render_card(g)
+    if len(review)>30:
+        body += '<p class="report-notice">Additional '+str(len(review)-30)+' groups with returned differences or conflicts in Excel.</p>'
+    if uncertain:
+        body += '<details class="variant-evidence-only"><summary>Evidence-only variant groups ('+str(len(uncertain))+')</summary><p class="report-muted">No differing non-null returned values were found in the compared pairs. Expand to inspect omissions and default candidates.</p>'
+        for g in uncertain[:30]:
+            body += render_card(g, collapsed=True)
+        if len(uncertain)>30:
+            body += '<p class="report-notice">Additional '+str(len(uncertain)-30)+' evidence-only groups in Excel.</p>'
+        body += '</details>'
     if not groups:
         body += '<p>No observed variant groups in this capture; not proof of uniform behavior.</p>'
-    if len(groups)>30:
-        body += '<p class="report-notice">Additional '+str(len(groups)-30)+' groups in the full tables and Excel.</p>'
     return body+'</section>'
 
 
@@ -499,6 +526,9 @@ DETAIL_CSS = """
 .variant-values { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .variant-values span { padding:5px; background:#fff3db; border-left:2px solid #b86b16; }
 .variant-values span+span { background:#e6f3f7; border-left-color:#167699; }
+.variant-omissions,.variant-evidence-only { margin:10px 0; }
+.variant-omissions summary,.variant-evidence-only summary { cursor:pointer; font-weight:600; color:#475569; padding:6px; }
+.variant-omissions .variant-values span { background:#edf2f7; border-left-color:#94a3b8; }
 @media(max-width:700px) { .variant-grid { grid-template-columns:1fr; } }
 @media print { .variant-member,.variant-diff { break-inside:avoid; } }
 .detail-table-scroll { overflow-x:auto; }
