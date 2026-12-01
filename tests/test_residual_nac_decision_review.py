@@ -34,3 +34,23 @@ class ResidualNacDecisionTests(unittest.TestCase):
             result = review(rows, [obs], now=now)
             self.assertEqual(result["operator_correlated_candidates"], 0)
             self.assertEqual(result["remaining_without_operator_correlation"], len(rows))
+
+
+    def test_candidate_rows_use_documented_rule_names_and_keep_duplicate_roles_distinct(self):
+        from unittest.mock import patch
+        from aruba_central.residual_nac_decision_review import candidate_rows
+        rules = [{"rule-name": "First", "position": 3},
+                 {"rule-name": "Second", "position": 1}]
+        bundle = {"nac_configuration": {"authz-policies": {"status": "list_parsed",
+                  "profiles": {"p": {"name": "Policy", "rule": rules}}}}}
+        candidates = [{"policy_id": "p", "captured_rule_index": i,
+                       "rule_position": rule["position"], "role": "Same-role",
+                       "identity_qualified": True} for i, rule in enumerate(rules)]
+        with patch("aruba_central.residual_nac_decision_review.residual_targets",
+                   return_value=(set(), [], candidates)):
+            rows = candidate_rows(bundle, [])
+            self.assertEqual([r["rule"] for r in rows], ["First", "Second"])
+            self.assertTrue(all(r["qualified"] for r in rows))
+            rules[1]["rule-name"] = "First"
+            rows = candidate_rows(bundle, [])
+            self.assertTrue(all(not r["qualified"] for r in rows))
