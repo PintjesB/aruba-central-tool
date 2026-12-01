@@ -603,5 +603,40 @@ class BrowserLayoutTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_task_spacing_is_consistent_across_viewports(self):
+        from playwright.sync_api import sync_playwright
+        from aruba_central.workspace_ui import intro
+        content=(intro("Task review","Review captured evidence")
+                 + '<nav class="assessment-nav" aria-label="Task views"><a class="button" href="#first">Registrations</a><a class="button" href="#second">Authorization policies</a></nav>'
+                 + '<section id="first"><h2>Review findings</h2><form class="filter-bar"><label>Search<input type="search"></label><button type="submit">Filter</button></form>'
+                 + table(("Name","State","Review"),[tr("Example","Observed","Review")],search=True)+'</section>'
+                 + '<section id="second"><h2>Supporting evidence</h2>'
+                 + table(("Name","State","Review"),[tr("Example","Observed","Review")],search=True) + '</section>')
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                for width in (1440,390):
+                    tab=browser.new_page(viewport={"width":width,"height":900})
+                    tab.set_content(page("Task review",content))
+                    nav=tab.locator("main .assessment-nav").bounding_box()
+                    header=tab.locator("main .page-intro").bounding_box()
+                    first=tab.locator("#first").bounding_box()
+                    second=tab.locator("#second").bounding_box()
+                    self.assertGreaterEqual(nav["y"]-header["y"]-header["height"],16)
+                    self.assertGreaterEqual(first["y"]-nav["y"]-nav["height"],16)
+                    self.assertGreaterEqual(second["y"]-first["y"]-first["height"],16)
+                    form=tab.locator("#first form").bounding_box()
+                    grid=tab.locator("#first .data-grid").bounding_box()
+                    self.assertGreaterEqual(grid["y"]-form["y"]-form["height"],16)
+                    self.assertGreaterEqual(float(tab.locator("#first").evaluate("el=>parseFloat(getComputedStyle(el).paddingTop)")),16)
+                    self.assertGreaterEqual(float(tab.locator("#second tbody td").first.evaluate("el=>parseFloat(getComputedStyle(el).paddingTop)")),9)
+                    if width==390:
+                        self.assertGreaterEqual(tab.locator("#first form button[type=submit]").bounding_box()["height"],40)
+                        self.assertGreaterEqual(tab.locator("main .assessment-nav .button").first.bounding_box()["height"],40)
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    tab.close()
+            finally:
+                browser.close()
+
 if __name__ == "__main__":
     unittest.main()
