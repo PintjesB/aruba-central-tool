@@ -56,5 +56,8 @@ class PortProfileDesignerTests(unittest.TestCase):
             self.assertIn("Switch A / 1/1/1",html)
             self.assertIn("Switch B / 1/1/1",html)
             self.assertIn("scope=3",html)
-            self.assertIn("<summary>Exact prerequisite observations</summary>",html)
+            self.assertNotIn("<summary>Exact prerequisite observations</summary>",html)
+            self.assertNotIn('id="port-design-form"',html)
+            self.assertIn("Change selection",html)
+            self.assertIn("private-port-design",html)
 
