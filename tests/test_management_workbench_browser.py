@@ -183,6 +183,7 @@ class ManagementWorkbenchBrowserTests(unittest.TestCase):
                 try:
                     response = tab.goto(address + "scopes?" + urlencode({"snapshot": name}))
                     self.assertEqual(response.status, 200)
+                    tab.get_by_text("Other inventory tasks",exact=True).click()
                     tab.get_by_role("link", name="Review wireless access", exact=True).click()
                     tab.locator('select[name="device"]').select_option("1")
                     tab.get_by_role("button", name="Review wireless access", exact=True).click()
