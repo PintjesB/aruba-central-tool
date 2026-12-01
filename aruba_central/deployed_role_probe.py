@@ -99,8 +99,10 @@ def probe(client, bundle, references, *, discover=qualified_scopes):
                     continue
                 name = row["role_vlan_name_review"]
                 counts["numeric_id_matches_wired_field"] += result["access_vlan_id"] == name["numeric_wired_access_vlan"]
-                counts["name_matches_generic_field"] += result["access_vlan_name"] == name.get("configured_name")
-                counts["numeric_id_without_name_or_group"] += bool(result["access_vlan_id"] and not result["access_vlan_name"] and not result["vlan_group_name"])
+                counts["name_matches_generic_field"] += bool(result["access_vlan_name"]) and result["access_vlan_name"] == name.get("configured_name")
+                numeric_only = bool(result["access_vlan_id"] and not result["access_vlan_name"] and not result["vlan_group_name"])
+                counts["numeric_id_without_name_or_group"] += numeric_only
+                counts["matching_wired_id_without_name_or_group"] += numeric_only and result["access_vlan_id"] == name["numeric_wired_access_vlan"]
                 counts["both_id_and_name"] += bool(result["access_vlan_id"] and result["access_vlan_name"])
                 counts["name_without_numeric_id"] += bool(result["access_vlan_name"] and not result["access_vlan_id"])
     return {"schema": 1, "kind": "anonymous_deployed_port_access_role_evidence",
