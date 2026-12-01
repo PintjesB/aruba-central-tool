@@ -94,12 +94,13 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
     monitoring = monitor_switch(client, metadata, max_pages=max_pages)
     interfaces, lags = monitoring["interfaces"], monitoring["lags"]
     result = {"interface_state": interfaces["state"], "interface_count_confirmed": interfaces["count_confirmed"],
-              "interface_rows": len(interfaces["rows"]), "lag_state": lags["state"],
+              "interface_rows": len(interfaces["rows"]), "interface_page_evidence":interfaces.get("page_evidence",[]),
+              "lag_state": lags["state"],
               "lag_count_confirmed": lags["count_confirmed"], "lag_rows": len(lags["rows"]),
               "filter_contract": "lag_eq_literal_observation", "observations": [],
               "complete_lag_enumeration_verified": False, "forwarding_verified": False,
               "response_device_identity_authoritative": False, "safe_to_apply": False}
-    if not interfaces["count_confirmed"] or lags["state"] not in ("observed","observed_count_unqualified"):
+    if lags["state"] not in ("observed","observed_count_unqualified"):
         result["state"] = "baseline_unqualified"
         return result
     by_name = {row["name"]: row for row in lags["rows"]}
@@ -113,10 +114,35 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
             unknown["nonmatching_lag_field"] += 1
         else:
             unknown["missing_lag_field"] += 1
+    # The published LAG schema uses ports and a per-LAG count. A valid
+    # explicit set gives a new filter selector even if the unfiltered
+    # interface enumeration was rejected. Do not equate this with baseline
+    # or complete LAG enumeration qualification.
+    def explicit_ports(row):
+        ports=row.get("ports")
+        if (not isinstance(ports,list) or not ports
+                or any(not isinstance(p,str) or not p.strip() for p in ports)
+                or len(set(ports))!=len(ports)
+                or type(row.get("count")) is not int or row["count"]!=len(ports)):
+            return None
+        if "members" in row:
+            members=row["members"]
+            if (not isinstance(members,list) or any(not isinstance(m,str) for m in members)
+                    or len(set(members))!=len(members) or set(members)!=set(ports)):
+                return None
+        return set(ports)
+    summary_sets={name:ports for name,row in by_name.items() if (ports:=explicit_ports(row)) is not None}
+    if not interfaces["count_confirmed"]:
+        observed={}
+    selected=set(observed)|set(summary_sets)
+    result["summary_port_sets_count_matched"]=len(summary_sets)
+    if not selected and not interfaces["count_confirmed"]:
+        result["state"]="baseline_unqualified"
+        return result
     result["interface_lag_field_observations"] = dict(unknown)
     result["exact_lag_labels_observed"] = len(observed)
     result["summary_labels_without_matching_interface"] = len(set(by_name)-set(observed))
-    result["sample_bound_reached"] = len(observed)>max_lags
+    result["sample_bound_reached"] = len(selected)>max_lags
     base = "/network-monitoring/v1/switches/" + quote(serial,safe="")
     def read(path, **params):
         try:
@@ -127,14 +153,15 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
             return None
         except (RuntimeError,OSError,ValueError):
             return None
-    for name in sorted(observed)[:max_lags]:
+    for name in sorted(selected)[:max_lags]:
         if any(ord(c)<32 or ord(c)==127 for c in name):
             continue
         expression = "lag eq '" + name.replace("'", "''") + "'"
         if len(expression)>256:
             continue
         filtered = interface_summary(read,serial,max_pages=max_pages,filter_expression=expression)
-        expected = observed[name]
+        expected = observed.get(name)
+        summary_ports = summary_sets.get(name)
         rows = filtered["rows"]
         exact = all(isinstance(row.get("lag"),str) and row["lag"]==name for row in rows)
         names = {row["name"] for row in rows}
@@ -142,17 +169,32 @@ def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
         member_state = "not_observed" if "members" not in by_name[name] else "shape_unqualified"
         if (isinstance(members,list) and all(isinstance(m,str) and m.strip() for m in members)
                 and len(set(members))==len(members)):
-            member_state = "literal_members_match" if set(members)==expected else "literal_members_differ"
+            member_state = ("baseline_unqualified" if expected is None else
+                            "literal_members_match" if set(members)==expected else "literal_members_differ")
+        baseline_agrees=expected is not None and names==expected
+        summary_agrees=summary_ports is not None and names==summary_ports
+        state="filter_unqualified_or_conflicting"
+        if filtered["count_confirmed"] and exact:
+            if baseline_agrees and (summary_ports is None or summary_agrees):
+                state="counted_filter_reconciled"
+            elif expected is None and summary_agrees:
+                state="counted_summary_filter_reconciled"
         result["observations"].append({
-            "unfiltered_member_rows":len(expected), "filtered_member_rows":len(rows),
+            "unfiltered_member_rows":len(expected) if expected is not None else None,
+            "filtered_member_rows":len(rows),
             "filtered_count_confirmed":filtered["count_confirmed"], "filtered_state":filtered["state"],
-            "filtered_labels_match":exact, "exact_interface_identity_set_match":names==expected,
+            "filtered_page_evidence":filtered.get("page_evidence",[]),
+            "filtered_labels_match":exact, "exact_interface_identity_set_match":baseline_agrees,
             "summary_member_state":member_state,
-            "state":"counted_filter_reconciled" if filtered["count_confirmed"] and exact and names==expected
-                    else "filter_unqualified_or_conflicting"})
+            "summary_port_rows":len(summary_ports) if summary_ports is not None else None,
+            "exact_summary_port_set_match":summary_agrees,"state":state})
     result["state"] = ("sampled_filters_reconciled" if result["observations"]
-                       and len(result["observations"]) == len(observed)
+                       and len(result["observations"]) == len(selected)
                        and all(row["state"]=="counted_filter_reconciled" for row in result["observations"])
+                       else "sampled_summary_filters_reconciled" if result["observations"]
+                       and len(result["observations"])==len(selected)
+                       and all(row["state"] in ("counted_filter_reconciled","counted_summary_filter_reconciled")
+                               for row in result["observations"])
                        else "sampled_filters_incomplete_or_unqualified")
     return result
 

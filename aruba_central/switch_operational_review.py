@@ -6,7 +6,7 @@ https://developer.arubanetworks.com/new-central/reference/getlagsummaryv1
 from urllib.parse import quote
 from .central_tool import APIError,health_serial
 
-FIELDS=("name","port","status","operStatus","adminStatus","speed","duplex","lag","nativeVlan","vlanMode","poeStatus","poeClass","alias","mtu","ipv4","neighbourFamily","neighbourRole","connector","members")
+FIELDS=("name","port","status","operStatus","adminStatus","speed","duplex","lag","nativeVlan","vlanMode","poeStatus","poeClass","alias","mtu","ipv4","neighbourFamily","neighbourRole","connector","members","ports","count","id","serialNumber","serial")
 def records(payload,expected):
     if not isinstance(payload,dict):return None
     candidates=[payload[k] for k in expected if k in payload]
@@ -45,6 +45,47 @@ def lag_summary(lag_payload, *, serial=None):
                 lag["state"]="count_conflict"
     return lag
 
+def offset_matches(value, expected):
+    """The published interface response schema permits a string offset.
+
+    Only the canonical decimal representation of the requested offset
+    is accepted; never coerce null, boolean, cursor or malformed values.
+    """
+    return (type(value) is int and value==expected
+            or type(value) is str and value==str(expected))
+
+
+def interface_page_evidence(payload, rows, serial, offset):
+    """Allowlisted shape evidence only, even when the page is rejected."""
+    from collections import Counter
+    result={"requested_offset":offset,"returned_rows":len(rows) if rows is not None else None,
+            "object":isinstance(payload,dict),"fields":{},"row_identity":{}}
+    if not isinstance(payload,dict):
+        return result
+    for key in ("count","total","offset"):
+        if key not in payload:
+            continue
+        value=payload[key]
+        kind=("integer" if type(value) is int else "decimal_string"
+              if type(value) is str and len(value)<=12 and value.isascii() and value.isdecimal()
+              else "other")
+        field={"kind":kind,"integer_value":value if type(value) is int and value>=0 else None}
+        if key=="offset":
+            field["matches_requested_offset"]=offset_matches(value,offset)
+        elif rows is not None:
+            field["matches_returned_rows"]=type(value) is int and value==len(rows)
+        result["fields"][key]=field
+    counts=Counter()
+    for row in rows or []:
+        if not any(k in row for k in ("serial","serialNumber")):
+            counts["absent"]+=1
+        else:
+            identity=health_serial(row)
+            counts["matches_selector" if identity==serial else "other_serial" if identity else "malformed_or_conflicting"]+=1
+    result["row_identity"]=dict(counts)
+    return result
+
+
 def interface_summary(read,serial,*,max_pages=5,filter_expression=None):
     """Reuse identical page and identity validation for unfiltered/filtered reads."""
     if type(max_pages) is not int or not 1<=max_pages<=20:
@@ -52,10 +93,12 @@ def interface_summary(read,serial,*,max_pages=5,filter_expression=None):
     extra={"filter":filter_expression} if filter_expression is not None else {}
     interface={"state":"unqualified","rows":[],"count_confirmed":False,"pages":0,
                "returned_count_state":"not_observed"}
+    interface["page_evidence"]=[]
     seen=set();total=None
     for page in range(max_pages):
         payload=read("/interfaces",limit=200,offset=len(interface["rows"]),**extra)
         rows=records(payload,("interfaces","items"))
+        interface["page_evidence"].append(interface_page_evidence(payload,rows,serial,len(seen)))
         if rows is None or len(rows)>200:
             if interface["rows"]:interface["state"]="partial_observation"
             break
@@ -70,7 +113,7 @@ def interface_summary(read,serial,*,max_pages=5,filter_expression=None):
             if type(payload["count"]) is not int or payload["count"]!=len(rows):
                 interface.update(state="count_conflict",returned_count_state="conflicting_or_invalid");break
             interface["returned_count_state"]="matches_returned_rows"
-        if "offset" in payload and (type(payload["offset"]) is not int or payload["offset"]!=len(seen)):
+        if "offset" in payload and not offset_matches(payload["offset"],len(seen)):
             interface["state"]="count_conflict";break
         n=payload.get("total")
         if "total" in payload and (type(n) is not int or n<0 or total is not None and total!=n):

@@ -662,7 +662,7 @@ def platform_mapping_probe(client, previous, budget=100, *, current=None):
     return result
 
 
-def remaining_contract_probe(client, previous, budget=100):
+def remaining_contract_probe(client, previous, budget=100, *, include_platform=True):
     """One bounded run for the newly available G02 and G09 selectors.
 
     Discover stable scopes once. Do not repeat earlier membership partitions,
@@ -675,7 +675,8 @@ def remaining_contract_probe(client, previous, budget=100):
         raise ValueError("Invalid region or qualification budget")
     reader = ReadBudget(client, budget)
     current = qualified_scopes(reader, previous)
-    platform = platform_mapping_probe(reader, previous, budget=budget, current=current)
+    platform = (platform_mapping_probe(reader, previous, budget=budget, current=current)
+                if include_platform else {"status":"not_requested"})
     switches = []
     for persona in sorted(set(current) & PERSONAS):
         candidates = []
@@ -1235,6 +1236,7 @@ def main():
     modes.add_argument("--membership-qualification", action="store_true", help="Qualify remaining group, collection and provisioning inventory evidence")
     modes.add_argument("--platform-mapping", action="store_true", help="Bounded previously unobserved exact device-type mapping reads")
     modes.add_argument("--remaining-contracts", action="store_true", help="One bounded run for exact platform mappings and filtered LAG corroboration")
+    modes.add_argument("--lag-contract", action="store_true", help="Only switch interface and LAG contract; skip previously rejected platform selectors")
     modes.add_argument("--specialized", action="store_true", help="Bounded probe of management-server, custom-get-api, failed hierarchy scopes, assignment identities and portal assets")
     modes.add_argument("--nac-service", action="store_true", help="Bounded anonymous DPP and job list/detail qualification")
     modes.add_argument("--performance", action="store_true", help="Bounded selector and page-size qualification")
@@ -1269,6 +1271,8 @@ def main():
             report = platform_mapping_probe(client, previous)
         elif args.remaining_contracts:
             report = remaining_contract_probe(client, previous)
+        elif args.lag_contract:
+            report = remaining_contract_probe(client, previous, include_platform=False)
         elif args.nac_service:
             from .nac_service_probe import nac_service_probe
             qualified_scopes(client, previous)

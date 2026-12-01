@@ -128,6 +128,12 @@ Use one bounded `python -m aruba_central.live_collection_probe --directory <priv
 
 G01 remains dependent on missing collection count contracts; G03 on authoritative source intent and applicability; G04 on a complete newer vendor export (public workspace pages do not establish export completeness); G05 on operational VLAN-specific evidence (the [MGMD configuration API](https://developer.arubanetworks.com/new-central-config/reference/readmgmdglobal) describes configured settings, not live snooping); G06 remains owner-deferred; G07 needs supported actual NAC decision evidence; G08 is already qualified. G02 and G09 have bounded new selectors above. No gate or original milestone is automatically accepted.
 
+## Targeted Central contract result (December 1)
+
+The combined #935 report used nine logical GETs with zero mutations and no budget exhaustion. One AP type/function group covered 57 devices; the selected device identity was stable, but both exact keyed requests returned HTTP 400. Do not repeat unchanged AP selectors. The switch returned one LAG row without a total, and the interface baseline stopped on a count conflict before any LAG filter.
+
+The [published MRT example](https://www.postman.com/hpe-aruba-networking/new-hpe-aruba-networking-central/documentation/ptcll5k/mrt-apis?entity=request-32717089-04e024d4-0e3c-489b-910a-f53bfac510d6) documents a string response offset and LAG ports/count fields. Only canonical decimal offsets matching the requested offset are accepted. A valid explicit count-matched LAG port set can be corroborated through the documented interface filter even if the unfiltered baseline is unqualified. This does not establish full interface or LAG enumeration, forwarding or exclusive configuration authority. Anonymous page diagnostics retain structural count and offset evidence, never serials or names. A bounded new `--lag-contract` mode skips the already rejected AP requests. No milestone closure follows until actual qualification.
+
 ## Closure order
 
 1. G10 / R21 accepted on December 1. The owner explicitly approved readability, usefulness and correctness of the revised engineering HTML reports and Excel workbooks after technical reconciliation. No repeat is required.
