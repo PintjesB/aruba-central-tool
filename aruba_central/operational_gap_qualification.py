@@ -56,7 +56,7 @@ def operational_gap_probe(client,bundle,current,persona,scope):
         payload=client.get("/network-monitoring/v1/switches/"+quote(serial,safe="")+"/lag")
         observation=lag_summary(payload)
         lag={"status":"response_received","state":observation["state"],
-             "count_confirmed":observation["count_confirmed"],"rows":len(observation["rows"]),
+             "count_confirmed":observation["count_confirmed"],"returned_count_state":observation["returned_count_state"],"rows":len(observation["rows"]),
              "shape":envelope_shape(payload,serial,list_fields=lag_fields)}
     except APIError as exc:
         if exc.status in (401,429):

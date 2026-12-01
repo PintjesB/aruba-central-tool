@@ -30,3 +30,18 @@ class SwitchOperationalTests(unittest.TestCase):
         report=monitor_switch(client,{"serialNumber":"ABC"})
         self.assertEqual(report["lags"]["state"],"identity_unqualified")
         self.assertFalse(report["lags"]["count_confirmed"])
+
+
+    def test_lag_returned_count_is_not_total_and_conflicts_block_qualification(self):
+        from aruba_central.switch_operational_review import lag_summary
+        payload={"items":[{"name":"lag1"}],"count":1}
+        report=lag_summary(payload)
+        self.assertEqual(report["returned_count_state"],"matches_returned_rows")
+        self.assertFalse(report["count_confirmed"])
+        self.assertTrue(lag_summary({**payload,"total":1})["count_confirmed"])
+        for count in (0,True,None,"1"):
+            report=lag_summary({**payload,"total":1,"count":count})
+            self.assertEqual(report["state"],"count_conflict")
+            self.assertFalse(report["count_confirmed"])
+        self.assertFalse(lag_summary({**payload,"total":None})["count_confirmed"])
+        self.assertEqual(lag_summary({"items":[{"name":" "}],"count":1,"total":1})["state"],"identity_unqualified")
