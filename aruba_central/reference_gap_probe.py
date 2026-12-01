@@ -15,6 +15,8 @@ from .central_tool import (Central, CONFIG_MODULES, keyed_profile_contracts,
                            keyed_profile_read, read_module_view, write_private,
                            parse_reference_ids)
 from .dependency_evidence import reference_review, reference_semantics
+from .coverage_diagnostics import raw_shape, safe_status
+from .standard_evidence import collection_count_qualified
 from .live_collection_probe import qualified_scopes
 from .targeted_device_review import ReadBudget, target_scope
 
@@ -59,6 +61,7 @@ def selector_plan(references):
     """
     libraries, samples = set(), defaultdict(set)
     fields, targets, names = Counter(), defaultdict(set), set()
+    field_targets = defaultdict(set)
     for r in residual_rows(references):
         module, target = r["target_module"], r.get("target")
         persona = r.get("persona")
@@ -68,6 +71,7 @@ def selector_plan(references):
         if isinstance(target, str) and target.strip():
             targets[key].add(target)
             libraries.add((module, target))
+            field_targets[module, target].add(category)
             if r.get("source_scope_kind") == "device" and r.get("source_view") == "effective" and sample_supported(module, persona):
                 scope = str(r.get("scope", ""))
                 if scope.isascii() and scope.isdigit():
@@ -86,7 +90,7 @@ def selector_plan(references):
     return {"library": sorted(libraries),
             "devices": [(p, m, t, sorted(scopes)[0], len(scopes))
                         for (p, m, t), scopes in sorted(samples.items())],
-            "names": names, "summary": summary}
+            "names": names, "summary": summary, "field_targets": field_targets}
 
 
 def qualification(bundle, references, client=None, *, budget=40, discover=qualified_scopes):
@@ -99,6 +103,7 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
               "outside_adapter_samples": sum(p not in CONFIG_MODULES[m][1] for p, m, _, _, _ in plan["devices"]),
               "distinct_unmatched_vlan_names": len(plan["names"]),
               "library_reads": [], "device_reads": [], "vlan_name_matches": None,
+              "selector_evidence": [], "collection_fallbacks": [],
               "logical_get_attempts": 0, "central_mutations": 0,
               "complete": False, "safe_to_apply": False}
     if client is None:
@@ -109,20 +114,61 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     current = discover(reader, bundle)
     contracts = keyed_profile_contracts(include_raw=True)
     lib_counts, dev_counts = Counter(), Counter()
+    collection_cache = {}
     statuses = {"identity_observed", "identity_unresolved", "schema_unresolved",
                 "request_rejected", "read_failed", "count_mismatch", "invalid_selector"}
+    def fallback(module, target, params):
+        # One collection request per exact context, not per unresolved target.
+        # A collection hit provides positive identity evidence, never upgrades
+        # an incomplete or unsupported keyed response to a qualified absence.
+        cache_key = module, tuple(sorted(params.items()))
+        if cache_key not in collection_cache:
+            if reader.attempted >= reader.limit:
+                reader.exhausted = True
+                return "budget_not_attempted"
+            view = read_module_view(reader, module, contracts[module], params)
+            collection_cache[cache_key] = view
+        view = collection_cache[cache_key]
+        from .central_tool import observed_profile_candidates
+        candidates = observed_profile_candidates(view, contracts[module])
+        if target in candidates:
+            result = "identity_observed"
+        elif collection_count_qualified(view):
+            result = "not_observed_in_count_qualified_collection"
+        else:
+            result = "collection_unqualified"
+        return result
+
     def inspect(module, target, params):
+        kind = "library" if params.get("view-type") == "LIBRARY" else "effective_device"
+        evidence = {"module": module, "view": kind,
+                    "fields": sorted(plan["field_targets"][module, target]),
+                    "is_vlan_1": module == "layer2-vlan" and target == "1"}
+        if kind == "effective_device":
+            evidence["persona"] = params["device-function"]
+        report["selector_evidence"].append(evidence)
         if module not in contracts:
+            evidence["outcome"] = "contract_unqualified"
             return "contract_unqualified"
         if reader.exhausted or reader.attempted >= reader.limit:
             reader.exhausted = True
+            evidence["outcome"] = "budget_not_attempted"
             return "budget_not_attempted"
         read = keyed_profile_read(reader, module, contracts[module], target, params, None)
         status = read.get("status")
         if status not in statuses:
             status = "other"
         error = read.get("http_error")
-        return status + (":HTTP_" + str(error) if type(error) is int and 400 <= error <= 599 else "")
+        outcome = status + (":HTTP_" + str(error) if type(error) is int and 400 <= error <= 599 else "")
+        evidence["outcome"] = outcome
+        if "raw" in read:
+            shape, rows, identities = raw_shape(read["raw"], (contracts[module],))
+            evidence["response_shape"] = shape
+            evidence["rows"] = rows
+            evidence["rows_with_identity"] = identities
+        if status in ("schema_unresolved", "identity_unresolved"):
+            evidence["collection_outcome"] = fallback(module, target, params)
+        return outcome
     for module, target in plan["library"]:
         outcome = inspect(module, target, {"view-type": "LIBRARY", "detailed": "true"})
         lib_counts[module, outcome] += 1
@@ -139,7 +185,11 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
                           "device-function": persona, "effective": "true", "detailed": "true"})
         dev_counts[persona, module, outcome] += 1
     if plan["names"] and reader.attempted < reader.limit:
-        view = read_module_view(reader, "layer2-vlan", "vlan", {"view-type": "LIBRARY", "detailed": "true"})
+        params = {"view-type": "LIBRARY", "detailed": "true"}
+        cache_key = "layer2-vlan", tuple(sorted(params.items()))
+        if cache_key not in collection_cache:
+            collection_cache[cache_key] = read_module_view(reader, "layer2-vlan", "vlan", params)
+        view = collection_cache[cache_key]
         from .central_tool import observed_profile_candidates
         candidates = observed_profile_candidates(view, "vlan")
         by_name = defaultdict(set)
@@ -149,11 +199,21 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
                 by_name[name].add(vid)
         report["vlan_name_matches"] = {
             "collection_status": view.get("status") if view.get("status") in ("list_parsed", "read_failed", "empty_object", "permission_denied", "request_rejected", "count_mismatch") else "unqualified",
-            "count_confirmed": view.get("count_confirmed") is True,
+            "count_confirmed": collection_count_qualified(view),
             "single_candidate": sum(len(by_name[n]) == 1 for n in plan["names"]),
             "multiple_candidates": sum(len(by_name[n]) > 1 for n in plan["names"]),
             "not_observed": sum(not by_name[n] for n in plan["names"]),
         }
+    for (module, items), view in sorted(collection_cache.items()):
+        params = dict(items)
+        kind = "library" if params.get("view-type") == "LIBRARY" else "effective_device"
+        shape, rows, identities = raw_shape(view.get("raw"), (contracts.get(module, ""),))
+        evidence = {"module": module, "view": kind, "status": safe_status(view.get("status")),
+                    "count_confirmed": collection_count_qualified(view), "response_shape": shape,
+                    "rows": rows, "rows_with_identity": identities}
+        if kind == "effective_device":
+            evidence["persona"] = params["device-function"]
+        report["collection_fallbacks"].append(evidence)
     report["library_reads"] = [{"module": m, "outcome": s, "count": n}
                                for (m, s), n in sorted(lib_counts.items())]
     report["device_reads"] = [{"persona": p, "module": m, "outcome": s, "count": n}

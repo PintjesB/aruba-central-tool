@@ -74,3 +74,28 @@ class ReferenceGapProbeTests(unittest.TestCase):
         report = qualification(bundle, [ap("123", "native-vlan", "1")], client, discover=discover)
         self.assertEqual(read.call_count, 1)
         self.assertEqual(report["device_reads"][0]["outcome"], "scope_unqualified")
+
+
+    @patch("aruba_central.reference_gap_probe.keyed_profile_contracts", return_value={"layer2-vlan": "vlan"})
+    @patch("aruba_central.reference_gap_probe.target_scope", return_value=({}, "same"))
+    @patch("aruba_central.reference_gap_probe.keyed_profile_read", return_value={
+        "status": "schema_unresolved", "raw": {}})
+    @patch("aruba_central.reference_gap_probe.read_module_view")
+    def test_empty_keyed_response_uses_one_collection_per_exact_context(self, collection, read, scope, contracts):
+        collection.return_value = {"status": "list_parsed", "count_confirmed": False,
+                                   "profiles": {"1": {"vlan": "1"}},
+                                   "raw": {"vlans": [{"vlan": "1"}]}}
+        client = Mock(base="region")
+        bundle = {"region": "region", "results": {}}
+        rows = [ap("123", "native-vlan", "1"), ap("123", "access-vlan", "20")]
+        report = qualification(bundle, rows, client, discover=Mock(return_value={}))
+        self.assertEqual(collection.call_count, 2)
+        self.assertEqual(len(report["selector_evidence"]), 4)
+        self.assertEqual(len(report["collection_fallbacks"]), 2)
+        for evidence in report["selector_evidence"]:
+            self.assertEqual(evidence["response_shape"], "empty_object")
+            self.assertEqual(evidence["collection_outcome"],
+                             "identity_observed" if evidence["is_vlan_1"] else "collection_unqualified")
+        self.assertNotIn('"123"', json.dumps(report))
+        self.assertNotIn('"20"', json.dumps(report))
+        self.assertFalse(report["safe_to_apply"])
