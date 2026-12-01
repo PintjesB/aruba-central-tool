@@ -173,14 +173,25 @@ def assessment_view(workspace, query):
         impact = f'<strong>{row["known"]}</strong> observed' + (f' / {row["unknown"]} unknown' if row["unknown"] else " / unknown not assessed" if row["unknown"] is None else "")
         next_step = e(row["next_step"])
         finding = findings_by_id.get(row["params"].get("group"),{})
+        guidance = ""
         if row["next_step"] == "Evidence blocks preview":
             reasons = preview_blocker_reasons(finding) or ["other_evidence"]
-            next_step = badge("Preview blocked", "warn") + "".join(
-                '<small>'+e(BLOCKER_GUIDANCE[reason])+'</small>' for reason in reasons)
+            short_reasons = {
+                "protected_routing": "Protected SVI",
+                "contradictory_reads": "Conflicting reads",
+                "destination_conflict": "Destination conflict",
+                "different_fallback": "Different inherited settings",
+                "unqualified_fallback": "Inheritance unverified",
+                "other_evidence": "Evidence required",
+            }
+            next_step = '<strong title="Preview blocked">Blocked:</strong> ' + e("; ".join(short_reasons[reason] for reason in reasons))
+            guidance = '<section><h3>Preview blocked</h3><ul>' + "".join(
+                '<li>'+e(BLOCKER_GUIDANCE[reason])+'</li>' for reason in reasons) + '</ul>'
             if "protected_routing" in reasons:
-                next_step += f'<small><a href="{url(root,"scopes",snapshot=name,persona=row["persona"],mode="routing")}">Open routing workbench</a></small>'
+                guidance += f'<p><a href="{url(root,"scopes",snapshot=name,persona=row["persona"],mode="routing")}">Open routing workbench</a></p>'
             if "contradictory_reads" in reasons:
-                next_step += f'<small><a href="{url(root,"assessment",snapshot=name,mode="keyed",persona=row["persona"],module=row["module"])}">Review individual evidence</a></small>'
+                guidance += f'<p><a href="{url(root,"assessment",snapshot=name,mode="keyed",persona=row["persona"],module=row["module"])}">Review individual evidence</a></p>'
+            guidance += '</section>'
         destination = promotion_destination_guidance(finding)
         if destination:
             labels = []
@@ -189,16 +200,13 @@ def assessment_view(workspace, query):
             if destination["blocked_scopes"]:
                 labels.append(str(destination["blocked_scopes"])+" scoped destinations excluded")
             labels.append(str(destination["remaining_scope_options"])+" remaining scoped options")
-            next_step += '<small>'+e("; ".join(labels))+'</small>'
+            next_step += ' · ' + e("; ".join(labels))
             reasons = [label for key,label in (("contradictory_reads","Conflicting individual reads"),
                        ("different_definitions","Different committed definitions"),
                        ("ambiguous_collections","Ambiguous collections")) if destination[key]]
-            if reasons:
-                next_step += '<small>'+e("; ".join(reasons))+'</small>'
-        review = badge(STATES[disposition["state"]], "warn" if disposition["state"] == "investigate" else "info" if disposition["state"] == "deferred" else "neutral")
-        if disposition["note"]:
-            review += f'<small class="review-note-preview">{e(disposition["note"])}</small>'
-        actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a><div>' + inspect("Review disposition", form, "Set status") + '</div>'
+            guidance += '<section><h3>Destination eligibility</h3><p>'+e("; ".join(labels+reasons))+'</p></section>'
+        review = inspect("Set status", guidance + form, STATES[disposition["state"]])
+        actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a>'
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
     body += '<section id="optimization-worklist"><h2>Prioritized optimization worklist</h2>'

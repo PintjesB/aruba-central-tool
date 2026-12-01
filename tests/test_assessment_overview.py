@@ -27,6 +27,8 @@ class AssessmentOverviewTests(unittest.TestCase):
             self.assertNotIn("category=remove_override#optimization-worklist", html)
             self.assertIn("Check source", html)
             self.assertIn("Preview blocked", html)
+            self.assertIn("Blocked:</strong>", html)
+            self.assertIn("Check source", html)
             filtered = workspace.assessment({"snapshot": name, "state": "investigate"})
             self.assertEqual(filtered.count('data-bulk-key="'), 1)
             self.assertIn('<option value="investigate" selected>', filtered)
