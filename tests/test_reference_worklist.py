@@ -277,3 +277,52 @@ class ReferenceWorklistTests(unittest.TestCase):
                         get(address+"report?"+urlencode({f"x{i}":i for i in range(17)}))
                     self.assertEqual(err.exception.code,400)
 
+    def test_reference_filters_and_group_drilldown_on_populated_worklist(self):
+        import shutil
+        from urllib.parse import urlencode, parse_qs, urlsplit
+        from test_management_workbench_browser import served, sync_playwright
+        if not sync_playwright:
+            self.skipTest("Browser test dependency unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-test.json"
+            capture=Path(directory)/name
+            capture.write_text(json.dumps(fixture()))
+            original=capture.read_bytes()
+            w=Workspace(directory)
+            base={"persona":"ACCESS_SWITCH","scope":"3","device":"Switch A",
+                  "source_view":"effective","source_module":"roles","path":["policy"],
+                  "target_module":"policies","target":"policy","status":"unresolved",
+                  "target_evidence":"target_collection_incomplete"}
+            refs=[{**base,"source":f"role-{i:03d}"} for i in range(60)]
+            with patch.object(w,"advanced_snapshot",return_value={"references":refs,"shadowed":[],"port_groups":[],"library_duplicates":[]}):
+                with served(w) as address, sync_playwright() as pw:
+                    browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                    try:
+                        tab=browser.new_page(viewport={"width":1440,"height":900})
+                        self.assertEqual(tab.goto(address+"advanced?"+urlencode({"snapshot":name,"workflow":"references"})).status,200)
+                        form=tab.locator(".reference-filter-form")
+                        self.assertEqual(form.count(),1)
+                        self.assertEqual(form.locator("button[type=submit]").count(),1)
+                        group=tab.locator("details").filter(has=tab.locator("summary",has_text="Distinct named targets without positive alternative evidence"))
+                        self.assertEqual(group.count(),1)
+                        self.assertFalse(group.evaluate("(el)=>el.open"))
+                        self.assertLess(form.bounding_box()["y"],group.bounding_box()["y"])
+                        group.locator(":scope > summary").click()
+                        group.get_by_role("link",name="Review target",exact=True).click()
+                        self.assertEqual(parse_qs(urlsplit(tab.url).query)["ref_target"],["policy"])
+                        form.locator('input[name="ref_q"]').fill("role-059")
+                        form.get_by_role("button",name="Filter",exact=True).click()
+                        self.assertIn("of 1 matching observations",tab.locator("main").inner_text())
+                        self.assertIn("role-059",tab.locator("main").inner_text())
+                        tab.get_by_role("button",name="Inspect",exact=True).click()
+                        inspector=tab.locator("#workspace-inspector-body")
+                        inspector.get_by_text("role-059",exact=True).first.wait_for(state="visible")
+                        tab.keyboard.press("Escape")
+                        form.get_by_role("link",name="Reset",exact=True).click()
+                        self.assertIn("of 60 matching observations",tab.locator("main").inner_text())
+                        for width in (390,1440):
+                            tab.set_viewport_size({"width":width,"height":900})
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    finally:
+                        browser.close()
+            self.assertEqual(capture.read_bytes(),original)
