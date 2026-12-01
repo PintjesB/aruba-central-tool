@@ -1,17 +1,8 @@
 """Explicitly selected captured fields become reusable literal audit checks."""
-import json,re
+import json
 
-SENSITIVE_SEGMENTS={"password","passwd","passphrase","psk","secret","clientsecret","sharedsecret","privatekey","apikey","accesstoken","refreshtoken","token","communitystring","presharedkey"}
-def sensitive_key(key):
-    normalized=re.sub(r"[^a-z0-9]","",key.lower())
-    return normalized in SENSITIVE_SEGMENTS or any(normalized.endswith(s) for s in ("password","passphrase","privatekey","sharedsecret","presharedkey","apikey","accesstoken","refreshtoken"))
-
-def sensitive_value(value):
-    if isinstance(value,dict):return any(sensitive_key(k) or sensitive_value(v) for k,v in value.items())
-    if isinstance(value,list):return any(sensitive_value(v) for v in value)
-    return False
 from .destination_review import DestinationEvidence
-from .config_audit_rules import parse_path,read_path,MISSING
+from .config_audit_rules import parse_path,read_path,MISSING,sensitive_key,sensitive_value
 from .audit_rule_collections import validate_collection
 
 def profile_template(bundle,source_persona,source_scope,module,identity,fields,target_persona,*,cohort="",name="Profile field review",target_identity=None):
