@@ -74,7 +74,22 @@ def alias_address_value(module, path, value):
         return False
 
 
-def display_value(diff, side, module=None):
+def system_ipv6_alias_text(module, path, value, body):
+    """Show the exact system VLAN IPv6 address field even if syntax is unfamiliar.
+
+    Private annex only. Never expand this exception to arbitrary aliases,
+    credentials, other paths, or arbitrary bodies.
+    """
+    return (module == "aliases" and isinstance(body, dict)
+            and body.get("name") == "sys_vlan_1_ipv6"
+            and body.get("type") in (None, "ALIAS_IPV6_SYSTEM_VLAN", "ALIAS_IPV6_ADDRESS_TYPE",
+                                     "ALIAS_IPV6_ADDRESS", "ALIAS_IPV6_ADDRESSES", "ALIAS_IPV6_LINK_LOCAL_ADDRESS")
+            and len(path) == 5 and tuple(path[:3]) == ("default-value", "ipv6-address-type-value", "ipv6-addresses")
+            and type(path[3]) is int and path[4] == "address"
+            and type(value) is str and 0 < len(value) <= 160 and value.isprintable())
+
+
+def display_value(diff, side, module=None, body=None):
     if side + "_value" not in diff:
         return "Not returned"
     value = diff[side + "_value"]
@@ -87,6 +102,8 @@ def display_value(diff, side, module=None):
                                    or (module == "server-groups" and tuple(path) == ("servers-count",) and type(value) is int)
                                    or alias_address_value(module, path, value)):
         return literal(value)
+    if not sensitive and system_ipv6_alias_text(module, path, value, body):
+        return literal(value) + " [address format unverified]"
     if isinstance(value, (list, dict)):
         return f"{type(value).__name__} ({len(value)} items; body omitted)"
     return f"{type(value).__name__} (value omitted)"
@@ -125,8 +142,8 @@ def variant_evidence_rows(module, left, right):
                     }.get(hint, classification)
             else:
                 classification = "Different returned types" if kind == "type_difference" else "Different returned values"
-            values = [display_value(diff, side, module) if side + "_value" in diff
-                      else "Omitted by API; unknown" for side in ("local", "reference")]
+            values = [display_value(diff, side, module, body) if side + "_value" in diff
+                      else "Omitted by API; unknown" for side, body in (("local", left), ("reference", right))]
             yield uncertain, [path_label(diff["path"]), kind, *values, classification]
 
 
