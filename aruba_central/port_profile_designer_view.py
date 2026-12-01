@@ -3,11 +3,11 @@ import json
 from .port_profile_designer import design_port_profile,port_choices,review_port_template
 from .advanced_review import PORT_FIELDS
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,persona_label
+from .workspace_ui import e,page,intro,table,review_table,tr,pretty,property_table,persona_label,setting_value
 from .history_view import private_export
 
 def port_designer_view(workspace,query):
-    loaded,empty=load(workspace,query,"Engineering review","advanced")
+    loaded,empty=load(workspace,query,"Engineering review","advanced",presets=False)
     if empty:return empty
     root,name,bundle,picker=loaded
     body=intro("Port profile designer","Compare selected ports and prepare reusable settings.",picker)
@@ -82,33 +82,38 @@ def port_designer_view(workspace,query):
         body+=f'<a class="button" href="{url(root,"advanced",**params,edit="1")}">Change selection</a></div>'
         if template.strip():
             target=review_port_template(bundle,persona,pairs,json.loads(template))
-            body+='<section><h2>Literal target template comparison</h2><p>Explicit desired values only. Missing or protected fields require review; the template is not a deployment payload.</p>'
+            body+='<section><h2>Target comparison</h2><p>Missing or protected fields require review.</p>'
             body+='<div class="assignment-summary">'+" · ".join(f'<strong>{v}</strong> {e(pretty(k))}' for k,v in sorted(target["counts"].items()) if v)+'</div>'
-            body+=table(("Device / port","Field","Captured value","Target value","Evidence"),[tr(e(port_label(row)),e(row["field"]),e(json.dumps(row["observed"],ensure_ascii=False)) if "observed" in row else "Unavailable",e(json.dumps(row["expected"],ensure_ascii=False)),e(pretty(row["state"]))) for row in target["rows"]],search=True)
-            body+='<details><summary>Target prerequisites</summary>'+table(("Evidence","Observations"),[tr(e(pretty(k)),str(v)) for k,v in target["dependencies"]["counts"].items()])+'</details>'
-            body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(target["template"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save reusable port template</button></form>'
+            body+=review_table(("Device / port","Field","Captured value","Target value","Evidence"),[tr(e(port_label(row)),e(row["field"]),e(json.dumps(row["observed"],ensure_ascii=False)) if "observed" in row else "Unavailable",e(json.dumps(row["expected"],ensure_ascii=False)),e(pretty(row["state"]))) for row in target["rows"]],search=True)
+            if target["dependencies"]["counts"] or target["dependencies"]["truncated"]:
+                body+='<details><summary>Target prerequisites</summary>'+review_table(("Evidence","Observations"),[tr(e(pretty(k)),str(v)) for k,v in target["dependencies"]["counts"].items()])
+                if target["dependencies"]["truncated"]:
+                    body+='<p class="note">Prerequisite evidence is truncated. Do not infer absence.</p>'
+                body+='</details>'
+            body+=f'<form class="port-template-save" method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(target["template"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save reusable port template</button></form>'
             body+=private_export("private-port-target-template",{"snapshot":name,"persona":persona,"review":target})+'</section>'
         else:
             result=design_port_profile(bundle,persona,pairs,[v.strip() for v in fields.split(",") if v.strip()])
             body+='<div class="assignment-summary">'+f'<strong>{len(result["ports"])}</strong> selected ports · <strong>{len(result["candidate_fields"])}</strong> common fields</div>'
-            body+='<section><h2>Proposed shared field candidates</h2>'+table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])
-            if result["candidate_fields"]:
-                body+='<details><summary>Exact candidate values</summary>'+property_table(result["candidate_fields"])+'</details>'
+            body+='<section><h2>Shared field candidates</h2>'+review_table(("Field","State","Qualified observations","Common value"),[
+                tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"]),
+                   setting_value(result["candidate_fields"][r["field"]]) if r["field"] in result["candidate_fields"] else "—")
+                for r in result["fields"]])
             if result["candidate_fields"]:
                 from .local_port_templates import validate_template
                 try:validate_template({"schema":1,"kind":"literal_port_template","name":"Candidate","fields":result["candidate_fields"]})
                 except ValueError:body+='<p class="note">These common fields exceed the reusable template limits.</p>'
                 else:
-                    body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(result["candidate_fields"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save common fields as template</button></form>'
+                    body+=f'<form class="port-template-save" method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(result["candidate_fields"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save common fields as template</button></form>'
             body+='</section>'
-            body+='<section><h2>Selected ports and retained fields</h2>'+table(("Device / port","Evidence","Retain locally"),[
+            body+='<section><h2>Selected ports and retained fields</h2>'+review_table(("Device / port","Evidence","Retain locally"),[
                 tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(port_label(r))}</a>',e(pretty(r["state"])),('<details><summary>'+str(len(r["retained_fields"]))+' retained fields</summary>'+property_table(r["retained_fields"])+'</details>' if r["retained_fields"] else "None")) for r in result["ports"]],search=True)+'</section>'
             deps=result["dependencies"]
             if deps["truncated"]:body+='<p class="note">Prerequisite evidence is truncated. Do not interpret missing rows as absence.</p>'
             if deps["references"] or deps["counts"]:
-                body+='<details><summary>Exact prerequisite observations</summary>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in deps["counts"].items()])
-                body+=table(("Context","Target","Field path","Evidence"),[
+                body+='<details><summary>Exact prerequisite observations</summary>'+review_table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in deps["counts"].items()])
+                body+=review_table(("Context","Target","Field path","Evidence"),[
                     tr(e(r["persona"]+" / "+(r["scope"] or "Library")),e(r["target_module"]+" / "+(r["target"] or "Unresolved or set")),e("/".join(str(p) for p in r["path"])),e(pretty(r["status"]))) for r in deps["references"]],search=True)+'</details>'
             body+=private_export("private-port-design",{"snapshot":name,"persona":persona,"design":result})
         body+='</div>'
-    return page("Engineering review",body,workspace.nav(name),context_title="Port profile designer")
+    return page("Engineering review",body,workspace.nav(name),context_title="Port profile designer",extra_css=".port-template-save{margin-top:16px}")
