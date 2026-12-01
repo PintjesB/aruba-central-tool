@@ -1075,8 +1075,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 + select("ref_persona", [("", "All functions")] + [(v, persona_label(v)) for v in personas], persona, "Function")
                 + select("ref_module", [("", "All target modules")] + [(v, module_label(v)) for v in modules], module, "Target module")
                 + f'<label>Search all observations<input name="ref_q" maxlength="200" value="{e(keyword)}"></label>'
-                + '<button type="submit">Filter</button>'
-                + f'<a class="button reset-link" href="{url(root,"advanced",**params)}">Reset</a></div>'
+                + '</div>'
                 + f'<details class="reference-extra-filters"{" open" if advanced_count else ""}><summary>Advanced filters{" ("+str(advanced_count)+")" if advanced_count else ""}</summary><div class="filter-bar">'
                 + select("ref_source", [("", "All source modules")] + [(v, module_label(v)) for v in sources], source, "Source module")
                 + (f'<input type="hidden" name="ref_field" value="{e(field_filter)}">' if field_filter else "")
@@ -1089,8 +1088,10 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 + f'<label>Exact target name or VLAN ID<input name="ref_target" maxlength="512" value="{e(exact_target)}"></label>'
                 + select("ref_semantics",[("", "All reference kinds")]+[(v,pretty(v)) for v in REFERENCE_SEMANTICS],semantics,"Reference kind")
                 + select("ref_context", [("", "All alternative contexts"),("no_positive_context","Named unresolved without positive context")] + [(v, pretty(v)) for v in contexts], context, "Alternative evidence")
-                + '<button type="submit">Apply advanced filters</button></div></details></form>')
-    controls += '<style>.reference-filter-form{display:block!important}.reference-extra-filters{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.reference-extra-filters>summary{font-size:12px;margin:0}.reference-extra-filters[open]>summary{margin-bottom:10px}</style>'
+                + '</div></details><div class="workspace-actions reference-filter-actions">'
+                + '<button type="submit">Filter</button>'
+                + f'<a class="button reset-link" href="{url(root,"advanced",**params)}">Reset</a></div></form>')
+    controls += '<style>.reference-filter-actions{margin-top:10px}.reference-filter-form{display:block!important}.reference-extra-filters{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.reference-extra-filters>summary{font-size:12px;margin:0}.reference-extra-filters[open]>summary{margin-bottom:10px}</style>'
     controls += f'<p>Showing {offset+1 if selected else 0}–{min(len(selected),offset+50)} of {len(selected)} matching observations ({len(records)} in this workflow). '
     for label, position in (("Previous", offset-50), ("Next", offset+50)):
         if 0 <= position < len(selected):
@@ -1181,7 +1182,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
             group["scopes"].add((r["persona"],r["scope"]))
             group["reasons"][r.get("target_evidence","unknown")]+=1
             group["sources"].add(r["source_module"])
-        priority_groups = '<details open><summary>Distinct named targets without positive alternative evidence ('+str(len(target_groups))+')</summary><p>Grouped by exact module and target identity, across captured scopes and views. A shared identity is not proof of shared deployment or applicability.</p>'+table(("Target module","Exact target","Observations","Function/scope contexts","Source modules","Evidence reasons",""),[
+        priority_groups = '<details><summary>Distinct named targets without positive alternative evidence ('+str(len(target_groups))+')</summary><p>Grouped by exact module and target identity, across captured scopes and views. A shared identity is not proof of shared deployment or applicability.</p>'+table(("Target module","Exact target","Observations","Function/scope contexts","Source modules","Evidence reasons",""),[
             tr(e(module_label(module)),e(identity),str(group["count"]),str(len(group["scopes"])),
                e(", ".join(module_label(m) for m in sorted(group["sources"]))),
                e(", ".join(pretty(reason)+": "+str(count) for reason,count in sorted(group["reasons"].items()))),
@@ -1203,7 +1204,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                        e("Keep reference; verify before profile removal" if r["status"] in ("observed","definition_observed") else
                          "Review configured set membership; not a missing definition by itself" if r["status"] == "not_observed" and reference_semantics(r) != "direct_or_unclassified" else
                          "Verify target profile and scope" if r["status"] == "not_observed" else "Collect or interpret missing reference evidence"), control))
-    return priority_groups + controls + '<h3>Individual reference observations</h3>' + table(("Source scope", "Function", "Source", "Target", "State", "Suggested next step", ""), rows)
+    return controls + priority_groups + '<h3>Individual reference observations</h3>' + table(("Source scope", "Function", "Source", "Target", "State", "Suggested next step", ""), rows)
 
 
 
