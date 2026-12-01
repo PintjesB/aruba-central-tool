@@ -29,5 +29,7 @@ def compare_collection(before,after,document,*,confirmed=False,row_limit=10000):
         rules.append({"name":rule["name"],"before_state":old["state"],"after_state":new["state"],
                       "before_counts":old["counts"],"after_counts":new["counts"],"transitions":dict(counts),"directions":dict(directions),"rows":rows,
                       "before_coverage":old.get("coverage",{}),"after_coverage":new.get("coverage",{}),
+                      "before_selected":old.get("selected_devices"),"after_selected":new.get("selected_devices"),
+                      "before_device_evidence":old.get("device_evidence"),"after_device_evidence":new.get("device_evidence"),
                       "before_uncertain":old.get("uncertain_membership"),"after_uncertain":new.get("uncertain_membership")})
     return {"rules":rules,"complete":False,"safe_to_apply":False}

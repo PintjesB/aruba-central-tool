@@ -101,3 +101,21 @@ class AuditCollectionTests(unittest.TestCase):
             self.assertEqual(actual["rows"],before["rows"])
             self.assertEqual(actual["coverage"],before["coverage"])
             self.assertEqual(actual["counts"],before["counts"])
+
+
+    def test_history_retains_coverage_when_no_rows_are_comparable(self):
+        from aruba_central.audit_collection_history import compare_collection
+        before,after=fixture(),fixture()
+        for capture,time in ((before,"2026-01-01T00:00:00+00:00"),(after,"2026-01-02T00:00:00+00:00")):
+            capture.update(captured_at=time,region="https://de1.example",inventory=[{"inventory":{"serial":"A"}}])
+            for scope in capture["results"]["ACCESS_SWITCH"]["scopes"]:
+                if scope["kind"]=="device":scope["metadata"]={"serial":scope["id"]}
+        del after["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]
+        result=compare_collection(before,after,EXAMPLE,confirmed=True,row_limit=1)["rules"][0]
+        self.assertEqual(result["before_state"],"truncated")
+        self.assertEqual(result["before_selected"],3)
+        self.assertEqual(result["before_device_evidence"]["selected_not_inspected"],2)
+        self.assertEqual(result["after_state"],"context_unavailable")
+        self.assertIsNone(result["after_selected"])
+        self.assertIsNone(result["after_device_evidence"])
+        self.assertEqual(result["transitions"],{"comparison_unqualified":1})
