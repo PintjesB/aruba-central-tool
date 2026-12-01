@@ -114,7 +114,8 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     report["grouped_investigations"] = len(grouped)
     report["ap_access_profile_context"] = [
         {"observations": g[7], "device_contexts": g[8], "definition_observations": g[9],
-         "settings": g[11], "observed_port_references": g[12]}
+         "settings": g[11], "observed_port_references": g[12],
+         "effective_template_mappings": g[14], "template_definition_mappings": g[15]}
         for g in grouped if g[2] == "ap-port-profiles" and g[3] == "/switchport/access-vlan"
     ]
     if client is None:
