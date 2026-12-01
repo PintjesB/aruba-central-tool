@@ -637,12 +637,36 @@ def detailed_html(sections, captured_at, filenames):
             continue
         if len(rows)>HTML_ROW_LIMIT:
             body += f'<p class="report-notice">Showing {HTML_ROW_LIMIT:,} of {len(rows):,} rows. See Excel for the complete table.</p>'
+        body += (f'<div class="detail-filter" hidden><label for="filter-{i}">Search this displayed table</label>'
+                 f'<input id="filter-{i}" type="search" autocomplete="off" placeholder="Search any displayed column">'
+                 f'<span role="status" aria-live="polite">{min(len(rows), HTML_ROW_LIMIT):,} displayed rows</span></div>')
         body += '<div class="detail-table-scroll"><table class="detail-table"><thead><tr>'+''.join('<th scope="col">'+e(h)+'</th>' for h in headers)+'</tr></thead><tbody>'
         for row in rows[:HTML_ROW_LIMIT]:
             body += '<tr>'+''.join('<td>'+e(v)+'</td>' for v in row)+'</tr>'
         body += '</tbody></table></div></section>'
     body += '</article>'
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detailed configuration assessment</title><style>'+REPORT_CSS+PRINT_CSS+DETAIL_CSS+'</style></head><body class="standalone-report"><main>'+body+'</main></body></html>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detailed configuration assessment</title><style>'+REPORT_CSS+PRINT_CSS+DETAIL_CSS+'</style></head><body class="standalone-report"><main>'+body+'</main><script>'+DETAIL_SCRIPT+'</script></body></html>'
+
+
+DETAIL_SCRIPT = """
+document.querySelectorAll('.detail-filter').forEach(function (bar) {
+    const input = bar.querySelector('input');
+    const status = bar.querySelector('[role="status"]');
+    const rows = Array.from(bar.nextElementSibling.querySelectorAll('tbody tr'));
+    const texts = rows.map(row => row.textContent.toLowerCase());
+    input.addEventListener('input', function () {
+        const query = input.value.trim().toLowerCase();
+        let visible = 0;
+        rows.forEach(function (row, index) {
+            const match = texts[index].includes(query);
+            row.classList.toggle('detail-filtered', !match);
+            if (match) visible++;
+        });
+        status.textContent = visible + ' of ' + rows.length + ' displayed rows';
+    });
+    bar.hidden = false;
+});
+"""
 
 
 DETAIL_CSS = """
@@ -673,13 +697,17 @@ DETAIL_CSS = """
 .variant-omissions .variant-values span { background:#edf2f7; border-left-color:#94a3b8; }
 @media(max-width:700px) { .variant-grid { grid-template-columns:1fr; } }
 @media print { .variant-member,.variant-diff { break-inside:avoid; } }
+.detail-filter:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; font-size:13px; }
+.detail-filter input { min-width:0; max-width:100%; flex:1 1 200px; border:1px solid #94a3b8; border-radius:4px; padding:7px; color:#172554; background:white; }
+.detail-filter span { color:#475569; font-variant-numeric:tabular-nums; }
+.detail-filtered { display:none; }
 .detail-table-scroll { overflow-x:auto; }
 .detail-table { border-collapse:collapse; width:100%; font-size:12px; table-layout:auto; }
 .detail-table th { background:#284b63; color:white; text-align:left; font-weight:600; }
 .detail-table td,.detail-table th { padding:9px; vertical-align:top; border-bottom:1px solid #dce4ec; overflow-wrap:anywhere; min-width:80px; }
 .detail-table td:first-child { font-weight:600; color:#164e63; }
 .detail-table tr:nth-child(even) td { background:#f1f5f9; }
-@media print { .detail-table-scroll { overflow:visible; } .detail-table { table-layout:fixed; font-size:7pt; } .detail-table td,.detail-table th { padding:3px; min-width:0; } .detail-table thead { display:table-header-group; } @page { size:A4 landscape; } }
+@media print { .detail-filter { display:none !important; } .detail-filtered { display:table-row !important; } .detail-table-scroll { overflow:visible; } .detail-table { table-layout:fixed; font-size:7pt; } .detail-table td,.detail-table th { padding:3px; min-width:0; } .detail-table thead { display:table-header-group; } @page { size:A4 landscape; } }
 """
 
 
