@@ -50,7 +50,9 @@ def operational_gap_probe(client,bundle,current,persona,scope):
     if serial!=fresh_serial or len(serial)>16:
         raise ValueError("Selected switch identity changed or selector unqualified")
     lag_fields=("lags","items","lag")
-    issue_fields=("issues","activeIssues","active-issue","active-issues","items")
+    # The published configuration-health example includes separate issue lists.
+    issue_fields=("issues","activeIssues","active-issue","active-issues","items",
+                  "configPullFailures","configPushFailures","invalidConfig","filteredConfig")
     lag={"status":"read_failed"}
     try:
         payload=client.get("/network-monitoring/v1/switches/"+quote(serial,safe="")+"/lag")
