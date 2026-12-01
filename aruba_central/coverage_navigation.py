@@ -56,7 +56,11 @@ COVERAGE_CSS = """
 .gap-filter strong { font-size:21px; font-variant-numeric:tabular-nums; }
 .gap-filter span { font-size:12px; overflow-wrap:anywhere; }
 .gap-filter[aria-current=true],.gap-filter:hover { border-color:var(--accent); background:var(--soft); text-decoration:none; }
-section[id^=coverage-] { scroll-margin-top:80px; }
+.coverage-group { margin:12px 0; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); padding:12px 16px; }
+.coverage-group > summary { cursor:pointer; font-weight:650; color:var(--text); }
+.coverage-group[open] > summary { margin-bottom:14px; }
+.coverage-group > section:last-child { margin-bottom:0; }
+[id^=coverage-] { scroll-margin-top:80px; }
 """
 
 
