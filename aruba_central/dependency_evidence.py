@@ -191,6 +191,10 @@ def reference_review(row):
             and tuple(row.get("path", ())) == ("access-vlan-name",)
             and name_review.get("gateway_vlan_selector") == "VLAN_ID"
             and isinstance(name_review.get("gateway_access_vlan_id"), str)
+            and name_review["gateway_access_vlan_id"].isascii()
+            and name_review["gateway_access_vlan_id"].isdigit()
+            and len(name_review["gateway_access_vlan_id"]) <= 4
+            and 1 <= int(name_review["gateway_access_vlan_id"]) <= 4094
             and name_review.get("status") != "conflicting_evidence"
             and not any(o.get("status") == "individual_evidence_conflict"
                         for o in name_review.get("named_vlan_observations", []))
