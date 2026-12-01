@@ -182,6 +182,23 @@ def reference_review(row):
     if row.get("target_individual_status") == "identity_observed":
         return ("Exact individual target observed", True,
                 "Identity exists in the individual response; verify effective source binding before any change.")
+    # Root gateway name and ID use the documented vlan-type selector.
+    # An explicitly selected, valid ID makes the name inactive in this
+    # body. Never apply this to nested switch names or missing selectors.
+    # https://developer.arubanetworks.com/new-central-config/reference/updaterolesrolebyid
+    if (state == "unresolved" and row.get("source_module") == "roles"
+            and row.get("target_module") == "layer2-vlan"
+            and tuple(row.get("path", ())) == ("access-vlan-name",)
+            and name_review.get("gateway_vlan_selector") == "VLAN_ID"
+            and isinstance(name_review.get("gateway_access_vlan_id"), str)
+            and name_review.get("status") != "conflicting_evidence"
+            and not any(o.get("status") == "individual_evidence_conflict"
+                        for o in name_review.get("named_vlan_observations", []))
+            and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous",
+                        "source_collection_ambiguous", "target_collection_ambiguous"))):
+        return ("Gateway VLAN name inactive in selected ID mode", True,
+                "The explicit gateway selector uses the returned numeric VLAN ID. Retain the name for mode changes and verify the separate numeric dependency; no deployment inferred.")
     if name_review.get("status") == "multiple_candidate_ids":
         return ("Ambiguous VLAN name", False,
                 "Determine the applicable VLAN ID; multiple observed IDs match the configured name.")
@@ -389,6 +406,41 @@ def qualify_reference_edges(bundle, references, effective):
                 if site is not None:
                     index_names(view,persona,sid,names_by_site,site)
 
+    # Exact captured local and individual names can be absent from effective
+    # list projections. Keep these contexts separate: local intent and
+    # individual evidence never prove deployment or override contradictions.
+    additional_names = defaultdict(list)
+    def additional_name(persona, sid, vid, profile, side, context):
+        if not isinstance(profile, dict) or parse_reference_ids(vid) != {vid}:
+            return
+        name = profile_body(profile).get("name")
+        if not isinstance(name, str) or name not in name_needed:
+            return
+        status = ("individual_evidence_conflict"
+                  if contradiction(persona, sid, "layer2-vlan", vid, side)
+                  else "identity_observed")
+        additional_names[name].append({"context": context, "persona": persona,
+            "scope": sid, "vlan_id": vid, "status": status})
+    if name_needed:
+        for persona, modules in local.items():
+            for sid, view in modules.get("layer2-vlan", {}).items():
+                if (persona, sid) not in kinds or view.get("status") != "list_parsed":
+                    continue
+                for vid, profile in view.get("profiles", {}).items():
+                    additional_name(persona, sid, vid, profile, "local", "saved_vlan_name")
+        for persona, scopes in direct.items():
+            for sid, modules in scopes.items():
+                if persona != "Library" and (persona, sid) not in kinds:
+                    continue
+                sides = ("library",) if persona == "Library" else ("local", "effective")
+                for vid, reads in modules.get("layer2-vlan", {}).items():
+                    for side in sides:
+                        read = reads.get(side, {})
+                        if read.get("status") == "identity_observed":
+                            profile = read.get("profile")
+                            if isinstance(profile, dict) and parse_reference_ids(profile.get("vlan")) == {vid}:
+                                additional_name(persona, sid, vid, profile, side, "individual_" + side + "_vlan_name")
+
     # A Named VLAN profile is a separate identity namespace. An exact
     # name is useful evidence but does not establish a role-to-VLAN binding,
     # particularly for gateway-only fields or another device function.
@@ -545,6 +597,11 @@ def qualify_reference_edges(bundle, references, effective):
             if name is not None:
                 site = sites.get((persona,sid))
                 observations = library_names.get(name,[]) + (names_by_site.get((site,name),[]) if site is not None else [])
+                extra = [o for o in additional_names.get(name, [])
+                    if o["persona"] == "Library" or persona == "Library"
+                    or (o["persona"], o["scope"]) == (persona, sid)
+                    or (site is not None and sites.get((o["persona"], o["scope"])) == site)]
+                observations = observations + extra
                 positive = {obs["vlan_id"] for obs in observations if obs["status"] == "identity_observed"}
                 conflicted = any(obs["status"] == "individual_evidence_conflict" for obs in observations)
                 state = ("conflicting_evidence" if conflicted else "multiple_candidate_ids" if len(positive)>1 else
@@ -563,6 +620,14 @@ def qualify_reference_edges(bundle, references, effective):
                 if operational:
                     ref["role_vlan_name_review"]["operational_name_observations"] = operational
                 body = role_body(ref)
+                if isinstance(body, dict) and tuple(ref["path"]) == ("access-vlan-name",):
+                    selector = body.get("vlan-type")
+                    if selector in ("VLAN_ID", "VLAN_NAME"):
+                        ref["role_vlan_name_review"]["gateway_vlan_selector"] = selector
+                    sibling = body.get("access-vlan-id")
+                    if type(sibling) in (str, int) and str(sibling).isascii() and str(sibling).isdigit():
+                        if parse_reference_ids(sibling) == {str(sibling)}:
+                            ref["role_vlan_name_review"]["gateway_access_vlan_id"] = str(sibling)
                 if isinstance(body, dict) and tuple(ref["path"]) == ("vlan-parameters", "access-vlan-name"):
                     parameters = body.get("vlan-parameters")
                     if isinstance(parameters, dict):
