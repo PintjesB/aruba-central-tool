@@ -66,8 +66,10 @@ def interface_page_evidence(payload, rows, serial, offset):
         if key not in payload:
             continue
         value=payload[key]
-        kind=("integer" if type(value) is int else "decimal_string"
-              if type(value) is str and len(value)<=12 and value.isascii() and value.isdecimal()
+        kind=("integer" if type(value) is int else "boolean" if type(value) is bool
+              else "null" if value is None else "decimal_string"
+              if type(value) is str and value.isascii() and value.isdecimal()
+              else "empty_string" if value=="" else "nondecimal_string" if type(value) is str
               else "other")
         field={"kind":kind,"integer_value":value if type(value) is int and value>=0 else None}
         if key=="offset":
@@ -94,6 +96,8 @@ def interface_summary(read,serial,*,max_pages=5,filter_expression=None):
     interface={"state":"unqualified","rows":[],"count_confirmed":False,"pages":0,
                "returned_count_state":"not_observed"}
     interface["page_evidence"]=[]
+    interface["terminal_count_reconciled"]=False
+    interface["response_offset_state"]="not_observed"
     seen=set();total=None
     for page in range(max_pages):
         payload=read("/interfaces",limit=200,offset=len(interface["rows"]),**extra)
@@ -113,14 +117,37 @@ def interface_summary(read,serial,*,max_pages=5,filter_expression=None):
             if type(payload["count"]) is not int or payload["count"]!=len(rows):
                 interface.update(state="count_conflict",returned_count_state="conflicting_or_invalid");break
             interface["returned_count_state"]="matches_returned_rows"
-        if "offset" in payload and not offset_matches(payload["offset"],len(seen)):
-            interface["state"]="count_conflict";break
         n=payload.get("total")
         if "total" in payload and (type(n) is not int or n<0 or total is not None and total!=n):
             interface["state"]="count_conflict";break
         if n is not None:total=n
         if total is not None and len(seen)+len(rows)>total:
             interface["state"]="count_conflict";break
+        if "offset" in payload:
+            if offset_matches(payload["offset"],len(seen)):
+                interface["response_offset_state"]="matches_requested_offset"
+            else:
+                value=payload["offset"]
+                # The interface API documents numeric request offsets but
+                # its public response example uses an arbitrary string.
+                # Preserve positive identity/count evidence on a single
+                # terminal page without treating unknown response metadata
+                # as a valid pagination offset or as proof of absence.
+                # Numeric contradictions (including noncanonical numeric
+                # strings) and subsequent-page conflicts stay rejected.
+                import re
+                opaque=(value is None or
+                        type(value) is str and not re.fullmatch(r"[+-]?[0-9]+",value.strip()))
+                if (page==0 and rows and opaque and type(payload.get("count")) is int
+                        and payload["count"]==len(rows)==total
+                        and all(health_serial(row)==serial for row in rows)):
+                    interface.update(state="observed_offset_unqualified",
+                                     terminal_count_reconciled=True,
+                                     response_offset_state="unqualified",
+                                     rows=[{k:row[k] for k in FIELDS if k in row} for row in rows])
+                else:
+                    interface.update(state="count_conflict",response_offset_state="conflicting_or_invalid")
+                break
         seen.update(names)
         interface["rows"].extend({k:row[k] for k in FIELDS if k in row} for row in rows)
         if total is not None and len(seen)==total:

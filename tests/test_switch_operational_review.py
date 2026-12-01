@@ -121,3 +121,38 @@ class SwitchOperationalTests(unittest.TestCase):
         self.assertEqual(result["page_evidence"][0]["fields"]["count"]["integer_value"],2)
         self.assertFalse(result["page_evidence"][0]["fields"]["count"]["matches_returned_rows"])
 
+    def test_terminal_opaque_offset_retains_scoped_positive_observations(self):
+        from aruba_central.switch_operational_review import interface_summary
+        import json
+        rows=[{"name":"PRIVATE-PORT","serialNumber":"PRIVATE"}]
+        for offset in ("","opaque-cursor",None):
+            read=Mock(return_value={"items":rows,"count":1,"total":1,"offset":offset})
+            result=interface_summary(read,"PRIVATE")
+            self.assertEqual(result["state"],"observed_offset_unqualified")
+            self.assertEqual(result["rows"],rows)
+            self.assertTrue(result["terminal_count_reconciled"])
+            self.assertFalse(result["count_confirmed"])
+            self.assertEqual(result["response_offset_state"],"unqualified")
+            read.assert_called_once()
+            self.assertNotIn("PRIVATE",json.dumps(result["page_evidence"]))
+
+    def test_terminal_offset_exception_does_not_promote_conflicting_or_partial_pages(self):
+        from aruba_central.switch_operational_review import interface_summary
+        good={"items":[{"name":"p","serialNumber":"S"}],"count":1,"total":1,"offset":None}
+        for change in ({"offset":"01"},{"offset":1},{"offset":True},{"offset":{}},
+                       {"items":[],"count":0,"total":0},
+                       {"items":[{"name":"p","serialNumber":"OTHER"}]},
+                       {"items":[{"name":"p"}]},
+                       {"count":2},{"total":2},{"total":None}):
+            with self.subTest(change=change):
+                result=interface_summary(Mock(return_value={**good,**change}),"S")
+                self.assertFalse(result["terminal_count_reconciled"])
+                self.assertFalse(result["count_confirmed"])
+                self.assertEqual(result["rows"],[])
+        result=interface_summary(Mock(side_effect=[
+            {"items":[{"name":"first","serialNumber":"S"}],"count":1,"total":2,"offset":0},
+            {"items":[{"name":"second","serialNumber":"S"}],"count":1,"total":2,"offset":None}]),"S")
+        self.assertEqual(result["state"],"count_conflict")
+        self.assertFalse(result["terminal_count_reconciled"])
+        self.assertEqual([r["name"] for r in result["rows"]],["first"])
+
