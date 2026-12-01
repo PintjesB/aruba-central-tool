@@ -17,6 +17,7 @@ from .live_collection_probe import qualified_scopes
 from .targeted_device_review import ReadBudget, target_scope
 
 COMMAND = "show port-access role local"
+CONFIG_COMMANDS = ("show running-config", "show running-config all")
 
 
 def parse_local_role(output, identity):
@@ -50,6 +51,44 @@ def parse_local_role(output, identity):
             "vlan_group_name": block.get("VLAN Group Name") or None}
 
 
+def parse_running_role(output, identity):
+    """Extract explicit local role fields only; absence is never qualified."""
+    if not isinstance(output, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", identity):
+        return {"status": "identity_unqualified"}
+    blocks = []
+    current = None
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        if not line[0].isspace():
+            current = None
+            if line.rstrip() in (f"port-access role {identity}", f'port-access role "{identity}"'):
+                current = []
+                blocks.append(current)
+        elif current is not None:
+            current.append(line.strip())
+    if len(blocks) != 1:
+        return {"status": "identity_ambiguous" if blocks else "role_not_observed"}
+    fields = {}
+    for line in blocks[0]:
+        if not line.startswith("vlan access "):
+            continue
+        value = line.removeprefix("vlan access ")
+        if re.fullmatch(r"[0-9]{1,4}", value) and parse_reference_ids(value) == {value}:
+            key = "access_vlan_id"
+        elif value.startswith("name ") and re.fullmatch(r"[A-Za-z0-9_.-]+", value[5:]):
+            key, value = "access_vlan_name", value[5:]
+        else:
+            return {"status": "access_vlan_unqualified"}
+        if key in fields:
+            return {"status": "access_vlan_unqualified"}
+        fields[key] = value
+    if not fields:
+        return {"status": "access_vlan_unqualified"}
+    return {"status": "running_role_observed", "access_vlan_id": fields.get("access_vlan_id"),
+            "access_vlan_name": fields.get("access_vlan_name"), "vlan_group_name": None}
+
+
 def probe(client, bundle, references, *, discover=qualified_scopes):
     if client.base != bundle["region"]:
         raise ValueError("Region mismatch")
@@ -75,11 +114,15 @@ def probe(client, bundle, references, *, discover=qualified_scopes):
                     counts["scope_changed"] += len(rows)
                     continue
                 allowed = supported_show_commands(reader.get("/network-troubleshooting/v1/cx/" + live + "/show-commands"))
+                command = COMMAND if COMMAND in allowed else next((c for c in CONFIG_COMMANDS if c in allowed), None)
                 if COMMAND not in allowed:
                     counts["command_not_listed"] += len(rows)
+                if command is None:
+                    counts["no_supported_role_inspection"] += len(rows)
                     continue
                 submissions += 1
-                response = client.show_vlan_command(live, COMMAND)
+                counts["running_config_fallback_submissions"] += command in CONFIG_COMMANDS
+                response = client.show_vlan_command(live, command)
             except APIError as exc:
                 if exc.status in (401, 429):
                     raise
@@ -91,10 +134,15 @@ def probe(client, bundle, references, *, discover=qualified_scopes):
             if response.get("status") != "completed":
                 counts["command_unqualified"] += len(rows)
                 continue
-            output = extract_command_output(response.get("result"), COMMAND)
+            output = extract_command_output(response.get("result"), command)
             for row in rows:
-                result = parse_local_role(output, row["source"])
+                result = (parse_local_role if command == COMMAND else parse_running_role)(output, row["source"])
                 counts[result["status"]] += 1
+                if result["status"] == "running_role_observed":
+                    name = row["role_vlan_name_review"]
+                    counts["running_config_numeric_id_matches"] += result["access_vlan_id"] == name["numeric_wired_access_vlan"]
+                    counts["running_config_name_matches"] += bool(result["access_vlan_name"]) and result["access_vlan_name"] == name.get("configured_name")
+                    continue
                 if result["status"] != "role_observed":
                     continue
                 name = row["role_vlan_name_review"]
