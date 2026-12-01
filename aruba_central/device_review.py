@@ -90,7 +90,7 @@ def device_view(workspace, query):
                      ("Higher-scope differences", count["higher_scope_differs"], "Potential removal changes")])
     body += '<section><h2>Device review actions</h2>'
     if missing_modules:
-        body += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' modules need evidence review</strong><p>Incomplete evidence, not a confirmed device fault.</p></div>'
+        body += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' structured modules need evidence review</strong><p>Incomplete evidence, not a confirmed device fault.</p></div>'
         body += f'<a class="button" href="{url(root, "report", **params, scope=device, view="diagnostics")}">Review incomplete evidence</a></div>'
     body += '<div class="workspace-actions">' + " ".join(
         f'<a class="button" href="{url(root, route, **params, **extra)}">{e(title)}</a>'
