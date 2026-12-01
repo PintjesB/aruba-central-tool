@@ -460,6 +460,30 @@ class ReferenceReviewTests(unittest.TestCase):
                         {"status": "conflicting_observation"}, {"status": "not_observed"}):
             self.assertFalse(reference_review({**row, **changes})[1])
 
+    def test_documented_ap_provisioning_vlan_context_preserves_raw_dependency(self):
+        row = {"status": "unresolved", "source_module": "ap-port-profiles",
+               "source": "wired-SetMeUp", "target_module": "layer2-vlan",
+               "target": "3333", "path": ["switchport", "access-vlan"],
+               "ap_port_interface_mode": "ACCESS", "persona": "CAMPUS_AP",
+               "source_view": "effective", "source_scope_kind": "device",
+               "target_evidence": "target_view_unqualified"}
+        before = json.dumps(row, sort_keys=True)
+        expected = ("Default AP guest/provisioning VLAN candidate", True)
+        self.assertEqual(reference_review(row)[:2], expected)
+        self.assertEqual(json.dumps(row, sort_keys=True), before)
+        library = {**row, "persona": "Library", "source_view": "library",
+                   "source_scope_kind": "library", "target_evidence": "target_collection_incomplete"}
+        self.assertEqual(reference_review(library)[:2], expected)
+        for changes in ({"source": "custom-access"}, {"target": "3334"},
+                        {"ap_port_interface_mode": None}, {"persona": "ACCESS_SWITCH"},
+                        {"source_view": "saved"}, {"source_scope_kind": "site"},
+                        {"target_evidence": "ambiguous_collection"},
+                        {"status": "not_observed"}, {"status": "conflicting_observation"},
+                        {"collection_conflict": True},
+                        {"target_alternative_observations": [
+                            {"status": "individual_evidence_conflict"}]}):
+            self.assertFalse(reference_review({**row, **changes})[1])
+
     def test_allowed_member_ranges_do_not_imply_all_vlans_must_exist(self):
         row = {"status": "unresolved", "source_module": "ap-port-profiles",
                "target_module": "layer2-vlan", "target": None,
