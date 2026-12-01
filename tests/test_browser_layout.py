@@ -608,7 +608,8 @@ class BrowserLayoutTests(unittest.TestCase):
         from aruba_central.workspace_ui import intro
         content=(intro("Task review","Review captured evidence")
                  + '<nav class="assessment-nav" aria-label="Task views"><a class="button" href="#first">Registrations</a><a class="button" href="#second">Authorization policies</a></nav>'
-                 + '<section id="first"><h2>Review findings</h2><form class="filter-bar"><label>Search<input type="search"></label><button type="submit">Filter</button></form></section>'
+                 + '<section id="first"><h2>Review findings</h2><form class="filter-bar"><label>Search<input type="search"></label><button type="submit">Filter</button></form>'
+                 + table(("Name","State","Review"),[tr("Example","Observed","Review")],search=True)+'</section>'
                  + '<section id="second"><h2>Supporting evidence</h2>'
                  + table(("Name","State","Review"),[tr("Example","Observed","Review")],search=True) + '</section>')
         with sync_playwright() as pw:
@@ -624,6 +625,9 @@ class BrowserLayoutTests(unittest.TestCase):
                     self.assertGreaterEqual(nav["y"]-header["y"]-header["height"],16)
                     self.assertGreaterEqual(first["y"]-nav["y"]-nav["height"],16)
                     self.assertGreaterEqual(second["y"]-first["y"]-first["height"],16)
+                    form=tab.locator("#first form").bounding_box()
+                    grid=tab.locator("#first .data-grid").bounding_box()
+                    self.assertGreaterEqual(grid["y"]-form["y"]-form["height"],16)
                     self.assertGreaterEqual(float(tab.locator("#first").evaluate("el=>parseFloat(getComputedStyle(el).paddingTop)")),16)
                     self.assertGreaterEqual(float(tab.locator("#second tbody td").first.evaluate("el=>parseFloat(getComputedStyle(el).paddingTop)")),9)
                     if width==390:
