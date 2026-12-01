@@ -12,8 +12,8 @@ from datetime import datetime
 from .central_tool import APIError
 from .nac_review import normalized_mac
 
-def event_selectors(rows,mac):
-    """Select only uniquely identified events with exact returned client MAC."""
+def event_selectors(rows,mac,*,window=None):
+    """Select only unique exact-client events within the requested time window."""
     normalized=normalized_mac(mac)
     if normalized is None:raise ValueError("Invalid selected client")
     identifiers=Counter(row.get("eventIdentifier") for row in rows
@@ -24,14 +24,15 @@ def event_selectors(rows,mac):
         if not isinstance(ident,str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}",ident) or ident in (".","..") or identifiers[ident]!=1:continue
         if normalized_mac(row.get("clientMacAddress"))!=normalized:continue
         if not isinstance(stamp,str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z",stamp):continue
-        try:datetime.fromisoformat(stamp.replace("Z","+00:00"))
+        try:instant=datetime.fromisoformat(stamp.replace("Z","+00:00"))
         except ValueError:continue
+        if window is not None and not window[0]<=instant<=window[1]:continue
         result.append((ident,stamp))
     return result
 
-def extra_attribute_probe(client,rows,mac,site):
+def extra_attribute_probe(client,rows,mac,site,*,window=None):
     if not isinstance(site,str) or not site.isascii() or not site.isdigit():raise ValueError("Invalid site")
-    selectors=event_selectors(rows,mac)
+    selectors=event_selectors(rows,mac,window=window)
     summary={"eligible_events":len(selectors),"attempts":0,"response_objects":0,
              "qualified_envelopes":0,"attribute_rows":0,"label_value_rows":0,
              "http_status_counts":{},"read_failures":0,
