@@ -6,7 +6,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
 from aruba_central.customer_report_export import export_customer_reports
-from aruba_central.detailed_assessment import expanded_differences, display_value, workbook_parts, reference_action_groups, variant_evidence_rows, variant_cards
+from aruba_central.detailed_assessment import expanded_differences, display_value, workbook_parts, reference_action_groups, variant_evidence_rows, variant_cards, variant_conflict_rows
 from aruba_central.private_xlsx import NS
 from aruba_central.dependency_evidence import reference_review
 from test_consolidation import fixture
@@ -27,11 +27,12 @@ class DetailedAssessmentTests(unittest.TestCase):
                 report=export_customer_reports(root,out,detailed=True)
             self.assertTrue(report["detailed_html_written"])
             self.assertEqual(report["central_api_requests"],0)
-            self.assertEqual(report["detailed_tables"],14)
+            self.assertEqual(report["detailed_tables"],15)
             html=(out/"engineering-assessment.html").read_text(encoding="utf-8")
             self.assertIn("Divergent policy variants",html)
             self.assertIn("Omitted or null variant fields",html)
             self.assertIn("Explicit returned field differences",html)
+            self.assertIn("Collection versus keyed response evidence",html)
             self.assertIn("References with positive contextual evidence",html)
             self.assertIn("Reference evidence requiring investigation",html)
             self.assertIn("Grouped reference investigations",html)
@@ -108,6 +109,42 @@ class DetailedAssessmentTests(unittest.TestCase):
         self.assertIn('<details class="variant-omissions">', html)
         self.assertIn("No differing non-null returned values", html)
         self.assertIn("Documented default candidate; not verified", html)
+
+    def test_alias_address_differences_are_visible_without_unmasking_unrelated_values(self):
+        def alias(value):
+            return {"default-value": {"ipv6-address-type-value": {"ipv6-addresses": [{"address": value}]}}}
+        rows = list(variant_evidence_rows("aliases", alias("2001:db8::1"), alias("2001:db8::2")))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][1][2:4], ['"2001:db8::1"', '"2001:db8::2"'])
+        self.assertNotIn("2001:db8::1", json.dumps(list(variant_evidence_rows("roles", alias("2001:db8::1"), alias("2001:db8::2")))))
+        self.assertNotIn("SECRET", json.dumps(list(variant_evidence_rows("aliases", alias("SECRET"), alias("2001:db8::2")))))
+
+    def test_conflict_rows_distinguish_exact_count_omission_from_real_conflict(self):
+        collection = {"name":"radius","servers-count":1,"servers":[{"name":"r1"}]}
+        individual = {"name":"radius","servers":[{"name":"r1"}]}
+        observation = {"scope":"1","name":"Switch A","collection_state":"present",
+                       "collection_body":collection,"individual_body":individual}
+        group = {"module":"server-groups","persona":"ACCESS_SWITCH","individual_conflicts":[observation]}
+        before = json.dumps(group, sort_keys=True)
+        rows = list(variant_conflict_rows("G", group))
+        self.assertEqual(rows[0][4:8], ["Consistent API count omission","/servers-count","1","Omitted by API; unknown"])
+        self.assertEqual(json.dumps(group, sort_keys=True), before)
+        conflict = {**observation, "individual_body": {**individual,"servers":[{"name":"r2"}]}}
+        different = list(variant_conflict_rows("H", {**group,"individual_conflicts":[conflict]}))
+        self.assertTrue(all(r[4] == "Unresolved response discrepancy" for r in different))
+        self.assertTrue(any(r[5] == "/servers/0/name" and r[6:8] == ['"r1"','"r2"'] for r in different))
+        groups = [["G","server-groups","radius","ACCESS_SWITCH","individual_evidence_conflict",0,0,0,0,1,"Review"],
+                  ["H","server-groups","radius-other","ACCESS_SWITCH","individual_evidence_conflict",0,0,0,0,1,"Review"]]
+        sections = [(name,"","",[],data) for name,data in (
+            ("Policy variants",groups),("Variant members",[]),("Variant differences",[]),
+            ("Variant field evidence",[]),("Variant conflicts",rows+different))]
+        html = variant_cards(sections)
+        self.assertIn("No comparable variant pair",html)
+        self.assertIn("0 unresolved conflicts · 1 consistent count omissions",html)
+        self.assertIn("1 unresolved conflicts · 0 consistent count omissions",html)
+        self.assertIn("Collection: 1",html)
+        self.assertIn("Evidence-only variant groups (1)",html)
+        self.assertLess(html.index("radius-other</h3>"),html.index("Evidence-only variant groups (1)"))
 
     def test_large_tables_split_without_losing_rows(self):
         section=("Test","Test","Explanation",["ID","Value"],[[n,"x"] for n in range(20)])
