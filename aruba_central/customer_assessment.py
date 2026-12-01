@@ -50,7 +50,7 @@ def report_view(workspace, query, *, standalone=False):
         ("Named views not count-confirmed",f'{named_expected-qualified:,}',"Evidence incomplete; not a defect count","gap")):
         body += f'<div class="report-kpi {tone}"><span>{e(label)}</span><strong>{e(value)}</strong><small>{e(note)}</small></div>'
     body += '</div><div class="report-notice"><strong>Review only — no deployment approval</strong><p>Configuration evidence supports investigation, not verified savings, compliance or safe removals. Resolve relevant prerequisites before proposing changes.</p></div></section>'
-    body += '<section class="customer-section"><h2>Configuration evidence coverage</h2><div class="report-coverage-grid"><div><h3>Named adapter candidates</h3><p class="report-muted">'+e(qualification["basis"])+'</p>'
+    body += '<section class="customer-section"><h2>Configuration evidence coverage</h2><div class="report-coverage-grid"><div><h3>Named adapter collection qualification</h3><p class="report-muted">'+e(qualification["basis"])+'</p>'
     segments = [("Count-confirmed positive",total[2],"confirmed"),("Count-confirmed empty",total[3],"confirmed-empty"),
                 ("Parsed uncounted",total[4],"partial"),("Unqualified empty",total[5],"gap"),
                 ("Partial collection",total[6],"partial"),("Other unqualified",total[7],"other")]
