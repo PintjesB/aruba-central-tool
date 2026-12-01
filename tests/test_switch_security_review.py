@@ -60,3 +60,18 @@ class SwitchSecurityReviewTests(unittest.TestCase):
                             row["state"] == "settings_observed" for row in result["observations"]))
         self.assertNotIn("PRIVATE-DEVICE", json.dumps(result))
         self.assertFalse(result["operational_protection_verified"])
+
+    def test_default_shows_observations_and_conflicts_but_all_remains_available(self):
+        from aruba_central.config_app import Workspace
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(self.fixture()))
+            workspace=Workspace(directory)
+            query={"snapshot":name,"mode":"security","persona":"ACCESS_SWITCH","device":"3"}
+            html=workspace.scopes(query)
+            all_html=workspace.scopes({**query,"security_state":""})
+            self.assertIn('value="useful" selected',html)
+            self.assertIn("Individual read conflict",html)
+            self.assertIn('<details class="security-family-evidence">',html)
+            self.assertLess(html.count(">Open profile</a>"),all_html.count(">Open profile</a>"))
+
