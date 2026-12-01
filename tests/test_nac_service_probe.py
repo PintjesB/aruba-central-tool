@@ -95,7 +95,7 @@ class NACServiceProbeTests(unittest.TestCase):
             name = "config-audit-example.json"
             (Path(directory) / name).write_text(json.dumps(bundle))
             html = Workspace(directory).nac({"snapshot": name})
-            self.assertIn("Additional NAC service inventory", html)
+            self.assertIn('<section id="nac-services"><h2>Service inventory</h2>', html)
             self.assertIn("cnac-dpp-reg", html)
             self.assertIn("cnac-job", html)
             self.assertIn("No observed identity queried", html)
