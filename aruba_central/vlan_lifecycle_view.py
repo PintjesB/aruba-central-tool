@@ -1,10 +1,10 @@
 """VLAN lifecycle review across captured device contexts."""
 from .vlan_lifecycle import vlan_lifecycle,vlan_target_review
 from .workspace_views import load,url,scope_filter_form
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,badge,persona_label
+from .workspace_ui import e,page,intro,table,tr,pretty,property_table,badge,persona_label
 
 def vlan_lifecycle_view(workspace,query):
-    loaded,empty=load(workspace,query,"Scopes","scopes")
+    loaded,empty=load(workspace,query,"Scopes","scopes",presets=False)
     if empty:return empty
     root,name,bundle,picker=loaded
     personas=sorted(bundle["results"])
