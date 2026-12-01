@@ -1589,6 +1589,21 @@ class Tests(unittest.TestCase):
         self.assertEqual(raw["raw"], initial)
         self.assertFalse(raw["collection_count_verified"])
 
+    def test_uncounted_continuation_rejects_explicit_null_total(self):
+        from aruba_central.central_tool import read_module_view, read_raw_profile_collection
+        initial = {"profiles": [{"name": "a"}]}
+        for batch in ([], [{"name": "b"}]):
+            invalid = {"profiles": batch, "metadata": {"total": None}}
+            for read in (lambda c: read_module_view(c, "dns", "name", {}, paginate_uncounted=True),
+                         lambda c: read_raw_profile_collection(c, "dns", {}, paginate_uncounted=True)):
+                fake = Fake([initial, initial, invalid])
+                result = read(fake)
+                self.assertEqual(result["pagination_status"], "count_or_offset_changed")
+                self.assertEqual(result["raw"], initial)
+                self.assertEqual(result["raw_pages"], [initial, invalid])
+                self.assertFalse(result.get("count_confirmed", result.get("collection_count_verified")))
+                self.assertEqual(len(fake.calls), 3)
+
     def test_uncounted_pagination_is_opt_in_and_requires_documented_path(self):
         from aruba_central.central_tool import read_module_view
         initial = {"profiles": [{"name": "a"}]}
