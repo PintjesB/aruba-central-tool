@@ -1380,20 +1380,20 @@ for(const form of document.querySelectorAll('[data-placement-form]')){
  }
  form.addEventListener('input',update);form.addEventListener('change',update);
 }
-function revealCoverageAnchor(){
+function revealPageAnchor(){
  if(!main.querySelector('[data-page-section-nav]')||!location.hash)return;
  let id;
  try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}
  const target=document.getElementById(id);
  if(!target||!main.contains(target))return;
  let changed=false;
- for(let parent=target.parentElement;parent&&parent!==main;parent=parent.parentElement){
+ for(let parent=target;parent&&parent!==main;parent=parent.parentElement){
   if(parent.tagName==='DETAILS'&&!parent.open){parent.open=true;changed=true;}
  }
  if(changed)target.scrollIntoView({block:'start',behavior:'instant'});
 }
-window.addEventListener('hashchange',revealCoverageAnchor);
-revealCoverageAnchor();
+window.addEventListener('hashchange',revealPageAnchor);
+revealPageAnchor();
 function initSectionIndex(){
  if(main.querySelector('[data-page-section-nav]'))return;
  const previous=main.querySelector(':scope > .section-index');
