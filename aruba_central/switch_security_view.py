@@ -20,10 +20,10 @@ def switch_security_view(workspace, query):
     if persona not in functions:
         raise ValueError("Unknown switch function")
     device, module, field = (query.get(k, "") for k in ("device", "module", "field"))
-    state = query.get("security_state", "useful")
+    state = query.get("security_state", "useful") or "all"
     if module and module not in FIELDS or field and field not in {f for fields in FIELDS.values() for f in fields}:
         raise ValueError("Unknown security setting selector")
-    states = {"useful": "Observed settings or conflicts", "": "All field observations", "observed": "Explicit settings observed", "unavailable": "Unavailable or unqualified", "conflict": "Individual read conflict"}
+    states = {"useful": "Observed settings or conflicts", "all": "All field observations", "observed": "Explicit settings observed", "unavailable": "Unavailable or unqualified", "conflict": "Individual read conflict"}
     if state not in states:
         raise ValueError("Unknown evidence filter")
     controls = scope_filter_form(root, "scopes", name, {"results": functions}, persona,
@@ -52,7 +52,7 @@ def switch_security_view(workspace, query):
                      ("No explicit settings observed", sum(not observed(r) for r in rows), "Not proof of disabled protection"),
                      ("Individual read conflicts", sum(r["conflict"] for r in rows), "Literal collection / direct field differences")])
     total = len(rows)
-    rows = [r for r in rows if not state
+    rows = [r for r in rows if state == "all"
             or state == "useful" and (r["conflict"] or observed(r))
             or state == "conflict" and r["conflict"]
             or state == "observed" and observed(r)

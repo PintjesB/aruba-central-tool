@@ -17,7 +17,7 @@ Deliver a functional, generic toolbox for network engineers using the maximum us
 | Priority | Deliverable | Completion evidence |
 |---|---|---|
 | P0 | Supported-data product acceptance | Review the existing read-only workflows against current data; close supported portions of the original milestones and remove unavailable requirements from the active queue. Fix actual adapter or workflow defects, not missing vendor fields. |
-| P1 | Task-first toolbox navigation | Organize tools by engineering goal, remove redundant entry points, prioritize common workflows and preserve access to specialized tools. |
+| P1 | Task-first toolbox navigation (complete) | #939 merged after catalog coverage, browser interactions and regression CI. |
 | P1 | Actionable engineering views | Lead with useful findings, affected devices/scopes and next steps; group duplicate observations, sort by impact and relevance, and make search/filtering consistent. Put evidence and raw details behind drill-down. |
 | P1 | Cross-workflow usability acceptance | Exercise representative saved-capture workflows, including inventory, configuration, VLAN/port, policy/client and consolidation reviews. Check task completion, useful sorting, empty/partial states and desktop/mobile layout. Preserve detailed exports and all read-only safeguards. |
 
@@ -30,3 +30,7 @@ Report completed and remaining actionable product work only. Keep the original 1
 ## Current implementation sprint
 
 Task-first navigation: replace the overlapping dashboard launcher paths and ungrouped workbench cards with six expandable task categories. Every focused tool remains accessible by browsing or search, including formerly search-only workbenches. Search opens matching categories, and clearing restores the prior expansion state. Inventory shows only scope workbenches. Move Library-only policy candidates to their actual policy-rule workflow and repair the precedence conflict view. Acceptance requires catalog coverage, browser interaction and regression CI; this does not complete the cross-workflow presentation cleanup.
+
+## Supported-workflow acceptance
+
+The active baseline consists of the published primary routes and focused workbenches in `workspace_catalog.py`. Test the complete catalog against synthetic saved configuration with both positive and failed optional observations, without a Central connection. Require HTTP success, private response headers, an unchanged source snapshot and zero calls to the Central transport. The existing full browser audit checks every catalog entry at desktop and mobile widths and in dark mode. Tool-specific regression tests cover selected workflows, identities, filters, comparisons, exports and preview safety. These are software functional checks, not a claim that every possible tenant response has been independently exercised. Usability improvements and cross-workflow presentation acceptance remain separate.
