@@ -2323,7 +2323,10 @@ def coverage_view(workspace, query):
                      ("Distinct Library collections", len(set(library.get("modules", {})) | set(additional)), "Structured and supplemental evidence deduplicated")])
     from .coverage_navigation import coverage_navigation, gap_summary, coverage_batch, COVERAGE_CSS
     transport = bundle.get("http_get_transport")
-    header = body + '<details><summary>Coverage sections and API diagnostics</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
+    header = body + '<details data-page-section-nav><summary>Jump to coverage section</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
+    def coverage_group(title, content, tables=()):
+        opened = " open" if query.get("coverage_table") in tables else ""
+        return f'<details class="coverage-group" data-coverage-group{opened}><summary>{e(title)}</summary>{content}</details>'
     body = ""
     if isinstance(transport, dict):
         body += '<section id="coverage-performance"><h2>Collection request performance</h2>' + metrics([
@@ -2420,7 +2423,8 @@ def coverage_view(workspace, query):
                            str(g["observations"]), '<a href="' + link + '">Inspect evidence</a>'))
     body += f'<p class="filter-hint">{len(selected_gaps)} matching module/context/reason groups of {len(gaps)}.</p>' + gap_controls
     body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True, local_search=False) + '</section>'
-    body = header + body + supporting_evidence
+    primary = header + body
+    body = ""
     health = bundle.get("configuration_health")
     if health:
         from .coverage_evidence import health_records
@@ -2551,6 +2555,8 @@ def coverage_view(workspace, query):
                 inspect("Image metadata", property_table(image) + raw(detail, "Individual metadata response"), "Inspect")))
         body += table(("Image", "MIME type", "Observed references", "Detail read", ""), rows, search=True)
         body += raw(assets.get("list_read", {}), "Original image inventory response") + '</section>'
+    source_evidence = body
+    body = ""
     catalog = discovery.get("documented_catalog") or {}
     if catalog:
         surveyed = set(library.get("modules", {})) | set(additional) | set(bundle.get("nac_configuration", {}))
@@ -2653,6 +2659,8 @@ def coverage_view(workspace, query):
         body += '<p>Other or ambiguous GET paths: ' + str(sum(ledger.get("unmatched_get_outcomes", {}).values())) + ' calls. These are not attributed to a documented path.</p></section>'
     else:
         body += '<section id="coverage-operations"><h2>Documented API operation coverage</h2><p class="muted">Not recorded in this snapshot. Collect a fresh audit.</p></section>'
+    api_evidence = body
+    body = ""
     structured_records = sorted(records, key=lambda r: ({"unqualified": 0, "partial": 1, "qualified": 2}[r["status"]], r["persona"], r["module"]))
     structured_batch, structured_controls = coverage_batch(root, name, query, "structured", structured_records,
         lambda r: " ".join((r["persona"], persona_label(r["persona"]), r["module"], module_label(r["module"]),
@@ -2704,6 +2712,11 @@ def coverage_view(workspace, query):
         body += '<section id="coverage-supplemental"><h2>Additional scoped configuration</h2><p class="filter-hint">These reads preserve returned data without assuming profile identity or scope applicability. Scopes not surveyed are not verified empty. Fast catalog may miss previously unobserved local-only configuration; use Deep catalog for all supplemental scope surveys. Rejected or incomplete reads remain visible.</p>' + supplemental_controls + table(
             ("Profile type", "Scope views attempted", "Responses captured", "Count-confirmed reads", "Unfiltered scopes not surveyed", ""), scoped, search=True, local_search=False) + '</section>'
 
+    body = (primary
+            + coverage_group("Collection qualification and limitations", supporting_evidence, ("qualification", "contracts", "module-references"))
+            + coverage_group("Deployment, assignments and NAC evidence", source_evidence, ("hierarchy", "visibility"))
+            + coverage_group("API catalog and operation evidence", api_evidence, ("operations", "versions", "selectors"))
+            + coverage_group("Scoped and Library collections", body, ("structured", "library", "supplemental")))
     return page("Module coverage", body, workspace.nav(name), extra_css=COVERAGE_CSS)
 
 
