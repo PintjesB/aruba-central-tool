@@ -120,6 +120,8 @@ def compare(bundle, references, control=None):
                            "status_counts": dict(Counter(r["status"] for r in selected)),
                            "numeric_target_counts": dict(Counter(r["numeric_target"] for r in observed)),
                            "distinct_field_signatures": len({canonical(r["fields"]) for r in observed}),
+                           "distinct_wired_ids": len({canonical(r["fields"]["vlan-parameters/wired-access-vlan-id"])
+                                                      for r in observed if r["fields"]["vlan-parameters/wired-access-vlan-id"]["state"] == "explicit"}),
                            "matching_library_fields": sum(r.get("library_fields_equal", False) for r in observed),
                            "inherited_true": sum(r.get("inherited") is True for r in observed),
                            "shared_object": sum(r.get("object_type") == "SHARED" for r in observed),
