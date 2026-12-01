@@ -230,3 +230,38 @@ class RoleVlanNameTests(unittest.TestCase):
         row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
         self.assertEqual(row["role_vlan_name_review"]["status"],"conflicting_evidence")
         self.assertEqual(reference_review(row)[:2],("Conflicting evidence",False))
+
+
+    def test_saved_switch_vlan_table_is_context_not_binding(self):
+        from aruba_central.dependency_evidence import reference_review
+        def scope(sid,kind,**metadata):
+            return {"id":sid,"kind":kind,"metadata":metadata}
+        bundle={"results":{"ACCESS_SWITCH":{"scopes":[scope("10","site"),scope("20","site"),
+                    scope("sw","device",siteId=10),scope("remote","device",siteId=20)],"modules":{}}},
+                "library":{"modules":{}},
+                "switch_vlan_cli":{"ACCESS_SWITCH":{
+                    "sw":{"status":"observed","vlans":{"37":{"name":"exact"}}},
+                    "remote":{"status":"observed","vlans":{"38":{"name":"exact"}}}}}}
+        effective={"ACCESS_SWITCH":{"roles":{"sw":{"status":"list_parsed","profiles":{"role":{
+            "vlan-parameters":{"access-vlan-name":"exact"}}}}}}}
+        base={"persona":"ACCESS_SWITCH","scope":"sw","source_scope_kind":"device",
+              "source_module":"roles","source":"role","source_view":"effective",
+              "target_module":"layer2-vlan","target":None,"path":["vlan-parameters","access-vlan-name"],
+              "status":"unresolved","target_evidence":"identity_unqualified"}
+        row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
+        self.assertEqual(row["role_vlan_name_review"]["operational_name_observations"],
+                         [{"context":"central_show_vlan_name","persona":"ACCESS_SWITCH",
+                           "scope":"sw","vlan_id":"37","status":"identity_observed"}])
+        self.assertEqual(reference_review(row)[:2],("Exact operational VLAN name candidate",False))
+        self.assertIsNone(row["target"])
+        bundle["operational_vlans"]={"ACCESS_SWITCH":{"sw":{"status":"response_received",
+            "payload":{"vlans":[{"id":37,"name":"different"}]}}}}
+        row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
+        self.assertEqual(reference_review(row)[:2],("Conflicting operational VLAN names",False))
+        bundle["switch_vlan_cli"]["ACCESS_SWITCH"]["sw"]["vlans"]["37"]["name"]="different"
+        bundle["operational_vlans"]["ACCESS_SWITCH"]["sw"]["payload"]["vlans"][0]["name"]="exact"
+        row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
+        self.assertEqual(reference_review(row)[:2],("Conflicting operational VLAN names",False))
+        bundle["switch_vlan_cli"]["ACCESS_SWITCH"]["sw"]["status"]="schema_unresolved"
+        row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
+        self.assertEqual(reference_review(row)[:2],("Exact operational VLAN name candidate",False))
