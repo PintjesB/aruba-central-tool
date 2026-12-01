@@ -146,6 +146,136 @@ class DetailedAssessmentTests(unittest.TestCase):
         self.assertIn("Evidence-only variant groups (1)",html)
         self.assertLess(html.index("radius-other</h3>"),html.index("Evidence-only variant groups (1)"))
 
+    def test_report_exports_reconcile_screenshot_findings_and_browser_layout(self):
+        from aruba_central.config_app import Workspace
+        from aruba_central.detailed_assessment import detailed_sections
+        from aruba_central.standard_evidence import conflicting_profiles
+        from aruba_central.central_tool import field_differences
+
+        data = fixture()
+        entry = data["results"]["ACCESS_SWITCH"]
+        def view(profiles):
+            return {"status": "list_parsed", "count_confirmed": True, "profiles": profiles}
+        def module(profiles_by_scope):
+            return {"device_scope_only": False, "scope_results": [
+                {"scope": sid, "scope_kind": "device", "local_view": view({}),
+                 "effective_view": view(profiles)}
+                for sid, profiles in profiles_by_scope.items()]}
+        def alias(ip):
+            return {"name": "sys_vlan_1_ipv6", "default-value": {
+                "ipv6-address-type-value": {"ipv6-addresses": [{"address": ip}]}}}
+        collection = {"name": "radius", "servers-count": 1, "servers": [{"name": "r1"}]}
+        individual = {"name": "radius", "servers": [{"name": "r1"}]}
+        entry["modules"]["aliases"] = module({
+            "3": {"sys_vlan_1_ipv6": alias("2001:db8::1")},
+            "4": {"sys_vlan_1_ipv6": alias("2001:db8::2")}, "5": {}})
+        entry["modules"]["server-groups"] = module({
+            sid: {"radius": collection} for sid in ("3", "4", "5")})
+        data["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {
+            sid: {"server-groups": {"radius": {"effective": {
+                "status": "identity_observed", "profile": individual,
+                "differences": field_differences(collection, individual)}}}}
+            for sid in ("3", "4", "5")}}}
+        # A same-name VLAN differing only in returned field presence.
+        for r in entry["modules"]["layer2-vlan"]["scope_results"]:
+            if r["scope"] in ("3", "4"):
+                r["effective_view"]["profiles"]["90"] = (
+                    {"vlan": 90, "name": "Omission example", "enable": True,
+                     "dhcpv4-snooping": {"enable": False}} if r["scope"] == "3"
+                    else {"vlan": 90, "name": "Omission example"})
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            name = "config-audit-example.json"
+            capture = root / name
+            capture.write_text(json.dumps(data))
+            original = capture.read_bytes()
+            out = root / "reports"
+            with patch("aruba_central.central_tool.Central.get", side_effect=AssertionError("Unexpected Central GET")):
+                result = export_customer_reports(root, out, detailed=True)
+                w = Workspace(root)
+                bundle = w.reviewed_snapshot(name)
+                summary = w.assessment_snapshot(bundle)
+                sections = {s[0]: s[-1] for s in detailed_sections(w, bundle)}
+            self.assertEqual(result["central_api_requests"], 0)
+            self.assertEqual(capture.read_bytes(), original)
+            groups = sections["Policy variants"]
+            alias_group = next(g for g in groups if g[1:3] == ["aliases", "sys_vlan_1_ipv6"])
+            radius = next(g for g in groups if g[1:3] == ["server-groups", "radius"])
+            vlan = next(g for g in groups if g[1:3] == ["layer2-vlan", "90"])
+            alias_rows = [r for r in sections["Variant differences"] if r[0] == alias_group[0]]
+            self.assertEqual(len(alias_rows), 1)
+            self.assertEqual(set(alias_rows[0][5:7]), {'"2001:db8::1"', '"2001:db8::2"'})
+            radius_rows = [r for r in sections["Variant conflicts"] if r[0] == radius[0]]
+            self.assertEqual(len(radius_rows), 3)
+            self.assertTrue(all(r[4] == "Consistent API count omission" for r in radius_rows))
+            self.assertEqual(radius[5], 0)
+            self.assertFalse(any(r[0] == vlan[0] for r in sections["Variant differences"]))
+            vlan_rows = [r for r in sections["Variant field evidence"] if r[0] == vlan[0]]
+            self.assertEqual(len(vlan_rows), 2)
+            self.assertTrue(all(r[7] == "Documented default candidate; not verified" for r in vlan_rows))
+            explicit = {r[0] for r in sections["Variant differences"]}
+            unresolved = {r[0] for r in sections["Variant conflicts"]
+                          if r[4] != "Consistent API count omission"}
+            self.assertEqual(summary["variants"]["review_groups"], len(explicit | unresolved))
+            self.assertEqual(summary["variants"]["evidence_only_groups"], len(groups) - len(explicit | unresolved))
+            self.assertEqual(summary["variants"]["returned_difference_groups"], len(explicit))
+            self.assertEqual(summary["variants"]["unresolved_conflict_groups"], len(unresolved))
+            self.assertEqual(summary["engineering"]["references_requiring_investigation"],
+                             sum(r[0] != "Conditional NAC" for r in sections["Reference gaps"]))
+            self.assertEqual(summary["engineering"]["contextual_reference_observations"],
+                             len(sections["Reference context"]))
+            self.assertFalse(summary["safe_to_apply"])
+            self.assertTrue(conflicting_profiles(bundle, "ACCESS_SWITCH", "server-groups", "3",
+                            bundle["results"]["ACCESS_SWITCH"]["modules"]["server-groups"]["scope_results"][0]["effective_view"]))
+
+            private_html = (out / "engineering-assessment.html").read_text(encoding="utf-8")
+            public_html = (out / "customer-assessment.html").read_text(encoding="utf-8")
+            self.assertIn("2001:db8::1", private_html)
+            self.assertIn("2001:db8::2", private_html)
+            self.assertNotIn("2001:db8::1", public_html)
+            self.assertNotIn("sys_vlan_1_ipv6", public_html)
+            self.assertIn(f'<strong>{len(explicit | unresolved)}</strong> groups with returned differences or unresolved conflicts', private_html)
+            all_private_xml = []
+            for path in out.glob("engineering-assessment*.xlsx"):
+                with ZipFile(path) as archive:
+                    all_private_xml.extend(archive.read(n).decode() for n in archive.namelist()
+                                           if n.startswith("xl/worksheets/"))
+            self.assertTrue(any("2001:db8::1" in xml and "2001:db8::2" in xml for xml in all_private_xml))
+            self.assertTrue(any("Consistent API count omission" in xml for xml in all_private_xml))
+            with ZipFile(out / "customer-assessment.xlsx") as archive:
+                self.assertNotIn("2001:db8::1", str([archive.read(n) for n in archive.namelist()]))
+                self.assertNotIn("sys_vlan_1_ipv6", str([archive.read(n) for n in archive.namelist()]))
+
+            # Exercise the actual exported HTML, not a mock card.
+            try:
+                from playwright.sync_api import sync_playwright
+            except ImportError:
+                return
+            import shutil
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(
+                    executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                    args=["--no-sandbox"])
+                try:
+                    for width in (1440, 390):
+                        tab = browser.new_page(viewport={"width": width, "height": 900})
+                        tab.set_content(private_html)
+                        card = tab.locator(".variant-card").filter(has=tab.get_by_role("heading", name="sys_vlan_1_ipv6", exact=True))
+                        self.assertTrue(card.get_by_text('"2001:db8::1"', exact=True).is_visible())
+                        self.assertTrue(card.get_by_text('"2001:db8::2"', exact=True).is_visible())
+                        outer = tab.locator(".customer-section > details.variant-evidence-only")
+                        self.assertEqual(outer.count(), 1)
+                        self.assertFalse(outer.evaluate("(el) => el.open"))
+                        outer.locator(":scope > summary").click()
+                        radius_card = tab.locator(".variant-card").filter(has=tab.get_by_role("heading", name="radius", exact=True))
+                        radius_card.locator("summary").first.click()
+                        self.assertTrue(radius_card.get_by_text("No comparable variant pair.", exact=False).is_visible())
+                        self.assertTrue(radius_card.get_by_text("Collection: 1", exact=True).first.is_visible())
+                        self.assertTrue(tab.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+                        tab.close()
+                finally:
+                    browser.close()
+
     def test_large_tables_split_without_losing_rows(self):
         section=("Test","Test","Explanation",["ID","Value"],[[n,"x"] for n in range(20)])
         with patch("aruba_central.detailed_assessment.WORKBOOK_CELL_LIMIT",30):
