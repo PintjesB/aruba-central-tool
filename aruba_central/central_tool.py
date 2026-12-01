@@ -364,8 +364,8 @@ class Central:
         return self.get("/network-troubleshooting/v1/cx/" + quote(serial, safe="") + "/show-commands")
 
     def show_vlan_command(self, serial, command, *, diagnostic=False):
-        """Only fixed VLAN inspection commands; never retry submission."""
-        if command not in {"show vlan", "show dhcp-snooping", "show running-config all", "show running-config", *VLAN_FEATURE_COMMANDS.values(), *VLAN_FEATURE_ALTERNATIVES.values()}:
+        """Only fixed read-only inspection commands; never retry submission."""
+        if command not in {"show vlan", "show port-access role local", "show dhcp-snooping", "show running-config all", "show running-config", *VLAN_FEATURE_COMMANDS.values(), *VLAN_FEATURE_ALTERNATIVES.values()}:
             raise ValueError("Unsupported VLAN inspection command")
         if not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", serial):
             raise ValueError("Invalid switch serial")
