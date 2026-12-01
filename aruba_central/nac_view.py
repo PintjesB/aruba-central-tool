@@ -48,7 +48,7 @@ def nac_view(workspace, query):
     rows = report["rows"]
     body = intro("NAC identities", "Review MAC registrations, tags and authorization policies.", picker)
     body += f'<p><a class="button" href="{url(root,"scopes",snapshot=name,mode="practical",workflow="client")}">Prepare live client investigation</a></p>'
-    body += '<nav class="assessment-nav" aria-label="NAC worklists">' + " ".join(
+    body += '<nav class="assessment-nav" data-page-section-nav aria-label="NAC worklists">' + " ".join(
         f'<a class="button" href="#{anchor}">{label}</a>'
         for anchor,label in (("nac-registrations","MAC registrations"),("nac-policies","Authorization policies"),
                              ("nac-tags","Static tags"),("nac-vlan","VLAN enforcement"),
