@@ -1323,6 +1323,41 @@ class Tests(unittest.TestCase):
         self.assertEqual(scope["review"]["profiles"][0]["status"], "shared")
         self.assertEqual(module["summary"]["qualified_scopes"], 1)
 
+    def test_refresh_saved_library_nac_and_partial_local_evidence(self):
+        from aruba_central.central_tool import refresh_configuration_review
+        valid = {"name": "a", "@": {"aruba-annotation:object_type": "LOCAL",
+                                   "aruba-annotation:inherited": False}}
+        fallback = {"profiles": [valid], "metadata":
+                    {"count_objects_in_module": {"ANY": 1, "LOCAL": 1}}}
+        local = {"raw": {}, "status": "list_parsed", "count_confirmed": True,
+                 "qualification": "annotated_committed_local", "profiles": {"a": valid},
+                 "alternate_raw": fallback, "alternate_evidence": {"pagination_status": "request_failed"}}
+        effective = {"raw": fallback, "status": "list_parsed", "profiles": {"a": valid}}
+        bad = {"raw": {"profiles": [{"name": "a"}], "metadata": {"total": None}},
+               "status": "list_parsed", "count_confirmed": True, "profiles": {"a": {"name": "a"}}}
+        nac = {"raw": {"profiles": [{"policy-id": "p"}], "metadata": {"total": 2}},
+               "status": "list_parsed", "count_confirmed": True, "profiles": {"p": {"policy-id": "p"}}}
+        scope = {"scope": "1", "scope_kind": "global", "local_view": local, "effective_view": effective}
+        bundle = {"schema": 1, "kind": "configuration_audit", "results": {
+            "ACCESS_SWITCH": {"modules": {"roles": {"scope_results": [scope]}}}},
+            "library": {"modules": {"roles": bad}},
+            "nac_configuration": {"authz-policies": nac}}
+        refresh_configuration_review(bundle)
+        self.assertEqual(scope["local_view"]["status"], "empty_object")
+        self.assertFalse(scope["local_view"]["count_confirmed"])
+        self.assertNotIn("qualification", scope["local_view"])
+        self.assertEqual(scope["local_view"]["alternate_raw"], fallback)
+        for view in (bundle["library"]["modules"]["roles"], bundle["nac_configuration"]["authz-policies"]):
+            self.assertEqual(view["status"], "count_mismatch")
+            self.assertFalse(view["count_confirmed"])
+            self.assertEqual(view["profiles"], {})
+        self.assertEqual(bundle["library"]["modules"]["roles"]["raw"], bad["raw"])
+        scope["local_view"]["alternate_evidence"]["pagination_status"] = "complete"
+        refresh_configuration_review(bundle)
+        self.assertTrue(scope["local_view"]["count_confirmed"])
+        self.assertEqual(scope["local_view"]["qualification"], "annotated_committed_local")
+        self.assertEqual(scope["local_view"]["profiles"], {"a": {"name": "a"}})
+
     def test_dashboard_distinguishes_infrastructure_and_exact_repeat_groups(self):
         from aruba_central.config_dashboard import finding_category, repeated_local_profiles
         def record(module, sid, body, status="local_differs_from_global", persona="ACCESS_SWITCH"):
