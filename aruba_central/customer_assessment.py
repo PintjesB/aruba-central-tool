@@ -38,9 +38,10 @@ def report_view(workspace, query, *, standalone=False):
         ("Conditional NAC enforcement observations", engineering["conditional_nac_observations"], "Review potential consumers; actual authorization and applicability remain unverified.", "Review"),
     ]
     body = '<article class="customer-report">'
+    body += '<div class="report-actions">'
     if not standalone:
-        body += '<div class="report-actions">'+f'<a href="{url(root,"assessment",snapshot=name)}">Return to engineering assessment</a> <a href="{url(root,"customer-assessment-xlsx",snapshot=name)}">Export Excel</a></div>'
-    body += '<div class="report-actions"><button type="button" id="print-assessment">Print / save PDF</button></div>'
+        body += f'<a href="{url(root,"assessment",snapshot=name)}">Return to engineering assessment</a> <a href="{url(root,"customer-assessment-xlsx",snapshot=name)}">Export Excel</a>'
+    body += '<button type="button" id="print-assessment">Print / save PDF</button></div>'
     body += '<header class="customer-masthead"><span class="report-kicker">CONFIGURATION INTELLIGENCE / CUSTOMER ASSESSMENT</span><h1>Network configuration assessment</h1><p>Captured configuration and optimization review</p><small>Capture: '+e(report.get("captured_at") or "Capture timestamp unavailable")+'</small></header>'
     body += '<section class="customer-section"><h2>Executive overview</h2><div class="report-kpis">'
     for label,value,note,tone in (
