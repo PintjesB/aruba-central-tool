@@ -1915,7 +1915,9 @@ def read_module_view(client, module, identity, params, *, paginate_uncounted=Fal
         return {**parsed, "raw": raw}
     total = meta.get("total", counts.get(object_type))
     if (type(total) is not int or not len(initial) < total
-            or counts.get(object_type, total) != total):
+            or type(counts.get(object_type, total)) is not int or counts.get(object_type, total) != total
+            or type(meta.get("count", len(initial))) is not int or meta.get("count", len(initial)) != len(initial)
+            or type(meta.get("offset", 0)) is not int or meta.get("offset", 0) not in (0, len(initial))):
         return {**parsed, "raw": raw}
     pages, items, seen = [], [], set()
     limit = explicit_initial_page(module, params, meta, initial)
@@ -1942,6 +1944,7 @@ def read_module_view(client, module, identity, params, *, paginate_uncounted=Fal
             return incomplete("schema_changed")
         page_meta, batch = page["metadata"], page[envelope]
         if (not isinstance(page_meta, dict)
+                or type(page_meta.get("total", page_meta.get("count_objects_in_module", {}).get(object_type) if isinstance(page_meta.get("count_objects_in_module", {}), dict) else None)) is not int
                 or page_meta.get("total", page_meta.get("count_objects_in_module", {}).get(object_type) if isinstance(page_meta.get("count_objects_in_module", {}), dict) else None) != total
                 or not isinstance(batch, list) or not batch
                 or len(batch) > limit
@@ -2349,7 +2352,7 @@ def qualified_raw_collection(raw, params):
     expected = counts.get(params.get("object-type", "ANY"))
     total = meta.get("total", expected)
     return (type(total) is int and total == len(rows)
-            and (expected is None or type(expected) is int and expected == total)
+            and (params.get("object-type", "ANY") not in counts or type(expected) is int and expected == total)
             and type(meta.get("count", total)) is int and meta.get("count", total) == total
             and type(meta.get("offset", 0)) is int and meta.get("offset", 0) in (0, total)
             and len({canonical(row) for row in rows}) == total)
