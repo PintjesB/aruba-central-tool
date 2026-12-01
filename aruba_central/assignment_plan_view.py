@@ -2,12 +2,12 @@
 from collections import Counter, defaultdict
 from .assignment_plan import assignment_plan_preview
 from .consolidation import placement_index
-from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, persona_label, choice_list
+from .workspace_ui import e, page, intro, metrics, review_table, tr, pretty, module_label, persona_label, choice_list
 from .workspace_views import load, select, url
 
 
 def assignment_plan_view(workspace, query):
-    loaded, empty = load(workspace, query, "Library assignments", "assignments")
+    loaded, empty = load(workspace, query, "Library assignments", "assignments", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
@@ -32,68 +32,66 @@ def assignment_plan_view(workspace, query):
     if any(sid not in allowed for sid in targets) or len(targets) > 100 or len(set(targets)) != len(targets):
         raise ValueError("Unknown, duplicate or excessive assignment destinations")
     common = {"snapshot": name, "mode": "plan", "persona": persona, "module": module, "identity": identity}
-    controls = (f'<form class="single-placement-form" data-placement-form style="display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
-                '<div class="filter-bar">' + select("persona", [(p, persona_label(p)) for p in personas], persona, "Device function")
-                + select("module", [("", "Select Library collection")] + [(m, module_label(m)) for m in sorted(modules)], module, "Library collection")
-                + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
-                + '<datalist id="assignment-plan-identities">' + "".join(f'<option value="{e(i)}"></option>' for i in sorted(modules.get(module, {}))) + '</datalist>'
-                + '</div>'
-                + f'<details class="context-help"><summary>Exact destination IDs</summary><label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label></details>')
-    scope_groups = defaultdict(list)
-    scope_name_counts = Counter((scopes[sid]["kind"], names[sid]) for sid in allowed)
-    for sid in sorted(allowed, key=lambda sid: (scopes[sid]["kind"] == "device", scopes[sid]["kind"], names[sid].casefold(), sid)):
-        known, unknown = recipient_sets[sid]
-        display = names[sid]
-        if scope_name_counts[(scopes[sid]["kind"], display)] > 1:
-            display += " (" + sid + ")"
-        scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", display,
-            f"{len(known)} known · {len(unknown)} unknown", sid in targets))
-    submitted = bool(module and identity and targets)
-    editor = (f'<details class="placement-editor" data-placement-editor><summary>Edit selection <span>{e(module_label(module))} / {e(identity)} · {len(targets)} destinations</span></summary>'
-              if submitted else '<h2>Proposed destinations</h2>')
-    body += '<section class="placement-selection">' + editor + controls + '<div style="width:min(100%,660px)">' + choice_list(
-        list(scope_groups.items()), label="Proposed destinations", attribute="data-assignment-target", placeholder="Find a scope") + '</div>'
-    body += '<div class="toolbar"><button id="single-placement-review" type="submit">Preview selected scopes</button><span id="single-placement-count" class="muted" aria-live="polite"></span> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></div><p data-placement-feedback class="placement-feedback" role="status" hidden></p></form>'
-    body += """<script>
-(function(){
-const field=document.getElementById('assignment-plan-targets');
-const boxes=Array.from(document.querySelectorAll('[data-assignment-target]'));
-const form=field.form;
-const originalPersona=form.elements.namedItem('persona').value;
-const originalModule=form.elements.namedItem('module').value;
-const identities=document.getElementById('assignment-plan-identities');
-const originalIdentities=Array.from(identities.children);
-const valid=new Set(boxes.map(b=>b.dataset.assignmentTarget));
-function read(){const keys=field.value.split(',').map(x=>x.trim()).filter(Boolean),set=new Set(keys);
- return keys.length===set.size&&keys.length<=100&&keys.every(key=>valid.has(key))?set:null;}
-function sync(){const ids=read(),stale=form.elements.namedItem('persona').value!==originalPersona;
- boxes.forEach(b=>{b.checked=!!ids?.has(b.dataset.assignmentTarget);b.disabled=stale||(!!ids&&ids.size>=100&&!b.checked);});
- document.getElementById('single-placement-count').textContent=ids?ids.size+' selected':'Invalid selection';
- const review=document.getElementById('single-placement-review');
- const module=form.elements.namedItem('module').value;
- const changedModule=module!==originalModule;
- review.textContent=stale?'Load destinations':changedModule?'Load profiles':'Preview selected scopes';
- review.disabled=!ids||(!stale&&!changedModule&&(!ids.size||!module||!form.elements.namedItem('identity').value.trim()));
- const status=form.querySelector('[data-placement-feedback]');
- status.textContent=!ids?'Invalid destination identifiers. Correct the exact selection or clear it.':stale?'Load destinations for the selected function.':changedModule?'Load profiles from the selected collection.':ids.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
- status.hidden=!status.textContent;
-}
-form.elements.namedItem('persona').addEventListener('change',()=>{
- field.value='';
- const stale=form.elements.namedItem('persona').value!==originalPersona;
- field.readOnly=stale;sync();
-});
-form.elements.namedItem('module').addEventListener('change',()=>{
- form.elements.namedItem('identity').value='';
- identities.replaceChildren(...(form.elements.namedItem('module').value===originalModule?originalIdentities:[]));
- sync();
-});
-boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read()||new Set();if(b.checked){if(ids.size>=100){b.checked=false;return;}ids.add(b.dataset.assignmentTarget);}else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');sync();}));
-field.addEventListener('input',sync);form.elements.namedItem('identity').addEventListener('input',sync);sync();
-})();
-</script>"""
-    body += '<p class="note">Review only. Scope applicability, complete membership, precedence, permissions and deployment are unverified.</p>' + ('</details>' if submitted else '') + '</section>'
-    if not (module and identity and targets):
+    if not (module and identity and targets) or query.get("edit") == "1":
+        controls = (f'<form class="single-placement-form" data-placement-form style="display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
+                    '<div class="filter-bar">' + select("persona", [(p, persona_label(p)) for p in personas], persona, "Device function")
+                    + select("module", [("", "Select Library collection")] + [(m, module_label(m)) for m in sorted(modules)], module, "Library collection")
+                    + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
+                    + '<datalist id="assignment-plan-identities">' + "".join(f'<option value="{e(i)}"></option>' for i in sorted(modules.get(module, {}))) + '</datalist>'
+                    + '</div>'
+                    + f'<details class="context-help"><summary>Exact destination IDs</summary><label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label></details>')
+        scope_groups = defaultdict(list)
+        scope_name_counts = Counter((scopes[sid]["kind"], names[sid]) for sid in allowed)
+        for sid in sorted(allowed, key=lambda sid: (scopes[sid]["kind"] == "device", scopes[sid]["kind"], names[sid].casefold(), sid)):
+            known, unknown = recipient_sets[sid]
+            display = names[sid]
+            if scope_name_counts[(scopes[sid]["kind"], display)] > 1:
+                display += " (" + sid + ")"
+            scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", display,
+                f"{len(known)} known · {len(unknown)} unknown", sid in targets))
+        editor = '<h2>Proposed destinations</h2>'
+        body += '<section class="placement-selection">' + editor + controls + '<div style="width:min(100%,660px)">' + choice_list(
+            list(scope_groups.items()), label="Proposed destinations", attribute="data-assignment-target", placeholder="Find a scope") + '</div>'
+        body += '<div class="toolbar"><button id="single-placement-review" type="submit">Preview selected scopes</button><span id="single-placement-count" class="muted" aria-live="polite"></span> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></div><p data-placement-feedback class="placement-feedback" role="status" hidden></p></form>'
+        body += """<script>
+    (function(){
+    const field=document.getElementById('assignment-plan-targets');
+    const boxes=Array.from(document.querySelectorAll('[data-assignment-target]'));
+    const form=field.form;
+    const originalPersona=form.elements.namedItem('persona').value;
+    const originalModule=form.elements.namedItem('module').value;
+    const identities=document.getElementById('assignment-plan-identities');
+    const originalIdentities=Array.from(identities.children);
+    const valid=new Set(boxes.map(b=>b.dataset.assignmentTarget));
+    function read(){const keys=field.value.split(',').map(x=>x.trim()).filter(Boolean),set=new Set(keys);
+     return keys.length===set.size&&keys.length<=100&&keys.every(key=>valid.has(key))?set:null;}
+    function sync(){const ids=read(),stale=form.elements.namedItem('persona').value!==originalPersona;
+     boxes.forEach(b=>{b.checked=!!ids?.has(b.dataset.assignmentTarget);b.disabled=stale||(!!ids&&ids.size>=100&&!b.checked);});
+     document.getElementById('single-placement-count').textContent=ids?ids.size+' selected':'Invalid selection';
+     const review=document.getElementById('single-placement-review');
+     const module=form.elements.namedItem('module').value;
+     const changedModule=module!==originalModule;
+     review.textContent=stale?'Load destinations':changedModule?'Load profiles':'Preview selected scopes';
+     review.disabled=!ids||(!stale&&!changedModule&&(!ids.size||!module||!form.elements.namedItem('identity').value.trim()));
+     const status=form.querySelector('[data-placement-feedback]');
+     status.textContent=!ids?'Invalid destination identifiers. Correct the exact selection or clear it.':stale?'Load destinations for the selected function.':changedModule?'Load profiles from the selected collection.':ids.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
+     status.hidden=!status.textContent;
+    }
+    form.elements.namedItem('persona').addEventListener('change',()=>{
+     field.value='';
+     const stale=form.elements.namedItem('persona').value!==originalPersona;
+     field.readOnly=stale;sync();
+    });
+    form.elements.namedItem('module').addEventListener('change',()=>{
+     form.elements.namedItem('identity').value='';
+     identities.replaceChildren(...(form.elements.namedItem('module').value===originalModule?originalIdentities:[]));
+     sync();
+    });
+    boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read()||new Set();if(b.checked){if(ids.size>=100){b.checked=false;return;}ids.add(b.dataset.assignmentTarget);}else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');sync();}));
+    field.addEventListener('input',sync);form.elements.namedItem('identity').addEventListener('input',sync);sync();
+    })();
+    </script>"""
+        body += '<p class="note">Review only. Scope applicability, complete membership, precedence, permissions and deployment are unverified.</p>' + '</section>'
         if query.get("export"):
             raise ValueError("Select a complete assignment review before exporting")
         return page("Bulk assignment planning", body, workspace.nav(name), context_title="Bulk assignment planning")
@@ -104,21 +102,26 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
         kind="library-assignment-review", title="Bulk assignment planning")
     if exported:
         return export_content
-    body += '<div data-placement-results><div class="placement-result-heading"><div><h2>Submitted review</h2><span class="muted">Exact submitted selection · review only</span></div>' + export_content + '</div>'
+    body = intro("Assignment review", f"{module_label(module)} / {identity} · {len(targets)} selected destinations", picker)
+    body += '<div data-placement-results data-no-section-index><div class="workspace-actions">'
+    body += f'<a class="button primary" href="{url(root,"assignments",snapshot=name,**selection,edit="1")}">Change selection</a>' + export_content + '</div>'
+    body += '<p class="note">Review only. Membership, precedence, applicability and deployment remain unverified.</p>'
     counts = Counter(row["status"] for row in result["recipients"])
-    body += metrics([("Distinct observed recipients", len(result["recipients"]), "Union of selected targets"),
-                     ("Additional observed recipients", len(result["additional_observed_recipients"]), "Not covered by observed same-profile assignments"),
-                     ("Unknown membership", len(result["unknown_members"]), "Distinct unresolved devices"),
-                     ("Different effective body", counts["different_body"], "Observed comparison only"),
-                     ("Overlapping proposed targets", sum(r["multiple_proposed_targets"] for r in result["recipients"]), "Same device in multiple selected scopes")])
+    body += '<div class="assignment-summary">' + " · ".join([
+        f'<strong>{len(result["recipients"])}</strong> observed recipients',
+        f'<strong>{len(result["additional_observed_recipients"])}</strong> additional recipients',
+        f'<strong>{len(result["unknown_members"])}</strong> unknown membership',
+        f'<strong>{counts["different_body"]}</strong> different effective settings',
+        f'<strong>{sum(counts[k] for k in ("unqualified","individual_only","individual_evidence_conflict","ambiguous_collection"))}</strong> unqualified effective evidence',
+        f'<strong>{sum(r["multiple_proposed_targets"] for r in result["recipients"])}</strong> overlapping targets']) + '</div>'
     if result["conflicting_assignment_identities"]:
-        body += '<section class="review-decision"><h2>Conflicting assignment records</h2><p>Multiple different bodies share the same exact assignment identity. Observed placement does not establish a qualified assignment; resolve the contradiction before further review.</p>'+table(
+        body += '<section class="review-decision"><h2>Conflicting assignment records</h2><p>Multiple different bodies share the same exact assignment identity. Observed placement does not establish a qualified assignment; resolve the contradiction before further review.</p>'+review_table(
             ("Scope","Function","Module","Profile"),[
                 tr(e(names.get(sid,sid)),e(persona_label(function)),e(module_label(resource)),e(profile))
                 for sid,function,resource,profile in result["conflicting_assignment_identities"]])+'</section>'
     if result["library_individual_conflict"]:
         body += '<section class="review-decision"><strong>Library collection and individual profile evidence disagree.</strong> Review before planning a change.</section>'
-    body += '<section><h2>Recipient review</h2><p>Review differences and overlapping placements. Matching settings do not prove assignment source.</p>' + table(
+    body += '<section><h2>Recipient review</h2><p>Review differences and overlapping placements. Matching settings do not prove assignment source.</p>' + review_table(
         ("Device", "Selected destinations", "Current effective comparison", "Observed same-profile recipient", "Existing relevant placements", "Review"),
         [tr(e(row["name"]), e(", ".join(names[sid] for sid in row["targets"])), e(pretty(row["status"])),
             "Observed" if row["existing_same_profile_recipient"] else "Not observed",
@@ -127,7 +130,7 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
             (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=row["device"], identity=identity, view="all")}">Inspect device evidence</a>'
              if module in entry["modules"] else f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
          for row in sorted(result["recipients"], key=lambda row: (row["status"] == "matching_body", not row["multiple_proposed_targets"], row["name"].casefold()))], search=True) + '</section>'
-    body += '<section><h2>Scope placement review</h2>' + table(("Destination", "Type", "Same assignment", "Known devices", "Unknown membership", "Evidence"), [
+    body += '<details class="assignment-support"><summary>Supporting evidence: placement, definitions and dependencies</summary><section><h2>Scope placement review</h2>' + review_table(("Destination", "Type", "Same assignment", "Known devices", "Unknown membership", "Evidence"), [
         tr(e(row["name"]), e(pretty(row["kind"])), "Observed" if row["assignment_observed"] else "Not observed",
            str(row["known_members"]), str(row["unknown_members"]),
            f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=module, identity=identity, scope=row["scope"])}">Observed assignments</a>')
@@ -144,7 +147,7 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
                      ("Other atomic identities", local_counts["other_atomic_identity_observed"], "Potential replacement requires review"),
                      ("Matching local bodies", local_counts["matching_local_body"], "Coexistence unverified"),
                      ("Unqualified or disputed", sum(local_counts[k] for k in ("unqualified", "individual_only", "individual_evidence_conflict", "ambiguous_collection")), "Do not treat as absence")])
-    body += table(("Scope", "Context", "Identity", "Committed evidence", "Read qualification", "Review"), [
+    body += review_table(("Scope", "Context", "Identity", "Committed evidence", "Read qualification", "Review"), [
         tr(e(label), e(kind), e(obs["identity"]), e(pretty(obs["state"])),
            e(pretty(review["collection_status"])) + "<small>" + ("Count confirmed" if review["count_confirmed"] else "Count unverified") + "</small>",
            (f'<a href="{url(root, "report", snapshot=name, persona=persona, module=module, scope=sid, identity=obs["identity"], view="all")}">Open scope evidence</a>'
@@ -160,7 +163,7 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
                      ("Evidence conflicts", dep_counts["evidence_conflict"], "Library or recipient collection disagrees with individual read")])
     if dependencies["truncated_devices"]:
         body += '<p class="note">Traversal limit reached for ' + str(len(dependencies["truncated_devices"])) + ' devices. Review these devices separately; additional dependencies may exist.</p>'
-    body += table(("Device", "Reference chain", "Source field", "Target module", "Target", "Evidence", "Library comparison", "Reference semantics", "Review"), [
+    body += review_table(("Device", "Reference chain", "Source field", "Target module", "Target", "Evidence", "Library comparison", "Reference semantics", "Review"), [
         tr(e(row["name"]), e(" → ".join(module_label(m) + " / " + i for m, i in row["chain"])) + "<small>" + e(pretty(row["source_context"])) + " · " + e(pretty(row["traversal"])) + "</small>", e(" / ".join(map(str, row["path"]))), e(module_label(row["target_module"])), e(target_label(row)),
            e(pretty(row["status"])) + "<small>" + e(pretty(row["target_evidence"])) + "</small>",
            e(pretty(row["library_comparison"])), e(pretty(row["semantics"])),
@@ -169,8 +172,8 @@ field.addEventListener('input',sync);form.elements.namedItem('identity').addEven
             f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=row["device"])}">Review device coverage</a>'))
         for row in sorted(dependencies["rows"], key=lambda r: (r["status"] == "observed", r["name"], r["target_module"], target_label(r)))], search=True) + '</section>'
     if result["unknown_members"]:
-        body += '<section><h2>Unresolved destination membership</h2>' + table(("Device", "Evidence"), [
+        body += '<section><h2>Unresolved destination membership</h2>' + review_table(("Device", "Evidence"), [
             tr(e(names[sid]), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
             for sid in result["unknown_members"]], search=True) + '</section>'
     body += '<section><h2>Capture limitations</h2><p>Unresolved relevant existing assignment scopes: ' + str(len(result["unresolved_existing_placements"])) + '. Invalid assignment records in capture: ' + str(result["invalid_assignment_records"]) + '. Existing same-profile assignments with unknown device membership: ' + str(len(result["existing_same_profile_unknown"])) + ' distinct devices. These observations do not establish assignment completeness.</p><p>No operations generated. Review supported scope and module semantics, exact membership, current assignments and deployment before any change.</p></section>'
-    return page("Bulk assignment planning", body+"</div>", workspace.nav(name), context_title="Bulk assignment planning")
+    return page("Bulk assignment planning", body+"</details></div>", workspace.nav(name), context_title="Assignment review")

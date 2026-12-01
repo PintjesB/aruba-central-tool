@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -113,12 +113,12 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
         controls = ('<div class="table-toolbar">' + search_control +
                     '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
-                    '<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
+                    + ('<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
                     '<strong>Table appearance</strong><label><input type="checkbox" data-compact-table> Compact rows</label>'
                     '<div data-column-options></div><small>Search and CSV still include all named columns.</small>'
-                    '<button type="button" data-reset-table-view>Restore default view</button></div></details>'
-                    + ('<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button>'
-                       if local_search else '<button type="button" data-export-csv title="Download every record in this loaded batch">Export batch CSV</button>') + '</div></div>')
+                    '<button type="button" data-reset-table-view>Restore default view</button></div></details>' if view_options else "")
+                    + (('<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button>'
+                       if local_search else '<button type="button" data-export-csv title="Download every record in this loaded batch">Export batch CSV</button>') if export_csv else "") + '</div></div>')
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
              '<span data-page class="muted"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
     empty = ('<p data-table-empty class="empty-grid-message">No records in this view.</p>' if no_records else
@@ -250,6 +250,13 @@ def property_table(data):
         return '<p class="empty">No settings captured.</p>'
     return table(("Setting", "Value"), [tr(e(key), setting_value(value))
                                         for key, value in sorted(data.items())], style="setting-table")
+
+
+def review_table(headers, rows, *, search=False):
+    """Report-owned export; small result sets need no worklist toolbar."""
+    rows = list(rows)
+    return table(headers, rows, search=search and len(rows) > 8,
+                 export_csv=False, view_options=False)
 
 
 def metrics(items):
@@ -699,6 +706,8 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 .choice-empty,.choice-list>p{padding:10px 12px;margin:0}
 .choice-row:has(input:disabled){cursor:default;opacity:.66}
 .placement-feedback{border-left:3px solid var(--line);color:var(--muted);font-size:12px;padding:8px 10px;margin:6px 0}
+.assignment-summary{margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);line-height:1.75;overflow-wrap:anywhere}
+.assignment-support{margin-top:12px}.assignment-support>summary{padding:10px 0;font-weight:650}.assignment-support[open]>summary{margin-bottom:10px}
 .placement-result-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}.placement-result-heading h2,.placement-result-heading p{margin:0}.placement-result-heading span{font-size:12px}
 .placement-editor>summary{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:0;flex-wrap:wrap;color:var(--accent)}
 .placement-editor>summary::before{content:"›";font-size:16px}.placement-editor[open]>summary::before{transform:rotate(90deg)}
@@ -1278,7 +1287,7 @@ function initGrid(grid){
    filtered=terms.length?ordered.filter(record=>terms.every(term=>record.search.includes(term))):ordered;
    lastTerms=termKey;
   }
-  exportButton.disabled=filtered.length===0;
+  if(exportButton)exportButton.disabled=filtered.length===0;
   if(clear)clear.hidden=!search.value;
   grid.toggleAttribute('data-filter-empty',filtered.length===0&&rows.length>0);
   const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
@@ -1309,7 +1318,7 @@ function initGrid(grid){
   for(const record of ordered)fragment.append(record.row);
   tbody.append(fragment);update(true,true);
  });
- exportButton.addEventListener('click',()=>{
+ exportButton?.addEventListener('click',()=>{
   const columns=headers.map(button=>({index:Number(button.dataset.sortColumn),label:button.textContent.trim()}));
   function csvCell(value){
    let text=String(value??'');
@@ -1396,7 +1405,7 @@ function revealPageAnchor(){
 window.addEventListener('hashchange',revealPageAnchor);
 revealPageAnchor();
 function initSectionIndex(){
- if(main.querySelector('[data-page-section-nav]'))return;
+ if(main.querySelector('[data-page-section-nav], [data-no-section-index]'))return;
  const previous=main.querySelector(':scope > .section-index');
  const wasOpen=previous?previous.open:false;
  if(previous)previous.remove();

@@ -8,7 +8,7 @@ from .workspace_ui import (e, page, intro, metrics, snapshot_picker, module_labe
                           inspect, diff_table, property_table)
 
 
-def load(workspace, query, title, route):
+def load(workspace, query, title, route, *, presets=True):
     from .config_app import audit_files
     root = "/" + workspace.token + "/"
     files = audit_files(workspace.directory)
@@ -19,7 +19,8 @@ def load(workspace, query, title, route):
     picker = snapshot_picker(root, route, files, name)
     from .filter_presets import preset_link
     try:
-        picker += preset_link(root, name, route, query)
+        if presets:
+            picker += preset_link(root, name, route, query)
     except ValueError:
         pass  # An invalid preset selection must not change the existing page behavior.
     if bundle.get("collection_checkpoint", {}).get("mixed_capture_times"):
