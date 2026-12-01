@@ -214,6 +214,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                             errors.clear()
                             response=tab.goto(address+route+"?"+urlencode({"snapshot":name,**params}))
                             self.assertEqual(response.status,200)
+                            if slug == "nac-policies":
+                                tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
                             target=tab.locator(selector).first
                             self.assertTrue(target.is_visible(),slug)
                             for width,height,theme in ((1440,900,"light"),(390,844,"light"),(1440,900,"dark")):
