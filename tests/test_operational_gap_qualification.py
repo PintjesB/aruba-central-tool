@@ -37,3 +37,23 @@ class OperationalGapQualificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             operational_gap_probe(client,bundle,{"ACCESS_SWITCH":{"scopes":[{"id":"3","kind":"device","metadata":{"serialNumber":"OTHER"}}]}},"ACCESS_SWITCH","3")
         client.get.assert_not_called()
+
+
+    def test_vendor_issue_categories_retained_as_structural_observations(self):
+        bundle=self.fixture()
+        client=Mock(base=bundle["region"])
+        client.get.side_effect=[{"lags":[]},{"configPullFailures":[],
+            "configPushFailures":[{"issue":"PRIVATE"}],"filteredConfig":[],
+            "invalidConfig":[{"id":"PRIVATE"}],"unknownPrivateList":[]}]
+        report=operational_gap_probe(client,bundle,bundle["results"],"ACCESS_SWITCH","3")
+        health=report["deployment_health"]
+        shape=health["fresh_shape"]
+        self.assertEqual(shape["lists"]["configPushFailures"]["object_rows"],1)
+        self.assertEqual(shape["lists"]["configPullFailures"]["rows"],0)
+        self.assertEqual(shape["lists"]["invalidConfig"]["rows"],1)
+        self.assertEqual(shape["lists"]["filteredConfig"]["rows"],0)
+        self.assertEqual(shape["other_list_fields"],1)
+        self.assertFalse(health["response_identity_verified"])
+        self.assertFalse(report["deployment_verified"])
+        self.assertNotIn("PRIVATE",json.dumps(report))
+        self.assertNotIn("unknownPrivateList",json.dumps(report))

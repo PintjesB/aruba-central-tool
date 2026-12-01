@@ -2372,6 +2372,12 @@ def coverage_view(workspace, query):
         def field(row, key):
             value = row.get(key)
             return e(value) if isinstance(value, (str, int, float, bool)) else "Unavailable"
+        def issue_summary(value):
+            if type(value) is int and value >= 0:
+                return e(value) + "<small>Reported count</small>"
+            if isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value):
+                return e(len(value)) + "<small>Reported list entries; not an incident total</small>"
+            return "Unavailable"
         health_rows = []
         for index, record in enumerate(health_observations):
             row=record["summaries"][0] if record["summary_state"]=="observed" else {}
@@ -2379,7 +2385,7 @@ def coverage_view(workspace, query):
             label=row.get("name") or record["inventory_label"] or serial
             health_rows.append(tr(e(label), e(serial),
                 field(row,"configStatus") if record["summary_state"]=="observed" else e(pretty(record["summary_state"])),
-                field(row,"activeIssues"),field(row,"topPriorityIssue"),field(row,"recommendedAction"),
+                issue_summary(row.get("activeIssues")),field(row,"topPriorityIssue"),field(row,"recommendedAction"),
                 status(record["active_issue_response"].get("status","not_collected"))+
                 "<small>"+e(pretty(record["issue_identity_state"]))+"</small>",
                 evidence("health",index)))
@@ -2392,7 +2398,7 @@ def coverage_view(workspace, query):
             ("Inventory without health summary", len(health.get("inventory_serials_missing_from_summary", [])), "Missing is not healthy"),
             ("Inventory without serial", health.get("inventory_entries_without_serial", "Unavailable"), "Cannot identify device"),
         ]) + '<p>Summary collection: ' + status(health.get("summary_status", "not_collected")) + '</p>'
-        body += '<p class="note">Configuration status and issue counts are reported by Central. Missing data does not establish successful deployment. Issue responses have not been semantically qualified. A request-scoped response is not proof of response identity. Duplicate summary records are retained for inspection without selecting one as authoritative.</p>'
+        body += '<p class="note">Configuration status, scalar issue counts and issue-list entries are reported separately. Missing data does not establish successful deployment. Issue responses have not been semantically qualified. A request-scoped response is not proof of response identity. Duplicate summary records are retained for inspection without selecting one as authoritative.</p>'
         body += table(("Device", "Serial", "Configuration status", "Active issues", "Top issue", "Recommended action", "Issue read", ""), health_rows, search=True)
         body += '<p>' + evidence("health-pages", 0, "Original health summary responses") + "</p>" + '</section>'
     else:

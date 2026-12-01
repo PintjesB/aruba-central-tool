@@ -3317,12 +3317,11 @@ def health_serial(row):
     """Recognize only explicit, non-conflicting device identifiers."""
     if not isinstance(row, dict):
         return None
-    values = {row[k] for k in ("serial", "serialNumber")
-              if isinstance(row.get(k), str) and row[k]}
-    if len(values) != 1:
+    values = [row[k] for k in ("serial", "serialNumber") if k in row]
+    if not values or any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value)
+                         for value in values):
         return None
-    serial = next(iter(values))
-    return serial if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", serial) else None
+    return values[0] if all(value == values[0] for value in values) else None
 
 
 def capture_configuration_health(client, inventory_records, workers=AUDIT_WORKERS, progress=None):

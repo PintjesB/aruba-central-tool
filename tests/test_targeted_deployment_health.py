@@ -30,3 +30,17 @@ class TargetedDeploymentHealthTests(unittest.TestCase):
         self.assertEqual(result["identity_evidence"],"request_scope_only")
         self.assertFalse(result["response_identity_verified"])
         self.assertFalse(result["deployment_verified"])
+
+
+    def test_present_serial_aliases_must_both_be_valid_and_agree(self):
+        from aruba_central.central_tool import health_serial
+        self.assertEqual(health_serial({"serial":"S","serialNumber":"S"}),"S")
+        self.assertEqual(health_serial({"serialNumber":"S"}),"S")
+        c=Mock()
+        for malformed in (None, "", 42, False, [], "bad/path"):
+            payload={"serialNumber":"S","serial":malformed}
+            self.assertIsNone(health_serial(payload))
+            c.get.return_value=payload
+            result=active_issue_review(c,{},{"serialNumber":"S"})
+            self.assertEqual(result["status"],"response_identity_conflict")
+            self.assertFalse(result["response_identity_verified"])
