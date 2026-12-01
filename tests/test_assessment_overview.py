@@ -9,7 +9,7 @@ from test_consolidation import fixture
 
 
 class AssessmentOverviewTests(unittest.TestCase):
-    def test_status_counts_and_category_links_follow_actual_dispositions(self):
+    def test_status_counts_and_single_filter_form_follow_actual_dispositions(self):
         with tempfile.TemporaryDirectory() as directory:
             name = "config-audit-example.json"
             (Path(directory) / name).write_text(json.dumps(fixture()))
@@ -20,13 +20,16 @@ class AssessmentOverviewTests(unittest.TestCase):
             update_disposition(workspace, name, key, "investigate", "Check source")
             html = workspace.assessment({"snapshot": name})
             self.assertIn("Review workload", html)
-            self.assertIn("state=investigate#optimization-worklist", html)
-            self.assertIn("category=remove_override#optimization-worklist", html)
+            self.assertEqual(html.count('<select name="category" id="category">'), 1)
+            self.assertEqual(html.count('<select name="state" id="state">'), 1)
+            self.assertIn('<option value="investigate">', html)
+            self.assertNotIn("state=investigate#optimization-worklist", html)
+            self.assertNotIn("category=remove_override#optimization-worklist", html)
             self.assertIn("Check source", html)
-            self.assertIn("preview blocked", html)
+            self.assertIn("Preview blocked", html)
             filtered = workspace.assessment({"snapshot": name, "state": "investigate"})
             self.assertEqual(filtered.count('data-bulk-key="'), 1)
-            self.assertIn('aria-current="true"', filtered)
+            self.assertIn('<option value="investigate" selected>', filtered)
 
     def test_status_summary_does_not_confuse_blocked_with_review_state(self):
         row = {"category": "remove_override", "next_step": "Evidence blocks preview"}
