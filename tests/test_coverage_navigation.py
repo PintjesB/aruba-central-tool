@@ -93,3 +93,43 @@ class CoverageNavigationTests(unittest.TestCase):
             self.assertIn("Named module contract evidence",html)
             self.assertIn("counted multi-profile collections",html)
             self.assertIn("No row establishes complete schema",html)
+
+    def test_coverage_disclosure_keeps_navigation_and_search_accessible(self):
+        import shutil
+        from urllib.parse import urlencode
+        from test_management_workbench_browser import served, sync_playwright
+        if not sync_playwright:
+            self.skipTest("Browser test dependency unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            capture=Path(directory)/name
+            capture.write_text(json.dumps(fixture()))
+            original=capture.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    base=address+"coverage?"+urlencode({"snapshot":name})
+                    self.assertEqual(tab.goto(base).status,200)
+                    self.assertEqual(tab.locator("main [data-page-section-nav]").count(),1)
+                    self.assertEqual(tab.locator("main .section-index").count(),0)
+                    self.assertEqual(tab.locator("[data-coverage-group]").count(),4)
+                    self.assertEqual(tab.locator("[data-coverage-group][open]").count(),0)
+                    self.assertTrue(tab.locator("#coverage-gaps").is_visible())
+                    self.assertFalse(tab.locator("#coverage-library").is_visible())
+                    tab.locator("[data-page-section-nav] > summary").click()
+                    tab.locator('[aria-label="Coverage sections"] a[href="#coverage-library"]').click()
+                    self.assertTrue(tab.locator("#coverage-library").is_visible())
+                    tab.locator("#coverage-library input[name=coverage_q]").fill("layer2-vlan")
+                    tab.locator("#coverage-library").get_by_role("button",name="Search",exact=True).click()
+                    self.assertTrue(tab.locator("#coverage-library").is_visible())
+                    self.assertEqual(tab.locator("#coverage-library input[name=coverage_q]").input_value(),"layer2-vlan")
+                    self.assertEqual(tab.goto(base+"#coverage-contracts").status,200)
+                    self.assertTrue(tab.locator("#coverage-contracts").is_visible())
+                    self.assertFalse(tab.locator("#coverage-library").is_visible())
+                    for width in (390,1440):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(),original)
