@@ -537,13 +537,14 @@ def advisor_view(workspace, query):
         f'<button type="button" data-advisor-category="{e(key)}" aria-pressed="{str(key == selected_recommendation).lower()}">'
         f'{e(label)} <span class="category-count">{count}</span></button>'
         for key, label, count in quick_categories) + '</div>'
+    specific = selected_recommendation in ACTION_GUIDE
     filters = (
         '<div class="advisor-filter-shell">' + quick_filters + '<div class="filter-bar advisor-filters">'
-        + select("finding-type", recommendation_options, selected_recommendation, "Recommendation")
         + '<label class="searchbox">Search<input id="search" type="search" placeholder="Profile or scope"></label>'
-        + '<button id="advisor-filter-toggle" type="button" aria-expanded="false" aria-controls="advisor-extra-filters">Filters <span id="advisor-filter-count" hidden></span></button>'
+        + f'<button id="advisor-filter-toggle" type="button" aria-expanded="{str(specific).lower()}" aria-controls="advisor-extra-filters">Filters <span id="advisor-filter-count" hidden></span></button>'
         + '<button id="clear" type="button" class="quiet">Reset</button></div>'
-        + '<div class="filter-bar advisor-extra-filters" id="advisor-extra-filters" hidden>'
+        + f'<div class="filter-bar advisor-extra-filters" id="advisor-extra-filters"{"" if specific else " hidden"}>'
+        + select("finding-type", recommendation_options, selected_recommendation, "Recommendation")
         + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted({f["module"] for f in findings})], label="Module")
         + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted({f["persona"] for f in findings})], label="Device function")
         + select("readiness", [("", "All findings"), ("preview", "Preview candidates"), ("blocked", "Evidence blocks preview"), ("review", "Inspection only")], label="Review readiness")
@@ -579,7 +580,7 @@ ADVISOR_CSS = """
 .advisor-quick-filters button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent)}
 .advisor-quick-filters .category-count{font-variant-numeric:tabular-nums;font-weight:500;color:var(--muted)}
 .advisor-quick-filters button[aria-pressed=true] .category-count{color:inherit}
-.filter-bar.advisor-filters{display:grid;grid-template-columns:minmax(200px,1fr) minmax(140px,1.5fr) auto auto;gap:8px;align-items:end}
+.filter-bar.advisor-filters{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end}
 .advisor-filters label,.advisor-filters select,.advisor-filters .searchbox{min-width:0;width:100%;max-width:none}
 .advisor-filters select,.advisor-filters input{font-size:13px}.advisor-filters label{font-size:11px}
 .advisor-extra-filters{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
@@ -587,7 +588,7 @@ ADVISOR_CSS = """
 #advisor-filter-toggle[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
 #advisor-filter-count{font-size:11px;border-radius:12px;background:var(--soft);padding:1px 6px;color:var(--accent)}
 .advisor-list-actions{display:flex;gap:8px;flex-wrap:wrap}
-@media(max-width:760px){.filter-bar.advisor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.advisor-filters .searchbox{grid-column:auto}}
+@media(max-width:760px){.filter-bar.advisor-filters{grid-template-columns:minmax(0,1fr) auto auto}.advisor-filters .searchbox{grid-column:auto}}
 @media(max-width:440px){.filter-bar.advisor-filters{grid-template-columns:1fr 1fr}.advisor-filters label{grid-column:span 2}.advisor-list-actions{gap:6px}}
 .advisor-inspector-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:8px 0 16px}
 .evidence-disclosure{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:10px 14px;background:var(--surface)}
@@ -632,7 +633,7 @@ function filter(reset=true){
  $('advisor-empty').hidden=filtered.length>0;
  $('advisor-export-csv').disabled=!filtered.length;
  $('advisor-prev').parentElement.hidden=pages<=1;
- const active=['module','persona','readiness','advisor-sort'].filter(k=>$(k).value).length;
+ const active=['module','persona','readiness','advisor-sort'].filter(k=>$(k).value).length+Number(Boolean(action)&&!categories[action]);
  $('advisor-filter-count').textContent=String(active);
  $('advisor-filter-count').hidden=!active;
  updateHiddenSelection();
