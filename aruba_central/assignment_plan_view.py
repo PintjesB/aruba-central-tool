@@ -7,7 +7,7 @@ from .workspace_views import load, select, url
 
 
 def assignment_plan_view(workspace, query):
-    loaded, empty = load(workspace, query, "Library assignments", "assignments")
+    loaded, empty = load(workspace, query, "Library assignments", "assignments", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
@@ -107,12 +107,13 @@ def assignment_plan_view(workspace, query):
     body += f'<a class="button primary" href="{url(root,"assignments",snapshot=name,**selection,edit="1")}">Change selection</a>' + export_content + '</div>'
     body += '<p class="note">Review only. Membership, precedence, applicability and deployment remain unverified.</p>'
     counts = Counter(row["status"] for row in result["recipients"])
-    body += metrics([("Observed recipients", len(result["recipients"]), ""),
-                     ("Additional observed recipients", len(result["additional_observed_recipients"]), ""),
-                     ("Unknown membership", len(result["unknown_members"]), ""),
-                     ("Different effective settings", counts["different_body"], ""),
-                     ("Unqualified effective evidence", sum(counts[k] for k in ("unqualified","individual_only","individual_evidence_conflict","ambiguous_collection")), ""),
-                     ("Overlapping targets", sum(r["multiple_proposed_targets"] for r in result["recipients"]), "")])
+    body += '<div class="assignment-summary">' + " · ".join([
+        f'<strong>{len(result["recipients"])}</strong> observed recipients',
+        f'<strong>{len(result["additional_observed_recipients"])}</strong> additional recipients',
+        f'<strong>{len(result["unknown_members"])}</strong> unknown membership',
+        f'<strong>{counts["different_body"]}</strong> different effective settings',
+        f'<strong>{sum(counts[k] for k in ("unqualified","individual_only","individual_evidence_conflict","ambiguous_collection"))}</strong> unqualified effective evidence',
+        f'<strong>{sum(r["multiple_proposed_targets"] for r in result["recipients"])}</strong> overlapping targets']) + '</div>'
     if result["conflicting_assignment_identities"]:
         body += '<section class="review-decision"><h2>Conflicting assignment records</h2><p>Multiple different bodies share the same exact assignment identity. Observed placement does not establish a qualified assignment; resolve the contradiction before further review.</p>'+review_table(
             ("Scope","Function","Module","Profile"),[
