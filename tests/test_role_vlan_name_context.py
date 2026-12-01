@@ -66,3 +66,40 @@ class RoleVlanNameTests(unittest.TestCase):
         result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
         self.assertNotIn("ap_port_interface_mode", result)
         self.assertFalse(reference_review(result)[1])
+
+
+    def test_exact_named_vlan_profiles_remain_separate_candidates(self):
+        from aruba_central.dependency_evidence import reference_review
+        def scope(sid, kind, **metadata):
+            return {"id": sid, "kind": kind, "metadata": metadata}
+        def view(profiles):
+            return {"status": "list_parsed", "profiles": profiles}
+        bundle = {"results": {
+            "ACCESS_SWITCH": {"scopes": [scope("10", "site"), scope("sw", "device", siteId=10)], "modules": {}},
+            "CAMPUS_AP": {"scopes": [scope("10", "site"), scope("20", "site"),
+                scope("ap", "device", siteId=10), scope("remote", "device", siteId=20)], "modules": {}}},
+            "library": {"modules": {"named-vlan": view({"exact": {"name": "exact"}})}}}
+        effective = {"ACCESS_SWITCH": {"roles": {"sw": view({"role": {
+            "vlan-parameters": {"access-vlan-name": "exact"}}})}},
+            "CAMPUS_AP": {"named-vlan": {"ap": view({"exact": {"name": "exact"}}),
+                                       "remote": view({"exact": {"name": "exact"}})}}}
+        base = {"persona": "ACCESS_SWITCH", "scope": "sw", "source_scope_kind": "device",
+                "source_module": "roles", "source": "role", "source_view": "effective",
+                "target_module": "layer2-vlan", "target": None,
+                "path": ["vlan-parameters", "access-vlan-name"],
+                "status": "unresolved", "target_evidence": "identity_unqualified"}
+        row = qualify_reference_edges(bundle, [dict(base)], effective)[0]
+        self.assertEqual(row["status"], "unresolved")
+        self.assertIsNone(row["target"])
+        review = row["role_vlan_name_review"]
+        self.assertEqual(review["status"], "no_observed_candidate")
+        self.assertEqual({(o["persona"], o["scope"], o["profile"])
+                          for o in review["named_vlan_observations"]},
+                         {("Library", "", "exact"), ("CAMPUS_AP", "ap", "exact")})
+        self.assertEqual(reference_review(row)[:2], ("Exact Named VLAN profile candidate", False))
+        self.assertFalse(review["safe_to_apply"])
+        bundle["library"]["modules"]["named-vlan"]["profiles"] = {"EXACT": {"name": "EXACT"}}
+        effective["CAMPUS_AP"]["named-vlan"]["ap"]["profiles"] = {}
+        row = qualify_reference_edges(bundle, [dict(base)], effective)[0]
+        self.assertNotIn("named_vlan_observations", row["role_vlan_name_review"])
+        self.assertEqual(reference_review(row)[:2], ("Target identity unqualified", False))
