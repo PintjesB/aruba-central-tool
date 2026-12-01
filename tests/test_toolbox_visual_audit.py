@@ -29,6 +29,14 @@ def synthetic_bundle():
         source["scope_results"][0]["scope"] = "3"
         bundle["results"]["ACCESS_SWITCH"]["modules"][module] = source
     bundle["nac_configuration"] = policy_fixture()["nac_configuration"]
+    # Synthetic registrations include healthy and actionable examples.
+    bundle["nac_registrations"] = {"status": "count_confirmed", "count_confirmed": True, "rows": [
+        {"id": "demo-1", "displayName": "Meeting room printer", "macAddress": "02:00:00:00:00:01", "enable": True, "staticTags": ["t1"]},
+        {"id": "demo-2", "displayName": "Workshop printer", "macAddress": "02:00:00:00:00:01", "enable": True, "staticTags": ["t1"]},
+        {"id": "demo-3", "displayName": "Warehouse scanner", "macAddress": "02:00:00:00:00:02", "enable": True, "staticTags": ["unresolved-demo-tag"]},
+        {"id": "demo-4", "displayName": "Retired terminal", "macAddress": "02:00:00:00:00:03", "enable": False, "staticTags": ["t2"]},
+        {"id": "demo-5", "displayName": "Office phone", "macAddress": "02:00:00:00:00:04", "enable": True, "staticTags": ["t1"]},
+    ]}
     bundle["library"]["modules"]["roles"] = {"status": "list_parsed", "count_confirmed": True,
         "profiles": {"employee": {"name": "employee"}, "other": {"name": "other"}}}
     return bundle

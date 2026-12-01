@@ -267,3 +267,39 @@ class ActionFirstBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)
+
+    def test_device_and_nac_remove_redundant_navigation(self):
+        bundle=synthetic_bundle()
+        row=next(r for r in bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"] if r["scope"]=="3")
+        row["effective_view"]={"status":"request_rejected","http_error":400,"profiles":{}}
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            snapshot=Path(directory)/name
+            snapshot.write_text(json.dumps(bundle))
+            original=snapshot.read_bytes()
+            with served(Workspace(directory)) as address,sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    self.assertEqual(tab.goto(address+"scopes?"+urlencode({"snapshot":name,"mode":"device","persona":"ACCESS_SWITCH","device":"3"})).status,200)
+                    actions=tab.locator("section").filter(has=tab.get_by_role("heading",name="Device review actions",exact=True))
+                    self.assertEqual(actions.locator('a[href*="view=diagnostics"]').count(),1)
+                    specialized=actions.locator("details")
+                    self.assertFalse(specialized.evaluate("(el)=>el.open"))
+                    specialized.locator("summary").click()
+                    self.assertTrue(specialized.get_by_role("link",name="Review routing configuration").is_visible())
+                    self.assertEqual(tab.goto(address+"nac?"+urlencode({"snapshot":name})).status,200)
+                    self.assertEqual(tab.locator("main [data-page-section-nav]").count(),1)
+                    self.assertEqual(tab.locator("main .section-index").count(),0)
+                    registrations=tab.locator("#nac-registrations")
+                    self.assertEqual(registrations.get_by_text("Duplicate MAC",exact=True).count(),2)
+                    self.assertEqual(registrations.get_by_text("1 unresolved tags",exact=True).count(),1)
+                    self.assertFalse(tab.locator("#nac-services").evaluate("(el)=>el.open"))
+                    tab.locator('nav[aria-label="NAC worklists"] a[href="#nac-services"]').click()
+                    tab.locator("#nac-services[open]").wait_for(state="visible")
+                    for width in (390,1440):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                finally:
+                    browser.close()
+            self.assertEqual(snapshot.read_bytes(),original)
