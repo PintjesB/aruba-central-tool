@@ -20,7 +20,7 @@
       "id": "G02",
       "title": "Tenant and membership authority",
       "state": "needs_authoritative_evidence",
-      "next": "Documented alternative: HPE unified GLP credentials use workspace-scoped token issuance and the same bearer for GLP and New Central. Workspace GET /workspaces/v1/workspaces/{workspaceId} returns a unique ID; service-manager provisions may identify Central regions. Qualify workspace identity, application-instance binding and same-tenant continuity independently, only with supported authentication and authorization. Existing Central-only credentials do not establish this identity. Membership/authority remain independent. Sources: https://developer.arubanetworks.com/new-central/docs/pycentral-authentication and https://developer.greenlake.hpe.com/docs/greenlake/services/workspace/public/openapi/workspace-management-v1/nb_openapi_workspace/nb-api-workspaces/get_workspace_workspaces_v1_workspaces__workspaceid__get."
+      "next": "Owner directive 2026-12-01: Central-only credentials and documented Aruba Central APIs exclusively. GreenLake workspace/service-manager APIs, additional authentication systems, direct device access and undocumented GUI dependencies are outside product scope. Continue Central inventory, site/group/collection membership and configuration authority qualification. R18 is blocked until Central itself documents an authoritative tenant identity contract; do not pursue external workarounds. R05 retains conservative same-region, Global and common-serial continuity checks, explicit uncertainty and independent scope/assignment completeness. Do not equate these guards with verified tenant identity."
     },
     {
       "id": "G03",
@@ -122,7 +122,7 @@
         "G01"
       ],
       "evidence": "Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849)",
-      "remaining": "Authoritative tenant identity and verified continuity; retain scope/assignment completeness limits.",
+      "remaining": "Verify continuity and scope/assignment completeness using Central-only evidence; authoritative identity remains an explicit limitation until Central exposes a supported contract. No external authentication dependency.",
       "original": "Preserve snapshots and compare changes within a verified tenant. Report incomplete scope and assignment coverage explicitly. #849 includes default annotation and captured platform metadata drift in snapshot comparisons. Authoritative tenant identity remains unverified."
     },
     {
@@ -276,7 +276,7 @@
         "G02"
       ],
       "evidence": "Conservative region/Global/common-serial guard is not tenant authority",
-      "remaining": "Documented authenticated tenant identity and live continuity validation.",
+      "remaining": "Central-native documented authenticated tenant identity and live continuity validation only; defer until a supported Central API exposes that evidence. External workspace identity integration is excluded.",
       "original": "Authoritative tenant identity; validate continuity in live environments."
     },
     {

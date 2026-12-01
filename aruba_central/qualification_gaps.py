@@ -34,7 +34,7 @@ GAPS = (
      "Documented authoritative field matched to device identity"),
     ("tenant_identity", "inventory", "Authoritative tenant identity", "contract_unqualified",
      "Region, Global ID and overlapping serials are continuity guards only",
-     "Documented authoritative tenant ID bound to authenticated read context"),
+     "Documented Aruba Central-native tenant ID bound to authenticated read context; no external workspace integration"),
     ("nac_rule_selection", "authz-policies", "Actual rule selection and authorization outcome", "contract_unqualified",
      "Optional operator-exported GUI records correlate exact matched-rule identities; supported API contract unqualified",
      "Supported Central decision contract and independently qualified rule/client context"),
