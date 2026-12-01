@@ -174,7 +174,48 @@ def residual_candidate_summary(references, membership):
             "conditional_nac_context": dict(nac)}
 
 
-def qualification(bundle, references, client=None, *, budget=40, discover=qualified_scopes):
+def corroborate_wlan_ui_inventory(bundle, references, names, count):
+    """Compare operator-transcribed full GUI inventory against saved identities.
+
+    This is not API count qualification, proof of historical deletion,
+    or permission to change configuration.
+    """
+    from .dependency_evidence import default_gateway_policy_role
+    if (type(count) is not int or not 1 <= count <= 10000
+            or not isinstance(names, list) or len(names) != count
+            or any(not isinstance(n, str) or not n.strip() for n in names)
+            or len(set(names)) != count):
+        raise ValueError("Provide the complete, unique WLAN Library names and displayed count")
+    view = bundle.get("library", {}).get("modules", {}).get("wlan-ssids", {})
+    profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
+    parsed = (view.get("status") == "list_parsed" and isinstance(profiles, dict)
+              and all(isinstance(k, str) and isinstance(v, dict) for k, v in profiles.items()))
+    exact = parsed and set(names) == set(profiles)
+    candidates = 0
+    for row in references:
+        if not exact or not default_gateway_policy_role(row) or row["target"] in names:
+            continue
+        ev = row.get("gateway_lifecycle_evidence") or {}
+        if (ev.get("role_definition_observations") == 0
+                and ev.get("wlan_definition_observations") == 0
+                and ev.get("conflicting_observations") == 0
+                and ev.get("exact_wlan_role_edges") == 0
+                and not row.get("target_alternative_observations")
+                and row.get("target_individual_status") != "identity_observed"
+                and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous",
+                        "source_collection_ambiguous", "target_collection_ambiguous"))):
+            candidates += 1
+    return {"source": "operator_transcribed_current_wlan_library_ui",
+            "displayed_count": count, "captured_identity_count": len(profiles) if parsed else 0,
+            "exact_inventory_match": bool(exact),
+            "api_count_confirmed": collection_count_qualified(view),
+            "possible_retained_system_policy_observations": candidates,
+            "historical_deletion_verified": False, "safe_to_apply": False}
+
+
+def qualification(bundle, references, client=None, *, budget=40, discover=qualified_scopes,
+                  wlan_ui_inventory=None, wlan_ui_count=None):
     if type(budget) is not int or not 10 <= budget <= 100:
         raise ValueError("Invalid GET budget")
     plan = selector_plan(references)
@@ -205,6 +246,9 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     report["conditional_runtime_investigation_observations"] = sum(
         references[i].get("source_evidence") == "nac_enforcement" for i in membership)
     report["residual_candidate_evidence"] = residual_candidate_summary(references, membership)
+    if wlan_ui_inventory is not None or wlan_ui_count is not None:
+        report["wlan_ui_inventory_corroboration"] = corroborate_wlan_ui_inventory(
+            bundle, [references[i] for i in membership], wlan_ui_inventory, wlan_ui_count)
     report["ap_access_profile_context"] = [
         {"observations": g[7], "device_contexts": g[8], "definition_observations": g[9],
          "settings": g[11], "observed_port_references": g[12],
@@ -335,6 +379,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--live", action="store_true", help="Explicitly opt into bounded read-only Central requests")
     parser.add_argument("--get-budget", type=int, default=40)
+    parser.add_argument("--wlan-ui-count", type=int, help="Displayed full WLAN Library item count")
+    parser.add_argument("--wlan-ui-name", action="append", help="One exact visible WLAN Library profile name; repeat for every item")
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():
         parser.error("Choose a new report filename")
@@ -355,7 +401,8 @@ def main():
             client_id = os.getenv("CENTRAL_CLIENT_ID") or (None if token else getpass.getpass("Central client ID: "))
             secret = os.getenv("CENTRAL_CLIENT_SECRET") or (None if token else getpass.getpass("Central client secret: "))
             client = Central(bundle["region"], token, client_id, secret)
-        report = qualification(bundle, references, client, budget=args.get_budget)
+        report = qualification(bundle, references, client, budget=args.get_budget,
+                               wlan_ui_inventory=args.wlan_ui_name, wlan_ui_count=args.wlan_ui_count)
         if snapshot_binding(w, name, bundle) != binding:
             raise ValueError("Saved capture changed")
         report["same_capture_verified"] = True
