@@ -1095,6 +1095,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
         if 0 <= position < len(selected):
             controls += f'<a class="button" href="{url(root,"advanced",**filters,ref_offset=position)}">{label}</a> '
     controls += f'<a class="button" href="{url(root,"advanced",**filters,reference_export="1",binding=binding)}">Export all matching private JSON</a></p>'
+    priority_groups = ""
     if workflow=="references":
         conflict_groups={}
         for _,row in selected:
@@ -1119,7 +1120,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                          ("ref_source" if side=="source" else "ref_module"):module})
                 group_rows.append(tr(e(pretty(side)),e(module_label(module)),e(pretty(kind)),
                      str(g["count"]),str(len(g["endpoints"])),f'<a href="{link}">Review endpoints</a>'))
-            controls+='<details open><summary>Conflicting reference endpoints ('+str(len(conflict_groups))+')</summary><p>Distinct endpoint counts retain function, scope, view, module and identity. One reference can contribute to both sides. No equivalence or precedence is inferred.</p>'+table(("Endpoint","Module","Difference","Observations","Distinct endpoints",""),group_rows)+'</details>'
+            priority_groups+='<details><summary>Conflicting reference endpoints ('+str(len(conflict_groups))+')</summary><p>Distinct endpoint counts retain function, scope, view, module and identity. One reference can contribute to both sides. No equivalence or precedence is inferred.</p>'+table(("Endpoint","Module","Difference","Observations","Distinct endpoints",""),group_rows)+'</details>'
     absence_groups = Counter()
     absence_fields = {}
     for _, r in selected:
@@ -1132,14 +1133,14 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
             group = absence_fields.setdefault(key,{"sample":r,"count":0})
             group["count"] += member_count(r)
     if absence_groups:
-        controls += '<section><h3>Absence from captured target views</h3><p>Set members can represent allowed VLANs, selection pools or spanning-tree membership. Their absence is not by itself a missing required definition. All member observations remain available for dependency tracing.</p>'+table(("Reference kind","Member observations",""),[
+        controls += '<details><summary>Absence from captured target views</summary><p>Set members can represent allowed VLANs, selection pools or spanning-tree membership. Their absence is not by itself a missing required definition. All member observations remain available for dependency tracing.</p>'+table(("Reference kind","Member observations",""),[
             tr(e(pretty(kind)),str(count),f'<a href="{url(root,"advanced",**{**filters,"ref_semantics":kind,"ref_state":"not_observed","ref_evidence":"count_confirmed_absence"})}">Review</a>')
-            for kind,count in sorted(absence_groups.items())])+'<p>'+str(len(absence_fields))+' distinct captured set fields with unobserved members.</p></section>'
+            for kind,count in sorted(absence_groups.items())])+'<p>'+str(len(absence_fields))+' distinct captured set fields with unobserved members.</p></details>'
     if set_group:
         controls += f'<p>Exact captured set field selected. <a href="{url(root,"advanced",**{**filters,"ref_set_group":""})}">Clear set field</a></p>'
     elif absence_fields:
         groups_by_size=sorted(absence_fields.values(),key=lambda v:(-v["count"],set_id(v["sample"])))[:50]
-        controls += '<details open><summary>Configured set fields ('+str(len(absence_fields))+')</summary><p>One row per captured source field. Counts are unobserved member observations, not required definitions. Largest 50 shown.</p>'+table(("Source scope","Function","Profile","Exact field","Members",""),[
+        controls += '<details><summary>Configured set fields ('+str(len(absence_fields))+')</summary><p>One row per captured source field. Counts are unobserved member observations, not required definitions. Largest 50 shown.</p>'+table(("Source scope","Function","Profile","Exact field","Members",""),[
             tr(e(g["sample"]["device"]),e(persona_label(g["sample"]["persona"])),
                e(g["sample"]["source_module"]+" / "+g["sample"]["source"]),
                e(str(g["sample"].get("path",[]))),str(g["count"]),
@@ -1158,13 +1159,13 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                                           "ref_field":pattern, "ref_state":"unresolved", "ref_evidence":""})
             group_rows.append(tr(e(module_label(source_module)),e(module_label(target_module)),e(pattern),str(count),
                                  f'<a href="{href}">Inspect field</a>'))
-        controls += ('<details open><summary>Unknown reference identity patterns ('+str(len(groups))+')</summary>'
+        controls += ('<details><summary>Unknown reference identity patterns ('+str(len(groups))+')</summary>'
                      '<p>Exact field paths, with list positions grouped. Showing the 50 largest patterns; use source and target filters to narrow the remainder. These are observations, not confirmed dependencies.</p>'
                      + table(("Source module","Target module","Field pattern","Observations",""),group_rows)+'</details>')
     named_gaps=Counter((r["source_module"],r["target_module"],field(r)) for _,r in selected
                        if named_target_without_positive_context(r))
     if named_gaps and workflow=="references" and not field_filter:
-        controls += '<details open><summary>Named targets without positive alternative evidence ('+str(len(named_gaps))+')</summary><p>Grouped by exact source field. These require targeted evidence review; no identity or applicability is inferred.</p>'+table(("Source module","Target module","Field pattern","Observations",""),[
+        controls += '<details><summary>Named targets without positive alternative evidence ('+str(len(named_gaps))+')</summary><p>Grouped by exact source field. These require targeted evidence review; no identity or applicability is inferred.</p>'+table(("Source module","Target module","Field pattern","Observations",""),[
             tr(e(module_label(source_module)),e(module_label(target_module)),e(pattern),str(count),
                f'<a href="{url(root,"advanced",**{**filters,"ref_source":source_module,"ref_module":target_module,"ref_field":pattern,"ref_state":"unresolved","ref_context":"no_positive_context","ref_target_kind":"scalar"})}">Inspect field</a>')
             for (source_module,target_module,pattern),count in sorted(named_gaps.items(),key=lambda item:(-item[1],item[0]))[:50]])+'</details>'
@@ -1179,12 +1180,12 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
             group["scopes"].add((r["persona"],r["scope"]))
             group["reasons"][r.get("target_evidence","unknown")]+=1
             group["sources"].add(r["source_module"])
-        controls += '<details open><summary>Distinct named targets without positive alternative evidence ('+str(len(target_groups))+')</summary><p>Grouped by exact module and target identity, across captured scopes and views. A shared identity is not proof of shared deployment or applicability.</p>'+table(("Target module","Exact target","Observations","Function/scope contexts","Source modules","Evidence reasons",""),[
+        priority_groups = '<details open><summary>Distinct named targets without positive alternative evidence ('+str(len(target_groups))+')</summary><p>Grouped by exact module and target identity, across captured scopes and views. A shared identity is not proof of shared deployment or applicability.</p>'+table(("Target module","Exact target","Observations","Function/scope contexts","Source modules","Evidence reasons",""),[
             tr(e(module_label(module)),e(identity),str(group["count"]),str(len(group["scopes"])),
                e(", ".join(module_label(m) for m in sorted(group["sources"]))),
                e(", ".join(pretty(reason)+": "+str(count) for reason,count in sorted(group["reasons"].items()))),
                f'<a href="{url(root,"advanced",**{**filters,"ref_module":module,"ref_target":identity,"ref_target_kind":"scalar","ref_state":"unresolved","ref_context":"no_positive_context"})}">Review target</a>')
-            for (module,identity),group in sorted(target_groups.items(),key=lambda item:(-item[1]["count"],item[0]))[:50]])+'</details>'
+            for (module,identity),group in sorted(target_groups.items(),key=lambda item:(-len(item[1]["scopes"]),-item[1]["count"],item[0]))[:50]])+'</details>' + priority_groups
     rows = []
     for index, r in selected[offset:offset+50]:
         detail_url = url(root, "advanced", **params, reference_detail=index, binding=binding)
@@ -1201,7 +1202,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                        e("Keep reference; verify before profile removal" if r["status"] in ("observed","definition_observed") else
                          "Review configured set membership; not a missing definition by itself" if r["status"] == "not_observed" and reference_semantics(r) != "direct_or_unclassified" else
                          "Verify target profile and scope" if r["status"] == "not_observed" else "Collect or interpret missing reference evidence"), control))
-    return controls + table(("Source scope", "Function", "Source", "Target", "State", "Suggested next step", ""), rows)
+    return priority_groups + controls + '<h3>Individual reference observations</h3>' + table(("Source scope", "Function", "Source", "Target", "State", "Suggested next step", ""), rows)
 
 
 

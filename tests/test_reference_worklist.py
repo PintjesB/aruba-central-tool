@@ -233,3 +233,47 @@ class ReferenceWorklistTests(unittest.TestCase):
                 self.assertIn("of 2 matching observations",w.advanced({**query,"ref_conflict_side":"source","ref_conflict_kind":"individual_missing_fields"}))
                 self.assertIn("of 1 matching observations",w.advanced({**query,"ref_conflict_side":"target","ref_conflict_kind":"value_difference"}))
                 self.assertIn("of 0 matching observations",w.advanced({**query,"ref_conflict_side":"target","ref_conflict_kind":"individual_missing_fields"}))
+
+    def test_reference_navigation_paging_export_and_filters_over_http(self):
+        from html.parser import HTMLParser
+        from urllib.parse import urljoin, urlsplit, parse_qs, urlencode
+        from urllib.request import urlopen
+        from urllib.error import HTTPError
+        from test_management_workbench_browser import served
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.links=[]
+            def handle_starttag(self, tag, attrs):
+                if tag == "a" and dict(attrs).get("href"):
+                    self.links.append(dict(attrs)["href"])
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-test.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            w=Workspace(directory)
+            base={"persona":"ACCESS_SWITCH","scope":"3","device":"Switch A",
+                  "source_view":"effective","source_module":"roles","path":["policy"],
+                  "target_module":"policies","target":"policy","status":"unresolved",
+                  "target_evidence":"target_collection_incomplete"}
+            refs=[{**base,"source":f"role-{i:03d}"} for i in range(60)]
+            with patch.object(w,"advanced_snapshot",return_value={"references":refs,"shadowed":[],"port_groups":[],"library_duplicates":[]}):
+                with served(w) as address:
+                    def get(target):
+                        with urlopen(target,timeout=10) as response:
+                            return response.read().decode("utf-8")
+                    target=address+"advanced?"+urlencode({"snapshot":name,"workflow":"references"})
+                    html=get(target)
+                    parser=Links()
+                    parser.feed(html)
+                    def link(key,value):
+                        return urljoin(address,next(h for h in parser.links if parse_qs(urlsplit(h).query).get(key)==[value]))
+                    self.assertIn("role-059",get(link("ref_offset","50")))
+                    self.assertIn("role-059",get(link("reference_export","1")))
+                    self.assertIn("of 60 matching observations",get(link("ref_target","policy")))
+                    with self.assertRaises(HTTPError) as err:
+                        get(target+"&"+urlencode({f"x{i}":i for i in range(25)}))
+                    self.assertEqual(err.exception.code,400)
+                    with self.assertRaises(HTTPError) as err:
+                        get(address+"report?"+urlencode({f"x{i}":i for i in range(17)}))
+                    self.assertEqual(err.exception.code,400)
+

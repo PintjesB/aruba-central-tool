@@ -1398,7 +1398,10 @@ def handler_for(workspace):
                 self.reply("Not found", 404)
                 return
             try:
-                query = {k: v[-1] for k, v in parse_qs(parsed.query, max_num_fields=16).items()}
+                # The reference worklist has seventeen filter parameters plus
+                # paging/export selectors. Retain the existing limit elsewhere.
+                field_limit = 24 if parsed.path == root + "advanced" else 16
+                query = {k: v[-1] for k, v in parse_qs(parsed.query, max_num_fields=field_limit).items()}
                 if parsed.path == root+"assignment-matrix-xlsx":
                     from .assignment_matrix import assignment_matrix
                     from .private_xlsx import assignment_matrix_xlsx

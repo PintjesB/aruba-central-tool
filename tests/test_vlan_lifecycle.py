@@ -38,3 +38,22 @@ class VLANLifecycleTests(unittest.TestCase):
         self.assertEqual(report["uncertain_membership"],2)
         self.assertFalse(report["safe_to_apply"])
         self.assertEqual(vlan_target_review(lifecycle,"1","Guest")["counts"],{"protected_vlan_review":4})
+
+    def test_lifecycle_view_names_devices_and_prioritizes_protected_contexts(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        data=fixture()
+        entry=data["results"]["ACCESS_SWITCH"]
+        entry["modules"]["layer2-vlan"]["scope_results"][3]["effective_view"]["profiles"]["20"]["is-l3-vlan"]=True
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(data))
+            html=Workspace(directory).scopes({"snapshot":name,"mode":"vlan-lifecycle","persona":"ACCESS_SWITCH","identity":"20"})
+            self.assertIn("Protected VLAN contexts",html)
+            self.assertIn("<strong>Switch B</strong>",html)
+            self.assertIn("<strong>Switch A</strong>",html)
+            self.assertLess(html.index("<strong>Switch B</strong>"),html.index("<strong>Switch A</strong>"))
+            self.assertIn("<summary>Review shared definition</summary>",html)
+
