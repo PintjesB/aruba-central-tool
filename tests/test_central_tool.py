@@ -103,6 +103,27 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "differs"):
             vlan_rows(client, **{"view-type": "LIBRARY"})
 
+    def test_vlan_library_rejects_contradictory_full_metadata(self):
+        from aruba_central.central_tool import VLANResponseError
+        full = [{"vlan": 1}]
+        first = {"l2-vlan": full, "metadata": {"total": 1, "count": 1}}
+        for metadata in (None, {"total": 2}, {"count": None},
+                         {"offset": True}, {"count_objects_in_module": {"ANY": 0}}):
+            with self.subTest(metadata=metadata), self.assertRaises(VLANResponseError):
+                vlan_rows(Fake([first, {"l2-vlan": full, "metadata": metadata}]),
+                          **{"view-type": "LIBRARY"})
+        self.assertEqual(vlan_rows(Fake([first, {"l2-vlan": full,
+            "metadata": {"total": 1, "count": 1, "offset": 1}}]),
+            **{"view-type": "LIBRARY"}), full)
+
+    def test_vlan_library_rejects_invalid_first_page_offset(self):
+        from aruba_central.central_tool import VLANResponseError
+        for offset in (None, False, -1, 2):
+            first = {"l2-vlan": [{"vlan": 1}],
+                     "metadata": {"total": 1, "count": 1, "offset": offset}}
+            with self.subTest(offset=offset), self.assertRaises(VLANResponseError):
+                vlan_rows(Fake([first]), **{"view-type": "LIBRARY"})
+
     def test_vlan_scoped_reads_unpaginated(self):
         data = [{"vlan": n} for n in range(1, 23)]
         client = Fake([{"l2-vlan": data, "metadata":

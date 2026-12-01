@@ -688,7 +688,15 @@ def vlan_rows(client, *, require_count=False, **params):
         page = rows(first, ("l2-vlan",))
         if len(page) != count or count != min(total, 10):
             raise ValueError("Inconsistent first VLAN Library page count")
-        full = rows(client.get(VLAN, **params), ("l2-vlan",))
+        if "offset" in metadata and (type(metadata["offset"]) is not int
+                                     or metadata["offset"] not in (0, count)):
+            raise ValueError("VLAN Library first page offset unqualified")
+        full_payload = client.get(VLAN, **params)
+        full = rows(full_payload, ("l2-vlan",))
+        # The independent total cannot override contradictory metadata in
+        # the full response. Retain the existing explicit-list requirement.
+        if isinstance(full_payload, dict) and "metadata" in full_payload:
+            scoped_vlan_rows(full_payload, params.get("object-type", "ANY"))
         if len(full) != total:
             raise ValueError(f"VLAN Library count mismatch: expected {total}, received {len(full)}")
         full_counts = Counter(canonical(item) for item in full)
