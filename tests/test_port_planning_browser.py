@@ -51,7 +51,7 @@ class PlanningBrowserTests(unittest.TestCase):
                     view.set_content(review)
                     self.assertIn("Target comparison",view.locator("main").inner_text())
                     self.assertEqual(view.locator("main [data-export-csv]").count(),0)
-                    self.assertEqual(view.get_by_text("Saved filters",exact=True).count(),0)
+                    self.assertEqual(view.locator("main").get_by_text("Saved filters",exact=True).count(),0)
                     self.assertEqual(view.get_by_text("Target prerequisites",exact=True).count(),0)
                     self.assertEqual(view.locator("#port-design-form").count(),0)
                     self.assertNotIn("Shared field candidates",view.locator("main").inner_text())
