@@ -569,10 +569,11 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .worklist-summary h2,.worklist-summary .result-summary { margin: 0; }
 .worklist .filter-bar label { flex-basis: 175px; }
 .override-table th:first-child { width: 12%; }
-.override-table th:nth-child(2) { width: 21%; }
-.override-table th:nth-child(3) { width: 25%; }
-.override-table th:nth-child(4) { width: 16%; }
-.override-table th:nth-child(5) { width: 16%; }
+.override-table th:nth-child(2) { width: 15%; }
+.override-table th:nth-child(3) { width: 11%; }
+.override-table th:nth-child(4) { width: 18%; }
+.override-table th:nth-child(5) { width: 17%; }
+.override-table th:nth-child(6) { width: 17%; }
 .override-table td:last-child { text-align: right; }
 .override-table td small { line-height: 1.4; }
 .setting-table th:first-child { width: 28%; }

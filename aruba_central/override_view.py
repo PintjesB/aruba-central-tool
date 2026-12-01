@@ -3,7 +3,7 @@ from collections import Counter
 from .central_tool import canonical, profile_body, PERSONAS, vlan_comparison_evidence, comparison_fields, field_differences
 from .consolidation import scope_memberships, REUSABLE
 from .inheritance_review import nearest_fallback, unique_scope_views
-from .workspace_ui import e, page, intro, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label
+from .workspace_ui import e, page, intro, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty
 from .workspace_views import load, url, select, title_profile, vlan_explanation, operational_vlan_context, vlan_instance_context, scope_filter_form, device_options, module_options
 
 RESULTS = {
@@ -348,16 +348,17 @@ def overrides_view(workspace, query):
         counts_for_row = f["assessment"]["counts"]
         evidence_line = ""
         if p["global_reference"] is not None:
-            evidence_line = '<small class="field-counts">' + " · ".join(
-                f'{counts_for_row[key]} {label}' for key, label in (("matching", "match"), ("different", "different"),
-                        ("unavailable", "unavailable"), ("conflict", "conflict")) if counts_for_row[key]) + '</small>'
+            attention = " · ".join(f'{counts_for_row[key]} {label}' for key, label in
+                (("different", "different"), ("unavailable", "unavailable"), ("conflict", "conflict"))
+                if counts_for_row[key])
+            evidence_line = " · " + e(attention) if attention else ""
         source = f["fallback"].get("source")
         fallback_summary = (e(source["kind"].title() + " / " + source["name"]) if source else '<span class="muted">Not established</span>')
-        fallback_summary += '<small>' + e(f["fallback"]["status"].replace("_", " ")) + '</small>'
+        if f["fallback"]["status"] != "matching_fallback":
+            fallback_summary += ' · ' + e(pretty(f["fallback"]["status"]))
         rows.append(tr(f'<strong>{e(f["device_name"])}</strong>',
-                       f'<strong>{e(label)}</strong><small>{e(module_label(f["module"]))}</small>',
-                       badge(RESULTS[state], "good" if state == "identical" else "warn" if state == "different" else "info" if state in ("partial_match", "effective_match") else "neutral")
-                       + evidence_line, fallback_summary,
+                       f'<strong>{e(label)}</strong>', e(module_label(f["module"])),
+                       e(RESULTS[state]) + evidence_line, fallback_summary,
                        f'<strong title="{e(next_step)}">{e(action_label)}</strong>',
                        control))
     result_summary = '<div class="result-summary" aria-label="Comparison results">' + "".join(
@@ -367,13 +368,13 @@ def overrides_view(workspace, query):
             ("protected", "protected"), ("global_unknown", "Global unavailable"),
             ("source_uncertain", "source conflict")) if counts[key]) + '</div>'
     diagnostics = workspace.vlan_summary(bundle)
-    report = '<details><summary>VLAN evidence collection results (entire snapshot)</summary>' + table(
+    report = '<h3>VLAN evidence collection results (entire snapshot)</h3>' + table(
         ("Source", "Read outcomes"), [tr(e(label), e(", ".join(f"{key}: {value}" for key, value in diagnostics[key].items()) or "No observations"))
          for key, label in (("individual_vlan_reads", "Individual VLAN API"), ("switch_cli", "Switch show vlan"),
                             ("monitoring", "Switch monitoring"), ("recovered_values", "Recovered field values"),
                             ("remaining_fields", "Unresolved field occurrences"))] +
         [tr(e(field), e(", ".join(f"{key}: {value}" for key, value in outcomes.items())))
-         for field, outcomes in sorted(diagnostics["feature_cli"].items())]) + '</details>'
+         for field, outcomes in sorted(diagnostics["feature_cli"].items())])
     params = {"snapshot": name, "persona": persona, "device": device, "module": module,
               "result": result, "readiness": readiness, "q": search}
     total = selected["total"]
@@ -387,12 +388,12 @@ def overrides_view(workspace, query):
         paging += f'<a class="button" href="{url(root, "overrides", **params)}">Return to first batch</a>'
     body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
             + '<section class="worklist"><div class="worklist-controls">' + filters + '</div>'
-            + '<div class="worklist-summary"><h2>Device-local configuration</h2></div><details class="context-help"><summary>Comparison breakdown</summary>' + result_summary + '</details>'
-            + '<details class="context-help"><summary>Matching Global is not removal readiness</summary><p>Nearest-scope matches use observed precedence. Review actual inheritance before removing local settings.</p></details>'
+            + '<div class="worklist-summary"><h2>Device-local configuration</h2></div>'
             + '<div class="result-summary" aria-label="Removal readiness">' + "".join(
-                f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items()) + '</div>'
+                f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items() if readiness_counts[key]) + '</div>'
             + paging
-            + table(("Device", "Profile / configuration", "Global / reference comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
+            + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
             + f'<p class="filter-hint">{len(missing)} device/module reads unavailable. VLAN 1 is protected; device-only interfaces are excluded. Review only.</p></section>'
-            + report)
+            + '<details><summary>Comparison counts and evidence</summary>' + result_summary
+            + '<p>Matching Global does not establish removal readiness. Review actual inheritance before removing local settings.</p>' + report + '</details>')
     return page("Device overrides", body, workspace.nav(name))

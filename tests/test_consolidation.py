@@ -662,7 +662,7 @@ class ConsolidationTests(unittest.TestCase):
             html = Workspace(directory).overrides({"snapshot": name, "result": "cleanup", "module": "layer2-vlan"})
             self.assertIn("VLAN 70", html)
             self.assertIn("Likely redundant", html)
-            self.assertIn("5 match · 2 unavailable", html)
+            self.assertIn("Likely redundant · 2 unavailable", html)
             self.assertNotIn("VLAN 40", html)
         # A real observed difference or a conflicting saved value excludes cleanup.
         data["switch_vlan_cli"]["ACCESS_SWITCH"]["3"]["vlans"]["70"]["enable"] = False
