@@ -128,6 +128,28 @@ def reference_review(row):
                      and row.get("ap_port_interface_mode") == "ACCESS"))):
         return ("VLAN field inactive in configured AP port mode", True,
                 "The explicit interface mode selects the other VLAN field. Retain the configured value for mode changes; not an active VLAN requirement in this body.")
+    # The factory downlink wired-SetMeUp profile uses the AP guest VLAN.
+    # HPE identifies 3333 as reserved for Instant APs. Match only the
+    # documented default identity and exact captured ACCESS field; do not
+    # infer that arbitrary VLAN 3333 uses are internal or that the port is unused.
+    # https://arubanetworking.hpe.com/techdocs/aos/aos10/design/ap-ports/
+    # https://arubanetworking.hpe.com/techdocs/hpe-central/content/release-notes/resolved-issues-october-9th-2024.html
+    if (state == "unresolved" and row.get("source_module") == "ap-port-profiles"
+            and row.get("source") == "wired-SetMeUp"
+            and row.get("target_module") == "layer2-vlan" and row.get("target") == "3333"
+            and tuple(row.get("path", ())) == ("switchport", "access-vlan")
+            and row.get("ap_port_interface_mode") == "ACCESS"
+            and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous",
+                        "source_collection_ambiguous", "target_collection_ambiguous"))
+            and ((row.get("persona") == "CAMPUS_AP" and row.get("source_view") == "effective"
+                  and row.get("source_scope_kind") == "device"
+                  and row.get("target_evidence") == "target_view_unqualified")
+                 or (row.get("persona") == "Library" and row.get("source_view") == "library"
+                     and row.get("source_scope_kind") == "library"
+                     and row.get("target_evidence") == "target_collection_incomplete"))):
+        return ("Default AP guest/provisioning VLAN candidate", True,
+                "This matches the documented factory downlink profile and reserved AP guest VLAN. Verify actual port assignment and forwarding before changes; do not create an upstream VLAN solely from this reference.")
     contexts = positive_reference_contexts(row)
     if row.get("target_individual_status") == "identity_observed":
         return ("Exact individual target observed", True,
