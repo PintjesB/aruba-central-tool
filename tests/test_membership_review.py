@@ -94,6 +94,38 @@ class MembershipReviewTests(unittest.TestCase):
         self.assertNotIn("private",str(lookup("site","7")))
 
 
+    def test_documented_function_alias_evidence_is_distinct_from_literal_match(self):
+        from aruba_central.membership_review import persona_mapping_observation, DOCUMENTED_FUNCTION_PERSONAS
+        from copy import deepcopy
+        for label, persona in DOCUMENTED_FUNCTION_PERSONAS.items():
+            raw={"deviceType":"TYPE","deviceFunction":persona}
+            body={"device-type":"TYPE","supported-persona":[{"value":label}]}
+            bundle={"results":{persona:{"modules":{"device-persona-mapping":{
+                "scope_results":[{"scope":"3","effective_view":{"status":"list_parsed",
+                "profiles":{"TYPE":body}}}]}}}}}
+            with self.subTest(persona=persona):
+                def state():
+                    return persona_mapping_observation(bundle,persona,"3",raw)
+                self.assertEqual(state(),"documented_function_alias_collection_observed")
+                keyed={"status":"identity_observed","profile":deepcopy(body)}
+                bundle["keyed_profile_details"]={"profiles":{persona:{"3":{
+                    "device-persona-mapping":{"TYPE":{"effective":keyed}}}}}}
+                self.assertEqual(state(),"documented_function_alias_keyed_body_agrees")
+                keyed["profile"]["supported-persona"][0]["value"]=persona
+                self.assertEqual(state(),"collection_individual_conflict")
+                keyed["status"]="not_collected"
+                body["supported-persona"]=[{"value":persona}]
+                self.assertEqual(state(),"exact_function_collection_observed")
+                body["supported-persona"].append({"value":label})
+                self.assertEqual(state(),"ambiguous_supported_persona_values")
+                body["supported-persona"]=[{"value":label.lower()}]
+                self.assertEqual(state(),"function_not_listed_in_observed_body")
+                body["supported-persona"]=[{"value":persona}]
+                raw["deviceFunction"]=label
+                self.assertEqual(state(),"documented_function_alias_collection_observed")
+                raw["deviceType"]="OTHER"
+                self.assertEqual(state(),"exact_device_type_not_observed")
+
     def test_inventory_identity_review_checks_scope_serial_function_and_metadata(self):
         from aruba_central.membership_review import inventory_input_qualification
         bundle = {"inventory": [{"inventory": {"scopeId": str(i), "serialNumber": "PRIVATE-" + str(i),
