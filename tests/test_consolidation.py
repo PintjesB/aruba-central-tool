@@ -485,7 +485,8 @@ class ConsolidationTests(unittest.TestCase):
             self.assertIn('data-action="remove_override"', html)
             self.assertNotIn('data-plan="{&quot;action&quot;: &quot;promote_local&quot;', html)
             self.assertIn("Scope precedence", w.advanced({"snapshot": name}))
-            self.assertIn("Compare overrides", w.scopes({"snapshot": name}))
+            self.assertIn('aria-label="Review device"', w.scopes({"snapshot": name}))
+            self.assertIn("Review local overrides", w.scopes({"snapshot": name, "mode":"device", "persona":"ACCESS_SWITCH", "device":"3"}))
 
     def test_vlan_comparison_displays_effective_values_not_assumed_defaults(self):
         from aruba_central.workspace_views import vlan_explanation
