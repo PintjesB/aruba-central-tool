@@ -59,7 +59,8 @@ def residual_capture_evidence(bundle, references):
                 wanted = set(profiles) & needed[module]
                 if module == "layer2-vlan":
                     wanted |= {key for key, body in profiles.items()
-                               if isinstance(body, dict) and body.get("name") in needed["vlan_names"]}
+                               if isinstance(body, dict) and isinstance(body.get("name"), str)
+                               and body["name"] in needed["vlan_names"]}
                 conflicts = conflicting_profiles(bundle, persona, module, sid, view, side="effective")
                 for key in wanted:
                     if key in conflicts:
