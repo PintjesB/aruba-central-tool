@@ -187,7 +187,11 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
     report["grouped_investigations"] = len(grouped)
     # Retain the original total. Split out fully identified conditional
     # targets so unresolved identities are not conflated with runtime checks.
+    from .dependency_evidence import wired_vlan_name_discrepancy
+    known_mismatches = sum(wired_vlan_name_discrepancy(references[i]) for i in membership)
+    report["confirmed_role_vlan_name_discrepancy_observations"] = known_mismatches
     qualified_conditional = sum(qualified_conditional_role_target(references[i]) for i in membership)
+    report["unclassified_reference_investigations_excluding_qualified_conditional_targets_and_confirmed_role_vlan_discrepancies"] = len(membership) - qualified_conditional - known_mismatches
     report["qualified_conditional_role_targets"] = qualified_conditional
     report["remaining_reference_investigations_excluding_qualified_conditional_targets"] = len(membership) - qualified_conditional
     report["conditional_runtime_investigation_observations"] = sum(
