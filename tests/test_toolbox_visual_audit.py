@@ -163,6 +163,60 @@ class ToolboxVisualAudit(unittest.TestCase):
                     if output:
                         (output/"layout-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
 
+    def test_populated_workflows_are_usable_across_viewports(self):
+        bundle=synthetic_bundle()
+        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for sid, label in (("3","Reference example"),("4","Comparison example")):
+            next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
+        scenarios=(
+            ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
+            ("assessment","assessment",{},"#bulk-review-table"),
+            ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
+            ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
+            ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
+            ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
+            ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
+            ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
+            ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
+            ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
+            ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
+            ("nac-policies","nac",{},"#nac-policies"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            capture=Path(directory)/name
+            capture.write_text(json.dumps(bundle))
+            original=capture.read_bytes()
+            preview=os.environ.get("CENTRAL_UI_PREVIEW_DIR")
+            output=Path(preview)/"populated-workflows" if preview else None
+            if output:
+                output.mkdir(parents=True,exist_ok=True)
+            with served(Workspace(directory)) as address,sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    errors=[]
+                    tab.on("pageerror",lambda exc:errors.append(str(exc)))
+                    for slug,route,params,selector in scenarios:
+                        with self.subTest(workflow=slug):
+                            errors.clear()
+                            response=tab.goto(address+route+"?"+urlencode({"snapshot":name,**params}))
+                            self.assertEqual(response.status,200)
+                            target=tab.locator(selector).first
+                            self.assertTrue(target.is_visible(),slug)
+                            for width,height,theme in ((1440,900,"light"),(390,844,"light"),(1440,900,"dark")):
+                                tab.set_viewport_size({"width":width,"height":height})
+                                tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
+                                tab.evaluate("window.scrollTo(0,0)")
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
+                                self.assertTrue(target.is_visible(),slug)
+                                if output:
+                                    tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
+                            self.assertEqual(errors,[])
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(),original)
+
 
 class WorkflowLauncherTests(unittest.TestCase):
     def test_dashboard_paths_use_existing_snapshot_bound_routes(self):
