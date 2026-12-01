@@ -59,6 +59,22 @@ def default_gateway_policy_role(row):
             and row.get("source_scope_kind") == "library")
 
 
+def gateway_lifecycle_candidate(row):
+    """Documented lifecycle pattern, not a verified historical deletion."""
+    evidence = row.get("gateway_lifecycle_evidence") or {}
+    return (default_gateway_policy_role(row)
+            and evidence.get("library_wlan_state") == "count_confirmed_absence"
+            and evidence.get("role_definition_observations") == 0
+            and evidence.get("wlan_definition_observations") == 0
+            and evidence.get("conflicting_observations") == 0
+            and evidence.get("exact_wlan_role_edges") == 0
+            and not row.get("target_alternative_observations")
+            and row.get("target_individual_status") != "identity_observed"
+            and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous",
+                        "source_collection_ambiguous", "target_collection_ambiguous")))
+
+
 def qualified_conditional_role_target(row):
     """Qualify the literal role identity independently of runtime selection.
 
@@ -300,6 +316,9 @@ def reference_review(row):
     # retain the global default policy even after a WLAN scope is removed.
     # This documents a possible cause, not proof that this role was generated.
     # https://arubanetworking.hpe.com/techdocs/hpe-central/content/get-started-with-hpe-aruba-networking-central/system-default-gateway-policy-and-auto-created-role-behavior.html
+    if gateway_lifecycle_candidate(row):
+        return ("Possible retained system gateway policy role", False,
+                "The exact role and WLAN are not observed in captured contexts, and the WLAN Library count confirms absence. Central documents retained global policies after scope removal. Historical origin, runtime applicability and safe removal remain unverified.")
     if default_gateway_policy_role(row):
         return ("Default gateway policy role requires scope review", False,
                 "Central may generate or scope WLAN roles independently of this global policy. Verify the exact WLAN role and gateway scope; do not infer a stale rule or remove it.")
@@ -769,4 +788,49 @@ def qualify_reference_edges(bundle, references, effective):
                 ref["default_gateway_role_context"] = [
                     {"persona": p, "scope": s, "profile": name, "view": view, "field": field}
                     for p, s, name, view, field in sorted(wlan_context[ref["target"]])]
+    # Compare exact WLAN and role identities across captured contexts.
+    # No name similarity, deletion inference or graph promotion.
+    for ref in references:
+        if not default_gateway_policy_role(ref):
+            continue
+        target = ref["target"]
+        evidence = {"library_wlan_state": "unqualified", "role_definition_observations": 0,
+                    "wlan_definition_observations": 0, "conflicting_observations": 0,
+                    "unqualified_views": 0,
+                    "exact_wlan_role_edges": len(ref.get("default_gateway_role_context", []))}
+        def observe(view, persona, sid, module, side):
+            if view.get("status") != "list_parsed":
+                evidence["unqualified_views"] += 1
+                return "unqualified"
+            if contradiction(persona, sid, module, target, side):
+                evidence["conflicting_observations"] += 1
+                return "conflicting"
+            if isinstance(view.get("profiles", {}).get(target), dict):
+                key = "role_definition_observations" if module == "roles" else "wlan_definition_observations"
+                evidence[key] += 1
+                return "observed"
+            if individual(persona, sid, module, target, side).get("status") == "identity_observed":
+                key = "role_definition_observations" if module == "roles" else "wlan_definition_observations"
+                evidence[key] += 1
+                return "individual_observed"
+            return "count_confirmed_absence" if collection_count_qualified(view) else "unqualified"
+        for module in ("roles", "wlan-ssids"):
+            state = observe(library.get(module, {}), "Library", "", module, "library")
+            if module == "wlan-ssids":
+                evidence["library_wlan_state"] = state
+            for side, index in (("local", local), ("effective", effective)):
+                for persona, modules in index.items():
+                    for sid, view in modules.get(module, {}).items():
+                        if (persona, str(sid)) in ambiguous_scopes:
+                            evidence["conflicting_observations"] += 1
+                            continue
+                        observe(view, persona, sid, module, side)
+            # A positive keyed observation may exist without a collection view.
+            for persona, scopes in direct.items():
+                for sid, modules in scopes.items():
+                    for read in modules.get(module, {}).get(target, {}).values():
+                        if isinstance(read, dict) and read.get("status") == "identity_observed":
+                            key = "role_definition_observations" if module == "roles" else "wlan_definition_observations"
+                            evidence[key] += 1
+        ref["gateway_lifecycle_evidence"] = evidence
     return references
