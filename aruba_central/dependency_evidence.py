@@ -160,6 +160,14 @@ def reference_review(row):
     if name_review.get("status") == "single_candidate_id":
         return ("Named VLAN candidate observed", False,
                 "Verify the observed name-to-ID candidate in the applicable function and scope.")
+    named_profiles = name_review.get("named_vlan_observations", [])
+    if named_profiles and name_review.get("status") == "no_observed_candidate":
+        if any(o.get("status") == "individual_evidence_conflict" for o in named_profiles):
+            return ("Named VLAN profile evidence conflict", False,
+                    "Reconcile the exact Named VLAN profile observations; role binding remains unverified.")
+        if any(o.get("status") == "identity_observed" for o in named_profiles):
+            return ("Exact Named VLAN profile candidate", False,
+                    "A separate Named VLAN profile has the configured name. Verify the applicable role field, device function, scope and forwarding context; do not infer a Layer2 VLAN ID or gateway binding.")
     if membership and row.get("target") is not None and contexts.intersection(
         ("same_site_observation", "other_function_same_scope")
     ):
@@ -338,6 +346,32 @@ def qualify_reference_edges(bundle, references, effective):
                 if site is not None:
                     index_names(view,persona,sid,names_by_site,site)
 
+    # A Named VLAN profile is a separate identity namespace. An exact
+    # name is useful evidence but does not establish a role-to-VLAN binding,
+    # particularly for gateway-only fields or another device function.
+    named_library, named_sites = defaultdict(list), defaultdict(list)
+    def index_named_profiles(view, persona, sid, index, site=None):
+        if view.get("status") != "list_parsed":
+            return
+        profiles = view.get("profiles", {})
+        for name in sorted(name_needed.intersection(profiles)):
+            if not isinstance(profiles[name], dict):
+                continue
+            status = ("individual_evidence_conflict"
+                      if contradiction(persona, sid, "named-vlan", name,
+                                       "library" if persona == "Library" else "effective")
+                      else "identity_observed")
+            key = name if site is None else (site, name)
+            index[key].append({"context": "library_named_vlan_profile" if persona == "Library" else "same_site_named_vlan_profile",
+                               "persona": persona, "scope": sid, "profile": name, "status": status})
+    if name_needed:
+        index_named_profiles(library.get("named-vlan", {}), "Library", "", named_library)
+        for persona, modules in effective.items():
+            for sid, view in modules.get("named-vlan", {}).items():
+                site = sites.get((persona, sid))
+                if site is not None:
+                    index_named_profiles(view, persona, sid, named_sites, site)
+
     alternatives_cache = {}
     def alternatives(persona,sid,module,identity):
         key = persona,sid,module,identity
@@ -445,6 +479,9 @@ def qualify_reference_edges(bundle, references, effective):
                 ref["role_vlan_name_review"] = {"status":state,"configured_name":name,
                     "field_context":"gateway_access_vlan_name" if ref["path"] == ["access-vlan-name"] else "nested_access_vlan_name",
                     "observations":observations,"safe_to_apply":False}
+                named_candidates = named_library.get(name, []) + (named_sites.get((site, name), []) if site is not None else [])
+                if named_candidates:
+                    ref["role_vlan_name_review"]["named_vlan_observations"] = named_candidates
         elif ref["status"] == "unresolved" and ref.get("target") is not None:
             observations = alternatives(persona,sid,ref["target_module"],ref["target"])
             if observations:
