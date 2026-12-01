@@ -15,6 +15,11 @@ class NACDependencyTests(unittest.TestCase):
         refs=advanced_analysis(bundle)["references"]
         self.assertEqual({(r["target_module"],r["target"]) for r in refs},{("roles","Office"),("layer2-vlan","20")})
         self.assertTrue(all(r["source_view"]=="tenant" and r["status"]=="conditional_enforcement_candidate" for r in refs))
+        role_ref=next(r for r in refs if r["target_module"]=="roles")
+        vlan_ref=next(r for r in refs if r["target_module"]=="layer2-vlan")
+        self.assertEqual(role_ref["nac_target_visibility"], {"library_status":"observed","device_states":{}})
+        self.assertEqual(vlan_ref["nac_target_visibility"], {"library_status":"not_assessed","device_states":{}})
+        self.assertEqual(role_ref["status"],"conditional_enforcement_candidate")
         impact=dependency_impact(refs,"roles","Office")
         self.assertEqual(len(impact["direct"]),1)
         self.assertEqual(impact["paths"],[])
@@ -30,3 +35,22 @@ class NACDependencyTests(unittest.TestCase):
         report=attach_dependency_review([finding],refs)[0]["dependency_review"]
         self.assertEqual(len(report["other_function_consumers"]),1)
         self.assertEqual(report["observed_consumer_devices"],0)
+
+
+    def test_candidate_visibility_counts_exact_targets_without_reclassifying(self):
+        from aruba_central.nac_dependency_references import candidate_visibility
+        bindings={"role_enforcement":{"visibility":{"private-role":{
+            "library_status":"individual_evidence_conflict",
+            "devices":[{"status":"observed"},{"status":"individual_only"},
+                       {"status":"count_confirmed_absence"},{"status":"unverified"}]}}},
+                  "vlan_visibility":{"37":[{"status":"observed"},{"status":"observed"}]}}
+        self.assertEqual(candidate_visibility("roles","private-role",bindings),
+                         {"library_status":"individual_evidence_conflict",
+                          "device_states":{"observed":1,"individual_only":1,
+                                           "count_confirmed_absence":1,"unverified":1}})
+        self.assertEqual(candidate_visibility("layer2-vlan","37",bindings),
+                         {"library_status":"not_assessed","device_states":{"observed":2}})
+        self.assertEqual(candidate_visibility("roles","unknown",bindings),
+                         {"library_status":"unverified","device_states":{}})
+        self.assertEqual(candidate_visibility("layer2-vlan",None,bindings),
+                         {"library_status":"unverified","device_states":{}})
