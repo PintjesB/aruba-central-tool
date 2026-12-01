@@ -26,7 +26,7 @@ def vlan_lifecycle_view(workspace,query):
         protected = counts.get("protected_default_vlan", 0) + counts.get("protected_svi", 0)
         usage = counts.get("references_observed", 0) + counts.get("port_membership_observed", 0)
         body+=metrics([("Protected VLAN contexts",protected,"Default VLAN or SVI evidence"),("Observed use",usage,"Other contexts with references or port membership"),("Needs review",len(result["rows"])-protected-usage,"Empty lists or unqualified usage"),("Devices reviewed",len(result["rows"]),"Captured device contexts")])
-        body+=f'<p class="note">{result["effective_variants"]} captured definition variants · {result["uncertain_membership"]} devices excluded due to uncertain membership · Library: {e(pretty(result["library"]["state"]))}. No result authorizes retirement.</p>'
+        body+=f'<p class="note">{result["effective_variants"]} captured definition variants · Uncertain membership: {result["uncertain_membership"]} devices excluded · Library: {e(pretty(result["library"]["state"]))}. No result authorizes retirement.</p>'
         rank = {"protected_default_vlan":0,"protected_svi":0,"references_observed":1,"port_membership_observed":1,"empty_port_lists_review":2,"unqualified_usage":3}
         ordered = sorted(result["rows"], key=lambda r:(rank.get(r["status"],4), -r["effective_reference_count"], names.get(r["scope"],r["scope"]).casefold(), r["scope"]))
         body+='<section><h2>Device lifecycle evidence</h2>'+table(("Device","Effective definition","Consumers","Monitoring","Review state","Review"),[
