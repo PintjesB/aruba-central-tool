@@ -46,6 +46,68 @@ def reference_semantics(ref):
 REFERENCE_SEMANTICS = ("direct_or_unclassified", "vlan_selection_member", "vlan_stp_member", "vlan_allowed_member")
 
 
+
+def reference_review(row):
+    """Assess positive evidence separately from graph traversal status.
+
+    Contextual identities never establish effective binding, adjacency or
+    permission to remove a dependency. Keep the original edge unchanged.
+    Return (category, context_only, next_step) for operator worklists.
+    """
+    state = row.get("status")
+    semantics = row.get("reference_semantics") or reference_semantics(row)
+    membership = semantics in ("vlan_allowed_member", "vlan_selection_member", "vlan_stp_member")
+    alternatives = row.get("target_alternative_observations", [])
+    name_review = row.get("role_vlan_name_review") or {}
+    if state == "conflicting_observation" or any(
+        o.get("status") == "individual_evidence_conflict" for o in alternatives
+    ) or name_review.get("status") == "conflicting_evidence":
+        return ("Conflicting evidence", False,
+                "Reconcile source and target collection/individual observations before changing configuration.")
+    if row.get("source_evidence") == "nac_enforcement" or state == "conditional_enforcement_candidate":
+        return ("Conditional NAC", False,
+                "Verify the actual authorization decision; a policy candidate is not enforcement evidence.")
+    if state in ("observed", "definition_observed"):
+        return ("Identity observed", True, "No missing identity indicated by this observation.")
+    if state == "not_observed":
+        if membership:
+            return ("VLAN member absent from captured view", False,
+                    "Check intended VLAN set and applicable forwarding context; absence is not a broken reference.")
+        return ("Target absent from qualified view", False,
+                "Verify target applicability and scope before treating this as a missing dependency.")
+    contexts = positive_reference_contexts(row)
+    if row.get("target_individual_status") == "identity_observed":
+        return ("Exact individual target observed", True,
+                "Identity exists in the individual response; verify effective source binding before any change.")
+    if name_review.get("status") == "multiple_candidate_ids":
+        return ("Ambiguous VLAN name", False,
+                "Determine the applicable VLAN ID; multiple observed IDs match the configured name.")
+    if name_review.get("status") == "single_candidate_id":
+        return ("Named VLAN candidate observed", False,
+                "Verify the observed name-to-ID candidate in the applicable function and scope.")
+    if membership and row.get("target") is not None and contexts.intersection(
+        ("same_site_observation", "other_function_same_scope")
+    ):
+        if semantics == "vlan_allowed_member":
+            action = "Verify actual forwarding/trunk path if needed; an allowed member need not be locally defined on the AP."
+        elif semantics == "vlan_selection_member":
+            action = "Verify VLAN selection and forwarding context; a matching ID does not prove assignment or reachability."
+        else:
+            action = "Verify the intended spanning-tree instance mapping; membership alone does not establish forwarding."
+        return ("VLAN member observed in related scope", True, action)
+    if contexts:
+        return ("Target observed in another context", False,
+                "Verify that the observed definition is applicable to the source; do not infer scope binding.")
+    if row.get("target_member_ranges"):
+        return ("VLAN member range unqualified", False,
+                "Qualify the compact member set in the applicable scope; do not expand unrestricted ranges into missing VLANs.")
+    if row.get("target") is None:
+        return ("Target identity unqualified", False,
+                "Qualify field semantics and the exact target identity before additional reads.")
+    return ("Target evidence unavailable", False,
+            "Obtain the exact target in its applicable scope; incomplete capture is not proof of absence.")
+
+
 def qualify_reference_edges(bundle, references, effective):
     direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {})
     library = (bundle.get("library") or {}).get("modules", {})
