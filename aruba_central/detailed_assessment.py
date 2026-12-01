@@ -5,7 +5,7 @@ identities and scopes remain private customer information. Literal comparisons
 are not intended configuration, behavioral equivalence or deployment approval.
 """
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from .workspace_ui import e
 from .customer_assessment import REPORT_CSS, PRINT_CSS
@@ -84,6 +84,85 @@ def row_id(prefix, *parts):
     return prefix + "-" + hashlib.sha256(canonical(parts).encode()).hexdigest()[:16]
 
 
+def reference_action_groups(references):
+    """Group investigation records without merging identity kinds or evidence contexts.
+
+    The exact per-observation annex remains the source of scope evidence.
+    An incoming configuration reference is not proof of traffic or deployment.
+    """
+    incoming = defaultdict(set)
+    for r in references:
+        if (r.get("status") in ("observed", "definition_observed")
+                and r.get("source_module") == "ethernet-interfaces"
+                and r.get("target_module") == "ap-port-profiles"
+                and tuple(r.get("path", ())) == ("ap-profile",)
+                and r.get("target") is not None
+                and r.get("source_view") == "effective"
+                and r.get("source_scope_kind") == "device"
+                and not r.get("collection_conflict")
+                and not r.get("source_body_conflict") and not r.get("target_body_conflict")):
+            incoming[r.get("persona"), r.get("scope"), r["target"]].add(r["source"])
+
+    groups = {}
+    membership = {}
+    for i, r in enumerate(references):
+        if r.get("source_evidence") != "nac_enforcement" and r["status"] in ("observed", "definition_observed"):
+            continue
+        category, contextual, action = reference_review(r)
+        if contextual:
+            continue
+        target = r.get("target")
+        name = (r.get("role_vlan_name_review") or {}).get("configured_name")
+        if target is not None:
+            kind, value = "Exact identity", target
+        elif r.get("target_member_ranges"):
+            kind, value = "VLAN intervals", literal(r["target_member_ranges"])
+        elif isinstance(name, str) and name:
+            kind, value = "Configured name", name
+        else:
+            kind, value = "Unqualified identity", ""
+        # Unknown values and conditional policy decisions must not become
+        # shared target defects merely because their module and path match.
+        boundary = (r.get("persona"), r.get("scope"), r.get("source_view"), r.get("source")) if (
+            kind == "Unqualified identity" or category == "Conditional NAC") else ()
+        key = (category, r["source_module"], tuple(r.get("path", ())),
+               r["target_module"], kind, value, boundary)
+        if key not in groups:
+            groups[key] = {"id": row_id("RG", *key), "rows": 0, "devices": set(),
+                           "sources": set(), "definitions": 0, "ports": set(),
+                           "settings": set(), "action": action}
+        group = groups[key]
+        group["rows"] += 1
+        group["sources"].add(r["source"])
+        membership[i] = group["id"]
+        if r.get("source_view") == "effective" and r.get("source_scope_kind") == "device":
+            group["devices"].add((r.get("persona"), r.get("scope")))
+            if r["source_module"] == "ap-port-profiles":
+                for port in incoming[r.get("persona"), r.get("scope"), r["source"]]:
+                    group["ports"].add((r.get("persona"), r.get("scope"), port))
+        elif r.get("source_view") in ("library", "saved"):
+            group["definitions"] += 1
+        if r["source_module"] == "ap-port-profiles":
+            enabled = r.get("ap_port_enable")
+            group["settings"].add(" / ".join((
+                "Enabled" if enabled is True else "Disabled" if enabled is False else "Enable not returned",
+                r.get("ap_port_interface_mode", "Interface mode unknown"),
+                r.get("ap_port_forward_mode", "Forwarding mode unknown"))))
+    output = []
+    for key, group in sorted(groups.items(), key=lambda item: (-item[1]["rows"], canonical(item[0]))):
+        category, source_module, path, target_module, kind, value, _ = key
+        action = group["action"]
+        if source_module == "ap-port-profiles" and target_module == "layer2-vlan" and path == ("switchport", "access-vlan"):
+            action = ("Check exact port-profile attachment, enable state and forwarding mode. "
+                      "For bridged traffic verify the upstream switch VLAN; for tunneled traffic verify the gateway scope. "
+                      "Missing attachment evidence is not proof that the profile is unused.")
+        output.append([group["id"], category, source_module, path_label(path), target_module, kind, value,
+                       group["rows"], len(group["devices"]), group["definitions"],
+                       "; ".join(sorted(group["sources"])), "; ".join(sorted(group["settings"])),
+                       len(group["ports"]) if source_module == "ap-port-profiles" else "", action])
+    return output, membership
+
+
 def detailed_sections(workspace, bundle):
     engineering = workspace.advanced_snapshot(bundle)
     findings = workspace.consolidation_snapshot(bundle)
@@ -150,7 +229,8 @@ def detailed_sections(workspace, bundle):
                           ", ".join(m["identity"] for m in g["matching_library_profiles"]),
                           ", ".join(g["unsupported_fields"]), "Contradictory evidence" if p.get("individual_conflicts") else "Review",
                           g["recommendation"], "; ".join(g["blockers"])])
-    for r in engineering["references"]:
+    reference_actions, reference_membership = reference_action_groups(engineering["references"])
+    for i, r in enumerate(engineering["references"]):
         conditional = r.get("source_evidence") == "nac_enforcement"
         if not conditional and r["status"] in ("observed", "definition_observed"):
             continue
@@ -176,7 +256,7 @@ def detailed_sections(workspace, bundle):
                r["source_module"], r["source"], path_label(r.get("path", [])), r["target_module"], target,
                r["status"], r.get("target_evidence", ""), r.get("reference_semantics", "") + ((" / interface-mode: " + r["ap_port_interface_mode"]) if r.get("ap_port_interface_mode") in ("ACCESS", "TRUNK") else ""),
                r.get("target_individual_status", "not_requested"), "; ".join(sorted(set(alternatives))),
-               "; ".join(conflicts), name_review.get("status", ""), action]
+               "; ".join(conflicts), name_review.get("status", ""), action, reference_membership.get(i, "")]
         (contexts if context_only else refs).append(row)
     for worklist in (refs, contexts):
         worklist.sort(key=lambda r: (r[0] != "Conflicting evidence", r[0], str(r[5]), str(r[6]), str(r[3])))
@@ -184,7 +264,7 @@ def detailed_sections(workspace, bundle):
                          "Source profile","Field path","Target module","Target identity or range",
                          "Graph status","Target evidence","Reference semantics","Individual target status",
                          "Related target observations (context / function / scope / status)",
-                         "Conflict details","VLAN name review","Recommended review"]
+                         "Conflict details","VLAN name review","Recommended review","Investigation ID"]
     def reference_counts(rows):
         return "; ".join(f"{name}: {count:,}" for name, count in sorted(Counter(r[0] for r in rows).items()))
     for a in assignments["rows"]:
@@ -234,6 +314,8 @@ def detailed_sections(workspace, bundle):
          ["Group ID","Module","Profile","Candidate","Assignment count","Reference count","Shared device observations","Unknown devices","Recommended review"], ld),
         ("Repeated ports", "Repeated port settings", "One row per port in an existing group. Preserve port identities and review hardware, dependencies and lab evidence.",
          ["Group ID","Function","Device","Scope ID","Port","Matching Library profiles","Unsupported fields","Evidence","Recommended review","Blockers"], ports),
+        ("Reference actions", "Grouped reference investigations", "Grouped by exact source field, target identity and evidence category. Counts are observations, not broken configurations. Device contexts and observed Ethernet-port references are distinct; a zero port count does not prove non-use. Join the investigation ID to the full reference evidence table.",
+         ["Investigation ID","Review category","Source module","Field path","Target module","Identity kind","Target","Observations","Device contexts","Definition observations","Source profiles","AP profile settings","Observed port references","Recommended action"], reference_actions),
         ("Reference gaps", "Reference evidence requiring investigation", "One row per graph observation, not a unique defect. Count-confirmed absence is limited to the captured view. Conditional NAC is not an authorization outcome. " + reference_counts(refs),
          reference_headers, refs),
         ("Reference context", "References with positive contextual evidence", "Separate review of positive target evidence, documented field applicability, literal allowed ranges and qualified API representation differences. Allowed ranges do not require a VLAN definition for every member. Related-scope evidence does not establish effective binding or forwarding. Original graph status and removal safeguards are unchanged. " + reference_counts(contexts),

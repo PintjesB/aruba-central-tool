@@ -43,7 +43,7 @@ class RoleVlanNameTests(unittest.TestCase):
         bundle = {"results": {"CAMPUS_AP": {"scopes": [{"id": "ap", "kind": "device", "metadata": {}}],
                     "modules": {}}},
                   "library": {"modules": {}}}
-        profile = {"switchport": {"interface-mode": "TRUNK", "access-vlan": 20}}
+        profile = {"enable": False, "forward-mode": "BRIDGE", "switchport": {"interface-mode": "TRUNK", "access-vlan": 20}}
         effective = {"CAMPUS_AP": {"ap-port-profiles": {"ap": {
             "status": "list_parsed", "profiles": {"p": profile}}}}}
         row = {"persona": "CAMPUS_AP", "scope": "ap", "source_scope_kind": "device",
@@ -52,11 +52,15 @@ class RoleVlanNameTests(unittest.TestCase):
                "status": "unresolved", "target_evidence": "target_view_unqualified"}
         result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
         self.assertEqual(result["ap_port_interface_mode"], "TRUNK")
+        self.assertIs(result["ap_port_enable"], False)
+        self.assertEqual(result["ap_port_forward_mode"], "BRIDGE")
         self.assertTrue(reference_review(result)[1])
         self.assertEqual(result["status"], "unresolved")
         for changed in ({**row, "target": "21"}, {**row, "source": "other"}):
             result = qualify_reference_edges(bundle, [dict(changed)], effective)[0]
             self.assertNotIn("ap_port_interface_mode", result)
+            self.assertNotIn("ap_port_enable", result)
+            self.assertNotIn("ap_port_forward_mode", result)
             self.assertFalse(reference_review(result)[1])
         profile["switchport"].pop("interface-mode")
         result = qualify_reference_edges(bundle, [dict(row)], effective)[0]

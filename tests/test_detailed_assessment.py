@@ -6,7 +6,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
 from aruba_central.customer_report_export import export_customer_reports
-from aruba_central.detailed_assessment import expanded_differences, display_value, workbook_parts
+from aruba_central.detailed_assessment import expanded_differences, display_value, workbook_parts, reference_action_groups
 from aruba_central.private_xlsx import NS
 from aruba_central.dependency_evidence import reference_review
 from test_consolidation import fixture
@@ -27,11 +27,12 @@ class DetailedAssessmentTests(unittest.TestCase):
                 report=export_customer_reports(root,out,detailed=True)
             self.assertTrue(report["detailed_html_written"])
             self.assertEqual(report["central_api_requests"],0)
-            self.assertEqual(report["detailed_tables"],12)
+            self.assertEqual(report["detailed_tables"],13)
             html=(out/"engineering-assessment.html").read_text(encoding="utf-8")
             self.assertIn("Divergent policy variants",html)
             self.assertIn("References with positive contextual evidence",html)
             self.assertIn("Reference evidence requiring investigation",html)
+            self.assertIn("Grouped reference investigations",html)
             self.assertIn("Switch A",html)
             self.assertIn("Switch B",html)
             self.assertIn("Different",html)
@@ -212,3 +213,31 @@ class ReferenceReviewTests(unittest.TestCase):
                         {"target_alternative_observations": [
                             {"context": "library_definition", "status": "individual_evidence_conflict"}]}):
             self.assertFalse(reference_review({**row, **changes})[1])
+
+
+    def test_grouped_reference_investigations_preserve_distinct_targets_and_port_context(self):
+        row = {"status": "unresolved", "persona": "CAMPUS_AP", "scope": "123",
+               "source_scope_kind": "device", "source_view": "effective",
+               "source_module": "ap-port-profiles", "source": "p",
+               "target_module": "layer2-vlan", "path": ["switchport", "access-vlan"],
+               "target": "20", "ap_port_interface_mode": "ACCESS",
+               "ap_port_enable": False, "ap_port_forward_mode": "BRIDGE"}
+        port = {"status": "observed", "persona": "CAMPUS_AP", "scope": "123",
+                "source_scope_kind": "device", "source_view": "effective",
+                "source_module": "ethernet-interfaces", "source": "1",
+                "target_module": "ap-port-profiles", "target": "p", "path": ["ap-profile"]}
+        rows = [row, {**row, "scope": "124"}, {**row, "persona": "Library", "scope": "Library",
+                 "source_scope_kind": "library", "source_view": "library"},
+                {**row, "target": "21"}, port, {**port, "source": "2", "scope": "999"},
+                {**port, "source": "3", "status": "conflicting_observation"}]
+        before = json.dumps(rows, sort_keys=True)
+        groups, members = reference_action_groups(rows)
+        first = next(g for g in groups if g[6] == "20")
+        self.assertEqual(first[7:10], [3, 2, 1])
+        self.assertEqual(first[12], 1)
+        self.assertEqual(first[11], "Disabled / ACCESS / BRIDGE")
+        self.assertEqual(members[0], members[1])
+        self.assertEqual(members[0], members[2])
+        self.assertNotEqual(members[0], members[3])
+        self.assertNotIn(4, members)
+        self.assertEqual(json.dumps(rows, sort_keys=True), before)
