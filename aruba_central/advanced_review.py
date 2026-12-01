@@ -94,7 +94,15 @@ def explicit_references(value, path=(), module=None):
                 continue
             here = path + (key,)
             list_target = LIST_REFERENCES.get(module, {}).get(key)
-            if list_target:
+            # Exact AP interface-profile paths from the published HPE
+            # interface-profiles GET example. These are configuration
+            # references, not proof of a physical port binding.
+            if module == "interface-profiles" and (
+                    here == ("ap", "uplink-port-profile") or
+                    (len(here) == 4 and here[:2] == ("ap", "ap-downlink-port-map")
+                     and type(here[2]) is int and key == "port-profile")):
+                yield "ap-port-profiles", item if isinstance(item, str) and item.strip() else None, here
+            elif list_target:
                 if isinstance(item, list):
                     for i, member in enumerate(item):
                         yield list_target, member if isinstance(member, str) and member else None, here + (i,)
