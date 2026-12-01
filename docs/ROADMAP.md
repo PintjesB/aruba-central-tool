@@ -295,6 +295,7 @@ UI integration is in progress independently of remaining live qualification: tas
 - [x] Targeted active configuration deployment issue observations for one selected device (#734).
 - [ ] Qualify actual same-scope local/shared coexistence and safe migration ordering in an isolated lab.
 - [ ] Qualify authoritative Central NAC authorization decision evidence; do not infer a matched rule from output attributes.
+  - Tenant-neutral acceptance: discover policies, rules, roles and clients from the selected tenant's evidence. Do not hard-code customer identifiers, object names, expected rule counts, addresses, regions or exceptions. Treat absent, incomplete, unattributed and historical observations separately; unused rules need not be exercised to qualify the generic read-only workflow. Browser-exported evidence is optional offline input, not a supported or independently verified API adapter. Do not add a production dependency on an undocumented GUI endpoint. Defer capabilities that lack a reusable and supportable contract.
 
 - [x] Fresh selected-device policy flow investigation without stale definition fallback (#735).
 - [x] Anonymous deployment health qualification and explicit Library-only readiness selection (#736).

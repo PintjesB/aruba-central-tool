@@ -93,10 +93,12 @@ def review_browser_records(rows, evidence, *, now=None):
               "authorized", "status", "timestamp"}
     outcomes = Counter()
     accepted = []
+    unattributed = 0
     for record in evidence["records"]:
         if (not isinstance(record, dict) or set(record) != fields
+                or not all(isinstance(record[k], str) for k in ("policy", "rule", "role"))
                 or not all(isinstance(record[k], str) and record[k].strip()
-                           for k in ("policy", "rule", "role", "authType", "status", "timestamp"))
+                           for k in ("authType", "status", "timestamp"))
                 or type(record["authenticated"]) is not bool
                 or type(record["authorized"]) is not bool):
             outcomes["invalid_records"] += 1
@@ -111,13 +113,19 @@ def review_browser_records(rows, evidence, *, now=None):
         if not (record["authenticated"] and record["authorized"] and record["status"] == "accept"):
             outcomes["not_successful"] += 1
             continue
+        if not all(record[k].strip() for k in ("policy", "rule", "role")):
+            unattributed += 1
+            outcomes["successful_unattributed_records"] += 1
+            continue
         accepted.append({"policy": record["policy"], "rule": record["rule"],
                          "role": record["role"], "authentication_time": stamp.isoformat()})
     result = review(rows, accepted, now=now)
     result["kind"] = "anonymous_browser_nac_decision_correlation"
     result["source"] = "operator_supplied_sanitized_central_gui_graphql"
     result["browser_records"] = len(evidence["records"])
-    result["successful_browser_records"] = len(accepted)
+    result["successful_browser_records"] = len(accepted) + unattributed
+    result["successful_attributed_browser_records"] = len(accepted)
+    result["successful_unattributed_browser_records"] = unattributed
     result["browser_correlated_candidates"] = result.pop("operator_correlated_candidates")
     result["remaining_without_browser_correlation"] = result.pop("remaining_without_operator_correlation")
     result["browser_record_outcomes"] = dict(outcomes)

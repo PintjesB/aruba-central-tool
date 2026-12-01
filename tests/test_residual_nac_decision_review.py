@@ -85,3 +85,24 @@ class ResidualNacDecisionTests(unittest.TestCase):
         self.assertNotIn("Private", json.dumps(result))
         with self.assertRaises(ValueError):
             review_browser_records(rows, {**evidence, "schema": True}, now=now)
+
+
+    def test_browser_success_without_rule_identity_is_not_invalid_or_correlated(self):
+        from aruba_central.residual_nac_decision_review import review_browser_records
+        rows = [{"policy": "P", "rule": "R", "role": "X", "qualified": True}]
+        record = {"policy": "", "rule": "", "role": "", "authType": "Captive-Portal",
+                  "authenticated": True, "authorized": True, "status": "accept",
+                  "timestamp": "2026-01-01 04:19:13.04 +0000 UTC"}
+        evidence = {"schema": 1, "kind": "private_nac_browser_records",
+                    "records": [record, {**record, "policy": "P", "rule": "R"},
+                                {**record, "policy": "P", "rule": "R", "role": "X"},
+                                {**record, "authorized": False}, {**record, "role": None}]}
+        result = review_browser_records(rows, evidence, now=datetime(2026, 1, 2, tzinfo=timezone.utc))
+        self.assertEqual(result["successful_browser_records"], 3)
+        self.assertEqual(result["successful_attributed_browser_records"], 1)
+        self.assertEqual(result["successful_unattributed_browser_records"], 2)
+        self.assertEqual(result["browser_record_outcomes"],
+                         {"successful_unattributed_records": 2, "not_successful": 1, "invalid_records": 1})
+        self.assertEqual(result["browser_correlated_candidates"], 1)
+        self.assertEqual(result["authorization_decisions_verified"], 0)
+        self.assertFalse(result["safe_to_apply"])
