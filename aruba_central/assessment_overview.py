@@ -57,12 +57,12 @@ OVERVIEW_CSS = """
 .assessment-diagnostics > section { margin-top:18px; }
 .assessment-tools { margin:16px 0; }
 .assessment-tools > nav { margin-top:12px; }
-.review-note-preview { display:block; max-width:18rem; overflow-wrap:anywhere; margin-top:5px; }
 #optimization-worklist { scroll-margin-top:80px; }
-.compact-review-table td { vertical-align:top; }
+.compact-review-table td { vertical-align:middle; }
 .compact-review-table td:first-child { width:32px; }
 .compact-review-table td:nth-child(2) { min-width:155px; }
 .compact-review-table td small { color:var(--muted); line-height:1.4; }
 .compact-review-table td:nth-child(5) .tag { white-space:normal; }
-.compact-review-table td:last-child a { display:inline-block; margin-bottom:5px; }
+.compact-review-table td:last-child a { display:inline-block; }
+.compact-review-table td:nth-last-child(2) .inspect-trigger { padding:5px 7px; white-space:normal; text-align:left; }
 """
