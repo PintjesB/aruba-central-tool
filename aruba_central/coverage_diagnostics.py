@@ -944,6 +944,54 @@ def compare_coverage(previous, current):
             "complete": False, "safe_to_apply": False}
 
 
+def roadmap_qualification(bundle):
+    """Consolidate remaining offline evidence from one unchanged private capture.
+
+    Compare saved versus current interpretation, not a new Central collection.
+    No raw identities, bodies, selectors, or device-specific feature claims.
+    """
+    from .central_tool import refresh_configuration_review
+    from .engineering_qualification import engineering_qualification
+    from .applicability_evidence import applicability_evidence
+    from .keyed_qualification import keyed_qualification
+    from .remaining_gap_qualification import saved_gap_evidence
+
+    def aggregate(matrix):
+        counts = Counter()
+        for row in matrix["rows"]:
+            for key, value in row.items():
+                if type(value) is int:
+                    counts[key] += value
+        return dict(counts)
+
+    saved = structured_qualification_matrix(bundle)
+    refresh_configuration_review(bundle)
+    current = structured_qualification_matrix(bundle)
+    previous_rows = {(row["persona"], row["module"], row["scope_kind"], row["view"]): row
+                     for row in saved["rows"]}
+    changed = []
+    for row in current["rows"]:
+        key = (row["persona"], row["module"], row["scope_kind"], row["view"])
+        earlier = previous_rows[key]
+        if earlier != row:
+            changed.append({"persona": key[0], "module": key[1],
+                            "scope_kind": key[2], "view": key[3],
+                            "saved_counts": {k: v for k, v in earlier.items() if type(v) is int},
+                            "current_counts": {k: v for k, v in row.items() if type(v) is int}})
+    engineering = engineering_qualification(bundle, include_reference_patterns=True)
+    return {"schema": 1, "kind": "anonymous_roadmap_qualification",
+            "collection_reinterpretation": {"saved_counts": aggregate(saved),
+                                            "current_counts": aggregate(current),
+                                            "changed_groups": changed,
+                                            "live_completeness_verified": False},
+            "remaining_collection_shapes": saved_gap_evidence(bundle),
+            "engineering": engineering,
+            "applicability": applicability_evidence(bundle),
+            "keyed_evidence": keyed_qualification(bundle),
+            "central_api_requests": 0, "central_mutations": 0,
+            "complete": False, "safe_to_apply": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True, type=Path)
@@ -951,6 +999,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--compare-previous", action="store_true", help="Compare exact selector coverage with the preceding saved audit, offline")
     modes.add_argument("--keyed-qualification", action="store_true", help="Anonymous shape and difference classification for role and server-group reads, offline")
+    modes.add_argument("--roadmap-qualification", action="store_true", help="Consolidated anonymous offline roadmap evidence from one unchanged capture")
     modes.add_argument("--performance-acceptance", action="store_true", help="Evaluate an explicitly selected earlier Deep benchmark")
     parser.add_argument("--baseline", help="Exact earlier saved capture for performance acceptance")
     parser.add_argument("--confirm-same-tenant", action="store_true", help="Confirm the selected baseline and current capture belong to the same tenant")
@@ -967,8 +1016,26 @@ def main():
     if not files:
         parser.error("No configuration audit snapshots found")
     selected = args.snapshot or files[0].name
-    bundle = read_audit(args.directory, selected)
-    if args.performance_acceptance:
+    if args.roadmap_qualification:
+        try:
+            path = next(p for p in files if p.name == selected)
+            def fingerprint():
+                if path.is_symlink():
+                    raise ValueError("Unqualified capture")
+                stat = path.stat()
+                return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+            before = fingerprint()
+            result = roadmap_qualification(read_audit(args.directory, selected))
+            if fingerprint() != before:
+                raise ValueError("Capture changed")
+            result["same_capture_verified"] = True
+        except Exception:
+            parser.error("Offline roadmap qualification failed; check the unchanged saved capture and local environment")
+    else:
+        bundle = read_audit(args.directory, selected)
+    if args.roadmap_qualification:
+        pass
+    elif args.performance_acceptance:
         from .performance_acceptance import deep_collection_acceptance
         if args.baseline == selected:
             parser.error("Select two different saved captures")

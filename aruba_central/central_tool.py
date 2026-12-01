@@ -4361,6 +4361,24 @@ def print_configuration_diagnostics(bundle):
             print(f"    {scope_kind} {kind} x{count}: {shape}")
 
 
+def refresh_saved_module_view(view, identity, object_type="ANY"):
+    """Reparse saved raw evidence without retaining obsolete derived qualification."""
+    if not isinstance(view, dict) or "raw" not in view:
+        return view
+    parsed = module_view(view["raw"], identity, object_type)
+    if object_type == "LOCAL" and "alternate_raw" in view and parsed["status"] != "list_parsed":
+        alternate = view.get("alternate_evidence", {})
+        if isinstance(alternate, dict) and alternate.get("pagination_status") in (None, "complete"):
+            recovered = annotated_committed_local(view["alternate_raw"], identity)
+            if recovered["status"] == "list_parsed":
+                parsed = recovered
+    result = {k: v for k, v in view.items()
+              if k not in ("status", "profiles", "count_confirmed", "envelope", "qualification")}
+    return {**result, **parsed,
+            "count_confirmed": parsed.get("count_confirmed") is True
+                               and view.get("pagination_status") in (None, "complete")}
+
+
 def refresh_configuration_review(bundle):
     """Reparse saved raw views with current adapters, without network access."""
     if bundle.get("schema") != 1 or bundle.get("kind") != "configuration_audit":
@@ -4375,14 +4393,8 @@ def refresh_configuration_review(bundle):
             scopes = sorted(data["scope_results"], key=lambda s: s["scope_kind"] != "global")
             for scope in scopes:
                 for kind, object_type in (("local", "LOCAL"), ("effective", "ANY")):
-                    view = scope[kind + "_view"]
-                    if "raw" in view:
-                        parsed = module_view(view["raw"], identity, object_type)
-                        if kind == "local" and "alternate_raw" in view and parsed["status"] != "list_parsed":
-                            alternative = annotated_committed_local(view["alternate_raw"], identity)
-                            if alternative["status"] == "list_parsed":
-                                parsed = alternative
-                        scope[kind + "_view"] = {**view, **parsed}
+                    scope[kind + "_view"] = refresh_saved_module_view(
+                        scope[kind + "_view"], identity, object_type)
                 effective = scope["effective_view"]
                 if scope["scope_kind"] == "global" and effective["status"] == "list_parsed":
                     baseline = effective["profiles"]
@@ -4392,6 +4404,15 @@ def refresh_configuration_review(bundle):
                 totals["qualified_scopes" if review["qualified"] else "unqualified_scopes"] += 1
                 totals.update(row["status"] for row in review["profiles"])
             data["summary"] = dict(totals)
+    library = (bundle.get("library") or {}).get("modules", {})
+    for module, view in library.items():
+        if module in CONFIG_MODULES:
+            library[module] = refresh_saved_module_view(view, CONFIG_MODULES[module][0])
+    from .nac_authorization import NAC_TENANT_MODULES
+    for module, view in (bundle.get("nac_configuration") or {}).items():
+        if module in NAC_TENANT_MODULES:
+            bundle["nac_configuration"][module] = refresh_saved_module_view(
+                view, NAC_TENANT_MODULES[module])
     return bundle
 
 
