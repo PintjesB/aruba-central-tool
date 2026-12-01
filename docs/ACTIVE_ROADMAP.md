@@ -16,7 +16,7 @@ Deliver a functional, generic toolbox for network engineers using the maximum us
 
 | Priority | Deliverable | Completion evidence |
 |---|---|---|
-| P0 | Supported-data product acceptance | Review the existing read-only workflows against current data; close supported portions of the original milestones and remove unavailable requirements from the active queue. Fix actual adapter or workflow defects, not missing vendor fields. |
+| P0 | Supported offline workflow acceptance (complete) | #943 passed the catalog-wide partial-capture HTTP audit, no transport calls, source snapshot integrity, and complete regression CI (1,264 passed, one skipped). |
 | P1 | Task-first toolbox navigation (complete) | #939 merged after catalog coverage, browser interactions and regression CI. |
 | P1 | Actionable engineering views | Lead with useful findings, affected devices/scopes and next steps; group duplicate observations, sort by impact and relevance, and make search/filtering consistent. Put evidence and raw details behind drill-down. |
 | P1 | Cross-workflow usability acceptance | Exercise representative saved-capture workflows, including inventory, configuration, VLAN/port, policy/client and consolidation reviews. Check task completion, useful sorting, empty/partial states and desktop/mobile layout. Preserve detailed exports and all read-only safeguards. |
