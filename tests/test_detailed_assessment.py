@@ -143,6 +143,35 @@ class DetailedAssessmentTests(unittest.TestCase):
                                                 alias("2001:db8::2", **fields)))
             self.assertNotIn("PRIVATE-MARKER", json.dumps(rows))
 
+    def test_actual_capture_dhcp_tokens_and_assignment_projection_labels(self):
+        from aruba_central.detailed_assessment import assignment_recipient_review
+        def alias(value):
+            return {"name": "sys_vlan_1_ipv6", "default-value": {
+                "ipv6-address-type-value": {"ipv6-addresses": [{"address": value}]}}}
+        rows = list(variant_evidence_rows("aliases", alias("DHCP"), alias("NO_DHCP")))
+        self.assertEqual(rows[0][1][2:4], ['"DHCP" [DHCP mode token]', '"NO_DHCP" [DHCP mode token]'])
+        projection = {"collection_state": "present",
+                      "collection_body": {"name": "radius", "servers-count": 1, "servers": [{"name": "r1"}]},
+                      "individual_body": {"name": "radius", "servers": [{"name": "r1"}]}}
+        zero = {"collection_state": "present",
+                "collection_body": {"name": "radius", "servers-count": 0},
+                "individual_body": {"name": "radius"}}
+        assignment = {"module": "server-groups"}
+        recipient = {"status": "individual_evidence_conflict", "individual_conflict": projection}
+        before = json.dumps(recipient, sort_keys=True)
+        self.assertEqual(assignment_recipient_review(assignment, recipient)[0],
+                         "Consistent API count omission; raw conflict retained")
+        self.assertEqual(json.dumps(recipient, sort_keys=True), before)
+        self.assertEqual(assignment_recipient_review({**assignment, "library_individual_conflict": zero}, recipient)[0],
+                         "Count-only evidence; membership unverified")
+        conflict = {**projection, "individual_body": {"name": "radius", "servers": [{"name": "r2"}]}}
+        self.assertEqual(assignment_recipient_review({**assignment, "library_individual_conflict": conflict}, recipient)[0],
+                         "individual_evidence_conflict")
+        self.assertEqual(assignment_recipient_review({"module": "roles"}, recipient)[0],
+                         "individual_evidence_conflict")
+        self.assertEqual(assignment_recipient_review(assignment, {"status": "individual_evidence_conflict"})[0],
+                         "individual_evidence_conflict")
+
     def test_zero_count_without_list_is_evidence_only_not_confirmed_empty(self):
         from aruba_central.variant_review_evidence import variant_review_summary
         collection = {"name":"radius","servers-count":0}
