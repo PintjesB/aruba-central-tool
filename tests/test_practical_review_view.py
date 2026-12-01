@@ -79,3 +79,39 @@ class PracticalReviewTests(unittest.TestCase):
         self.assertIn(("Collection unqualified", "13"), result["rows"])
         self.assertFalse(result["binding_matches"])
         self.assertFalse(result["safe_to_apply"])
+
+    def test_device_context_options_update_locally(self):
+        import json
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served, sync_playwright
+        if not sync_playwright:
+            self.skipTest("Browser test dependency unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            capture = Path(directory)/name
+            capture.write_text(json.dumps(snapshot()))
+            original = capture.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"), args=["--no-sandbox"])
+                try:
+                    tab = browser.new_page(viewport={"width":1440,"height":900})
+                    self.assertEqual(tab.goto(address+"scopes?"+urlencode({"snapshot":name,"mode":"practical"})).status,200)
+                    form = tab.locator("form[data-scope-filters]")
+                    form.locator('[name="persona"]').select_option("ACCESS_SWITCH")
+                    form.locator('[name="scope"]').select_option("3")
+                    form.locator('[name="module"]').select_option("layer2-vlan")
+                    form.locator('[name="persona"]').select_option("")
+                    self.assertEqual(form.locator('[name="scope"]').input_value(),"")
+                    self.assertEqual(form.locator('[name="module"]').input_value(),"")
+                    form.locator('[name="persona"]').select_option("ACCESS_SWITCH")
+                    form.locator('[name="scope"]').select_option("3")
+                    form.locator('[name="module"]').select_option("layer2-vlan")
+                    form.get_by_role("button",name="Prepare command").click()
+                    self.assertIn("--scope '3' --module 'layer2-vlan'",tab.locator("main pre").inner_text())
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(),original)
