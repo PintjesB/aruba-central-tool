@@ -13,7 +13,7 @@ from .workspace_ui import e
 from .customer_assessment import REPORT_CSS, PRINT_CSS
 from .central_tool import field_differences, canonical, classify_vlan_difference
 from .private_xlsx import workbook
-from .dependency_evidence import reference_review
+from .dependency_evidence import reference_review, qualified_conditional_role_target
 from .variant_review_evidence import expanded_differences, variant_pairs, consistent_count_omission, zero_count_only_omission
 
 # Only explicitly reviewed scalar fields are eligible for literal value output.
@@ -419,6 +419,7 @@ def detailed_sections(workspace, bundle):
             states = visibility.get("device_states") or {}
             alternatives.append("Device target visibility: " + (", ".join(
                 f"{state}: {count}" for state, count in sorted(states.items())) if states else "No device observations"))
+            alternatives.append("Literal role target identity: " + ("Qualified" if qualified_conditional_role_target(r) else "Unqualified"))
             alternatives.append("Actual authorization: unverified")
         conflicts = []
         for key in ("source_conflict_kind", "target_conflict_kind", "source_collection_ambiguous",
