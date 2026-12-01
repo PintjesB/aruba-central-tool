@@ -37,8 +37,7 @@ def assignment_plan_view(workspace, query):
                 + select("module", [("", "Select Library collection")] + [(m, module_label(m)) for m in sorted(modules)], module, "Library collection")
                 + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
                 + '<datalist id="assignment-plan-identities">' + "".join(f'<option value="{e(i)}"></option>' for i in sorted(modules.get(module, {}))) + '</datalist>'
-                + '<button type="submit">Review selection</button></div>'
-                + '<p class="filter-hint">Apply a changed function or collection before selecting destinations.</p>'
+                + '</div>'
                 + f'<details class="context-help"><summary>Exact destination IDs</summary><label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label></details>')
     scope_groups = defaultdict(list)
     scope_name_counts = Counter((scopes[sid]["kind"], names[sid]) for sid in allowed)
@@ -62,6 +61,8 @@ const boxes=Array.from(document.querySelectorAll('[data-assignment-target]'));
 const form=field.form;
 const originalPersona=form.elements.namedItem('persona').value;
 const originalModule=form.elements.namedItem('module').value;
+const identities=document.getElementById('assignment-plan-identities');
+const originalIdentities=Array.from(identities.children);
 const valid=new Set(boxes.map(b=>b.dataset.assignmentTarget));
 function read(){const keys=field.value.split(',').map(x=>x.trim()).filter(Boolean),set=new Set(keys);
  return keys.length===set.size&&keys.length<=100&&keys.every(key=>valid.has(key))?set:null;}
@@ -69,9 +70,12 @@ function sync(){const ids=read(),stale=form.elements.namedItem('persona').value!
  boxes.forEach(b=>{b.checked=!!ids?.has(b.dataset.assignmentTarget);b.disabled=stale||(!!ids&&ids.size>=100&&!b.checked);});
  document.getElementById('single-placement-count').textContent=ids?ids.size+' selected':'Invalid selection';
  const review=document.getElementById('single-placement-review');
- review.disabled=stale||!ids||!ids.size||!form.elements.namedItem('module').value||!form.elements.namedItem('identity').value.trim()||form.elements.namedItem('module').value!==originalModule;
+ const module=form.elements.namedItem('module').value;
+ const changedModule=module!==originalModule;
+ review.textContent=stale?'Load destinations':changedModule?'Load profiles':'Preview selected scopes';
+ review.disabled=!ids||(!stale&&!changedModule&&(!ids.size||!module||!form.elements.namedItem('identity').value.trim()));
  const status=form.querySelector('[data-placement-feedback]');
- status.textContent=!ids?'Invalid destination identifiers. Correct the exact selection or clear it.':ids.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
+ status.textContent=!ids?'Invalid destination identifiers. Correct the exact selection or clear it.':stale?'Load destinations for the selected function.':changedModule?'Load profiles from the selected collection.':ids.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
  status.hidden=!status.textContent;
 }
 form.elements.namedItem('persona').addEventListener('change',()=>{
@@ -81,9 +85,7 @@ form.elements.namedItem('persona').addEventListener('change',()=>{
 });
 form.elements.namedItem('module').addEventListener('change',()=>{
  form.elements.namedItem('identity').value='';
- if(form.elements.namedItem('module').value!==originalModule){
-  document.getElementById('assignment-plan-identities').replaceChildren();
- }
+ identities.replaceChildren(...(form.elements.namedItem('module').value===originalModule?originalIdentities:[]));
  sync();
 });
 boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read()||new Set();if(b.checked){if(ids.size>=100){b.checked=false;return;}ids.add(b.dataset.assignmentTarget);}else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');sync();}));
