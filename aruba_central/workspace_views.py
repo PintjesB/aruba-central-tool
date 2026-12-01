@@ -361,7 +361,7 @@ def advisor_view(workspace, query):
         names = ", ".join(s["name"] for s in sources[:2])
         if len(sources) > 2:
             names += f" +{len(sources)-2}"
-        summary = f'<strong>{e(profile)}</strong><small>{e(module_label(f["module"]))} · {e(persona_label(f["persona"]))}</small>'
+        summary = f'<strong>{e(profile)}</strong><span class="row-context">{e(module_label(f["module"]))} / {e(persona_label(f["persona"]))}</span>'
         placement_labels = {"remove_override": "Check inherited source", "promote_local": "Review placement",
                             "reuse_library": "Reuse Library", "create_library": "Keep local",
                             "conflict": "Compare variants", "default_review": "Verify settings",
@@ -505,7 +505,7 @@ def advisor_view(workspace, query):
                               f'<noscript><a href="{href}">Review</a></noscript>')
         matching = len(observed.get("matching", []))
         unknown = len(observed.get("unknown", []))
-        device_summary = f'<strong>{matching} / {sum(len(v) for v in observed.values())}</strong>' + (f'<small>{unknown} not comparable</small>' if unknown else "") if observed else '<span class="muted">Not assessed</span>'
+        device_summary = f'<strong>{matching} / {sum(len(v) for v in observed.values())}</strong>' + (f' · {unknown} unknown' if unknown else "") if observed else '<span class="muted">Not assessed</span>'
         # Filter by row metadata; the inspector and plan payload are inert.
         selectable = action in OPPORTUNITIES and f["preview_selectable"]
         readiness = ("destination" if selectable and action == "promote_local" else
@@ -522,8 +522,8 @@ def advisor_view(workspace, query):
         rows.append(tr(
             f'<input type="checkbox" class="choose" aria-label="Select {e(profile)}" data-plan="{e(json.dumps(plan, ensure_ascii=False))}"{" disabled" if not selectable else ""}>',
             summary, f'<strong title="{e(SHORT_REASON[action])}">{e(short[action])}</strong>'
-            + '<small>' + badge(readiness_text, "warn" if readiness == "blocked" else "good" if readiness == "selectable" else "neutral") + '</small>',
-            f'<strong>{len(sources)}</strong><small>{e(names or "Library definition")}</small>', placement, device_summary,
+            + ('<span class="row-context">' + e(readiness_text) + '</span>' if readiness != "selectable" else ''),
+            f'<strong>{len(sources)}</strong> <span title="{e(names or "Library definition")}">{e("sources" if sources else "local sources")}</span>', placement, device_summary,
             review_control,
             attrs=f' data-readiness="{readiness}" data-source-count="{len(sources)}" data-action="{e(action)}" data-module="{e(f["module"])}" data-persona="{e(f["persona"])}" data-search="{e(profile+" "+str([s["name"] for s in sources]))}"'))
     # Shortcuts are views of the existing filter, not independent state.
