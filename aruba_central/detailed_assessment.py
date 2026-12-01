@@ -1,0 +1,284 @@
+"""Private detailed engineering annexes backed by the same cached assessment.
+
+No raw profile bodies or arbitrary configuration values are exported. Named
+identities and scopes remain private customer information. Literal comparisons
+are not intended configuration, behavioral equivalence or deployment approval.
+"""
+import json
+from pathlib import Path
+from .workspace_ui import e
+from .customer_assessment import REPORT_CSS, PRINT_CSS
+from .central_tool import field_differences, canonical
+from .private_xlsx import workbook
+
+# Only explicitly reviewed scalar fields are eligible for literal value output.
+# Everything else retains its path, type and comparison state.
+VALUE_FIELDS = {"name", "profile-name", "vlan", "vlan-id", "enable", "voice-enable",
+                "protocol", "type", "action", "src-role", "dst-role", "role",
+                "src-port", "dst-port", "port", "direction", "routing", "is-l3-vlan",
+                "access-vlan", "native-vlan", "allowed-vlans", "sequence", "priority",
+                "metric", "mode", "vrf", "vrf-forwarding", "ip-version", "family"}
+HTML_ROW_LIMIT = 150
+WORKBOOK_CELL_LIMIT = 200000
+
+
+def literal(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def cell(value):
+    """Bound oversized Excel strings explicitly, not silently."""
+    if value is None:
+        return ""
+    if type(value) is int:
+        return value
+    text = str(value)
+    return text if len(text.encode("utf-16-le")) <= 60000 else text[:12000] + " [value shortened; inspect saved capture]"
+
+
+def path_label(path):
+    return "/" + "/".join(str(p).replace("~", "~0").replace("/", "~1") for p in path)
+
+
+def display_value(diff, side):
+    if side + "_value" not in diff:
+        return "Not returned"
+    value = diff[side + "_value"]
+    if value is None:
+        return "Null"
+    path = diff["path"]
+    if path and path[-1] in VALUE_FIELDS and type(value) in (str, int, bool, float):
+        return literal(value)
+    if isinstance(value, (list, dict)):
+        return f"{type(value).__name__} ({len(value)} items; body omitted)"
+    return f"{type(value).__name__} (value omitted)"
+
+
+def expanded_differences(left, right, path=()):
+    """Expose literal positions in ordered arrays, never infer rule alignment."""
+    if isinstance(left, list) and isinstance(right, list):
+        for i in range(max(len(left), len(right))):
+            if i >= len(left):
+                yield {"path": [*path, i], "kind": "missing_local", "reference_value": right[i]}
+            elif i >= len(right):
+                yield {"path": [*path, i], "kind": "missing_reference", "local_value": left[i]}
+            else:
+                yield from expanded_differences(left[i], right[i], (*path, i))
+    elif isinstance(left, dict) and isinstance(right, dict):
+        for key in sorted(left.keys() | right.keys()):
+            if key not in left:
+                yield {"path": [*path, key], "kind": "missing_local", "reference_value": right[key]}
+            elif key not in right:
+                yield {"path": [*path, key], "kind": "missing_reference", "local_value": left[key]}
+            else:
+                yield from expanded_differences(left[key], right[key], (*path, key))
+    else:
+        yield from field_differences(left, right, path)
+
+
+def row_id(prefix, *parts):
+    import hashlib
+    return prefix + "-" + hashlib.sha256(canonical(parts).encode()).hexdigest()[:16]
+
+
+def detailed_sections(workspace, bundle):
+    engineering = workspace.advanced_snapshot(bundle)
+    findings = workspace.consolidation_snapshot(bundle)
+    variants = workspace.policy_snapshot(bundle, "variants")
+    rules = workspace.policy_snapshot(bundle, "rules")
+    assignments = workspace.assignment_snapshot(bundle)
+    collisions = workspace.identity_snapshot(bundle)
+    vg, vm, vd, cg, cs, ld, ports, refs, ag, nc, pr = ([] for _ in range(11))
+    for group in variants:
+        gid = row_id("PV", group["persona"], group["module"], group["identity"])
+        cross = group.get("comparison_kind") == "cross_function"
+        vg.append([gid, group["module"], group["identity"], group["persona"], group["status"],
+                   len(group["variants"]), group["present_count"], len(group["absent"]), len(group["unknown"]),
+                   len(group["individual_conflicts"]),
+                   "Review function-specific applicability; do not merge across functions." if cross else
+                   "Confirm intended exceptions and inheritance before standardizing."])
+        for n, variant in enumerate(group["variants"], 1):
+            for device in variant["devices"]:
+                vm.append([gid, n, device.get("persona", variant.get("persona", group["persona"])),
+                           "device", device["scope"], device["name"], "body observed"])
+        for key, state in (("absent", "count-confirmed absence"), ("unknown", "unknown"),
+                           ("individual_conflicts", "contradictory individual evidence")):
+            for device in group[key]:
+                vm.append([gid, "", device.get("persona", group["persona"]), "device", device["scope"],
+                           device["name"], state])
+        for kind, members in group.get("membership_distribution", {}).items():
+            for member in members:
+                for n in member["variant_numbers"]:
+                    vm.append([gid, n, group["persona"], kind, member["scope"], member["name"],
+                               "membership unknown" if member["scope"] is None else "observed member scope"])
+        pairs = ([(c["left_variant"], c["right_variant"]) for c in group["comparisons"]] if cross else
+                 [(1, n) for n in range(2, len(group["variants"]) + 1)])
+        for left, right in pairs:
+            for diff in expanded_differences(group["variants"][left-1]["body"], group["variants"][right-1]["body"]):
+                vd.append([gid, left, right, path_label(diff["path"]), diff["kind"],
+                           display_value(diff, "local"), display_value(diff, "reference")])
+    actions = {"remove_override": "Matching local overrides", "promote_local": "Repeated local profiles",
+               "reuse_library": "Matching Library profiles"}
+    for f in findings:
+        if f["action"] not in actions:
+            continue
+        gid = f["id"]
+        cg.append([gid, actions[f["action"]], f["persona"], f["module"], f["identity"], len(f["sources"]),
+                   "Preview eligible" if f.get("preview_selectable") else "Preview blocked",
+                   "; ".join(f.get("blockers", [])), "; ".join(f.get("steps", []))])
+        for source in f["sources"]:
+            cs.append([gid, f["persona"], source["kind"], source["scope"], source["name"], "local source", source["status"]])
+        for state, devices in f.get("observed_devices", {}).items():
+            for device in devices:
+                cs.append([gid, f["persona"], "device", device["scope"], device["name"], "effective observation", state])
+        for source in f.get("scope_references", []):
+            cs.append([gid, f["persona"], source["kind"], source["scope"], source["name"], "ancestor observation", source["effective"]])
+    for g in engineering["library_duplicates"]:
+        gid = row_id("LD", g["module"], *g["identities"])
+        for identity in g["identities"]:
+            u = g["usage"][identity]
+            ld.append([gid, g["module"], identity, "Suggested retained name" if identity == g["suggested_keep"] else "Review alternative",
+                       u["assignment_count"], u["reference_count"], len(u["shared_devices"]), len(u["unknown_devices"]),
+                       g["recommendation"]])
+    for g in engineering["port_groups"]:
+        gid = row_id("PG", g["persona"], *sorted((p["scope"],p["port"]) for p in g["ports"]))
+        for p in g["ports"]:
+            ports.append([gid, g["persona"], p["device"], p["scope"], p["port"],
+                          ", ".join(m["identity"] for m in g["matching_library_profiles"]),
+                          ", ".join(g["unsupported_fields"]), "Contradictory evidence" if p.get("individual_conflicts") else "Review",
+                          g["recommendation"], "; ".join(g["blockers"])])
+    for r in engineering["references"]:
+        conditional = r.get("source_evidence") == "nac_enforcement"
+        if not conditional and r["status"] in ("observed", "definition_observed"):
+            continue
+        target = r.get("target")
+        if target is None and r.get("target_member_ranges"):
+            target = literal(r["target_member_ranges"])
+        refs.append([r["persona"], r.get("device", ""), r["scope"], r.get("source_view", ""),
+                     r["source_module"], r["source"], path_label(r.get("path", [])), r["target_module"], target,
+                     r["status"], r.get("target_evidence", ""), "Conditional NAC" if conditional else "Configuration reference",
+                     "Resolve target evidence and applicability before modifying the source."])
+    for a in assignments["rows"]:
+        if not a["scope_resolved"]:
+            ag.append([a["persona"], a["module"], a["identity"], a["scope"], a["scope_name"], "", "",
+                       a["scope_resolution"], "Resolve exact scope and intended recipients."])
+        for d in a["recipients"]:
+            if d["status"] != "matching_shared":
+                ag.append([a["persona"], a["module"], a["identity"], a["scope"], a["scope_name"],
+                           d["scope"], d["device"], d["status"], "Verify the assigned and effective definitions."])
+    for g in collisions:
+        gid = row_id("NC", g["module"], *g["identities"])
+        for r in g["observations"]:
+            nc.append([gid, g["module"], r["identity"], r["persona"], r["scope"], r["scope_name"], r["view"],
+                       g["relationship"], "", "Preserve exact identities; investigate similar names."])
+        for r in g["unresolved_individual_responses"]:
+            nc.append([gid, g["module"], r["requested_identity"], r["persona"], r["scope"], r["scope_name"], r["view"],
+                       r["relationship"], r["returned_identity"], "Resolve requested and returned identity mismatch."])
+    for r in rules:
+        if not r["findings"] and not r["unsupported_rules"] and r["status"] not in ("rule_schema_unqualified","individual_evidence_conflict","ambiguous_collection"):
+            continue
+        locations = r.get("locations", [])
+        for location in locations or [{}]:
+            pr.append([r["persona"], r["module"], r["identity"], location.get("scope"), location.get("name"),
+                       r["status"], r["rules"], r["unsupported_rules"], len(r["findings"]),
+                       "Resolve unsupported predicates or contradictory observations; no enforcement verdict."])
+    sections = [
+        ("Policy variants", "Divergent policy variants", "One row per observed same-name variant group, including cross-function comparisons. Variant 1 is only the largest observed within-function body, not the desired configuration.",
+         ["Group ID","Module","Profile","Function","Evidence","Variants","Observed device pairs","Count-confirmed absent","Unknown","Conflicts","Recommended review"], vg),
+        ("Variant members", "Variant membership", "Join by group ID and variant number. Absence, unknown and conflicting observations are separate; ancestor rows show membership distribution, not deployment.",
+         ["Group ID","Variant","Function","Scope kind","Scope ID","Scope or device","Evidence"], vm),
+        ("Variant differences", "Exact variant field differences", "Compared variants are identified by number. Arrays compare literal positions, not semantic rule matching. Values outside the reviewed scalar fields are omitted, not assumed equal.",
+         ["Group ID","Left variant","Right variant","Field path (JSON pointer)","Difference","Left observation","Right observation"], vd),
+        ("Consolidation", "Local profile consolidation", "Three existing optimization categories, one row per review proposal. Preview eligibility is not change approval.",
+         ["Proposal ID","Opportunity","Function","Module","Profile","Local copies","Preview evidence","Blockers","Next steps"], cg),
+        ("Source context", "Consolidation sources and visibility", "Join by proposal ID. Effective visibility is not proof of actual usage.",
+         ["Proposal ID","Function","Scope kind","Scope ID","Scope or device","Context","Evidence"], cs),
+        ("Library duplicates", "Duplicate Library definitions", "One row per exact name in a duplicate group. Usage counts are captured lower bounds; a suggested name is not authorized retention or deletion.",
+         ["Group ID","Module","Profile","Candidate","Assignment count","Reference count","Shared device observations","Unknown devices","Recommended review"], ld),
+        ("Repeated ports", "Repeated port settings", "One row per port in an existing group. Preserve port identities and review hardware, dependencies and lab evidence.",
+         ["Group ID","Function","Device","Scope ID","Port","Matching Library profiles","Unsupported fields","Evidence","Recommended review","Blockers"], ports),
+        ("Reference gaps", "Unresolved references and conditional NAC", "One row per graph observation; compact member sets remain compact. Conditional NAC is not an actual authorization outcome.",
+         ["Function","Device","Scope ID","View","Source module","Source profile","Field path","Target module","Target identity or range","Evidence","Target evidence","Context","Recommended review"], refs),
+        ("Assignment gaps", "Assignments requiring review", "Unresolved scope and non-matching recipient observations are distinct rows, not unique assignment counts.",
+         ["Function","Module","Profile","Assignment scope ID","Assignment scope","Recipient scope ID","Recipient","Evidence","Recommended review"], ag),
+        ("Name collisions", "Similar profile identities", "Exact strings are retained. Similar spelling is not alias equivalence.",
+         ["Group ID","Module","Profile","Function","Scope ID","Scope","View","Evidence","Returned identity","Recommended review"], nc),
+        ("Policy rules", "Policy rule evidence requiring review", "One row per captured location of a policy group with findings, unsupported rules or contradictory evidence. Counts can repeat across locations.",
+         ["Function","Module","Profile","Scope ID","Scope","Evidence","Rules","Unsupported rules","Review candidates","Recommended review"], pr),
+    ]
+    return [(name,title,note,headers,[[cell(v) for v in row] for row in rows]) for name,title,note,headers,rows in sections]
+
+
+def workbook_parts(sections, captured_at):
+    """Keep all rows in bounded workbooks; repeat headers when a table is split."""
+    overview = [["Capture", captured_at or "Unknown", "Private saved configuration evidence"],
+                ["Use", "Engineering review only", "No deployment approval; counts overlap"]]
+    overview.extend([name, len(rows), note] for name,_,note,_,rows in sections)
+    sheets = [("Overview", ["Section","Rows or value","Interpretation"], overview)]
+    parts = []
+    used = sum(len(h)*(len(r)+1) for _,h,r in sheets)
+    for name,_,_,headers,rows in sections:
+        capacity = max(1, WORKBOOK_CELL_LIMIT//len(headers)-1)
+        for offset in range(0, max(1,len(rows)), capacity):
+            chunk = rows[offset:offset+capacity]
+            needed = len(headers)*(len(chunk)+1)
+            if sheets and (len(sheets)>=12 or used+needed>WORKBOOK_CELL_LIMIT):
+                parts.append(sheets)
+                sheets, used = [], 0
+            sheets.append((name, headers, chunk))
+            used += needed
+    if sheets:
+        parts.append(sheets)
+    return parts
+
+
+def detailed_html(sections, captured_at, filenames):
+    body = '<article class="customer-report"><div class="report-actions"><button type="button" onclick="window.print()">Print / save PDF</button></div>'
+    body += '<header class="customer-masthead"><span class="report-kicker">PRIVATE CUSTOMER DATA / ENGINEERING ANNEX</span><h1>Detailed configuration assessment</h1><p>Actual review findings, affected scopes and configuration differences</p><small>Capture: '+e(captured_at or "Unknown")+'</small></header>'
+    body += '<section class="customer-section"><h2>Review index</h2><p>This private annex includes real profile and device names. Share only with authorized recipients. No raw profile bodies or arbitrary field values are exported. Findings are evidence, not deployment approval.</p><p>HTML displays the first '+str(HTML_ROW_LIMIT)+' rows per table. All rows are in the Excel annex'+('es' if len(filenames)>1 else '')+'. Oversized text cells are marked if shortened.</p>'
+    body += '<p>Excel: '+', '.join('<a href="'+e(name)+'">'+e(name)+'</a>' for name in filenames)+'</p><div class="detail-index">'
+    for i,(_,title,_,_,rows) in enumerate(sections):
+        body += f'<a href="#detail-{i}"><strong>{len(rows):,}</strong><span>{e(title)}</span></a>'
+    body += '</div></section>'
+    for i,(_,title,note,headers,rows) in enumerate(sections):
+        body += f'<section class="customer-section" id="detail-{i}"><h2>{e(title)} <small>({len(rows):,} rows)</small></h2><p class="report-muted">{e(note)}</p>'
+        if not rows:
+            body += '<p>No observations in this category in the saved capture. Not proof of absence.</p></section>'
+            continue
+        if len(rows)>HTML_ROW_LIMIT:
+            body += f'<p class="report-notice">Showing {HTML_ROW_LIMIT:,} of {len(rows):,} rows. See Excel for the complete table.</p>'
+        body += '<div class="detail-table-scroll"><table class="detail-table"><thead><tr>'+''.join('<th scope="col">'+e(h)+'</th>' for h in headers)+'</tr></thead><tbody>'
+        for row in rows[:HTML_ROW_LIMIT]:
+            body += '<tr>'+''.join('<td>'+e(v)+'</td>' for v in row)+'</tr>'
+        body += '</tbody></table></div></section>'
+    body += '</article>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detailed configuration assessment</title><style>'+REPORT_CSS+PRINT_CSS+DETAIL_CSS+'</style></head><body class="standalone-report"><main>'+body+'</main></body></html>'
+
+
+DETAIL_CSS = """
+.standalone-report main { max-width:1440px; }
+.detail-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
+.detail-index a { display:flex; align-items:center; gap:12px; text-decoration:none; color:#164e63; background:#edf5f9; padding:12px; border-radius:6px; border:1px solid #dce4ec; }
+.detail-index strong { font-size:22px; font-variant-numeric:tabular-nums; }
+.customer-report h2 small { font-size:13px; font-weight:normal; color:#475569; }
+.detail-table-scroll { overflow-x:auto; }
+.detail-table { border-collapse:collapse; width:100%; font-size:12px; table-layout:auto; }
+.detail-table th { background:#284b63; color:white; text-align:left; font-weight:600; }
+.detail-table td,.detail-table th { padding:9px; vertical-align:top; border-bottom:1px solid #dce4ec; overflow-wrap:anywhere; min-width:80px; }
+.detail-table td:first-child { font-weight:600; color:#164e63; }
+.detail-table tr:nth-child(even) td { background:#f1f5f9; }
+@media print { .detail-table-scroll { overflow:visible; } .detail-table { table-layout:fixed; font-size:7pt; } .detail-table td,.detail-table th { padding:3px; min-width:0; } .detail-table thead { display:table-header-group; } @page { size:A4 landscape; } }
+"""
+
+
+def write_detailed_exports(workspace, bundle, directory):
+    sections = detailed_sections(workspace, bundle)
+    parts = workbook_parts(sections, bundle.get("captured_at"))
+    filenames = ["engineering-assessment.xlsx"] if len(parts)==1 else [f"engineering-assessment-{i:02}.xlsx" for i in range(1,len(parts)+1)]
+    for filename,sheets in zip(filenames,parts):
+        with (Path(directory)/filename).open("xb") as file:
+            file.write(workbook(sheets, customer=True))
+    with (Path(directory)/"engineering-assessment.html").open("x", encoding="utf-8") as file:
+        file.write(detailed_html(sections, bundle.get("captured_at"), filenames))
+    return {"detailed_html_written": True, "detailed_workbooks_written": len(parts),
+            "detailed_tables": len(sections), "detailed_rows": sum(len(r) for _,_,_,_,r in sections)}
