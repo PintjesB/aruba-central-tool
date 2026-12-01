@@ -109,3 +109,42 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     self.assertTrue(evidence.locator("table").is_visible())
                 finally:
                     browser.close()
+
+    def test_nac_prioritization_preserves_exact_registration_and_policy_navigation(self):
+        from test_nac_policy_review import policy_fixture
+        bundle=policy_fixture()
+        bundle["nac_registrations"]={"status":"count_confirmed","count_confirmed":True,"rows":[
+            {"id":"clean","displayName":"A clean","macAddress":"00:11:22:33:44:55","enable":True,"staticTags":["t1"]},
+            {"id":"dup1","displayName":"B duplicate","macAddress":"00:11:22:33:44:66","enable":True,"staticTags":[]},
+            {"id":"dup2","displayName":"C duplicate","macAddress":"0011.2233.4466","enable":False,"staticTags":["missing-tag"]},
+            {"id":"bad","displayName":"D invalid","macAddress":"invalid","enable":True,"staticTags":[]}]}
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            snapshot=Path(directory)/name
+            snapshot.write_text(json.dumps(bundle))
+            original=snapshot.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    tab.set_default_timeout(5000)
+                    self.assertEqual(tab.goto(address+"nac?"+urlencode({"snapshot":name})).status,200)
+                    registrations=tab.locator("#nac-registrations tbody tr")
+                    self.assertIn("C duplicate",registrations.first.inner_text())
+                    self.assertIn("A clean",registrations.last.inner_text())
+                    first=registrations.first.get_by_role("link",name="Review registration")
+                    self.assertEqual(parse_qs(urlsplit(first.get_attribute("href")).query)["registration"],["2"])
+                    first.click()
+                    self.assertIn("C duplicate",tab.locator("main").inner_text())
+                    self.assertIn("missing-tag",tab.locator("main").inner_text())
+                    tab.get_by_role("link",name="Back to MAC registration worklist").click()
+                    tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
+                    tab.locator("#nac-policies").get_by_role("link",name="Devices",exact=True).click()
+                    self.assertIn("Policy default",tab.locator("main").inner_text())
+                    for width in (390,1440):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                finally:
+                    browser.close()
+            self.assertEqual(snapshot.read_bytes(),original)
+

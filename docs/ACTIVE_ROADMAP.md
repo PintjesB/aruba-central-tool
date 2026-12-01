@@ -27,9 +27,11 @@ Track actual completed deliverables against this queue, not historical external 
 
 Report completed and remaining actionable product work only. Keep the original 162-item acceptance baseline as historical evidence, without inflating its accepted count or using it as the active progress denominator. Establish a fresh active baseline from the supported-workflow review. No routine reporting of archived items.
 
-## Current implementation sprint
+## Completed presentation rollout and final qualification
 
-Task-first navigation: replace the overlapping dashboard launcher paths and ungrouped workbench cards with six expandable task categories. Every focused tool remains accessible by browsing or search, including formerly search-only workbenches. Search opens matching categories, and clearing restores the prior expansion state. Inventory shows only scope workbenches. Move Library-only policy candidates to their actual policy-rule workflow and repair the precedence conflict view. Acceptance requires catalog coverage, browser interaction and regression CI; this does not complete the cross-workflow presentation cleanup.
+The task-first navigation change (#939) and supported offline workflow acceptance (#943) are merged. The presentation rollout includes action-first assessments (#940), grouped wireless/routing variants and focused security findings (#941), actionable policy variants (#942), reference/VLAN reviews (#944), and NAC/port planning (#945). Interactive browser acceptance (#946) verifies actual disclosure, policy inspectors, wireless drill-down, and security filters.
+
+Final qualification runs the complete regression and browser suite against the combined changes. Include the browser-side planning collision check using the same installed Chromium executable as the other browser tests, and exercise sorted NAC registrations through exact snapshot-bound registration and policy links. Completion covers the agreed supported software scope, not every possible production tenant or a subjective operator sign-off. Further interface refinements can be handled as ordinary improvements.
 
 ## Supported-workflow acceptance
 

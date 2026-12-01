@@ -1,4 +1,5 @@
 import unittest
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,14 +17,12 @@ class BrowserUncertainPlanOverlapTests(unittest.TestCase):
         end=source.index("function selection(){",start)
         script=source[start:end].replace("__ATOMIC_MODULES__",'["dns"]')
         with sync_playwright() as p:
-            try:
-                browser=p.chromium.launch()
-            except Exception:
-                self.skipTest("Chromium unavailable")
+            browser=p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                                      args=["--no-sandbox"])
             try:
                 page=browser.new_page()
-                page.evaluate("window.dependencyOrder=chosen=>({order:chosen.map(f=>f.id),blocked:[],relationships:[]})")
-                page.evaluate(script+";window.bulkReview=bulkReview;")
+                page.evaluate("() => { window.dependencyOrder=chosen=>({order:chosen.map(f=>f.id),blocked:[],relationships:[]}); }")
+                page.evaluate("() => {" + script + ";window.bulkReview=bulkReview;}")
                 common={"module":"roles","identity":"r","persona":"ACCESS_SWITCH","action":"reuse_library","sources":[]}
                 first={**common,"id":"a","recipient_evidence":{"known":[],"unknown":[{"scope":"1"}]}}
                 second={**common,"id":"b","recipient_evidence":{"known":[{"scope":"1"}],"unknown":[]}}
