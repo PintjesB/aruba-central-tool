@@ -190,3 +190,37 @@ class MembershipReviewTests(unittest.TestCase):
         scopes[0]["metadata"]["serialNumber"]="OTHER"
         report = inventory_input_qualification(bundle)
         self.assertNotIn("new_central_provisioned_observed",report["exact_identity_provisioning_observations"])
+
+
+    def test_exact_device_persona_mapping_observations_preserve_body_conflicts(self):
+        from aruba_central.membership_review import inventory_input_qualification
+        from copy import deepcopy
+        raw={"scopeId":"3","serialNumber":"PRIVATE-DEVICE","deviceType":"SWITCH",
+             "deviceFunction":"ACCESS_SWITCH","model":"PRIVATE-MODEL","firmwareVersion":"10.16.1000"}
+        body={"device-type":"SWITCH","supported-persona":[
+            {"value":"ACCESS_SWITCH","name":"example","label":"PRIVATE-LABEL","sub-type":[]}]}
+        bundle={"inventory":[{"inventory":raw}],
+                "results":{"ACCESS_SWITCH":{"scopes":[{"id":"3","kind":"device","metadata":dict(raw)}],
+                 "modules":{"device-persona-mapping":{"scope_results":[{"scope":"3","effective_view":{
+                     "status":"list_parsed","profiles":{"SWITCH":body}}}]}}}},
+                "keyed_profile_details":{"profiles":{"ACCESS_SWITCH":{"3":{"device-persona-mapping":{
+                    "SWITCH":{"effective":{"status":"identity_observed","profile":deepcopy(body)}}}}}}}}
+        def counts():
+            result=inventory_input_qualification(bundle)
+            self.assertFalse(result["configuration_authority_verified"])
+            self.assertNotIn("PRIVATE",json.dumps(result))
+            return result["exact_identity_persona_mapping_observations"]
+        self.assertEqual(counts(),{"exact_function_keyed_body_agrees":1})
+        keyed=bundle["keyed_profile_details"]["profiles"]["ACCESS_SWITCH"]["3"]["device-persona-mapping"]["SWITCH"]["effective"]
+        keyed["profile"]["supported-persona"][0]["value"]="OTHER"
+        self.assertEqual(counts(),{"collection_individual_conflict":1})
+        keyed["status"]="not_collected"
+        self.assertEqual(counts(),{"exact_function_collection_observed":1})
+        body["supported-persona"][0]["value"]="OTHER"
+        self.assertEqual(counts(),{"function_not_listed_in_observed_body":1})
+        body["supported-persona"].append(dict(body["supported-persona"][0]))
+        self.assertEqual(counts(),{"ambiguous_supported_persona_values":1})
+        body["supported-persona"]=[{"name":"ACCESS_SWITCH"}]
+        self.assertEqual(counts(),{"supported_persona_shape_unqualified":1})
+        raw["deviceType"]="unknown"
+        self.assertEqual(counts(),{"exact_device_type_not_observed":1})
