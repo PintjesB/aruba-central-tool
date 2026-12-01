@@ -29,6 +29,8 @@ class DeployedRoleTests(unittest.TestCase):
         report=probe(client,bundle,[row],discover=lambda *_:bundle["results"])
         self.assertEqual(report["outcomes"]["numeric_id_matches_wired_field"],1)
         self.assertEqual(report["outcomes"]["numeric_id_without_name_or_group"],1)
+        self.assertEqual(report["outcomes"]["matching_wired_id_without_name_or_group"],1)
+        self.assertEqual(report["outcomes"]["name_matches_generic_field"],0)
         self.assertEqual(report["read_only_troubleshooting_submissions"],1)
         self.assertFalse(report["safe_to_apply"])
         self.assertNotIn("Private",json.dumps(report))
