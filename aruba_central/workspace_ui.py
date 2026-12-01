@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -99,8 +99,8 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
                       and name in default_hidden]
     no_records = not rows and not style
     # Short lists need no local search unless hidden metadata is searchable.
-    show_search = local_search and (len(rows) > 8 or bool(hidden_columns))
-    view_options = view_options and (len(headers) >= 4 or len(rows) > 15 or bool(hidden_columns))
+    show_search = local_search and (force_search or len(rows) > 8 or bool(hidden_columns))
+    view_options = view_options and (bool(hidden_columns) or len(rows) > 15)
     header = "".join(
         f'<th scope="col"><button type="button" class="table-sort" data-sort-column="{index}">{e(h)}<span aria-hidden="true" class="sort-indicator"></span></button></th>'
         if search and h else f'<th scope="col">{e(h)}</th>'
@@ -1302,7 +1302,7 @@ function initGrid(grid){
   for(const row of lastVisible)if(!visible.has(row))row.hidden=true;
   for(const row of visible)if(!lastVisible.has(row))row.hidden=false;
   lastVisible=visible;
-  count.textContent=search&&terms.length?filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records':rows.length.toLocaleString()+(grid.hasAttribute('data-batch-grid')?' loaded records':' records');pageLabel.textContent='Page '+(page+1)+' / '+pages;
+  count.textContent=search&&terms.length?filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records':rows.length.toLocaleString()+(grid.hasAttribute('data-batch-grid')?(rows.length===1?' loaded record':' loaded records'):(rows.length===1?' record':' records'));pageLabel.textContent='Page '+(page+1)+' / '+pages;
   sizeControl.closest('label').hidden=filtered.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
