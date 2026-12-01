@@ -3,14 +3,14 @@ import json
 from .port_profile_designer import design_port_profile,port_choices,review_port_template
 from .advanced_review import PORT_FIELDS
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,persona_label
 from .history_view import private_export
 
 def port_designer_view(workspace,query):
     loaded,empty=load(workspace,query,"Engineering review","advanced")
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Port profile designer","Select exact captured ports and shared fields. Preserve topology-specific settings and differing or unavailable values.",picker)
+    body=intro("Port profile designer","Compare selected ports and prepare reusable settings.",picker)
     functions=sorted(p for p,entry in bundle["results"].items() if "ethernet-interfaces" in entry["modules"])
     if not functions:return page("Engineering review",body+"<section>No captured Ethernet port families.</section>",workspace.nav(name))
     persona=query.get("persona") or functions[0]
@@ -23,15 +23,15 @@ def port_designer_view(workspace,query):
     if saved_document:template=json.dumps(saved_document["fields"],ensure_ascii=False)
     records=list_templates(workspace.directory)
     if records:
-        body+='<section><h2>Saved port templates</h2>'+table(("Template","Fields","Review"),[tr(e(row["name"]),str(row["fields"]),f'<a href="{url(root,"advanced",snapshot=name,workflow="port-designer",persona=persona,template_id=row["id"])}">Load template</a>') for row in records])+'</section>'
+        body+='<details><summary>Saved port templates ('+str(len(records))+')</summary>'+table(("Template","Fields","Review"),[tr(e(row["name"]),str(row["fields"]),f'<a href="{url(root,"advanced",snapshot=name,workflow="port-designer",persona=persona,template_id=row["id"])}">Load template</a>') for row in records])+'</details>'
     if saved:
         body+=private_export("private-literal-port-template",{"template":saved_document})
         body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template_id" value="{e(saved)}"><input type="hidden" name="operation" value="delete"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved template</span></label><button>Delete template</button></form>'
     if len(template.encode("utf-8"))>4096:raise ValueError("Template too large")
     body+=f'<section><form method="get" id="port-design-form" class="filter-bar" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer">'
-    body+=select("persona",[(p,p) for p in functions],persona,"Function")
-    body+=f'<label>Scope ID:port, one per line<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><label>Optional target template (literal JSON)<textarea name="template" rows="3" maxlength="4096" placeholder="{{&quot;mtu&quot;:1500}}">{e(template)}</textarea></label><button>Design candidate</button></form>'
-    body+='<p><small>Available field candidates: '+e(", ".join(sorted(PORT_FIELDS-{"routing"})))+'. This is an exact captured field comparison, not a validated API payload.</small></p></section>'
+    body+=select("persona",[(p,persona_label(p)) for p in functions],persona,"Device function")
+    body+=f'<label>Selected ports (scope ID:port per line)<textarea name="ports" rows="4" maxlength="4096" required>{e(ports)}</textarea></label><label>Shared fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512" required></label><details{" open" if template else ""}><summary>Optional target template</summary><label>Literal JSON<textarea name="template" rows="3" maxlength="4096" placeholder="{{&quot;mtu&quot;:1500}}">{e(template)}</textarea></label></details><button>Design candidate</button></form>'
+    body+='<details><summary>Available shared fields and validation limits</summary><p>'+e(", ".join(sorted(PORT_FIELDS-{"routing"})))+'. This is an exact captured field comparison, not a validated API payload.</p><p>Preserve topology-specific settings and differing or unavailable values.</p></details></section>'
     device=query.get("device","")
     keyword=query.get("port_q","")
     names = {s["id"]: s.get("name") or s["id"] for s in bundle["results"][persona]["scopes"] if s["kind"]=="device"}
@@ -72,8 +72,8 @@ def port_designer_view(workspace,query):
         if any(len(pair)!=2 or not all(pair) for pair in pairs):raise ValueError("Use scope ID:port per line")
         result=design_port_profile(bundle,persona,pairs,[v.strip() for v in fields.split(",") if v.strip()])
         body+=metrics([("Selected ports",len(result["ports"]),"Exact contexts"),("Common candidate fields",len(result["candidate_fields"]),"Literal equality only")])
-        body+='<section><h2>Proposed shared field candidates</h2>'+property_table(result["candidate_fields"])
-        body+=table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])
+        body+='<section><h2>Proposed shared field candidates</h2>'+table(("Field","State","Qualified observations"),[tr(e(r["field"]),e(pretty(r["state"])),str(r["observations"])) for r in result["fields"]])
+        body+='<details><summary>Exact candidate values</summary>'+property_table(result["candidate_fields"])+'</details>'
         if result["candidate_fields"]:
             from .local_port_templates import validate_template
             try:validate_template({"schema":1,"kind":"literal_port_template","name":"Candidate","fields":result["candidate_fields"]})
@@ -82,7 +82,7 @@ def port_designer_view(workspace,query):
                 body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template" value="{e(json.dumps(result["candidate_fields"],ensure_ascii=False))}"><input type="hidden" name="operation" value="save"><label>Template name<input name="name" maxlength="100" required></label><button>Save common fields as template</button></form>'
         body+='</section>'
         body+='<section><h2>Selected ports and retained fields</h2>'+table(("Device / port","Evidence","Retain locally"),[
-            tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(port_label(r))}</a><small>Scope {e(r["scope"])}</small>',e(pretty(r["state"])),property_table(r["retained_fields"])) for r in result["ports"]],search=True)+'</section>'
+            tr(f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module="ethernet-interfaces",identity=r["port"],view="all")}">{e(port_label(r))}</a><small>Scope {e(r["scope"])}</small>',e(pretty(r["state"])),'<details><summary>'+str(len(r["retained_fields"]))+' retained fields</summary>'+property_table(r["retained_fields"])+'</details>') for r in result["ports"]],search=True)+'</section>'
         body+='<section><h2>Candidate dependency review</h2>'+table(("State","Observations"),[tr(e(pretty(k)),str(v)) for k,v in result["dependencies"]["counts"].items()])
         deps=result["dependencies"]
         body+='<details><summary>Exact prerequisite observations</summary>'+table(("Context","Target","Field path","Evidence"),[
