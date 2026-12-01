@@ -401,6 +401,8 @@ def detailed_sections(workspace, bundle):
             alternatives.append("Explicit gateway access VLAN ID / " + name_review["gateway_access_vlan_id"])
         if name_review.get("numeric_access_vlan") is not None:
             alternatives.append("Explicit sibling access VLAN ID / " + name_review["numeric_access_vlan"])
+        if name_review.get("numeric_wired_access_vlan") is not None:
+            alternatives.append("Explicit wired access VLAN ID / " + name_review["numeric_wired_access_vlan"])
         for o in r.get("default_gateway_role_context", []):
             alternatives.append("WLAN role reference / " + " / ".join(str(o.get(k, "")) for k in ("persona", "scope", "profile", "view", "field")))
         if conditional:
