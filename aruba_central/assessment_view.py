@@ -154,7 +154,6 @@ def assessment_view(workspace, query):
     body += metrics([("Open findings", overview["states"].get("open", 0), "Review groups"),
                      ("Investigate", overview["states"].get("investigate", 0), "Marked for investigation"),
                      ("Observed devices", report["device_function_pairs"], "Device/function pairs")])
-    body += overview_panel(root, name, overview, categories, STATES, category, state_filter)
     def review_row(row, key, disposition):
         reduction = reduction_scenario(row)
         reduction_label = (str(reduction["count"]) + " " + reduction["unit"] if reduction["count"] is not None else "Not estimated")
@@ -205,8 +204,8 @@ def assessment_view(workspace, query):
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, workload, impact, next_step, review, actions)
     body += '<section id="optimization-worklist"><h2>Prioritized optimization worklist</h2>'
-    body += '<p>Open and investigation findings come first, with reviewable proposals ahead of blocked previews within each status. Larger observed device impact comes first. Unknown impact is not zero.</p>'
-    body += '<details><summary>How to interpret the counts</summary><p>Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
+    body += '<p class="muted">Open and investigation findings first, then larger observed impact.</p>'
+    body += '<details><summary>How findings are prioritized and counted</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
     body += (f'<form class="filter-bar" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", "All categories")] + list(categories.items()), category, "Category")
              + select("state", [("", "All review statuses")] + list(STATES.items()), state_filter, "Review status")
@@ -229,6 +228,7 @@ def assessment_view(workspace, query):
              '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
              '<p class="note">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p>')
     body += '</section><script>' + BULK_REVIEW_JS + '</script>'
+    body += overview_panel(root, name, overview, categories, STATES, category, state_filter)
     body += '<section><h2>Optimization opportunities</h2>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</section>'
     body += '<details class="assessment-diagnostics" id="assessment-evidence"><summary>Technical evidence and collection limitations</summary><p class="note">These observations support engineering review. Counts may overlap; incomplete data is not a defect.</p>'
     body += metrics([("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
