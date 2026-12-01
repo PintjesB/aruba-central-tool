@@ -51,7 +51,8 @@ class VLANLifecycleTests(unittest.TestCase):
             name="config-audit-example.json"
             (Path(directory)/name).write_text(json.dumps(data))
             html=Workspace(directory).scopes({"snapshot":name,"mode":"vlan-lifecycle","persona":"ACCESS_SWITCH","identity":"20"})
-            self.assertIn("Protected VLAN contexts",html)
+            self.assertIn("Protected SVI",html)
+            self.assertIn("Default VLAN or SVI",html)
             self.assertIn("<strong>Switch B</strong>",html)
             self.assertIn("<strong>Switch A</strong>",html)
             self.assertLess(html.index("<strong>Switch B</strong>"),html.index("<strong>Switch A</strong>"))

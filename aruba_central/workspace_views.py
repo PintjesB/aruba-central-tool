@@ -2188,7 +2188,7 @@ def comparison_view(workspace, query):
         ("module", "Module", module, lambda entry: module_options(entry, "Reusable modules"))),
         submit="Compare")
     body = intro("Compare devices", "Compare two devices using captured configuration.", picker) + '<section class="filter-section">' + controls + '<p class="filter-hint">Infrastructure modules are excluded unless selected explicitly.</p></section>'
-    body += f'<p><a class="button" href="{url(root, "compare", snapshot=name, persona=persona, mode="matrix")}">Compare multiple scopes</a></p>'
+    body += f'<div class="workspace-actions"><a class="button" href="{url(root, "compare", snapshot=name, persona=persona, mode="matrix")}">Compare multiple scopes</a></div>'
     if left and right:
         if left == right:
             body += '<section class="empty">Select two different devices.</section>'
@@ -2196,10 +2196,12 @@ def comparison_view(workspace, query):
             result = compare_devices(bundle, persona, left, right, module or None)
             counts = Counter(r["status"] for r in result)
             labels = dict(devices)
-            body += metrics([("Different modules", counts["different"], "Exact captured differences"),
-                             ("Matching counted modules", counts["exact_match"], "Count-confirmed collections without contradictions"),
-                             ("Not comparable", counts["unqualified"], "Incomplete evidence"),
-                             ("Modules with evidence gaps", sum(r["unqualified_evidence"] for r in result), "Includes modules with observed differences")])
+            gaps = sum(r["unqualified_evidence"] for r in result)
+            body += metrics([("Different modules", counts["different"], "Observed differences"),
+                             ("Matching modules", counts["exact_match"], "Count-confirmed"),
+                             ("Not comparable", counts["unqualified"], "Incomplete evidence")])
+            if gaps:
+                body += f'<p class="note">{gaps} modules have incomplete or conflicting evidence, including modules with observed differences.</p>'
             rows = []
             for r in result:
                 for d in r["differences"]:
@@ -2222,12 +2224,20 @@ def comparison_view(workspace, query):
                             detail += '<h4>' + e(labels[device]) + '</h4>' + status(evidence[side + "_status"])
                             if evidence[side] is not None:
                                 detail += property_table(evidence[side])
-                    rows.append(tr(e(module_label(r["module"])), e(d["identity"]), status(d["status"]), inspect(d["identity"], detail + raw(d))))
-            body += '<section><h2>Module evidence</h2>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
+                    fields = d.get("fields") or []
+                    field_names = [".".join(map(str, field["path"])) or "(root)" for field in fields[:3]]
+                    field_summary = ", ".join(field_names)
+                    if len(fields) > 3:
+                        field_summary += f" +{len(fields)-3} more"
+                    profile = '<strong>' + e(d["identity"]) + '</strong>'
+                    if field_summary:
+                        profile += '<small>' + e(field_summary) + '</small>'
+                    rows.append(tr(e(module_label(r["module"])), profile, status(d["status"]), inspect(d["identity"], detail + raw(d), "Review")))
+            body += '<section id="comparison-findings"><h2>Differences and evidence gaps</h2>' + table(("Module", "Profile / changed settings", "Result", ""), rows, search=True) + '</section>'
+            body += f'<details id="comparison-module-evidence"><summary>Module evidence ({len(result)} modules)</summary>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
                 tr(e(module_label(r["module"])), status(r["status"]), e(pretty(r["left_collection_status"])), e(pretty(r["right_collection_status"])),
                    e(("Confirmed" if r["left_count_confirmed"] else "Unverified") + " / " + ("Confirmed" if r["right_count_confirmed"] else "Unverified")))
-                for r in result], search=True) + '</section>'
-            body += '<section><h2>Differences and evidence gaps</h2>' + table(("Module", "Profile", "Result", ""), rows, search=True) + '</section>'
+                for r in result], search=True) + '</details>'
             body += raw([{k: v for k, v in r.items() if k != "differences"} for r in result], "All module comparison states")
     return page("Compare devices", body, workspace.nav(name))
 

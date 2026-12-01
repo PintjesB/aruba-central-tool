@@ -184,3 +184,44 @@ class ActionFirstBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)
+
+    def test_device_comparison_puts_changed_settings_before_collection_evidence(self):
+        bundle=synthetic_bundle()
+        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for sid, vlan_name in (("3","Reference test"),("4","Comparison test")):
+            record=next(row for row in records if row["scope"]==sid)
+            record["effective_view"]["profiles"]["777"]={"vlan":777,"name":vlan_name}
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            snapshot=Path(directory)/name
+            snapshot.write_text(json.dumps(bundle))
+            original=snapshot.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    self.assertEqual(tab.goto(address+"compare?"+urlencode({"snapshot":name,"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"})).status,200)
+                    evidence=tab.locator("#comparison-module-evidence")
+                    self.assertFalse(evidence.evaluate("(el)=>el.open"))
+                    findings=tab.locator("#comparison-findings")
+                    row=findings.locator("tbody > tr").filter(has_text="777")
+                    self.assertEqual(row.count(),1)
+                    self.assertIn("name",row.locator("td").nth(1).inner_text())
+                    self.assertTrue(row.is_visible())
+                    row.get_by_role("button",name="Review").click()
+                    inspector=tab.locator("#workspace-inspector-body")
+                    inspector.get_by_text("Reference test",exact=True).first.wait_for(state="visible")
+                    self.assertIn("Comparison test",inspector.inner_text())
+                    tab.keyboard.press("Escape")
+                    evidence.locator(":scope > summary").click()
+                    self.assertTrue(evidence.locator("table").is_visible())
+                    for width in (390,1440):
+                        tab.set_viewport_size({"width":width,"height":900})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                    self.assertEqual(tab.goto(address+"scopes?"+urlencode({"snapshot":name,"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"})).status,200)
+                    worklist=tab.locator("#vlan-lifecycle-worklist")
+                    self.assertEqual(worklist.locator("th").nth(1).inner_text().strip(),"Review state")
+                    self.assertGreater(worklist.locator("td:nth-child(2) .tag").count(),0)
+                finally:
+                    browser.close()
+            self.assertEqual(snapshot.read_bytes(),original)
