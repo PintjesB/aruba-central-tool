@@ -522,6 +522,16 @@ def profile_reference_observations(module, identity, body, vlans, *, known_ids=N
         parameters=dict(filtered["vlan-parameters"])
         # The vendor role response distinguishes named-vlan and literal IDs.
         # access-vlan-name and trunk names stay under existing conservative review.
+        # Wired access VLAN names are explicit switch-side name references.
+        # Apply the same exact, unique name lookup as access-vlan-name.
+        if "wired-access-vlan-name" in parameters:
+            name = parameters.pop("wired-access-vlan-name")
+            ids = {vid for vid, profile in vlans.items()
+                   if isinstance(name, str) and name.strip()
+                   and isinstance(profile, dict) and profile.get("name") == name
+                   and parse_reference_ids(vid) == {vid}}
+            path = ["vlan-parameters", "wired-access-vlan-name"]
+            yield "layer2-vlan", next(iter(ids)) if len(ids) == 1 else None, path
         if "named-vlan" in parameters:
             value=parameters.pop("named-vlan")
             yield "named-vlan",value if isinstance(value,str) and value.strip() else None,["vlan-parameters","named-vlan"]
