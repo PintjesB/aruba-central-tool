@@ -161,7 +161,7 @@ def customer_widths(name,columns):
            "Reference gaps":[22,30,22,16,25,32,48,25,36,28,32,24,64],
            "Assignment gaps":[22,25,32,22,32,22,32,30,64],
            "Name collisions":[24,25,32,22,22,32,16,28,32,64],
-           "Policy rules":[22,25,32,22,32,30,12,15,15,64]}
+           "Policy rules":[22,25,32,22,32,30,36,19,19,12,15,15,64]}
     return sizes.get(name,[24]*columns)[:columns]
 
 
