@@ -106,6 +106,8 @@ def qualification(bundle, references, client=None, *, budget=40, discover=qualif
               "selector_evidence": [], "collection_fallbacks": [],
               "logical_get_attempts": 0, "central_mutations": 0,
               "complete": False, "safe_to_apply": False}
+    from .residual_reference_evidence import residual_capture_evidence
+    report["saved_target_contexts"] = residual_capture_evidence(bundle, references)
     if client is None:
         return report
     if client.base != bundle["region"]:
