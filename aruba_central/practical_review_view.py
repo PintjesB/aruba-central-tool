@@ -1,6 +1,7 @@
 """Guided local handoff for bounded, explicitly selected Central read-only workflows."""
+import json
 from .workspace_views import load, url, select
-from .workspace_ui import e, page, intro, metrics, persona_label, table, tr, pretty
+from .workspace_ui import e, page, intro, metrics, persona_label, module_label, table, tr, pretty
 from .targeted_device_review import MODULES, target_scope
 from .central_tool import CONFIG_MODULES, PERSONAS
 
@@ -62,13 +63,13 @@ def practical_review_view(workspace, query):
     workflow = query.get("workflow", "device")
     if workflow not in ("device", "client", "migration"):
         raise ValueError("Unknown practical workflow")
-    body = intro("Guided practical review", "Select captured evidence, prepare a bounded read-only command, and inspect its private result. No Central request is made by this page.", picker)
+    workflow_names = {"device": "Device investigation", "client": "Client investigation", "migration": "Migration preflight"}
+    body = intro(workflow_names[workflow], "Read-only local investigation. This page makes no Central requests.", picker)
     body += '<nav class="dashboard-tasks" aria-label="Practical workflows">' + " ".join(
-        f'<a href="{url(root, "scopes", snapshot=name, mode="practical", workflow=key)}">{e(label)}</a>'
+        f'<a href="{url(root, "scopes", snapshot=name, mode="practical", workflow=key)}"'+
+        (' aria-current="page"' if key == workflow else '')+f'>{e(label)}</a>'
         for key, label in (("device", "Targeted device review"), ("client", "Client authorization investigation"), ("migration", "Migration preflight"))) + '</nav>'
-    body += metrics([("1. Select", "Offline", "Exact captured device or saved manifest"),
-                     ("2. Read", "150 GETs max", "Explicit local execution; credentials prompted locally"),
-                     ("3. Review", "Private report", "Unknown evidence remains unqualified")])
+    body += '<p class="muted">Select context → run a local read (150 GETs max) → inspect the private result.</p>'
     choices = qualified_device_choices(bundle)
     persona = query.get("persona", "")
     scope = query.get("scope", "")
@@ -81,12 +82,15 @@ def practical_review_view(workspace, query):
         applicable = [m for m in MODULES if persona and persona in CONFIG_MODULES[m][1]]
         if module and module not in applicable:
             raise ValueError("Unknown applicable module")
-        body += f'<section><h2>Select exact captured context</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="practical"><input type="hidden" name="workflow" value="{e(workflow)}">'
+        dependent = {p: {"scope": [("", "Choose device")] + devices,
+                         **({"module": [("", "Choose family")] + [(m, module_label(m)) for m in MODULES if p and p in CONFIG_MODULES[m][1]]} if workflow == "device" else {})}
+                     for p, devices in {"": [], **choices}.items()}
+        body += f'<section><h2>Select exact captured context</h2><form class="filter-bar" method="get" data-scope-filters="{e(json.dumps(dependent))}" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="practical"><input type="hidden" name="workflow" value="{e(workflow)}">'
         body += select("persona", [("", "Choose function")] + [(p, persona_label(p)) for p in choices], persona, "Device function")
         body += select("scope", [("", "Choose device")] + choices.get(persona, []), scope, "Device")
         if workflow == "device":
-            body += select("module", [("", "Choose family")] + [(m, m) for m in applicable], module, "Configuration family")
-        body += '<button>Update selection</button></form></section>'
+            body += select("module", [("", "Choose family")] + [(m, module_label(m)) for m in applicable], module, "Configuration family")
+        body += '<button>Prepare command</button></form></section>'
     else:
         body += '<section><h2>Select a saved review manifest</h2><p>Prepare and export an independently validated selection in Consolidation or Engineering projects. The local command prompts for its path and reconstructs the selection before reading.</p>'
         body += f'<p><a href="{url(root,"advisor",snapshot=name)}">Open Consolidation</a> · <a href="{url(root,"assessment",snapshot=name,mode="projects")}">Open Engineering projects</a></p></section>'
@@ -116,6 +120,6 @@ def practical_review_view(workspace, query):
         body += '<p class="note">Only reported evidence states are displayed. Anonymous client and migration results do not prove an exact snapshot binding. Do not use any result to authorize changes.</p>'
         body += table(("Evidence", "Observed result"), [tr(e(label), e(value)) for label, value in summary["rows"]])
     body += '</section>'
-    body += '<section><h2>Review results and next action</h2><p>Compare the returned evidence with the saved snapshot. The command does not overwrite that snapshot, infer authorization, apply a migration or certify rollback.</p>'
-    body += f'<p><a href="{url(root,"coverage",snapshot=name)}">Collection qualification</a> · <a href="{url(root,"remediation",snapshot=name)}">Manual change verification</a></p></section>'
-    return page("Scopes", body, workspace.nav(name), context_title="Guided practical review")
+    body += '<details><summary>Review results and next action</summary><p>Compare the returned evidence with the saved snapshot. The command does not overwrite that snapshot, infer authorization, apply a migration or certify rollback.</p>'
+    body += f'<p><a href="{url(root,"coverage",snapshot=name)}">Collection qualification</a> · <a href="{url(root,"remediation",snapshot=name)}">Manual change verification</a></p></details>'
+    return page("Scopes", body, workspace.nav(name), extra_css='.dashboard-tasks a[aria-current=page]{border-color:var(--accent);background:var(--soft);color:var(--accent)}', context_title="Guided practical review")
