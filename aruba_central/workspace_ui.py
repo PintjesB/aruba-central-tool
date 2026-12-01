@@ -705,6 +705,8 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 .choice-empty,.choice-list>p{padding:10px 12px;margin:0}
 .choice-row:has(input:disabled){cursor:default;opacity:.66}
 .placement-feedback{border-left:3px solid var(--line);color:var(--muted);font-size:12px;padding:8px 10px;margin:6px 0}
+.assignment-summary{margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);line-height:1.75;overflow-wrap:anywhere}
+.assignment-support{margin-top:12px}.assignment-support>summary{padding:10px 0;font-weight:650}.assignment-support[open]>summary{margin-bottom:10px}
 .placement-result-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}.placement-result-heading h2,.placement-result-heading p{margin:0}.placement-result-heading span{font-size:12px}
 .placement-editor>summary{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:0;flex-wrap:wrap;color:var(--accent)}
 .placement-editor>summary::before{content:"›";font-size:16px}.placement-editor[open]>summary::before{transform:rotate(90deg)}
