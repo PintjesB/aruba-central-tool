@@ -7,7 +7,7 @@ from aruba_central.reference_gap_probe import selector_plan, qualification
 
 def ap(scope, field, target):
     return {"status": "unresolved", "target_module": "layer2-vlan",
-            "source_module": "ap-port-profiles", "source_scope_kind": "device",
+            "source_module": "ap-port-profiles", "source": "private-ap-profile", "source_scope_kind": "device",
             "source_view": "effective", "persona": "CAMPUS_AP", "scope": scope,
             "path": ["switchport", field], "target": target,
             "target_evidence": "target_view_unqualified"}
@@ -32,6 +32,10 @@ class ReferenceGapProbeTests(unittest.TestCase):
         self.assertEqual(sum(r["observations"] for r in plan["summary"]), 5)
         report = qualification({}, rows)
         self.assertEqual(report["logical_get_attempts"], 0)
+        self.assertEqual(report["remaining_investigation_observations"], 5)
+        self.assertEqual(report["grouped_investigations"], 4)
+        self.assertEqual(len(report["ap_access_profile_context"]), 2)
+        self.assertNotIn("private-ap-profile", json.dumps(report))
         self.assertNotIn("private-role", json.dumps(report))
         self.assertNotIn('"123"', json.dumps(report))
         self.assertFalse(report["safe_to_apply"])
