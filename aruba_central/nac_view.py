@@ -35,7 +35,7 @@ def nac_view(workspace, query):
     if query.get("export") == "1":
         body = intro("Export private NAC report", "Full captured registration, authorization and binding review. Keep this data private.", picker)
         body += f'<p><a href="{url(root, "nac", snapshot=name)}">Back to NAC overview</a></p>'
-        body += '<section>' + private_export("nac-registration-review", {"snapshot": name, "report": report, "authorization": policies, "bindings": bindings}) + '</section>'
+        body += '<section><p>Registration and static tag association do not establish live authentication, authorization, effective role or VLAN. Named MPSK secret collection is excluded.</p>' + private_export("nac-registration-review", {"snapshot": name, "report": report, "authorization": policies, "bindings": bindings}) + '</section>'
         return page("NAC identities", body, workspace.nav(name))
     from .nac_policy_review import policy_context_link, policy_review_view, role_evidence_label
     if "policy" in query:
@@ -47,11 +47,13 @@ def nac_view(workspace, query):
         return tag_review_view(root, name, picker, workspace.nav(name), report, bindings, selected, binding)
     rows = report["rows"]
     body = intro("NAC identities", "", picker)
+    tasks = [("nac-registrations","MAC registrations"),("nac-policies","Authorization policies"),
+             ("nac-tags","Static tags"),("nac-vlan","VLAN enforcement"),
+             ("nac-roles","Role enforcement"),("nac-services","Service inventory")]
+    if policies["authentication"]:
+        tasks.insert(2, ("nac-authentication","Authentication profiles"))
     body += '<nav class="assessment-nav nac-task-nav" data-page-section-nav aria-label="NAC worklists">' + " ".join(
-        f'<a class="button" href="#{anchor}">{label}</a>'
-        for anchor,label in (("nac-registrations","MAC registrations"),("nac-policies","Authorization policies"),
-                             ("nac-tags","Static tags"),("nac-vlan","VLAN enforcement"),
-                             ("nac-roles","Role enforcement"),("nac-services","Service inventory"))) + '</nav>'
+        f'<a class="button" href="#{anchor}">{label}</a>' for anchor,label in tasks) + '</nav>'
     navigation = body
     body = '<div class="workspace-actions"><a class="button" href="' + url(root,"scopes",snapshot=name,mode="practical",workflow="client") + '">Investigate client</a></div>'
     body += '<div class="assignment-summary">' + f'<strong>{len(rows)}</strong> registrations'
@@ -79,7 +81,13 @@ def nac_view(workspace, query):
                        for row in services.get("operations", []) if row.get("operation") in ("cnac-dpp-reg/:id", "cnac-job/:job-id/status")]
         service_html += table(("Individual operation", "Attempts", "Evidence"), detail_rows)
         service_html += '<p class="note">Bounded first-page reads and up to two observed identity checks per endpoint. No raw registration credentials, job payloads or downloads are retained. An unverified count does not establish absence. Populated schema and full pagination remain unqualified.</p>'
-    service_html += '</section>'
+    service_html += '<h3>Capture evidence</h3>' + table(("Collection","Read state"), [
+        tr("Authorization policies", e(pretty(policies["policy_capture_status"]))),
+        tr("Authentication profiles", e(pretty(policies["auth_capture_status"]))),
+        tr("Identity stores", e(pretty(policies["store_capture_status"]))),
+        tr("Observed policy order", "Verified" if policies["policy_order_verified"] else "Unverified"),
+        tr("Count-confirmed policy order", "Verified" if policies.get("complete_policy_order_observed",False) else "Unverified")])
+    service_html += f'<p><a href="{url(root, "nac", snapshot=name, export="1", binding=binding)}">Full private NAC report</a></p></section>'
     body += '<section id="nac-registrations"><h2>MAC registration worklist</h2>'
     listing = []
     duplicates = {v["mac"] for v in report["duplicate_mac_groups"]}
@@ -108,8 +116,9 @@ def nac_view(workspace, query):
            str(report["tag_usage"].get(profile.get("name") or "", 0)),
            inspect("Static tag evidence", property_table(profile), "Inspect")) for identity, profile in report["tag_definitions"].items()], search=True) + '</section>'
     tag_html = body
-    registration_html += '<details><summary>Duplicate registration identities</summary>' + table(("Normalized MAC", "Registration IDs"), [
-        tr(e(row["mac"]), list_items(row["ids"])) for row in report["duplicate_mac_groups"]]) + '</details>'
+    if report["duplicate_mac_groups"]:
+        registration_html += '<details><summary>Duplicate registration identities</summary>' + table(("Normalized MAC", "Registration IDs"), [
+            tr(e(row["mac"]), list_items(row["ids"])) for row in report["duplicate_mac_groups"]]) + '</details>'
     body = ""
     def refs(value):
         return table(("Identity store reference", "Evidence"), [
@@ -117,14 +126,20 @@ def nac_view(workspace, query):
     def attrs(values):
         return table(("Attribute type", "Name", "Value", "Source"), [
             tr(e(v["kind"]), e(v["name"]), e(v["value"]), e(v["source"])) for v in values])
-    body += '<details><summary>Authentication profiles (' + str(len(policies["authentication"])) + ')</summary><p>Capture: ' + e(pretty(policies["auth_capture_status"])) + ' · Identity stores: ' + e(pretty(policies["store_capture_status"])) + '</p>'
-    body += table(("Name", "Method", "Networks", ""), [
-        tr(e(p["name"]), e(p["type"]), property_table(p["networks"]),
-           inspect("Authentication evidence", refs(p["identity_stores"]), "Review stores"))
-        for p in policies["authentication"]], search=True) + '</details>'
-    body += '<section id="nac-policies"><h2>Authorization policies</h2><p>Capture: ' + e(pretty(policies["policy_capture_status"])) + ' · Observed policy order: ' + e(str(policies["policy_order_verified"])) + ' · Count-confirmed policy order: ' + e(str(policies.get("complete_policy_order_observed",False))) + '. Policy and rule applicability are not evaluated against live clients.</p>'
+    auth_html = ""
+    if policies["authentication"]:
+        auth_html = '<section id="nac-authentication"><h2>Authentication profiles</h2>' + table(("Name", "Method", "Networks", ""), [
+            tr(e(p["name"]), e(p["type"]), property_table(p["networks"]),
+               inspect("Authentication evidence", refs(p["identity_stores"]), "Review stores"))
+            for p in policies["authentication"]], search=True) + '</section>'
+    body = '<section id="nac-policies"><h2>Authorization policies</h2>'
+    if not policies.get("complete_policy_order_observed", False):
+        body += '<p class="note">Policy collection or evaluation order is incomplete. Do not infer missing policies.</p>'
+    body += '<p class="muted">Captured policies; live authorization unverified.</p>'
     from .nac_condition_review import condition_relationships
-    body+=f'<p><a class="button" href="{url(root,"nac",snapshot=name,condition_review="differences",binding=binding)}#nac-condition-differences">Review condition differences</a></p>'
+    condition_preview = condition_relationships(policies,differences_only=True,limit=1)
+    if condition_preview["pairs"] or condition_preview["truncated"]:
+        body += f'<p><a href="{url(root,"nac",snapshot=name,condition_review="differences",binding=binding)}#nac-condition-differences">Review condition differences</a></p>'
     if query.get("condition_review")=="differences":
         if query.get("binding")!=binding:raise ValueError("NAC evidence or snapshot changed; reopen the worklist")
         comparisons=condition_relationships(policies,differences_only=True,limit=200)
@@ -148,7 +163,7 @@ def nac_view(workspace, query):
                 detail += '<h4>Conditional default + rule attributes</h4>' + attrs(rule["combined_candidate_attributes"])
         policy_rows.append(tr(e(p["position"]), f'<a href="{url(root, "nac", snapshot=name, policy=p["id"], binding=binding)}">{e(p["name"] or p["id"])}</a>', e(p["type"]), e(str(p["enabled"])),
                               str(len(p["rules"])), inspect("Authorization policy evidence", detail, "Review rules")))
-    body += table(("Position", "Policy", "Type", "Enabled", "Observed rules", ""), policy_rows, search=True) + '</section>'
+    body += table(("Position", "Policy", "Type", "Enabled", "Observed rules", ""), policy_rows, search=True, view_options=False) + '</section>'
     policy_html = body
     body = '<details><summary>Tag and policy cross-reference</summary><details class="context-help"><summary>Exact condition matches are candidates, not authorization results</summary><p>Matching values do not establish attribute semantics or rule applicability.</p></details>'
     body += table(("Tag", "Registered identity count", "Condition observations", ""), [
@@ -187,6 +202,8 @@ def nac_view(workspace, query):
     role_html = body
     panels = (("nac-registrations",registration_html), ("nac-policies",policy_html),
               ("nac-tags",tag_html), ("nac-vlan",vlan_html), ("nac-roles",role_html), ("nac-services",service_html))
+    if auth_html:
+        panels += (("nac-authentication",auth_html),)
     body = navigation + "".join(f'<div data-nac-task="{key}">{content}</div>' for key,content in panels)
     body += """<script>
 (function(){
@@ -214,8 +231,6 @@ def nac_view(workspace, query):
  activate();
 })();
 </script>"""
-    body += '<details><summary>Authorization limits and private report</summary><p>Registration and static tag association do not prove the effective role, VLAN, authentication result or authorization rule. Named MPSK secret collection is intentionally excluded.</p>'
-    body += f'<a class="button" href="{url(root, "nac", snapshot=name, export="1", binding=binding)}">Prepare private report JSON</a></details>'
     return page("NAC identities", body, workspace.nav(name), extra_css=".nac-task-nav a[aria-current=page]{background:var(--primary);color:white;border-color:var(--primary)}[data-nac-task][hidden]{display:none!important}")
 
 
