@@ -142,7 +142,7 @@ def write_operator_exports(workspace,name,bundle,directory):
     from .customer_assessment import report_view
     from .private_xlsx import customer_assessment_xlsx
     directory.mkdir(parents=False,exist_ok=False)
-    html=report_view(workspace,{"snapshot":name})
+    html=report_view(workspace,{"snapshot":name},standalone=True)
     data=customer_assessment_xlsx(workspace.assessment_snapshot(bundle),bundle=bundle)
     with (directory/"customer-assessment.html").open("x",encoding="utf-8") as file:
         file.write(html)
