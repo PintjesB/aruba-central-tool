@@ -19,7 +19,7 @@ Do not add the two implementation-delivered items to the accepted count. They st
 | Gate | State | Next evidence | Linked original items |
 |---|---|---|---|
 | G01 Collection envelopes, keyed bodies and counts | needs_authoritative_evidence | December 1: alternate roles/AAA GETs still empty without counts; 85 Library collections lack counts; two partial system-info reads. Require changed selectors or documented count contracts. | R01, R04, R05, R07, R09, R24, R29, R30 |
-| G02 Tenant and membership authority | needs_authoritative_evidence | Central-only membership and configuration authority remain active. Authoritative tenant identity is blocked until documented by Central itself; external workspace/API integration excluded. | R02, R05, R18 |
+| G02 Tenant and membership authority | needs_authoritative_evidence | Site-assignment partition qualified (#920, 61/61 assigned and exact site matches). Collection parentage, group hierarchy and configuration authority remain open. Central-native tenant identity unavailable; external integration excluded. | R02, R05, R18 |
 | G03 Inheritance, defaults, references and applicability | needs_authoritative_evidence | December 1: 14 reference observations in 10 investigation groups remain on the same saved capture after #882–#885, down from 2,709. Six role VLAN names, one policy role and seven conditional NAC observations remain. Require actual source intent, applicable forwarding context and authoritative semantics. Do not repeat unchanged selectors or infer absence/non-use. | R03, R04, R09, R10, R13, R17, R19, R22, R26, R27 |
 | G04 Refreshed vendor catalog | blocked_vendor | New complete public sanitized catalog; compare against pinned revision and qualify useful candidates. | R07, R08, R09 |
 | G05 VLAN IGMP/MLD | blocked_access_or_contract | IGMP stream HTTP 403; Foundation switches, no documented MLD field. Revisit only when entitlement or source changes. | R06 |
@@ -33,10 +33,10 @@ Do not add the two implementation-delivered items to the accepted count. They st
 | ID | Original scope (short label) | Implementation | Delivered evidence | Remaining acceptance | Gates |
 |---|---|---|---|---|---|
 | R01 | Collection views | partial | Named adapter matrix, count/pagination guards (#814, #820, #824, #849) | Qualify each remaining view with authoritative counts, completeness and supported selectors. | G01 |
-| R02 | Membership and platform authority | partial | 61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850) | Resolve site collection null semantics, New/Classic authority and actual supported function/model/firmware. | G02 |
+| R02 | Membership and platform authority | partial | 61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850); live site-assignment reconciliation (#920) | Qualify collection parentage/absence, group hierarchy, New/Classic authority and supported function/model/firmware. Nonempty unassigned population not observed. | G02 |
 | R03 | Inheritance and replacement | partial | Existing precedence and prospective comparisons (#838, #847) | Qualify remaining module cardinality, all scope levels and Library restoration with authoritative behavior evidence. | G03, G06 |
 | R04 | Module contracts | partial | 86 named adapters; 13,279 matching identities; module contract/reference register (#842, #845); same-capture reference qualification: 14 observations in 10 groups (#866–#885) | Qualify schemas, defaults, applicability, cardinality and reference completeness for every supported module. | G01, G03, G07 |
-| R05 | Snapshot continuity | delivered | Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849) | Central-only continuity and scope/assignment completeness; explicitly disclose unavailable authoritative tenant identity. | G02, G01 |
+| R05 | Snapshot continuity | delivered | Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849); #920 live 61/61 saved serial overlap and stable current identity/site fields | Central-only continuity and scope/assignment completeness; explicitly disclose unavailable authoritative tenant identity. | G02, G01 |
 | R06 | VLAN snooping | external | 29 VLAN stream candidates; HTTP 403; Foundation 6100 tier; no documented MLD stream field | Changed Central entitlement or supported contract for IGMP and MLD. | G05 |
 | R07 | Keyed and specialized reads | partial | Pinned catalog, keyed capture, scoped operational and firmware review; adapter budget ledger (#815, #833, #835) | Reconcile remaining documented operations and qualify response semantics without sensitive collection. | G01, G04, G08, G09 |
 | R08 | Refreshed vendor catalog | external | April catalog pinned; May–November change register; public revision checked November 29 | Obtain newer complete sanitized vendor collection when published, diff and qualify candidates in tenant. | G04 |
@@ -99,6 +99,12 @@ The active non-lab scope is 149 original milestones (132 accepted, 17 open). The
 - G09: [active-issue](https://developer.arubanetworks.com/new-central-config/reference/getactiveissues) documents a required serial query for device-scoped retrieval. Preserve request association without upgrading absent returned identity or completeness evidence.
 
 These are source-backed qualification directions, not live acceptance or new adapters.
+
+## Live site-assignment qualification (December 1)
+
+December 1 live site-assignment qualification (#920): 61 counted inventory records, 61 assigned and zero unassigned; exact observed site match for all 61; zero overlap, missing/extra records or partition metadata conflicts; before/after inventory identity and site fields stable, 61 common saved serials; 8 logical GETs, zero mutations. Tested assigned population and empty unassigned partition reconcile. No nonempty unassigned population was observed.
+
+This qualifies the observed site-assignment contract, not every possible tenant population, group/collection parentage, configuration authority, authoritative tenant identity or inheritance. Retain the original R02 and R05 acceptance requirements; no new milestone is closed. No unchanged probe repeat is required.
 
 ## Closure order
 

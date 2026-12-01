@@ -20,7 +20,7 @@
       "id": "G02",
       "title": "Tenant and membership authority",
       "state": "needs_authoritative_evidence",
-      "next": "Owner directive 2026-12-01: Central-only credentials and documented Aruba Central APIs exclusively. GreenLake workspace/service-manager APIs, additional authentication systems, direct device access and undocumented GUI dependencies are outside product scope. Continue Central inventory, site/group/collection membership and configuration authority qualification. R18 is blocked until Central itself documents an authoritative tenant identity contract; do not pursue external workarounds. R05 retains conservative same-region, Global and common-serial continuity checks, explicit uncertainty and independent scope/assignment completeness. Do not equate these guards with verified tenant identity."
+      "next": "Owner directive 2026-12-01: Central-only credentials and documented Aruba Central APIs exclusively. GreenLake workspace/service-manager APIs, additional authentication systems, direct device access and undocumented GUI dependencies are outside product scope. Continue Central inventory, site/group/collection membership and configuration authority qualification. R18 is blocked until Central itself documents an authoritative tenant identity contract; do not pursue external workarounds. R05 retains conservative same-region, Global and common-serial continuity checks, explicit uncertainty and independent scope/assignment completeness. Do not equate these guards with verified tenant identity. December 1 live site-assignment qualification (#920): 61 counted inventory records, 61 assigned and zero unassigned; exact observed site match for all 61; zero overlap, missing/extra records or partition metadata conflicts; before/after inventory identity and site fields stable, 61 common saved serials; 8 logical GETs, zero mutations. Tested assigned population and empty unassigned partition reconcile. No nonempty unassigned population was observed. Do not repeat this site-assignment probe without changed evidence or contract. Site collection parentage, group hierarchy, exclusive configuration authority and supported model/firmware remain separately unqualified."
     },
     {
       "id": "G03",
@@ -84,8 +84,8 @@
       "gates": [
         "G02"
       ],
-      "evidence": "61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850)",
-      "remaining": "Resolve site collection null semantics, New/Classic authority and actual supported function/model/firmware.",
+      "evidence": "61/61 saved inventory/scope identity matches; literal metadata guards (#817, #821, #849, #850) December 1 live site-assignment qualification (#920): 61 counted inventory records, 61 assigned and zero unassigned; exact observed site match for all 61; zero overlap, missing/extra records or partition metadata conflicts; before/after inventory identity and site fields stable, 61 common saved serials; 8 logical GETs, zero mutations. Tested assigned population and empty unassigned partition reconcile. No nonempty unassigned population was observed.",
+      "remaining": "Qualify site collection parent/absence semantics, device-group membership and hierarchy, New/Classic configuration authority and supported function/model/firmware. A nonempty unassigned population was not available for live validation.",
       "original": "Resolve actual device membership (site, site collection and device group), configuration authority (New versus Classic), persona and supported model/firmware. #849 and #850 preserve literal scope membership field presence (including explicit null versus missing), model, firmware, device function, provisioning and deployment changes during live and saved-plan review. These are drift guards, not authoritative membership or support claims."
     },
     {
@@ -121,7 +121,7 @@
         "G02",
         "G01"
       ],
-      "evidence": "Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849)",
+      "evidence": "Snapshot preservation, conservative continuity checks and explicit incomplete coverage (#816, #831, #849) December 1 live #920: all 61 saved serials overlap and current inventory identity/site fields remain stable across partition reads. This is conservative continuity evidence only.",
       "remaining": "Verify continuity and scope/assignment completeness using Central-only evidence; authoritative identity remains an explicit limitation until Central exposes a supported contract. No external authentication dependency.",
       "original": "Preserve snapshots and compare changes within a verified tenant. Report incomplete scope and assignment coverage explicitly. #849 includes default annotation and captured platform metadata drift in snapshot comparisons. Authoritative tenant identity remains unverified."
     },
