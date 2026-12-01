@@ -41,6 +41,8 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     evidence=tab.locator("#assessment-evidence")
                     self.assertFalse(evidence.evaluate("(el)=>el.open"))
                     self.assertTrue(tab.locator("#optimization-worklist").is_visible())
+                    self.assertLess(tab.locator("#bulk-review-table").bounding_box()["y"], 850)
+                    self.assertLess(tab.locator("#optimization-worklist").bounding_box()["y"], tab.locator(".review-overview").bounding_box()["y"])
                     evidence.locator(":scope > summary").click()
                     self.assertTrue(evidence.get_by_role("heading",name="Evidence to resolve").is_visible())
                     evidence.locator(":scope > summary").click()
