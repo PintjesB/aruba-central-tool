@@ -36,6 +36,10 @@ class PrivateXlsxTests(unittest.TestCase):
             self.assertIn("Observations",z.read("xl/workbook.xml").decode())
             self.assertIn("matches_rule",z.read("xl/worksheets/sheet4.xml").decode())
             self.assertIn("empty_object",z.read("xl/worksheets/sheet3.xml").decode())
+            summary=z.read("xl/worksheets/sheet2.xml").decode()
+            self.assertIn("Inspected without result rows",summary)
+            self.assertIn("Selected not inspected",summary)
+            self.assertIn("Unparsed collections",summary)
 
     def test_assignment_matrix_excel_preserves_window_and_unknowns(self):
         from aruba_central.assignment_matrix import assignment_matrix
