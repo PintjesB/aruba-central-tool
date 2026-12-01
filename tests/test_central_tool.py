@@ -2308,3 +2308,18 @@ class EmptyCollectionCountConsistencyTests(unittest.TestCase):
                     {"scopeId":123,"scopeID":True},[],None):
             with self.subTest(row=row), self.assertRaises(ValueError):
                 scope_id(row)
+
+
+    def test_inventory_site_assignment_retains_selector_across_pages(self):
+        client=Fake([{"items":[{"id":"a"}],"total":2,"next":"next-page"},
+                     {"items":[{"id":"b"}],"total":2}])
+        self.assertEqual(len(inventory(client,site_assignment="ASSIGNED",require_total=True)),2)
+        self.assertEqual([params["site-assigned"] for _,params in client.calls],
+                         ["ASSIGNED","ASSIGNED"])
+        self.assertEqual(client.calls[1][1]["next"],"next-page")
+        with self.assertRaises(ValueError):
+            inventory(Fake([{"items":[]}]),require_total=True)
+        client=Fake([])
+        with self.assertRaises(ValueError):
+            inventory(client,site_assignment="unknown")
+        self.assertEqual(client.calls,[])
