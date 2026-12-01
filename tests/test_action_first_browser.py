@@ -65,6 +65,11 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     evidence.locator(":scope > summary").click()
                     self.assertTrue(evidence.get_by_role("heading",name="Evidence to resolve").is_visible())
                     evidence.locator(":scope > summary").click()
+                    support.locator(":scope > summary").click()
+                    tab.evaluate("location.hash='assessment-evidence'")
+                    evidence.wait_for(state="visible")
+                    self.assertTrue(support.evaluate("(el)=>el.open"))
+                    self.assertTrue(evidence.evaluate("(el)=>el.open"))
                     finding=tab.locator("#bulk-review-table").get_by_role("link",name="Review finding").first
                     self.assertTrue(finding.is_visible())
                     self.assertEqual(parse_qs(urlsplit(finding.get_attribute("href")).query)["snapshot"],[name])
