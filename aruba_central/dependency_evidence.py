@@ -59,6 +59,27 @@ def reference_review(row):
     membership = semantics in ("vlan_allowed_member", "vlan_selection_member", "vlan_stp_member")
     alternatives = row.get("target_alternative_observations", [])
     name_review = row.get("role_vlan_name_review") or {}
+    # Exact root servers-count omission is already qualified by the shared
+    # comparator. Only classify when every reported conflict has that cause.
+    # Preserve the literal graph contradiction for existing safety consumers.
+    conflict_kinds = [row.get(k) for k in ("source_conflict_kind", "target_conflict_kind")
+                      if row.get(k) is not None]
+    projection_only = (
+        state == "conflicting_observation" and bool(conflict_kinds)
+        and all(k == "server_count_consistent_omission" for k in conflict_kinds)
+        and not any(row.get(k) for k in ("scope_identity_ambiguous", "source_collection_ambiguous",
+                                         "target_collection_ambiguous"))
+        and (not row.get("source_body_conflict") or row.get("source_conflict_kind") == "server_count_consistent_omission")
+        and (not row.get("target_body_conflict") or row.get("target_conflict_kind") == "server_count_consistent_omission")
+        and (not row.get("source_conflict_kind") or row.get("source_module") == "server-groups")
+        and (not row.get("target_conflict_kind") or row.get("target_module") == "server-groups")
+        and row.get("target_evidence") == "identity_observed"
+        and not any(o.get("status") == "individual_evidence_conflict" for o in alternatives)
+        and name_review.get("status") != "conflicting_evidence"
+    )
+    if projection_only:
+        return ("Consistent API count omission", True,
+                "Server list and remaining body match; the omitted count is consistent. No configuration discrepancy indicated; retain raw evidence.")
     if state == "conflicting_observation" or any(
         o.get("status") == "individual_evidence_conflict" for o in alternatives
     ) or name_review.get("status") == "conflicting_evidence":
