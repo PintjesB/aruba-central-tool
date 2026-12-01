@@ -215,7 +215,7 @@ def assessment_view(workspace, query):
     visible_count = sum(row is not None for row in review_rows)
     body += f'<p class="filter-hint"><strong>{visible_count}</strong> findings in this worklist · {overview["total"]} total review groups.</p>'
     body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
-                  [row for row in review_rows if row is not None], search=True, style="compact-review-table") + '</div>'
+                  [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True) + '</div>'
     body += ('<div class="table-toolbar"><button type="button" id="bulk-select-page">Select visible page</button>'
              '<button type="button" id="bulk-clear">Clear selection</button><span id="bulk-selection" aria-live="polite">0 selected</span></div>'
              f'<form id="bulk-review-form" method="post" action="{e(root + "bulk-review-disposition")}">'

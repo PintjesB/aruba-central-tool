@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -98,6 +98,9 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
                       if search and len(headers) >= 4 and index and name and name.lower() not in fixed
                       and name in default_hidden]
     no_records = not rows and not style
+    # Short lists need no local search unless hidden metadata is searchable.
+    show_search = local_search and (force_search or len(rows) > 8 or bool(hidden_columns))
+    view_options = view_options and (bool(hidden_columns) or len(rows) > 15)
     header = "".join(
         f'<th scope="col"><button type="button" class="table-sort" data-sort-column="{index}">{e(h)}<span aria-hidden="true" class="sort-indicator"></span></button></th>'
         if search and h else f'<th scope="col">{e(h)}</th>'
@@ -109,7 +112,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
     if search:
         search_control = (f'<div class="searchbox table-search"><label><span class="sr-only">{e(label)}</span>'
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
-                    '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if local_search else ""
+                    '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if show_search else ""
         controls = ('<div class="table-toolbar">' + search_control +
                     '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
@@ -125,7 +128,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
              '<p data-table-empty class="empty" hidden>No matching records.</p>' if search else "")
     narrow = not style and len(headers) <= 3
     select_column = bool(headers and headers[0].casefold() == "select")
-    return ('<div class="data-grid"' + (' data-paginated' if search else '') + (' data-narrow-grid' if narrow else '')
+    return ('<div class="data-grid"' + (' data-paginated' if search else '') + (' data-batch-grid' if search and not local_search else '') + (' data-narrow-grid' if narrow else '')
             + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '')
             + (f' data-default-hidden="{e(",".join(hidden_columns))}"' if hidden_columns else '') + '>' + controls
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
@@ -1300,7 +1303,7 @@ function initGrid(grid){
   for(const row of lastVisible)if(!visible.has(row))row.hidden=true;
   for(const row of visible)if(!lastVisible.has(row))row.hidden=false;
   lastVisible=visible;
-  count.textContent=search?filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records':rows.length.toLocaleString()+' loaded records';pageLabel.textContent='Page '+(page+1)+' / '+pages;
+  count.textContent=search&&terms.length?filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records':rows.length.toLocaleString()+(grid.hasAttribute('data-batch-grid')?(rows.length===1?' loaded record':' loaded records'):(rows.length===1?' record':' records'));pageLabel.textContent='Page '+(page+1)+' / '+pages;
   sizeControl.closest('label').hidden=filtered.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
