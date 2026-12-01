@@ -69,3 +69,41 @@ class OperationalGapQualificationTests(unittest.TestCase):
         self.assertFalse(report["lags"]["count_confirmed"])
         self.assertEqual(report["lags"]["shape"]["identity_state"],"identity_unqualified")
         self.assertNotIn("PRIVATE",json.dumps(report))
+
+    def test_independent_lag_filter_reconciles_counted_member_set(self):
+        from aruba_central.operational_gap_qualification import lag_membership_corroboration
+        client=Mock()
+        rows=[{"name":"PRIVATE-PORT","lag":"PRIVATE-LAG"},
+              {"name":"PRIVATE-OTHER","lag":""}]
+        client.get.side_effect=[
+            {"items":rows,"total":2},
+            {"lags":[{"name":"PRIVATE-LAG","members":["PRIVATE-PORT"]}],"count":1},
+            {"items":rows[:1],"total":1}]
+        report=lag_membership_corroboration(client,{"serialNumber":"PRIVATE"})
+        self.assertEqual(report["state"],"sampled_filters_reconciled")
+        self.assertEqual(report["observations"][0]["summary_member_state"],"literal_members_match")
+        self.assertFalse(report["lag_count_confirmed"])
+        self.assertFalse(report["complete_lag_enumeration_verified"])
+        self.assertEqual(client.get.call_args_list[2].kwargs["filter"],"lag eq 'PRIVATE-LAG'")
+        self.assertNotIn("PRIVATE",json.dumps(report))
+
+    def test_lag_filter_does_not_promote_ignored_filter_or_uncounted_rows(self):
+        from aruba_central.operational_gap_qualification import lag_membership_corroboration
+        for filtered in ({"items":[{"name":"p","lag":"l"}],"count":1},
+                         {"items":[{"name":"p","lag":"wrong"}],"total":1},
+                         {"items":[{"name":"other","lag":"l"}],"total":1},
+                         {"items":[{"name":"p","lag":"l"}],"total":1,"serial":"OTHER"}):
+            with self.subTest(filtered=filtered):
+                client=Mock()
+                client.get.side_effect=[{"items":[{"name":"p","lag":"l"}],"total":1},
+                    {"items":[{"name":"l"}],"count":1},filtered]
+                report=lag_membership_corroboration(client,{"serialNumber":"S"})
+                self.assertEqual(report["state"],"sampled_filters_incomplete_or_unqualified")
+                self.assertFalse(report["complete_lag_enumeration_verified"])
+        client=Mock()
+        client.get.side_effect=[{"items":[{"name":"p","lag":"l"}],"count":1},
+                                {"items":[{"name":"l"}],"count":1}]
+        report=lag_membership_corroboration(client,{"serialNumber":"S"})
+        self.assertEqual(report["state"],"baseline_unqualified")
+        self.assertEqual(client.get.call_count,2)
+

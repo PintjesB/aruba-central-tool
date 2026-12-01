@@ -526,7 +526,7 @@ def membership_qualification_probe(client, previous, budget=100):
             "complete":False,"safe_to_apply":False}
 
 
-def platform_mapping_probe(client, previous, budget=100):
+def platform_mapping_probe(client, previous, budget=100, *, current=None):
     """Read only previously unobserved exact device-type mapping keys.
 
     Select one stable device context per literal type/function pair, without
@@ -590,7 +590,8 @@ def platform_mapping_probe(client, previous, budget=100):
               "authoritative_tenant_identity_verified": False, "complete": False, "safe_to_apply": False}
     if not candidates:
         return result
-    current = qualified_scopes(reader, previous)
+    if current is None:
+        current = qualified_scopes(reader, previous)
     if len(candidates) > 20:
         raise ValueError("Too many distinct platform selectors; narrow the saved capture")
     def summarize(observation, dtype, function):
@@ -659,6 +660,47 @@ def platform_mapping_probe(client, previous, budget=100):
     result["logical_get_attempts"] = reader.attempted
     result["budget_exhausted"] = reader.exhausted
     return result
+
+
+def remaining_contract_probe(client, previous, budget=100):
+    """One bounded run for the newly available G02 and G09 selectors.
+
+    Discover stable scopes once. Do not repeat earlier membership partitions,
+    active-issue reads, denied streams or uncounted Library pagination.
+    """
+    from .targeted_device_review import ReadBudget
+    from .central_tool import PERSONAS
+    from .operational_gap_qualification import lag_membership_corroboration
+    if client.base != previous.get("region") or type(budget) is not int or not 20 <= budget <= 200:
+        raise ValueError("Invalid region or qualification budget")
+    reader = ReadBudget(client, budget)
+    current = qualified_scopes(reader, previous)
+    platform = platform_mapping_probe(reader, previous, budget=budget, current=current)
+    switches = []
+    for persona in sorted(set(current) & PERSONAS):
+        candidates = []
+        old = previous["results"].get(persona, {}).get("scopes", [])
+        for scope in current[persona]["scopes"]:
+            if scope.get("kind") != "device":
+                continue
+            sid = str(scope["id"])
+            serial = health_serial(scope.get("metadata"))
+            prior = [s for s in old if str(s["id"])==sid and s.get("kind")=="device"]
+            if not serial or len(serial)>16 or len(prior)!=1 or health_serial(prior[0].get("metadata"))!=serial:
+                continue
+            # Prefer a device with positive retained port-channel evidence.
+            views = [s.get("effective_view",{}) for s in
+                     previous["results"][persona].get("modules",{}).get("portchannels",{}).get("scope_results",[])
+                     if str(s.get("scope"))==sid]
+            positive = len(views)==1 and views[0].get("status")=="list_parsed" and bool(views[0].get("profiles"))
+            candidates.append((not positive,sid,scope))
+        if candidates and not reader.exhausted:
+            _,_,scope = sorted(candidates,key=lambda row:(row[0],row[1]))[0]
+            switches.append({"persona":persona, **lag_membership_corroboration(reader,scope["metadata"])})
+    return {"schema":1,"kind":"anonymous_remaining_contract_probe",
+            "platform_mapping":platform,"lag_corroboration":switches,
+            "logical_get_attempts":reader.attempted,"budget_exhausted":reader.exhausted,
+            "central_mutations":0,"complete":False,"safe_to_apply":False}
 
 
 def specialized_probe(client, previous):
@@ -1192,6 +1234,7 @@ def main():
     modes.add_argument("--site-assignment", action="store_true", help="Reconcile documented assigned/unassigned inventory partitions against stable current inventory")
     modes.add_argument("--membership-qualification", action="store_true", help="Qualify remaining group, collection and provisioning inventory evidence")
     modes.add_argument("--platform-mapping", action="store_true", help="Bounded previously unobserved exact device-type mapping reads")
+    modes.add_argument("--remaining-contracts", action="store_true", help="One bounded run for exact platform mappings and filtered LAG corroboration")
     modes.add_argument("--specialized", action="store_true", help="Bounded probe of management-server, custom-get-api, failed hierarchy scopes, assignment identities and portal assets")
     modes.add_argument("--nac-service", action="store_true", help="Bounded anonymous DPP and job list/detail qualification")
     modes.add_argument("--performance", action="store_true", help="Bounded selector and page-size qualification")
@@ -1224,6 +1267,8 @@ def main():
             report = membership_qualification_probe(client, previous)
         elif args.platform_mapping:
             report = platform_mapping_probe(client, previous)
+        elif args.remaining_contracts:
+            report = remaining_contract_probe(client, previous)
         elif args.nac_service:
             from .nac_service_probe import nac_service_probe
             qualified_scopes(client, previous)

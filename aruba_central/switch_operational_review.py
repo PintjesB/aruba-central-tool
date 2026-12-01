@@ -45,22 +45,16 @@ def lag_summary(lag_payload, *, serial=None):
                 lag["state"]="count_conflict"
     return lag
 
-def monitor_switch(client,metadata,*,max_pages=5):
-    if type(max_pages) is not int or not 1<=max_pages<=20:raise ValueError("Invalid interface page budget")
-    serial=health_serial(metadata)
-    if not serial or len(serial)>16:raise ValueError("Switch serial selector unqualified")
-    base="/network-monitoring/v1/switches/"+quote(serial,safe="")
-    def read(path,**params):
-        try:return client.get(base+path,**params)
-        except APIError as exc:
-            if exc.status in (401,429):raise
-            return None
-        except (RuntimeError,ValueError,OSError):return None
+def interface_summary(read,serial,*,max_pages=5,filter_expression=None):
+    """Reuse identical page and identity validation for unfiltered/filtered reads."""
+    if type(max_pages) is not int or not 1<=max_pages<=20:
+        raise ValueError("Invalid interface page budget")
+    extra={"filter":filter_expression} if filter_expression is not None else {}
     interface={"state":"unqualified","rows":[],"count_confirmed":False,"pages":0,
                "returned_count_state":"not_observed"}
     seen=set();total=None
     for page in range(max_pages):
-        payload=read("/interfaces",limit=200,offset=len(interface["rows"]))
+        payload=read("/interfaces",limit=200,offset=len(interface["rows"]),**extra)
         rows=records(payload,("interfaces","items"))
         if rows is None or len(rows)>200:
             if interface["rows"]:interface["state"]="partial_observation"
@@ -93,6 +87,21 @@ def monitor_switch(client,metadata,*,max_pages=5):
         if len(rows)<200 and total is None:
             interface["state"]="observed_count_unqualified";break
         interface["state"]="page_limit_reached"
+    return interface
+
+
+def monitor_switch(client,metadata,*,max_pages=5):
+    if type(max_pages) is not int or not 1<=max_pages<=20:raise ValueError("Invalid interface page budget")
+    serial=health_serial(metadata)
+    if not serial or len(serial)>16:raise ValueError("Switch serial selector unqualified")
+    base="/network-monitoring/v1/switches/"+quote(serial,safe="")
+    def read(path,**params):
+        try:return client.get(base+path,**params)
+        except APIError as exc:
+            if exc.status in (401,429):raise
+            return None
+        except (RuntimeError,ValueError,OSError):return None
+    interface=interface_summary(read,serial,max_pages=max_pages)
     lag=lag_summary(read("/lag"),serial=serial)
     return {"interfaces":interface,"lags":lag,"selector_identity":serial,"forwarding_verified":False,"response_device_identity_verified":False}
 

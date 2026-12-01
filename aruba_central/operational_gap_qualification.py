@@ -76,3 +76,83 @@ def operational_gap_probe(client,bundle,current,persona,scope):
                  "fresh_shape":envelope_shape(health.get("raw"),serial,list_fields=issue_fields)},
             "response_device_identity_authoritative":False,"forwarding_verified":False,
             "deployment_verified":False,"safe_to_apply":False}
+
+def lag_membership_corroboration(client, metadata, *, max_lags=8, max_pages=5):
+    """Compare explicit LAG labels using independently filtered interface reads.
+
+    https://developer.arubanetworks.com/new-central/reference/listinterfacesv1
+    The documented 'lag eq' filter is used only for a literal LAG identity
+    already present in both unfiltered interfaces and the LAG summary.
+    Counted member agreement does not prove complete LAG enumeration or
+    actual forwarding. No raw labels, port identities or serials are exported.
+    """
+    from collections import Counter
+    from .switch_operational_review import monitor_switch, interface_summary
+    if type(max_lags) is not int or not 1 <= max_lags <= 20:
+        raise ValueError("Invalid LAG sample bound")
+    serial = health_serial(metadata)
+    monitoring = monitor_switch(client, metadata, max_pages=max_pages)
+    interfaces, lags = monitoring["interfaces"], monitoring["lags"]
+    result = {"interface_state": interfaces["state"], "interface_count_confirmed": interfaces["count_confirmed"],
+              "interface_rows": len(interfaces["rows"]), "lag_state": lags["state"],
+              "lag_count_confirmed": lags["count_confirmed"], "lag_rows": len(lags["rows"]),
+              "filter_contract": "lag_eq_literal_observation", "observations": [],
+              "complete_lag_enumeration_verified": False, "forwarding_verified": False,
+              "response_device_identity_authoritative": False, "safe_to_apply": False}
+    if not interfaces["count_confirmed"] or lags["state"] not in ("observed","observed_count_unqualified"):
+        result["state"] = "baseline_unqualified"
+        return result
+    by_name = {row["name"]: row for row in lags["rows"]}
+    observed = {}
+    unknown = Counter()
+    for row in interfaces["rows"]:
+        value = row.get("lag")
+        if isinstance(value,str) and value in by_name:
+            observed.setdefault(value,set()).add(row["name"])
+        elif "lag" in row:
+            unknown["nonmatching_lag_field"] += 1
+        else:
+            unknown["missing_lag_field"] += 1
+    result["interface_lag_field_observations"] = dict(unknown)
+    result["exact_lag_labels_observed"] = len(observed)
+    result["summary_labels_without_matching_interface"] = len(set(by_name)-set(observed))
+    result["sample_bound_reached"] = len(observed)>max_lags
+    base = "/network-monitoring/v1/switches/" + quote(serial,safe="")
+    def read(path, **params):
+        try:
+            return client.get(base+path, **params)
+        except APIError as exc:
+            if exc.status in (401,429):
+                raise
+            return None
+        except (RuntimeError,OSError,ValueError):
+            return None
+    for name in sorted(observed)[:max_lags]:
+        if any(ord(c)<32 or ord(c)==127 for c in name):
+            continue
+        expression = "lag eq '" + name.replace("'", "''") + "'"
+        if len(expression)>256:
+            continue
+        filtered = interface_summary(read,serial,max_pages=max_pages,filter_expression=expression)
+        expected = observed[name]
+        rows = filtered["rows"]
+        exact = all(isinstance(row.get("lag"),str) and row["lag"]==name for row in rows)
+        names = {row["name"] for row in rows}
+        members = by_name[name].get("members")
+        member_state = "not_observed" if "members" not in by_name[name] else "shape_unqualified"
+        if (isinstance(members,list) and all(isinstance(m,str) and m.strip() for m in members)
+                and len(set(members))==len(members)):
+            member_state = "literal_members_match" if set(members)==expected else "literal_members_differ"
+        result["observations"].append({
+            "unfiltered_member_rows":len(expected), "filtered_member_rows":len(rows),
+            "filtered_count_confirmed":filtered["count_confirmed"], "filtered_state":filtered["state"],
+            "filtered_labels_match":exact, "exact_interface_identity_set_match":names==expected,
+            "summary_member_state":member_state,
+            "state":"counted_filter_reconciled" if filtered["count_confirmed"] and exact and names==expected
+                    else "filter_unqualified_or_conflicting"})
+    result["state"] = ("sampled_filters_reconciled" if result["observations"]
+                       and len(result["observations"]) == len(observed)
+                       and all(row["state"]=="counted_filter_reconciled" for row in result["observations"])
+                       else "sampled_filters_incomplete_or_unqualified")
+    return result
+
