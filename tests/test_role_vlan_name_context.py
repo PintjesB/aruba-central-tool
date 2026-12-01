@@ -265,3 +265,33 @@ class RoleVlanNameTests(unittest.TestCase):
         bundle["switch_vlan_cli"]["ACCESS_SWITCH"]["sw"]["status"]="schema_unresolved"
         row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
         self.assertEqual(reference_review(row)[:2],("Exact operational VLAN name candidate",False))
+
+
+    def test_wired_access_vlan_name_and_numeric_families_are_separate(self):
+        from aruba_central.dependency_evidence import reference_review
+        def view(profiles):
+            return {"status":"list_parsed","profiles":profiles}
+        body={"vlan-parameters":{"access-vlan-name":"generic","wired-access-vlan-name":"exact",
+                                  "access-vlan":20,"wired-access-vlan-id":37}}
+        bundle={"results":{},"library":{"modules":{
+            "roles":view({"role":body}),
+            "layer2-vlan":view({"37":{"name":"exact"}})}}}
+        base={"persona":"Library","scope":"Library","source_scope_kind":"library",
+              "source_module":"roles","source":"role","source_view":"library",
+              "target_module":"layer2-vlan","target":None,"status":"unresolved",
+              "target_evidence":"identity_unqualified"}
+        rows=qualify_reference_edges(bundle,[
+            {**base,"path":["vlan-parameters","access-vlan-name"]},
+            {**base,"path":["vlan-parameters","wired-access-vlan-name"]}],{})
+        generic,wired=[r["role_vlan_name_review"] for r in rows]
+        self.assertEqual(generic["status"],"no_observed_candidate")
+        self.assertEqual(wired["status"],"single_candidate_id")
+        self.assertEqual(wired["field_context"],"wired_access_vlan_name")
+        for review in (generic,wired):
+            self.assertEqual(review["numeric_access_vlan"],"20")
+            self.assertEqual(review["numeric_wired_access_vlan"],"37")
+        self.assertTrue(all(not reference_review(row)[1] for row in rows))
+        self.assertTrue(all(row["target"] is None for row in rows))
+        body["vlan-parameters"]["wired-access-vlan-id"]="37-39"
+        row=qualify_reference_edges(bundle,[{**base,"path":["vlan-parameters","wired-access-vlan-name"]}],{})[0]
+        self.assertNotIn("numeric_wired_access_vlan",row["role_vlan_name_review"])
