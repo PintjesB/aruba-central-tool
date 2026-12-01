@@ -484,6 +484,39 @@ class ReferenceReviewTests(unittest.TestCase):
                             {"status": "individual_evidence_conflict"}]}):
             self.assertFalse(reference_review({**row, **changes})[1])
 
+    def test_mstp_range_absence_is_mapping_context_not_missing_vlan_creation(self):
+        row = {"status": "not_observed", "source_module": "stp", "source": "sys-stp-profile",
+               "target_module": "layer2-vlan", "path": ["mstp", 0, "mstp-vlans"],
+               "target": None, "target_member_ranges": [[4, 35], [41, 49]],
+               "target_evidence": "set_count_confirmed_absence", "persona": "ACCESS_SWITCH",
+               "source_scope_kind": "device", "source_view": "effective"}
+        before = json.dumps(row, sort_keys=True)
+        self.assertEqual(reference_review(row)[:2],
+                         ("MSTP mapped VLAN ranges absent from captured inventory", True))
+        self.assertTrue(reference_review({**row, "source_view": "saved"})[1])
+        self.assertEqual(json.dumps(row, sort_keys=True), before)
+        for changes in ({"source_module": "named-vlan"}, {"path": ["rpvst-mstp-interconnect-vlan"]},
+                        {"target": "4"}, {"target_member_ranges": []},
+                        {"target_evidence": "set_target_collection_incomplete"},
+                        {"persona": "CAMPUS_AP"}, {"source_scope_kind": "site"},
+                        {"status": "conflicting_observation"}, {"source_body_conflict": True},
+                        {"target_alternative_observations": [{"status": "individual_evidence_conflict"}]}):
+            self.assertFalse(reference_review({**row, **changes})[1])
+
+    def test_default_gateway_role_review_does_not_infer_generation_or_binding(self):
+        row = {"status": "unresolved", "source_module": "policies", "source": "System Default GW Policy",
+               "target_module": "roles", "target": "example-role",
+               "path": ["security-policy", "policy-rule", 1, "condition", "source", "role"],
+               "target_evidence": "target_collection_incomplete", "persona": "Library",
+               "source_scope_kind": "library", "source_view": "library"}
+        self.assertEqual(reference_review(row)[:2],
+                         ("Default gateway policy role requires scope review", False))
+        for changes in ({"source": "customer-policy"}, {"path": ["role"]},
+                        {"source_view": "effective"}, {"status": "conflicting_observation"},
+                        {"target_module": "layer2-vlan"}):
+            self.assertNotEqual(reference_review({**row, **changes})[0],
+                                "Default gateway policy role requires scope review")
+
     def test_allowed_member_ranges_do_not_imply_all_vlans_must_exist(self):
         row = {"status": "unresolved", "source_module": "ap-port-profiles",
                "target_module": "layer2-vlan", "target": None,

@@ -47,6 +47,18 @@ REFERENCE_SEMANTICS = ("direct_or_unclassified", "vlan_selection_member", "vlan_
 
 
 
+def default_gateway_policy_role(row):
+    path = tuple(row.get("path", ()))
+    return (row.get("status") == "unresolved" and row.get("source_module") == "policies"
+            and row.get("source") in ("System Default GW Policy", "sys_allow_all_gw")
+            and row.get("target_module") == "roles"
+            and isinstance(row.get("target"), str) and bool(row["target"].strip())
+            and len(path) == 6 and path[:2] == ("security-policy", "policy-rule")
+            and type(path[2]) is int and path[3:] == ("condition", "source", "role")
+            and row.get("persona") == "Library" and row.get("source_view") == "library"
+            and row.get("source_scope_kind") == "library")
+
+
 def reference_review(row):
     """Assess positive evidence separately from graph traversal status.
 
@@ -91,6 +103,22 @@ def reference_review(row):
     if state in ("observed", "definition_observed"):
         return ("Identity observed", True, "No missing identity indicated by this observation.")
     if state == "not_observed":
+        # Central permits explicit ranges of VLAN IDs in an MST instance.
+        # A compact interval records an instance mapping, not a requirement
+        # to create every VLAN. Preserve the count-confirmed absence and
+        # all removal safeguards; review region consistency independently.
+        # https://arubanetworking.hpe.com/techdocs/new-central/content/cfg/profiles/stp-prof.htm
+        if (reference_semantics(row) == "vlan_stp_member"
+                and row.get("target") is None and row.get("target_member_ranges")
+                and row.get("target_evidence") == "set_count_confirmed_absence"
+                and row.get("persona") in ("ACCESS_SWITCH", "AGG_SWITCH", "CORE_SWITCH")
+                and row.get("source_scope_kind") == "device"
+                and row.get("source_view") in ("effective", "saved")
+                and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                            "target_body_conflict", "scope_identity_ambiguous",
+                            "source_collection_ambiguous", "target_collection_ambiguous"))):
+            return ("MSTP mapped VLAN ranges absent from captured inventory", True,
+                    "Review intended instance membership and region digest. A configured range is not a request to create every VLAN; runtime MSTP mapping and forwarding remain unverified.")
         if membership:
             return ("VLAN member absent from captured view", False,
                     "Check intended VLAN set and applicable forwarding context; absence is not a broken reference.")
@@ -198,6 +226,13 @@ def reference_review(row):
                     for o in alternatives)):
         return ("AP VLAN observed in network-side context", True,
                 "The referenced VLAN exists in the related switch/gateway configuration. Verify actual port mode, forwarding path and policy assignment separately; no AP-local VLAN definition is established.")
+    # Central's overlay WLAN custom modifier can generate scoped roles and
+    # retain the global default policy even after a WLAN scope is removed.
+    # This documents a possible cause, not proof that this role was generated.
+    # https://arubanetworking.hpe.com/techdocs/hpe-central/content/get-started-with-hpe-aruba-networking-central/system-default-gateway-policy-and-auto-created-role-behavior.html
+    if default_gateway_policy_role(row):
+        return ("Default gateway policy role requires scope review", False,
+                "Central may generate or scope WLAN roles independently of this global policy. Verify the exact WLAN role and gateway scope; do not infer a stale rule or remove it.")
     if contexts:
         return ("Target observed in another context", False,
                 "Verify that the observed definition is applicable to the source; do not infer scope binding.")
@@ -486,4 +521,26 @@ def qualify_reference_edges(bundle, references, effective):
             observations = alternatives(persona,sid,ref["target_module"],ref["target"])
             if observations:
                 ref["target_alternative_observations"] = observations
+    # Reuse actual WLAN role edges, not a guessed role inferred from an
+    # SSID name. Different scope observations never establish GW binding.
+    policy_targets = {r["target"] for r in references if default_gateway_policy_role(r)}
+    if policy_targets:
+        wlan_context = defaultdict(set)
+        for ref in references:
+            path = tuple(ref.get("path", ()))
+            if (ref.get("source_module") == "wlan-ssids" and ref.get("target_module") == "roles"
+                    and ref.get("target") in policy_targets and path
+                    and path[-1] in ("default-role", "auto-default-role")
+                    and ref.get("source_view") in ("effective", "saved", "library")
+                    and ref.get("status") != "conflicting_observation"
+                    and not any(ref.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous", "source_collection_ambiguous",
+                        "target_collection_ambiguous"))):
+                wlan_context[ref["target"]].add((ref["persona"], str(ref["scope"]),
+                    ref["source"], ref["source_view"], path[-1]))
+        for ref in references:
+            if default_gateway_policy_role(ref):
+                ref["default_gateway_role_context"] = [
+                    {"persona": p, "scope": s, "profile": name, "view": view, "field": field}
+                    for p, s, name, view, field in sorted(wlan_context[ref["target"]])]
     return references

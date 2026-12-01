@@ -103,3 +103,32 @@ class RoleVlanNameTests(unittest.TestCase):
         row = qualify_reference_edges(bundle, [dict(base)], effective)[0]
         self.assertNotIn("named_vlan_observations", row["role_vlan_name_review"])
         self.assertEqual(reference_review(row)[:2], ("Target identity unqualified", False))
+
+
+    def test_default_gateway_policy_uses_exact_wlan_role_edges(self):
+        from aruba_central.dependency_evidence import reference_review
+        def view(profiles):
+            return {"status": "list_parsed", "profiles": profiles}
+        role = "example-role"
+        policy = {"persona": "Library", "scope": "Library", "source_scope_kind": "library",
+                  "source_module": "policies", "source": "System Default GW Policy",
+                  "source_view": "library", "target_module": "roles", "target": role,
+                  "path": ["security-policy", "policy-rule", 1, "condition", "source", "role"],
+                  "status": "unresolved", "target_evidence": "target_collection_incomplete"}
+        wlan = {"persona": "CAMPUS_AP", "scope": "ap", "source_scope_kind": "device",
+                "source_module": "wlan-ssids", "source": "example-wlan", "source_view": "effective",
+                "target_module": "roles", "target": role, "path": ["auth", "default-role"],
+                "status": "unresolved", "target_evidence": "target_collection_incomplete"}
+        bundle = {"results": {"CAMPUS_AP": {"scopes": [{"id": "ap", "kind": "device"}], "modules": {}}},
+                  "library": {"modules": {}}}
+        effective = {"CAMPUS_AP": {"wlan-ssids": {"ap": view({
+            "example-wlan": {"auth": {"default-role": role}}})}}}
+        refs = [dict(policy), dict(wlan), {**wlan, "source": "unrelated", "target": "other-role"},
+                {**wlan, "source": "conflicted", "status": "conflicting_observation"},
+                {**wlan, "source": "wrong-field", "path": ["pre-auth-role"]}]
+        result = qualify_reference_edges(bundle, refs, effective)[0]
+        self.assertEqual(result["default_gateway_role_context"], [
+            {"persona": "CAMPUS_AP", "scope": "ap", "profile": "example-wlan",
+             "view": "effective", "field": "default-role"}])
+        self.assertEqual(result["status"], "unresolved")
+        self.assertFalse(reference_review(result)[1])
