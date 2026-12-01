@@ -145,6 +145,14 @@ def residual_candidate_summary(references, membership):
             counts["operational_name_candidate"] += any(o.get("status") == "identity_observed"
                 for o in review.get("operational_name_observations", []))
             counts["numeric_access_vlan_sibling"] += review.get("numeric_access_vlan") is not None
+            counts["gateway_id_selector"] += review.get("gateway_vlan_selector") == "VLAN_ID"
+            counts["gateway_name_selector"] += review.get("gateway_vlan_selector") == "VLAN_NAME"
+            counts["gateway_numeric_id_sibling"] += review.get("gateway_access_vlan_id") is not None
+            counts["saved_or_individual_name_candidate"] += any(
+                o.get("status") == "identity_observed" and o.get("context") in (
+                    "saved_vlan_name", "individual_library_vlan_name",
+                    "individual_local_vlan_name", "individual_effective_vlan_name")
+                for o in review.get("observations", []))
             counts["configured_layer2_name_candidate"] += review.get("status") in ("single_candidate_id", "multiple_candidate_ids")
         elif field == "policy_role":
             roles["observations"] += 1

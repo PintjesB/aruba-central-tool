@@ -171,3 +171,62 @@ class RoleVlanNameTests(unittest.TestCase):
         effective["ACCESS_SWITCH"]["roles"]["sw"]["profiles"]["role"]["vlan-parameters"]["access-vlan"] = "37-39"
         result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
         self.assertNotIn("numeric_access_vlan", result["role_vlan_name_review"])
+
+
+    def test_gateway_explicit_id_selector_does_not_infer_missing_name_or_nested_mode(self):
+        from aruba_central.dependency_evidence import reference_review
+        profile={"name":"role","access-vlan-name":"named","vlan-type":"VLAN_ID","access-vlan-id":39}
+        bundle={"results":{},"library":{"modules":{"roles":{"status":"list_parsed","profiles":{"role":profile}}}}}
+        base={"persona":"Library","scope":"Library","source_scope_kind":"library",
+              "source_module":"roles","source":"role","source_view":"library",
+              "target_module":"layer2-vlan","target":None,"path":["access-vlan-name"],
+              "status":"unresolved","target_evidence":"identity_unqualified"}
+        row=qualify_reference_edges(bundle,[dict(base)],{})[0]
+        self.assertEqual(row["role_vlan_name_review"]["gateway_vlan_selector"],"VLAN_ID")
+        self.assertEqual(row["role_vlan_name_review"]["gateway_access_vlan_id"],"39")
+        self.assertEqual(reference_review(row)[:2],("Gateway VLAN name inactive in selected ID mode",True))
+        self.assertIsNone(row["target"])
+        self.assertEqual(row["status"],"unresolved")
+        for selector,vid in (("VLAN_NAME",39),(None,39),("VLAN_ID",None),("VLAN_ID",4095),("VLAN_ID","39-40")):
+            profile["vlan-type"]=selector
+            profile["access-vlan-id"]=vid
+            row=qualify_reference_edges(bundle,[dict(base)],{})[0]
+            self.assertFalse(reference_review(row)[1])
+        profile.update({"vlan-type":"VLAN_ID","access-vlan-id":39,
+                        "vlan-parameters":{"access-vlan-name":"named"}})
+        row=qualify_reference_edges(bundle,[{**base,"path":["vlan-parameters","access-vlan-name"]}],{})[0]
+        self.assertFalse(reference_review(row)[1])
+
+    def test_saved_and_keyed_vlan_names_are_exact_contextual_candidates(self):
+        from aruba_central.dependency_evidence import reference_review
+        def scope(sid,kind,**metadata):
+            return {"id":sid,"kind":kind,"metadata":metadata}
+        def view(profiles):
+            return {"status":"list_parsed","profiles":profiles}
+        def individual(vid,name):
+            return {"status":"identity_observed","profile":{"vlan":int(vid),"name":name}}
+        bundle={"results":{"ACCESS_SWITCH":{"scopes":[scope("10","site"),scope("20","site"),
+                    scope("sw","device",siteId=10),scope("remote","device",siteId=20)],
+                    "modules":{"layer2-vlan":{"scope_results":[{"scope":"sw","local_view":view({"37":{"vlan":37,"name":"exact"}})}]}}}},
+                "library":{"modules":{}},
+                "keyed_profile_details":{"profiles":{
+                    "Library":{"":{"layer2-vlan":{"37":{"library":individual("37","exact")}}}},
+                    "ACCESS_SWITCH":{"sw":{"layer2-vlan":{"37":{"effective":individual("37","exact")}}},
+                                     "remote":{"layer2-vlan":{"38":{"effective":individual("38","exact")}}}}}}}
+        effective={"ACCESS_SWITCH":{"roles":{"sw":view({"role":{"vlan-parameters":{"access-vlan-name":"exact"}}})}}}
+        base={"persona":"ACCESS_SWITCH","scope":"sw","source_scope_kind":"device",
+              "source_module":"roles","source":"role","source_view":"effective",
+              "target_module":"layer2-vlan","target":None,"path":["vlan-parameters","access-vlan-name"],
+              "status":"unresolved","target_evidence":"identity_unqualified"}
+        row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
+        review=row["role_vlan_name_review"]
+        self.assertEqual(review["status"],"single_candidate_id")
+        self.assertEqual({(o["context"],o["vlan_id"]) for o in review["observations"]},
+                         {("saved_vlan_name","37"),("individual_library_vlan_name","37"),
+                          ("individual_effective_vlan_name","37")})
+        self.assertFalse(reference_review(row)[1])
+        self.assertEqual(row["status"],"unresolved")
+        effective["ACCESS_SWITCH"]["layer2-vlan"]={"sw":view({"37":{"vlan":37,"name":"different"}})}
+        row=qualify_reference_edges(bundle,[dict(base)],effective)[0]
+        self.assertEqual(row["role_vlan_name_review"]["status"],"conflicting_evidence")
+        self.assertEqual(reference_review(row)[:2],("Conflicting evidence",False))
