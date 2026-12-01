@@ -1,7 +1,7 @@
 """Bounded, navigable Library assignment/visibility matrix."""
 from .assignment_matrix import assignment_matrix
-from .workspace_views import load,url,scope_filter_form,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty
+from .workspace_views import load,url,scope_filter_form
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,module_label
 
 CSS="""
 .assignment-matrix td{min-width:110px;vertical-align:top}
@@ -23,14 +23,20 @@ def assignment_matrix_view(workspace,query):
     module=query.get("module") or ("layer2-vlan" if "layer2-vlan" in modules else modules[0])
     if persona not in personas or module not in modules:raise ValueError("Unknown matrix selection")
     cohort=query.get("cohort","")
-    scopes=bundle["results"][persona]["scopes"]
-    choices=[("","All captured devices")]+[(s["id"],s.get("name") or s["id"]) for s in scopes if s["kind"] in ("global","collection","site","group","device")]
+    def cohorts(entry):
+        return [("","All captured devices")]+[(s["id"],s.get("name") or s["id"]) for s in entry["scopes"] if s["kind"] in ("global","collection","site","group","device")]
     profile_filter=query.get("profile_filter","")
     device_filter=query.get("device_filter","")
     if len(profile_filter)>256 or len(device_filter)>256:raise ValueError("Matrix filter too long")
-    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"library")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="assignment-matrix">'
-    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in modules],module,"Profile family")+select("cohort",choices,cohort,"Scope cohort")
-    body+=f'<label>Profile contains<input name="profile_filter" value="{e(profile_filter)}" maxlength="256"></label><label>Device name or ID contains<input name="device_filter" value="{e(device_filter)}" maxlength="256"></label><button>Compare</button></form></section>'
+    controls=scope_filter_form(root,"library",name,bundle,persona,
+        (("cohort","Scope cohort",cohort,cohorts),), submit="Compare",
+        extra_fields=(("module","Profile family",module,[(m,module_label(m)) for m in modules]),
+                      ("mode","Mode","assignment-matrix",[("assignment-matrix","Assignment matrix")])))
+    controls=controls.replace('<button type="submit">Compare</button>',
+        f'<label>Profile contains<input name="profile_filter" value="{e(profile_filter)}" maxlength="256"></label>'
+        f'<label>Device name or ID contains<input name="device_filter" value="{e(device_filter)}" maxlength="256"></label>'
+        '<button type="submit">Compare</button>')
+    body+='<section>'+controls+'</section>'
     offset=int(query.get("offset","0"));device_offset=int(query.get("device_offset","0"))
     report=assignment_matrix(bundle,persona,module,offset=offset,device_offset=device_offset,profile_filter=profile_filter,device_filter=device_filter,cohort=cohort)
     def link(a,b,label):
@@ -46,5 +52,5 @@ def assignment_matrix_view(workspace,query):
         return f'<a class="matrix-cell" data-state="{e(c["state"])}" href="{url(root,"report",snapshot=name,persona=persona,module=module,scope=c["scope"],identity=identity,view="all")}">{e(pretty(c["state"]))}<small>{len(c["assignments"])} assignment observations</small></a>'
     body+=table(("Library profile",*[d["name"] for d in report["devices"]]),[
         tr(f'<a href="{url(root,"library",snapshot=name,module=module,profile=r["identity"])}">{e(r["identity"])}</a>',*[cell(r["identity"],c) for c in r["cells"]]) for r in report["rows"]],style="assignment-matrix")+'</section>'
-    body+='<section><h2>Current window summary</h2><p>Counts refer only to the displayed profile and device window. Assignment records remain separate from definition visibility.</p>'+table(("Profile","Matching","Different","Other evidence","Devices with assignment observations"),[tr(e(row["identity"]),str(row["states"].get("matching_body",0)),str(row["states"].get("different_body",0)),e(", ".join(pretty(k)+": "+str(v) for k,v in sorted(row["states"].items()) if k not in ("matching_body","different_body")) or "None observed"),str(row["devices_with_assignment_observations"])) for row in report["rows"]],search=True)+'</section>'
+    body+='<details><summary>Current window summary</summary><p>Counts refer only to the displayed profile and device window. Assignment records remain separate from definition visibility.</p>'+table(("Profile","Matching","Different","Other evidence","Devices with assignment observations"),[tr(e(row["identity"]),str(row["states"].get("matching_body",0)),str(row["states"].get("different_body",0)),e(", ".join(pretty(k)+": "+str(v) for k,v in sorted(row["states"].items()) if k not in ("matching_body","different_body")) or "None observed"),str(row["devices_with_assignment_observations"])) for row in report["rows"]])+'</details>'
     return page("Library",body,workspace.nav(name),CSS,context_title="Library assignment matrix")
