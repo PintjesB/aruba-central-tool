@@ -19,11 +19,11 @@ Do not add the three implementation-delivered items to the accepted count. They 
 | Gate | State | Next evidence | Linked original items |
 |---|---|---|---|
 | G01 Collection envelopes, keyed bodies and counts | needs_authoritative_evidence | December 1: alternate roles/AAA GETs still empty without counts; 85 Library collections lack counts; two partial system-info reads. Require changed selectors or documented count contracts. | R01, R04, R05, R07, R09, R24, R29, R30 |
-| G02 Tenant and membership authority | needs_authoritative_evidence | Documented authenticated tenant identifier and membership/authority semantics; exact region/serial continuity is not enough. | R02, R05, R18 |
+| G02 Tenant and membership authority | needs_authoritative_evidence | Investigate documented unified GreenLake workspace-scoped authentication, workspace GET and Central application binding; workspace identity alone is insufficient. Membership/authority remain independent. | R02, R05, R18 |
 | G03 Inheritance, defaults, references and applicability | needs_authoritative_evidence | December 1: 14 reference observations in 10 investigation groups remain on the same saved capture after #882–#885, down from 2,709. Six role VLAN names, one policy role and seven conditional NAC observations remain. Require actual source intent, applicable forwarding context and authoritative semantics. Do not repeat unchanged selectors or infer absence/non-use. | R03, R04, R09, R10, R13, R17, R19, R22, R26, R27 |
 | G04 Refreshed vendor catalog | blocked_vendor | New complete public sanitized catalog; compare against pinned revision and qualify useful candidates. | R07, R08, R09 |
 | G05 VLAN IGMP/MLD | blocked_access_or_contract | IGMP stream HTTP 403; Foundation switches, no documented MLD field. Revisit only when entitlement or source changes. | R06 |
-| G06 Isolated execution, mutation and rollback | blocked_lab | Owner has no isolated lab. Further executable adapters require authoritative contracts and an isolated environment; no production writes. | R03, R10, R11, R12, R13, R14, R15, R16, R22, R23, R26, R27, R31 |
+| G06 Isolated execution, mutation and rollback | blocked_lab | Owner-confirmed deferral, December 1: all 13 linked full-acceptance milestones remain open until an isolated lab becomes available and the owner reopens the gate. No production writes or executable-adapter expansion. Independent read-only work may continue. | R03, R10, R11, R12, R13, R14, R15, R16, R22, R23, R26, R27, R31 |
 | G07 Policy and NAC decision semantics | needs_authoritative_evidence | Optional offline GUI decision correlation demonstrated (#902–#903); supported API, independent decision verification and actual policy attachment/predicate/side-effect behavior remain unqualified. Do not require every configured rule to have historical traffic. | R04, R16, R17, R20, R22, R25, R28, R29 |
 | G08 Client detail identity | qualified_tested_contract | December 1: selected direct detail HTTP 200, exact MAC and device identity, eight of eight shared fields equal; do not repeat absent contract changes. | R07, R16, R20, R24, R29 |
 | G09 Operational adapter counts and identities | needs_authoritative_evidence | December 1: one LAG row and count=1, no total; saved and fresh deployment issue response lack device identity. Require authoritative count/identity semantics, not an identical repeat. | R07, R13, R24, R30 |
@@ -81,10 +81,31 @@ The default AP provisioning profile and compact MSTP range observations are now 
 
 The generic optional offline importer correlates exact policy, rule and role identities from sanitized operator-exported Central GUI decision records. Unattributed successful records remain separate from malformed or unsuccessful records. The tested GUI contract does not establish a supported public API, independent runtime verification, or the configuration active at authentication time. Lack of historical traffic for a particular rule is not a product defect. Do not add tenant-specific expectations or depend on undocumented endpoints in normal collection. The original full-acceptance count is unchanged.
 
+## Owner-directed delivery boundary (December 1)
+
+The owner confirmed no isolated Central lab is available and explicitly deferred G06. The original 162-milestone denominator remains unchanged:
+
+| Acceptance disposition | Count |
+|---|---:|
+| Fully accepted | 131 |
+| Deferred full acceptance due to lab dependency | 13 |
+| Non-lab outstanding acceptance | 18 |
+| Original total | 162 |
+
+The active non-lab scope is 149 original milestones (131 accepted, 18 open). The maximum possible full acceptance without an isolated lab is 149/162, conditional on resolving all other gates. Do not equate this ceiling with delivery. The 13 deferred milestones retain their original acceptance criteria; read-only implementation portions can still advance. No recurring lab requests, production mutations, or speculative executable adapters.
+
+### Non-lab contract investigation
+
+- G02: [HPE unified authentication](https://developer.arubanetworks.com/new-central/docs/pycentral-authentication) documents workspace-scoped GreenLake credentials and bearer reuse with New Central. [Workspace GET](https://developer.greenlake.hpe.com/docs/greenlake/services/workspace/public/openapi/workspace-management-v1/nb_openapi_workspace/nb-api-workspaces/get_workspace_workspaces_v1_workspaces__workspaceid__get) returns the selected workspace's ID. [Provisioned service discovery](https://developer.greenlake.hpe.com/docs/greenlake/services/service-catalog/public) provides service-manager and region evidence. Workspace identity is not automatically Central application identity; HPE supports multiple Central applications in one workspace. Qualification requires appropriate authorized credentials, exact application association and continuity across captures. Do not make additional credentials mandatory or send an application-scoped token to another service without a documented authorization contract.
+- G01: [system-info collection](https://developer.arubanetworks.com/new-central-config/reference/readsysteminfo) and [keyed profile](https://developer.arubanetworks.com/new-central-config/reference/readsysteminfoprofilebyid) document named profiles and offset pagination. No singleton exception or success from the observed failed continuation can be inferred. LIBRARY query parameters other than detailed are documented as ignored; do not repeat uncounted Library offset probes.
+- G09: [active-issue](https://developer.arubanetworks.com/new-central-config/reference/getactiveissues) documents a required serial query for device-scoped retrieval. Preserve request association without upgrading absent returned identity or completeness evidence.
+
+These are source-backed qualification directions, not live acceptance or new adapters.
+
 ## Closure order
 
 1. G10 is the immediate operator acceptance opportunity. The five actual customer/engineering exports passed technical reconciliation. Operator usability acceptance remains separate; no unchanged automated rerun substitutes for it.
 2. For G01/G02/G03/G07/G09, start with changed or previously unqualified authoritative contracts, not feature expansion or repeated unchanged probes. Use bounded read-only requests only when a specific gap can be resolved.
-3. G08 is accepted for the tested direct-detail contract. G04/G05/G06 remain externally blocked. Do not run repetitive checks or implement broader executable operations against production to bypass these gates.
+3. G08 is accepted for the tested direct-detail contract. G04/G05 remain externally blocked; G06 is owner-deferred until an isolated lab becomes available. Do not run repetitive checks or implement broader executable operations against production to bypass these gates.
 
 Whenever an original item is accepted, update its original checkbox and the register together in one PR. Preserve other linked gates until their independent acceptance criteria are met. Never change the denominator to make progress appear larger.
