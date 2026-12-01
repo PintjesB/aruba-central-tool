@@ -557,10 +557,13 @@ def offset_rows(client, path, keys, *, page_size=100, **params):
     raise ValueError("Pagination safety limit reached")
 
 
-def inventory(client):
+def inventory(client, *, site_assignment=None, require_total=False):
+    if site_assignment is not None and site_assignment not in ("ASSIGNED", "UNASSIGNED"):
+        raise ValueError("Invalid documented site assignment selector")
+    params = {} if site_assignment is None else {"site-assigned": site_assignment}
     result, cursors, records, cursor, total = [], set(), set(), None, None
     for _ in range(10000):
-        payload = client.get(INVENTORY, limit=100, **({"next": cursor} if cursor else {}))
+        payload = client.get(INVENTORY, limit=100, **params, **({"next": cursor} if cursor else {}))
         batch = rows(payload, ("items",))
         if len(batch) > 100:
             raise ValueError("Inventory page exceeds requested limit")
@@ -576,6 +579,8 @@ def inventory(client):
         if cursor is None or cursor == "":
             if total is not None and len(result) != total:
                 raise ValueError("Inventory total mismatch")
+            if require_total and total is None:
+                raise ValueError("Inventory total unavailable")
             return result
         if not batch or not isinstance(cursor, str) or not cursor.strip() or cursor in cursors:
             raise ValueError("Invalid or repeated inventory cursor")
