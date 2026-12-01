@@ -99,7 +99,18 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.evaluate("window.scrollTo(0,0)")
                                 metrics = tab.evaluate("""() => {
                                     const main=document.querySelector('main');
-                                    const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
+                                    // Chromium can retain layout boxes inside closed details.
+                                    // Exclude collapsed content explicitly, but retain its summary.
+                                    const visible=e=>{
+                                        if(!e.getClientRects().length||getComputedStyle(e).visibility==='hidden'||e.closest('[hidden],template'))return false;
+                                        for(let p=e.parentElement;p&&p!==main;p=p.parentElement){
+                                            if(p.tagName==='DETAILS'&&!p.open){
+                                                const summary=p.querySelector(':scope > summary');
+                                                if(!summary||!summary.contains(e))return false;
+                                            }
+                                        }
+                                        return true;
+                                    };
                                     const prose=[...main.querySelectorAll('p')].filter(e=>visible(e)&&!e.closest('template'));
                                     const grids=[...main.querySelectorAll('.data-grid')].filter(visible);
                                     const direct=(grid,selector)=>grid.querySelector(':scope > '+selector);
@@ -114,12 +125,17 @@ class ToolboxVisualAudit(unittest.TestCase):
                                             toolbar_visible:!!toolbar&&visible(toolbar),page_size_visible:!!size&&visible(size)};
                                     });
                                     const pickers=[...main.querySelectorAll('[data-choice-list]')].filter(visible);
+                                    const controls=[...main.querySelectorAll('select,input:not([type=hidden]),button')].filter(visible);
+                                    const firstTable=[...main.querySelectorAll('table')].find(visible);
                                     return {width:document.documentElement.scrollWidth,
                                         worklists:summaries,pickers:pickers.length,
                                         headings:[...main.querySelectorAll('h2')].filter(visible).length,
+                                        visible_controls:controls.length,
+                                        visible_searches:controls.filter(e=>e.matches('input[type=search]')).length,
+                                        collapsed_evidence:[...main.querySelectorAll('details:not([open])')].filter(visible).length,
                                         visible_words:main.innerText.trim().split(/\s+/).filter(Boolean).length,
                                         prose_words:prose.reduce((n,e)=>n+e.innerText.trim().split(/\s+/).filter(Boolean).length,0),
-                                        first_table_y:main.querySelector('table')?.getBoundingClientRect().top??null,
+                                        first_table_y:firstTable?.getBoundingClientRect().top??null,
                                         overflow_candidates:[...main.querySelectorAll('*')].filter(e=>visible(e)&&!e.closest('.table-scroll,template')&&e.getBoundingClientRect().right>window.innerWidth+2).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,width:Math.round(e.getBoundingClientRect().width)}))};
                                 }""")
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics})
@@ -134,6 +150,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     if grid["empty"]:
                                         self.assertFalse(grid["table_visible"],grid)
                                         self.assertFalse(grid["toolbar_visible"],grid)
+                                if label == "Coverage":
+                                    self.assertEqual(len(metrics["worklists"]),1,metrics)
                                 if label == "Multi-profile placement":
                                     self.assertEqual(metrics["pickers"],2)
                                 if label == "Multi-profile placement" and width == 1440:
