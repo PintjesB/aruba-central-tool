@@ -35,8 +35,11 @@ def residual_targets(references):
             if row.get("target_module") == "roles" and row.get("attribute_status") == "explicit_role_attribute":
                 if isinstance(target, str) and target:
                     roles.add(target)
+                path = row.get("path", [])
+                occurrence = path[1] if len(path) >= 2 and path[0] == "rule" and type(path[1]) is int else None
                 nac.append({"policy": row.get("device"), "policy_id": row["source"],
                             "rule_position": row.get("rule_position"), "rule_index": row.get("rule_index"),
+                            "captured_rule_index": occurrence,
                             "role": target, "identity_qualified": qualified_conditional_role_target(row),
                             "complete_attributes_qualified": row.get("enforcement_qualified") is True,
                             "default_profile_state": row.get("nac_default_profile_state", "unknown"),
@@ -55,6 +58,27 @@ def residual_targets(references):
             "gateway_role_context": row.get("default_gateway_role_context", []),
             "recommended_review": action})
     return roles, configuration, nac
+
+
+def attach_rule_names(bundle, candidates):
+    """Match the exact captured occurrence, not a position-only or fuzzy name."""
+    from .nac_authorization import nac_collection
+    from .central_tool import profile_body
+    view = nac_collection(bundle, "authz-policies")
+    profiles = view.get("profiles", {}) if view.get("status") == "list_parsed" else {}
+    for row in candidates:
+        row["rule_name"] = None
+        profile = profiles.get(row["policy_id"])
+        if not isinstance(profile, dict):
+            continue
+        rules = profile_body(profile).get("rule")
+        index = row.get("captured_rule_index")
+        if not isinstance(rules, list) or type(index) is not int or not 0 <= index < len(rules):
+            continue
+        raw = rules[index]
+        if (isinstance(raw, dict) and raw.get("position") == row.get("rule_position")
+                and isinstance(raw.get("name"), str) and raw["name"].strip()):
+            row["rule_name"] = raw["name"]
 
 
 def candidate_vlan_names(bundle, identity):
@@ -178,7 +202,7 @@ def runtime_probe(client, bundle, roles, *, budget=60, discover=qualified_scopes
     clients = [row for mac, row in sorted(results.items()) if mac not in duplicates]
     observed = Counter(r["role"] for r in clients)
     report = {"role_targets": len(roles), "queryable_roles": len(safe),
-        "qualified_sites": len(sites), "site_queries": sum(counts[k] for k in
+        "qualified_sites": len(sites), "site_contexts_reviewed": sum(counts[k] for k in
             ("bounded_list_end", "page_limit", "budget_limit", "request_rejected", "read_failed", "schema_unqualified", "filter_unqualified", "cursor_unqualified")),
         "site_outcomes": dict(counts), "duplicate_client_identities": len(duplicates),
         "distinct_roles_observed": len(observed), "clients_observed": len(clients),
@@ -215,6 +239,7 @@ def main():
         references = w.advanced_snapshot(bundle)["references"]
         report = qualification(bundle, references)
         roles, configuration, nac = residual_targets(references)
+        attach_rule_names(bundle, nac)
         private = {"schema": 1, "kind": "private_residual_role_worklist",
                    "configuration_capture_time": bundle.get("captured_at"),
                    "configuration_findings": configuration, "nac_rule_candidates": nac,
