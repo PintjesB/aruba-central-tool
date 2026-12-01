@@ -108,3 +108,21 @@ class CoverageEvidenceTests(unittest.TestCase):
             html=Workspace(d).coverage({"snapshot":name})
             self.assertIn("Ambiguous summaries",html)
             self.assertIn("Issue identity conflicts",html)
+
+
+    def test_health_summary_distinguishes_counts_and_reported_lists(self):
+        bundle=fixture()
+        bundle["configuration_health"]={"devices":[
+            {"serialNumber":"EXAMPLE-A","activeIssues":["example","example"]},
+            {"serialNumber":"EXAMPLE-B","activeIssues":2},
+            {"serialNumber":"EXAMPLE-C","activeIssues":[{}]},
+            {"serialNumber":"EXAMPLE-D","activeIssues":[]}]}
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-example.json"
+            (Path(d)/name).write_text(json.dumps(bundle))
+            html=Workspace(d).coverage({"snapshot":name})
+            section=html.split('id="coverage-health"',1)[1].split("</section>",1)[0]
+            self.assertIn("2<small>Reported list entries; not an incident total</small>",section)
+            self.assertIn("0<small>Reported list entries; not an incident total</small>",section)
+            self.assertIn("2<small>Reported count</small>",section)
+            self.assertIn("Unavailable",section)
