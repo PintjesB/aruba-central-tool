@@ -109,3 +109,20 @@ class ConfigAuditRuleTests(unittest.TestCase):
         self.assertEqual(exact["device_evidence"]["unparsed_collections"],1)
         self.assertEqual(exact["device_evidence"]["inspected_without_result_rows"],0)
         self.assertFalse(exact["safe_to_apply"])
+
+
+    def test_collection_view_discloses_missing_results_and_unavailable_context(self):
+        import json,tempfile
+        from copy import deepcopy
+        from pathlib import Path
+        from aruba_central.config_app import Workspace
+        from aruba_central.audit_rule_collection_view import collection_view, EXAMPLE
+        doc=deepcopy(EXAMPLE)
+        doc["rules"].append({**doc["rules"][0],"name":"Unavailable context","scope":"unknown"})
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            (Path(d)/name).write_text(json.dumps(fixture()))
+            html=collection_view(Workspace(d),{"snapshot":name},document=doc)
+            self.assertIn("1 not parsed; 1 inspected without result rows; 0 selected devices not inspected",html)
+            self.assertIn("Device coverage unavailable:",html)
+            self.assertIn("No literal result is established.",html)
