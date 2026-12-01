@@ -1853,7 +1853,7 @@ def uncounted_profile_pages(client, module, params, raw, identity=None):
             return False
         counts = metadata.get("count_objects_in_module", {})
         return (isinstance(counts, dict) and counts == meta.get("count_objects_in_module", {})
-                and metadata.get("total") is None and counts.get(object_type) is None
+                and "total" not in metadata and object_type not in counts
                 and type(metadata.get("count", size)) is int and metadata.get("count", size) == size
                 and type(metadata.get("offset", offset)) is int
                 and metadata.get("offset", offset) in (offset, offset + size))
