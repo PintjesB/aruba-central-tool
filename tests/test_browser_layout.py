@@ -631,7 +631,7 @@ class BrowserLayoutTests(unittest.TestCase):
                     self.assertGreaterEqual(float(tab.locator("#first").evaluate("el=>parseFloat(getComputedStyle(el).paddingTop)")),16)
                     self.assertGreaterEqual(float(tab.locator("#second tbody td").first.evaluate("el=>parseFloat(getComputedStyle(el).paddingTop)")),9)
                     if width==390:
-                        self.assertGreaterEqual(tab.locator("#first button").bounding_box()["height"],40)
+                        self.assertGreaterEqual(tab.locator("#first form button[type=submit]").bounding_box()["height"],40)
                         self.assertGreaterEqual(tab.locator("main .assessment-nav .button").first.bounding_box()["height"],40)
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
                     tab.close()
