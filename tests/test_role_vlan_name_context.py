@@ -132,3 +132,42 @@ class RoleVlanNameTests(unittest.TestCase):
              "view": "effective", "field": "default-role"}])
         self.assertEqual(result["status"], "unresolved")
         self.assertFalse(reference_review(result)[1])
+
+
+    def test_exact_operational_name_and_numeric_sibling_remain_candidates(self):
+        from aruba_central.dependency_evidence import reference_review
+        def scope(sid, kind, **metadata):
+            return {"id": sid, "kind": kind, "metadata": metadata}
+        def view(profiles):
+            return {"status": "list_parsed", "profiles": profiles}
+        bundle = {"results": {"ACCESS_SWITCH": {"scopes": [
+            scope("10", "site"), scope("20", "site"), scope("sw", "device", siteId=10),
+            scope("remote", "device", siteId=20)], "modules": {}}},
+            "library": {"modules": {}},
+            "operational_vlans": {"ACCESS_SWITCH": {
+                "sw": {"status": "response_received", "payload": {"vlans": [{"id": 37, "name": "exact"}]}},
+                "remote": {"status": "response_received", "payload": {"vlans": [{"id": 38, "name": "exact"}]}}}}}
+        effective = {"ACCESS_SWITCH": {"roles": {"sw": view({"role": {
+            "vlan-parameters": {"access-vlan-name": "exact", "access-vlan": 37}}})}}}
+        row = {"persona": "ACCESS_SWITCH", "scope": "sw", "source_scope_kind": "device",
+               "source_module": "roles", "source": "role", "source_view": "effective",
+               "target_module": "layer2-vlan", "target": None,
+               "path": ["vlan-parameters", "access-vlan-name"],
+               "status": "unresolved", "target_evidence": "identity_unqualified"}
+        result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
+        review = result["role_vlan_name_review"]
+        self.assertEqual(review["numeric_access_vlan"], "37")
+        self.assertEqual(review["status"], "no_observed_candidate")
+        self.assertEqual([(o["scope"], o["vlan_id"]) for o in review["operational_name_observations"]],
+                         [("sw", "37")])
+        self.assertEqual(reference_review(result)[:2], ("Exact operational VLAN name candidate", False))
+        self.assertEqual(result["status"], "unresolved")
+        self.assertIsNone(result["target"])
+        self.assertFalse(review["safe_to_apply"])
+        bundle["operational_vlans"]["ACCESS_SWITCH"]["sw"]["payload"]["vlans"].append({"id": 37, "name": "exact"})
+        result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
+        self.assertNotIn("operational_name_observations", result["role_vlan_name_review"])
+        self.assertEqual(reference_review(result)[:2], ("Target identity unqualified", False))
+        effective["ACCESS_SWITCH"]["roles"]["sw"]["profiles"]["role"]["vlan-parameters"]["access-vlan"] = "37-39"
+        result = qualify_reference_edges(bundle, [dict(row)], effective)[0]
+        self.assertNotIn("numeric_access_vlan", result["role_vlan_name_review"])
