@@ -94,6 +94,11 @@ class PrivateXlsxTests(unittest.TestCase):
             with zipfile.ZipFile(io.BytesIO(customer_assessment_xlsx(report))) as z:
                 for name in z.namelist():ET.fromstring(z.read(name))
                 self.assertIn("Evidence gaps",z.read("xl/workbook.xml").decode())
+                self.assertIn("Profiles with returned field differences",z.read("xl/worksheets/sheet2.xml").decode())
+                gaps = z.read("xl/worksheets/sheet3.xml").decode()
+                self.assertIn("Reference observations requiring investigation",gaps)
+                self.assertIn("Contextual reference observations",gaps)
+                self.assertIn("Evidence-only variant groups",gaps)
                 self.assertNotIn("Switch A",str([z.read(n) for n in z.namelist()]))
 
     def test_all_workbooks_have_literal_headers_and_bounded_content_widths(self):

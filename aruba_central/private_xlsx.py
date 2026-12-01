@@ -285,10 +285,13 @@ def customer_assessment_xlsx(report, *, bundle=None):
         ["Matching Library profiles",actions.get("reuse_library",0),"Review assignments and effective configuration."],
         ["Duplicate Library definitions",engineering["duplicate_groups"],"Retain a canonical name based on observed usage."],
         ["Repeated port settings",engineering["repeated_port_groups"],"Review shared settings while retaining port identities."],
-        ["Divergent policy variants",report["variants"]["groups"],"Distinguish intentional exceptions from inconsistent configuration."],
+        ["Profiles with returned field differences",report["variants"]["returned_difference_groups"],"Review actual returned differences; verify intended exceptions and function applicability."],
     ]
     gaps=[
-        ["Unresolved references",engineering["unresolved_references"],"Prerequisite","Establish target identity and dependency visibility."],
+        ["Reference observations requiring investigation",engineering["references_requiring_investigation"],"Prerequisite","Review exact unresolved dependencies; conditional NAC observations are counted separately."],
+        ["Unresolved variant conflict groups",report["variants"]["unresolved_conflict_groups"],"Prerequisite","Review collection versus keyed differences; consistent count omissions are excluded here, but raw safety checks remain."],
+        ["Contextual reference observations",engineering["contextual_reference_observations"],"Review","Contextual evidence or applicability review; not a verified binding or a defect."],
+        ["Evidence-only variant groups",report["variants"]["evidence_only_groups"],"Review","Omitted/null fields or consistent count omissions; no differing non-null returned values established."],
         ["Unresolved assignment scopes",report["assignments"]["unknown_scopes"],"Prerequisite","Validate scope membership and intended recipients."],
         ["Contradictory policy bodies",report["policy_rules"]["individual_conflict_groups"],"Prerequisite","Resolve conflicting observations before interpretation."],
         ["Unsupported policy groups",report["policy_rules"]["groups_with_unsupported_rules"],"Prerequisite","Qualify rule schema and predicate interpretation."],

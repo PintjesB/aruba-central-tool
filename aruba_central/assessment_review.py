@@ -5,6 +5,7 @@ from .advanced_review import advanced_analysis
 from .assignment_review import assignment_review
 from .consolidation import profile_recommendations
 from .policy_variants import policy_variants
+from .variant_review_evidence import variant_review_summary
 from .policy_rule_review import policy_rule_groups, POLICY_SCHEMA_STATES, POLICY_BODY_SHAPES, predicate_pattern_summary
 from .policy_service_review import SERVICE_STATES
 from .policy_network_group_review import NETWORK_GROUP_STATES
@@ -13,7 +14,7 @@ from .policy_clause_evidence import policy_clause_gaps
 from .policy_sequence_review import policy_sequence_reviews
 from .dependency_evidence import (reference_semantics, REFERENCE_SEMANTICS,
                                   REFERENCE_ALTERNATIVE_CONTEXTS, positive_reference_contexts,
-                                  named_target_without_positive_context)
+                                  named_target_without_positive_context, reference_review)
 
 SECURITY_REASONS = ("rule_not_object", "additional_rule_fields", "condition_not_object",
     "unsupported_condition_fields", "unsupported_condition_type", "unsupported_rule_type",
@@ -142,6 +143,12 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
             named_gap_observations += 1
         reference_alternatives.update(contexts)
         reference_alternatives["any" if contexts else "none"] += 1
+    reference_review_counts = Counter()
+    for ref in engineering["references"]:
+        if ref.get("source_evidence") == "nac_enforcement" or ref["status"] in ("observed", "definition_observed"):
+            continue
+        category, contextual, _ = reference_review(ref)
+        reference_review_counts["contextual" if contextual else "investigation"] += 1
     scope_reasons=Counter(row.get("scope_resolution","unknown") for row in assignments["rows"] if not row["scope_resolved"])
     function_contexts = Counter(row.get("function_context") if row.get("function_context") in ASSIGNMENT_FUNCTION_CONTEXTS else "unknown"
                                 for row in assignments["rows"] if not row["scope_resolved"])
@@ -176,6 +183,8 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 **{"reference_alternative_"+key:reference_alternatives[key] for key in reference_contexts+("any","none")},
                 "reference_distinct_named_targets_without_positive_context": len(distinct_named_gaps),
                 "reference_named_observations_without_positive_context": named_gap_observations,
+                "references_requiring_investigation": reference_review_counts["investigation"],
+                "contextual_reference_observations": reference_review_counts["contextual"],
                 "unresolved_references": sum(ref["status"] not in ("observed", "definition_observed") and ref.get("source_evidence")!="nac_enforcement" for ref in engineering["references"]),
                 "unresolved_member_equivalents":sum(member_count(ref) for ref in engineering["references"] if ref["status"] not in ("observed","definition_observed") and ref.get("source_evidence")!="nac_enforcement"),
                 "compact_membership_conflicting_fields":compact_fields["conflicting_observation"],
@@ -194,7 +203,7 @@ def assessment(bundle, *, findings=None, engineering=None, assignments=None, col
                 "individual_only_groups":sum(not r.get("collection_collision_observed",True) for r in collisions), "same_context_groups":sum(r["same_context_collisions"]>0 for r in collisions),
                 "linked_individual_responses":sum(len(r["unresolved_individual_responses"]) for r in collisions),
                 "linked_same_context_responses":sum(v["both_names_observed_in_context"] for r in collisions for v in r["unresolved_individual_responses"])},
-            "variants": {"groups": len(variants), "explicit": sum(v["status"] == "explicit_differences" for v in variants),
+            "variants": {**variant_review_summary(variants), "groups": len(variants), "explicit": sum(v["status"] == "explicit_differences" for v in variants),
                 "cross_function_groups":sum(v.get("comparison_kind") == "cross_function" for v in variants),
                 "groups_with_conflicts":sum(bool(r.get("individual_conflicts")) for r in variants),
                 "mixed_site_groups":sum(any(m["scope"] is not None and len(m["variant_numbers"])>1 for m in r.get("membership_distribution",{}).get("site",[])) for r in variants)},
