@@ -385,6 +385,37 @@ class BrowserLayoutTests(unittest.TestCase):
 
 
 
+    def test_default_hidden_columns_preserve_search_export_and_reset(self):
+        import csv
+        from playwright.sync_api import sync_playwright
+        content=table(("Profile","Device","Status","Action"),
+                      [tr("Office","Switch 1","Observed","Review"),
+                       tr("Guest","Switch 2","Unknown","Review")],
+                      search=True,default_hidden=("Device","Action"))
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                tab=browser.new_page(accept_downloads=True)
+                tab.set_content(page("Default columns",content))
+                grid=tab.locator("[data-paginated]")
+                self.assertFalse(grid.locator("thead th").nth(1).is_visible())
+                self.assertTrue(grid.locator("thead th").nth(3).is_visible())
+                grid.locator("[data-table-search]").fill("Switch 2")
+                self.assertEqual(grid.locator("tbody tr:visible").count(),1)
+                with tab.expect_download() as downloaded:
+                    grid.locator("[data-export-csv]").click()
+                with downloaded.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                    rows=list(csv.reader(stream))
+                self.assertEqual(rows,[["Profile","Device","Status","Action"],["Guest","Switch 2","Unknown","Review"]])
+                grid.locator("[data-table-view] summary").click()
+                grid.get_by_label("Device",exact=True).check()
+                self.assertTrue(grid.locator("thead th").nth(1).is_visible())
+                grid.locator("[data-reset-table-view]").click()
+                self.assertFalse(grid.locator("thead th").nth(1).is_visible())
+                self.assertEqual(grid.locator("tbody tr:visible").count(),1)
+            finally:
+                browser.close()
+
     def test_mobile_drawer_and_section_navigation(self):
         from playwright.sync_api import sync_playwright
         from aruba_central.workspace_ui import navigation, intro

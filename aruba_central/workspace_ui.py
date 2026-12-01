@@ -90,8 +90,13 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style=""):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=()):
     rows = list(rows)
+    # Default visibility affects presentation only; search and CSV retain every cell.
+    fixed = {"action", "actions", "review", "evidence", "select"}
+    hidden_columns = [str(index) for index, name in enumerate(headers)
+                      if search and len(headers) >= 4 and index and name and name.lower() not in fixed
+                      and name in default_hidden]
     no_records = not rows and not style
     header = "".join(
         f'<th scope="col"><button type="button" class="table-sort" data-sort-column="{index}">{e(h)}<span aria-hidden="true" class="sort-indicator"></span></button></th>'
@@ -119,7 +124,8 @@ def table(headers, rows, *, search=False, label="Search", style=""):
     narrow = not style and len(headers) <= 3
     select_column = bool(headers and headers[0].casefold() == "select")
     return ('<div class="data-grid"' + (' data-paginated' if search else '') + (' data-narrow-grid' if narrow else '')
-            + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '') + '>' + controls
+            + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '')
+            + (f' data-default-hidden="{e(",".join(hidden_columns))}"' if hidden_columns else '') + '>' + controls
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
             + "".join(rows) + '</tbody></table></div>' + empty + pager + '</div>')
 
@@ -1227,6 +1233,7 @@ function initGrid(grid){
   const compact=viewControl.querySelector('[data-compact-table]');
   const options=viewControl.querySelector('[data-column-options]');
   const optional=[];
+  const defaultHidden=new Set((grid.dataset.defaultHidden||'').split(',').filter(Boolean).map(Number));
   const fixed=new Set(['action','actions','review','evidence','select']);
   function visibility(column,show){
    const heading=headers.find(button=>Number(button.dataset.sortColumn)===column);
@@ -1238,16 +1245,20 @@ function initGrid(grid){
     const column=Number(button.dataset.sortColumn),label=button.textContent.trim();
     if(column===0||fixed.has(label.toLowerCase()))continue;
     const field=document.createElement('label'),check=document.createElement('input');
-    check.type='checkbox';check.checked=true;check.dataset.columnVisibility=String(column);
+    check.type='checkbox';check.checked=!defaultHidden.has(column);check.dataset.columnVisibility=String(column);
     field.append(check,document.createTextNode(label));
     options.append(field);optional.push(check);
+    if(!check.checked)visibility(column,false);
     check.addEventListener('change',()=>visibility(column,check.checked));
    }
   }
   compact.addEventListener('change',()=>grid.classList.toggle('compact-table',compact.checked));
   viewControl.querySelector('[data-reset-table-view]').addEventListener('click',()=>{
    compact.checked=false;grid.classList.remove('compact-table');
-   for(const check of optional){if(!check.checked){check.checked=true;visibility(Number(check.dataset.columnVisibility),true);}}
+   for(const check of optional){
+    const column=Number(check.dataset.columnVisibility);
+    check.checked=!defaultHidden.has(column);visibility(column,check.checked);
+   }
   });
   viewControl.hidden=false;
   viewControl.addEventListener('keydown',event=>{if(event.key==='Escape'&&viewControl.open){event.stopPropagation();event.preventDefault();viewControl.open=false;viewControl.querySelector('summary').focus();}});
