@@ -1,6 +1,6 @@
 """Portable, declarative rule collections; no executable expressions."""
 from collections import Counter
-from .config_audit_rules import audit_rule,parse_path,OPERATORS,validate_expected
+from .config_audit_rules import audit_rule,validate_audit_path,OPERATORS,validate_expected
 
 def validate_collection(document):
     if not isinstance(document,dict) or set(document)!={"schema","kind","name","rules"} or type(document["schema"]) is not int or document["schema"]!=1 or document["kind"]!="configuration_audit_rules":
@@ -19,7 +19,7 @@ def validate_collection(document):
         for selector in ("scope","identity"):
             if selector in rule and not text(rule[selector],256):raise ValueError("Invalid exact rule selector")
         names.add(rule["name"])
-        parse_path(rule["field"])
+        validate_audit_path(rule["field"])
         validate_expected(rule["operator"],rule["expected"])
         if rule["operator"] in ("present","absent") and rule["expected"] is not None:
             raise ValueError("Presence checks require null expected value")
