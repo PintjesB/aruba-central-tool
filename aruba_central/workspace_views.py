@@ -1749,13 +1749,36 @@ def engineering_view(workspace, query):
         key, label, count, content = panels[-1]
         panels[-1] = (key, label, count, content + section)
     rows = []
+    evidence_only_rows = []
+    variant_headers = ("Profile", "Function", "Variants", "Observed devices", "Review finding", "")
     if selected == "variants":
-        for index, finding in enumerate(variants):
-            rows.append(tr(e(module_label(finding["module"])), e(finding["identity"]), e(", ".join(persona_label(p) for p in finding["functions"]) if finding.get("comparison_kind") == "cross_function" else persona_label(finding["persona"])),
-                           str(len(finding["variants"])), str(finding["present_count"]), str(len(finding["unknown"])) + (f'<small>{len(finding["individual_conflicts"])} conflicting</small>' if finding.get("individual_conflicts") else ""),
-                           badge(pretty(finding["status"])), policy_control("variants", index, "Compare variants")))
-    panel("variants", "Policy variants", "Review same-identity effective profiles with different captured settings within and across device functions. Cross-function comparisons retain separate function contexts and do not establish schema equivalence, applicability or a shared policy.",
-          ("Module", "Profile", "Function", "Variants", "Observed devices", "Unknown presence", "Evidence", ""), rows, counts["variants"])
+        from .variant_review_evidence import variant_review_summary
+        categorized = [(index, finding, variant_review_summary([finding]))
+                       for index, finding in enumerate(variants)]
+        categorized.sort(key=lambda item: (-item[1]["present_count"], item[1]["module"], item[1]["identity"], item[0]))
+        for index, finding, summary in categorized:
+            reasons = []
+            if summary["returned_difference_groups"]:
+                reasons.append("Returned settings differ")
+            if summary["unresolved_conflict_groups"]:
+                reasons.append("Conflicting responses")
+            if not reasons:
+                reasons.append("Missing fields or count evidence only")
+            function = (", ".join(persona_label(p) for p in finding["functions"])
+                        if finding.get("comparison_kind") == "cross_function" else persona_label(finding["persona"]))
+            row = tr(f'<strong>{e(finding["identity"])}</strong><small>{e(module_label(finding["module"]))}</small>',
+                     e(function), str(len(finding["variants"])), str(finding["present_count"]),
+                     e("; ".join(reasons)) + f'<small>{len(finding["unknown"])} unknown · {len(finding.get("individual_conflicts", []))} disputed</small>',
+                     policy_control("variants", index, "Compare variants"))
+            (rows if summary["review_groups"] else evidence_only_rows).append(row)
+    panel("variants", "Policy variants", "Compare same-identity captured profiles with explicit differences or conflicting responses. Evidence-only groups remain available separately. A difference may be intentional; no common standard or migration is assumed.",
+          variant_headers, rows, counts["variants"])
+    if selected == "variants":
+        key, label, count, content = panels[-1]
+        summary = f'<p class="filter-hint"><strong>{len(rows)} groups with returned differences or unresolved conflicts</strong> · {len(evidence_only_rows)} evidence-only groups.</p>'
+        if evidence_only_rows:
+            content += f'<details class="variant-omissions"><summary>Evidence-only variant groups ({len(evidence_only_rows)})</summary><p>Omitted fields or count metadata do not establish changed effective values. Raw exclusions and unknown states remain in effect.</p>' + table(variant_headers, evidence_only_rows, search=True) + '</details>'
+        panels[-1] = (key, label, count, summary + content)
     rows = []
     policy_filter = query.get("policy_filter", "")
     matching_occurrences = 0

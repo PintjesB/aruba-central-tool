@@ -76,3 +76,36 @@ class PolicyVariantTests(unittest.TestCase):
         bundle["keyed_profile_details"] = {"profiles": {"CAMPUS_AP": {"1": {"layer2-vlan": {"20": {
             "effective": {"status": "identity_observed", "profile": {"vlan": 20, "name": "Contradiction"}}}}}}}}
         self.assertFalse(any(r.get("comparison_kind") == "cross_function" for r in policy_variants(bundle)))
+
+    def test_workspace_prioritizes_explicit_variants_and_preserves_original_indices(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        def group(identity, explicit):
+            first={"name":identity,"enable":True}
+            second={"name":identity}
+            if explicit:
+                second["enable"]=False
+            return {"persona":"ACCESS_SWITCH","module":"roles","identity":identity,
+                    "variants":[{"body":first,"devices":[]},{"body":second,"devices":[]}],
+                    "present_count":2,"unknown":[],"individual_conflicts":[],
+                    "status":"explicit_differences" if explicit else "field_evidence_differs"}
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(fixture()))
+            workspace=Workspace(directory)
+            data={"references":[],"shadowed":[],"port_groups":[],"library_duplicates":[]}
+            with patch.object(workspace,"advanced_snapshot",return_value=data), \
+                 patch.object(workspace,"policy_snapshot",side_effect=lambda bundle,kind:
+                    [group("Missing field",False),group("Explicit change",True)] if kind=="variants" else []):
+                html=workspace.advanced({"snapshot":name,"workflow":"variants"})
+            self.assertIn("1 groups with returned differences or unresolved conflicts",html)
+            self.assertIn("Evidence-only variant groups (1)",html)
+            self.assertLess(html.index("<strong>Explicit change</strong>"),html.index("Evidence-only variant groups (1)"))
+            self.assertGreater(html.index("<strong>Missing field</strong>"),html.index("Evidence-only variant groups (1)"))
+            self.assertIn("index=1",html)
+            self.assertIn("index=0",html)
+
