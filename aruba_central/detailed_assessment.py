@@ -47,7 +47,8 @@ def display_value(diff, side):
     if value is None:
         return "Null"
     path = diff["path"]
-    if path and path[-1] in VALUE_FIELDS and type(value) in (str, int, bool, float):
+    sensitive = any(any(marker in str(part).casefold() for marker in ("password","secret","credential","token","private-key","passphrase","psk","community")) for part in path)
+    if path and not sensitive and path[-1] in VALUE_FIELDS and type(value) in (str, int, bool, float):
         return literal(value)
     if isinstance(value, (list, dict)):
         return f"{type(value).__name__} ({len(value)} items; body omitted)"
@@ -179,9 +180,17 @@ def detailed_sections(workspace, bundle):
             continue
         locations = r.get("locations", [])
         for location in locations or [{}]:
-            pr.append([r["persona"], r["module"], r["identity"], location.get("scope"), location.get("name"),
-                       r["status"], r["rules"], r["unsupported_rules"], len(r["findings"]),
-                       "Resolve unsupported predicates or contradictory observations; no enforcement verdict."])
+            base = [r["persona"], r["module"], r["identity"], location.get("scope"), location.get("name"), r["status"]]
+            pr.append([*base, "Group summary", "", "", r["rules"], r["unsupported_rules"], len(r["findings"]),
+                       "Comparison truncated" if r.get("truncated") else "Inspect captured evidence; no enforcement verdict."])
+            for candidate in r["findings"]:
+                pr.append([*base, candidate.get("status", "Review candidate"),
+                           candidate.get("earlier_position", candidate.get("earlier_index")),
+                           candidate.get("later_position", candidate.get("later_index")),
+                           "", "", "", "Review literal rule relationship and action evidence before changing rule order."])
+            for reason, count in sorted(r.get("unsupported_reasons", {}).items()):
+                if count:
+                    pr.append([*base, reason, "", "", "", count, "", "Qualify the unsupported rule evidence."])
     sections = [
         ("Policy variants", "Divergent policy variants", "One row per observed same-name variant group, including cross-function comparisons. Variant 1 is only the largest observed within-function body, not the desired configuration.",
          ["Group ID","Module","Profile","Function","Evidence","Variants","Observed device pairs","Count-confirmed absent","Unknown","Conflicts","Recommended review"], vg),
@@ -203,8 +212,8 @@ def detailed_sections(workspace, bundle):
          ["Function","Module","Profile","Assignment scope ID","Assignment scope","Recipient scope ID","Recipient","Evidence","Recommended review"], ag),
         ("Name collisions", "Similar profile identities", "Exact strings are retained. Similar spelling is not alias equivalence.",
          ["Group ID","Module","Profile","Function","Scope ID","Scope","View","Evidence","Returned identity","Recommended review"], nc),
-        ("Policy rules", "Policy rule evidence requiring review", "One row per captured location of a policy group with findings, unsupported rules or contradictory evidence. Counts can repeat across locations.",
-         ["Function","Module","Profile","Scope ID","Scope","Evidence","Rules","Unsupported rules","Review candidates","Recommended review"], pr),
+        ("Policy rules", "Policy rule evidence requiring review", "Summary and actual candidate rule positions per captured location. Positions and indices retain the review engine’s reported values; counts can repeat across locations. Truncated comparisons remain identified.",
+         ["Function","Module","Profile","Scope ID","Scope","Evidence","Finding","Earlier position/index","Later position/index","Rules","Unsupported rules","Review candidates","Recommended review"], pr),
     ]
     return [(name,title,note,headers,[[cell(v) for v in row] for row in rows]) for name,title,note,headers,rows in sections]
 
@@ -232,6 +241,42 @@ def workbook_parts(sections, captured_at):
     return parts
 
 
+def variant_cards(sections):
+    """Show actual member and difference previews together, keyed by group."""
+    from collections import defaultdict
+    groups, members, differences = (sections[i][-1] for i in range(3))
+    by_member, by_diff = defaultdict(list), defaultdict(list)
+    for row in members:
+        if row[3]=="device":
+            by_member[row[0]].append(row)
+    for row in differences:
+        by_diff[row[0]].append(row)
+    body = '<section class="customer-section"><h2>Policy variant profiles</h2><p class="report-muted">Profile-by-profile review. Up to 30 groups, 12 device observations and 8 field differences per card; full membership and differences are in Excel. The comparison does not designate a correct variant.</p>'
+    for g in groups[:30]:
+        gid,module,identity,persona,status,number,present,absent,unknown,conflicts,recommendation = g
+        body += '<div class="variant-card"><div class="variant-heading"><div><small>'+e(module)+' / '+e(persona)+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(number)+' bodies</span></div>'
+        body += '<p class="report-muted">'+e(gid)+' · '+e(status.replace("_"," "))+'</p>'
+        body += '<p><strong>'+e(present)+'</strong> observed device pairs · '+e(absent)+' absent · '+e(unknown)+' unknown · '+e(conflicts)+' conflicts</p>'
+        body += '<div class="variant-grid"><div><h4>Device observations</h4>'
+        for row in by_member[gid][:12]:
+            body += '<div class="variant-member"><span>'+e("Variant "+str(row[1]) if row[1]!="" else row[6])+'</span><strong>'+e(row[5])+'</strong><small>'+e(row[2])+'</small></div>'
+        if len(by_member[gid])>12:
+            body += '<p class="report-muted">Additional '+str(len(by_member[gid])-12)+' device observations in Excel.</p>'
+        body += '</div><div><h4>Field differences</h4>'
+        for row in by_diff[gid][:8]:
+            body += '<div class="variant-diff"><strong>'+e(row[3])+'</strong><small>Variant '+e(row[1])+' → '+e(row[2])+'</small><div class="variant-values"><span>'+e(row[5])+'</span><span>'+e(row[6])+'</span></div></div>'
+        if not by_diff[gid]:
+            body += '<p>No compared body differences; review contradictory evidence if present.</p>'
+        if len(by_diff[gid])>8:
+            body += '<p class="report-muted">Additional '+str(len(by_diff[gid])-8)+' differences in Excel.</p>'
+        body += '</div></div><p class="report-muted">'+e(recommendation)+'</p></div>'
+    if not groups:
+        body += '<p>No observed variant groups in this capture; not proof of uniform behavior.</p>'
+    if len(groups)>30:
+        body += '<p class="report-notice">Additional '+str(len(groups)-30)+' groups in the full tables and Excel.</p>'
+    return body+'</section>'
+
+
 def detailed_html(sections, captured_at, filenames):
     body = '<article class="customer-report"><div class="report-actions"><button type="button" onclick="window.print()">Print / save PDF</button></div>'
     body += '<header class="customer-masthead"><span class="report-kicker">PRIVATE CUSTOMER DATA / ENGINEERING ANNEX</span><h1>Detailed configuration assessment</h1><p>Actual review findings, affected scopes and configuration differences</p><small>Capture: '+e(captured_at or "Unknown")+'</small></header>'
@@ -239,7 +284,7 @@ def detailed_html(sections, captured_at, filenames):
     body += '<p>Excel: '+', '.join('<a href="'+e(name)+'">'+e(name)+'</a>' for name in filenames)+'</p><div class="detail-index">'
     for i,(_,title,_,_,rows) in enumerate(sections):
         body += f'<a href="#detail-{i}"><strong>{len(rows):,}</strong><span>{e(title)}</span></a>'
-    body += '</div></section>'
+    body += '</div></section>' + variant_cards(sections)
     for i,(_,title,note,headers,rows) in enumerate(sections):
         body += f'<section class="customer-section" id="detail-{i}"><h2>{e(title)} <small>({len(rows):,} rows)</small></h2><p class="report-muted">{e(note)}</p>'
         if not rows:
@@ -261,6 +306,24 @@ DETAIL_CSS = """
 .detail-index a { display:flex; align-items:center; gap:12px; text-decoration:none; color:#164e63; background:#edf5f9; padding:12px; border-radius:6px; border:1px solid #dce4ec; }
 .detail-index strong { font-size:22px; font-variant-numeric:tabular-nums; }
 .customer-report h2 small { font-size:13px; font-weight:normal; color:#475569; }
+.variant-card { border:1px solid #dce4ec; border-radius:8px; padding:16px; margin:14px 0; background:#f8fafc; }
+.variant-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.variant-heading h3 { font-size:19px; margin:3px 0; overflow-wrap:anywhere; }
+.variant-heading small { color:#475569; }
+.variant-count { color:#164e63; background:#e6f3f7; border-radius:5px; padding:6px 10px; white-space:nowrap; }
+.variant-grid { display:grid; grid-template-columns:1fr 1.4fr; gap:20px; }
+.variant-grid>div { min-width:0; }
+.variant-grid h4 { margin:8px 0; color:#284b63; }
+.variant-member,.variant-diff { background:white; border:1px solid #dce4ec; padding:8px; margin-bottom:5px; border-radius:4px; font-size:12px; overflow-wrap:anywhere; }
+.variant-member { display:grid; grid-template-columns:1fr 1.5fr; gap:4px; }
+.variant-member small { grid-column:2; color:#475569; }
+.variant-member span,.variant-diff small { color:#475569; }
+.variant-diff small { display:block; margin:3px 0; }
+.variant-values { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.variant-values span { padding:5px; background:#fff3db; border-left:2px solid #b86b16; }
+.variant-values span+span { background:#e6f3f7; border-left-color:#167699; }
+@media(max-width:700px) { .variant-grid { grid-template-columns:1fr; } }
+@media print { .variant-member,.variant-diff { break-inside:avoid; } }
 .detail-table-scroll { overflow-x:auto; }
 .detail-table { border-collapse:collapse; width:100%; font-size:12px; table-layout:auto; }
 .detail-table th { background:#284b63; color:white; text-align:left; font-weight:600; }
