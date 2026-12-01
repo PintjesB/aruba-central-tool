@@ -260,7 +260,7 @@ class BrowserLayoutTests(unittest.TestCase):
                             self.assertEqual(view.locator("#advisor-filter-count").inner_text(),"1")
                             view.locator("#clear").click()
                             self.assertFalse(view.locator("#advisor-filter-count").is_visible())
-                            view.locator("#advisor-filter-toggle").click()
+                            self.assertTrue(view.locator("#advisor-extra-filters").is_visible())
                             view.locator("#finding-type").select_option("remove_override")
                             visible = view.locator("#advisor-table tbody > tr:visible")
                             self.assertGreater(visible.count(), 0)
