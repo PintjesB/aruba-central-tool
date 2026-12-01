@@ -82,6 +82,22 @@ def qualified_conditional_role_target(row):
                         "source_collection_ambiguous", "target_collection_ambiguous")))
 
 
+def wired_vlan_name_discrepancy(row):
+    """Identify a literal mismatch, not an inactive field or safe change."""
+    review = row.get("role_vlan_name_review") or {}
+    return (row.get("status") == "unresolved" and row.get("source_module") == "roles"
+            and row.get("target_module") == "layer2-vlan"
+            and tuple(row.get("path", ())) == ("vlan-parameters", "access-vlan-name")
+            and row.get("target") is None
+            and review.get("status") == "no_observed_candidate"
+            and review.get("wired_numeric_target_state") == "different_configured_name"
+            and not review.get("named_vlan_observations")
+            and not review.get("operational_name_observations")
+            and not any(row.get(k) for k in ("collection_conflict", "source_body_conflict",
+                        "target_body_conflict", "scope_identity_ambiguous",
+                        "source_collection_ambiguous", "target_collection_ambiguous")))
+
+
 def reference_review(row):
     """Assess positive evidence separately from graph traversal status.
 
@@ -226,6 +242,9 @@ def reference_review(row):
                         "source_collection_ambiguous", "target_collection_ambiguous"))):
         return ("Gateway VLAN name inactive in selected ID mode", True,
                 "The explicit gateway selector uses the returned numeric VLAN ID. Retain the name for mode changes and verify the separate numeric dependency; no deployment inferred.")
+    if wired_vlan_name_discrepancy(row):
+        return ("Role VLAN name differs from verified wired VLAN ID", False,
+                "The numeric VLAN exists in the exact configuration context with a different name. Review the shared role's intended name and deployed behavior; do not rename, remove, or infer inactive fields.")
     if name_review.get("status") == "multiple_candidate_ids":
         return ("Ambiguous VLAN name", False,
                 "Determine the applicable VLAN ID; multiple observed IDs match the configured name.")
@@ -710,6 +729,20 @@ def qualify_reference_edges(bundle, references, effective):
                             if type(sibling) in (str, int) and str(sibling).isascii() and str(sibling).isdigit():
                                 if parse_reference_ids(sibling) == {str(sibling)}:
                                     ref["role_vlan_name_review"][label] = str(sibling)
+                        # Compare the exact observed numeric target, without
+                        # treating the generic name as a resolved numeric edge.
+                        vid = ref["role_vlan_name_review"].get("numeric_wired_access_vlan")
+                        if (vid and tuple(ref["path"]) == ("vlan-parameters", "access-vlan-name")
+                                and persona in ("Library", "ACCESS_SWITCH", "AGG_SWITCH", "CORE_SWITCH")
+                                and target_collection.get("status") == "list_parsed"
+                                and not contradiction(persona, sid, "layer2-vlan", vid, target_side)):
+                            numeric = target_collection.get("profiles", {}).get(vid)
+                            if isinstance(numeric, dict):
+                                actual = profile_body(numeric).get("name")
+                                if isinstance(actual, str) and actual.strip():
+                                    ref["role_vlan_name_review"]["wired_numeric_target_name"] = actual
+                                    ref["role_vlan_name_review"]["wired_numeric_target_state"] = (
+                                        "same_configured_name" if name == actual else "different_configured_name")
         elif ref["status"] == "unresolved" and ref.get("target") is not None:
             observations = alternatives(persona,sid,ref["target_module"],ref["target"])
             if observations:
