@@ -54,7 +54,8 @@ def display_value(diff, side):
         return "Null"
     path = diff["path"]
     sensitive = sensitive_path(path)
-    if path and not sensitive and path[-1] in VALUE_FIELDS and type(value) in (str, int, bool, float):
+    if path and not sensitive and ((path[-1] in VALUE_FIELDS and type(value) in (str, int, bool, float))
+                                   or (tuple(path) in (("igmp", "snooping"), ("mld", "snooping")) and type(value) is bool)):
         return literal(value)
     if isinstance(value, (list, dict)):
         return f"{type(value).__name__} ({len(value)} items; body omitted)"
