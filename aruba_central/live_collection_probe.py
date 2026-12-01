@@ -381,8 +381,11 @@ def membership_qualification_probe(client, previous, budget=100):
     by_serial = {health_serial(row): row for row in initial}
     group_scopes = [s for s in scopes if s["kind"] == "group"]
     names = Counter(s.get("name") for s in group_scopes if isinstance(s.get("name"), str))
-    group_entities = Counter(str((s.get("metadata") or {}).get("id"))
-                              for s in group_scopes)
+    def entity_key(value):
+        if type(value) in (str,int) and str(value).isascii() and str(value).isdigit():
+            return str(int(value))
+        return None
+    group_entities = Counter(entity_key((s.get("metadata") or {}).get("id")) for s in group_scopes)
     group_outcomes = Counter()
     group_members = set()
     tested_members = set()
@@ -396,12 +399,11 @@ def membership_qualification_probe(client, previous, budget=100):
         expected = {by_scope[sid] for sid in row["observed_members"]}
         group_members.update(expected)
         if (not isinstance(name, str) or not name.strip() or names[name] != 1
-                or type(entity) not in (str, int) or not str(entity).isascii()
-                or not str(entity).isdigit() or group_entities[str(entity)] != 1
+                or entity_key(entity) is None or group_entities[entity_key(entity)] != 1
                 or row["state"] == "scope_identity_conflict"):
             group_outcomes["selector_unqualified"] += 1
             continue
-        if any(str(by_serial[serial].get("deviceGroupId")) != str(entity)
+        if any(entity_key(by_serial[serial].get("deviceGroupId")) != entity_key(entity)
                or by_serial[serial].get("deviceGroupName") != name for serial in expected):
             group_outcomes["inventory_group_fields_conflict"] += 1
             continue
@@ -507,6 +509,7 @@ def membership_qualification_probe(client, previous, budget=100):
             "devices_without_observed_group":len(before)-len(group_members),
             "filtered_group_overlap_devices":len(overlaps),
             "all_group_memberships_reconciled":stable and not overlaps and
+                len(group_members)==len(before) and
                 bool(group_scopes) and group_outcomes["exact_counted_membership"]==len(group_scopes)
                 and tested_members==group_members,
             "sites":len(sites),"site_collections":len(collections),
