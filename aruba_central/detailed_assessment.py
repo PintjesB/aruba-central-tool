@@ -106,6 +106,8 @@ def reference_action_groups(references):
     groups = {}
     membership = {}
     for i, r in enumerate(references):
+        if r.get("source_evidence") != "nac_enforcement" and r["status"] in ("observed", "definition_observed"):
+            continue
         category, contextual, action = reference_review(r)
         if contextual:
             continue
