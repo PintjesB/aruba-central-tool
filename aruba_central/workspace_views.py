@@ -1768,7 +1768,7 @@ def engineering_view(workspace, query):
                         if finding.get("comparison_kind") == "cross_function" else persona_label(finding["persona"]))
             row = tr(f'<strong>{e(finding["identity"])}</strong><small>{e(module_label(finding["module"]))}</small>',
                      e(function), str(len(finding["variants"])), str(finding["present_count"]),
-                     e("; ".join(reasons)) + f'<small>{len(finding["unknown"])} unknown · {len(finding["individual_conflicts"])} disputed</small>',
+                     e("; ".join(reasons)) + f'<small>{len(finding["unknown"])} unknown · {len(finding.get("individual_conflicts", []))} disputed</small>',
                      policy_control("variants", index, "Compare variants"))
             (rows if summary["review_groups"] else evidence_only_rows).append(row)
     panel("variants", "Policy variants", "Compare same-identity captured profiles with explicit differences or conflicting responses. Evidence-only groups remain available separately. A difference may be intentional; no common standard or migration is assumed.",
