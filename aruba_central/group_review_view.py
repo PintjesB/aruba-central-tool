@@ -7,12 +7,11 @@ from .workspace_views import load, scope_filter_form, device_options, url, selec
 
 
 def group_review_view(workspace, query):
-    loaded, empty = load(workspace, query, "Scopes", "scopes")
+    loaded, empty = load(workspace, query, "Scopes", "scopes", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Device groups", "Review captured membership, proposed names and the configuration differences between device groups.", picker)
-    body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Return to scope inventory</a></p>'
+    body = intro("Device groups", "", picker)
     personas = sorted(bundle["results"])
     if not personas:
         return page("Device groups", body, workspace.nav(name), context_title="Device groups")
@@ -31,19 +30,33 @@ def group_review_view(workspace, query):
         return [("", "Select device group")] + sorted(
             [(s["id"], label(s)) for s in entry["scopes"] if s["kind"] == "group"],
             key=lambda item: (item[1].casefold(), item[0]))
-    controls = scope_filter_form(root, "scopes", name, bundle, persona,
-        (("group", "Group to review / destination", group, group_options),
-         ("device", "Optional device to move", device, lambda entry: device_options(entry, "No move selected"))),
-        submit="Review group", extra_fields=(("mode", "Workspace", "groups", [("groups", "Device groups")]),))
-    device_field=select("device",device_options(bundle["results"][persona],"No move selected"),device,"Optional device to move")
-    controls=controls.replace(device_field,"",1)
-    planning=('<details class="group-planning-options"'+(' open' if device or proposed else '')+'><summary>Optional rename or membership review</summary><div class="filter-bar">'
-              +device_field+f'<label>Proposed group name<input name="proposed_name" maxlength="128" value="{e(proposed)}"></label></div></details>')
-    controls=controls.replace('<button type="submit">Review group</button>',planning+'<button type="submit">Review group</button>')
-    controls = controls.replace('class="button reset-link" href="' + url(root, "scopes", snapshot=name) + '"',
-        'class="button reset-link" href="' + url(root, "scopes", snapshot=name, mode="groups") + '"')
-    body += '<section>'+controls+'</section><p><strong>'+str(len(groups))+'</strong> captured groups · <strong>'+str(len(devices)-len(inventory["unknown"]))+'</strong> resolved members · <strong>'+str(len(inventory["unknown"]))+'</strong> unresolved</p>'
-    body += '<style>.group-planning-options{flex:1 1 100%;min-width:0}.group-planning-options[open]>summary{margin-bottom:8px}.group-planning-options>.filter-bar{gap:8px 12px}</style>'
+    task=query.get("group_task","")
+    if task not in ("","plan"):raise ValueError("Unknown group task")
+    plan=task=="plan" or bool(device or proposed or query.get("group_module"))
+    context={"snapshot":name,"mode":"groups","persona":persona}
+    browse=url(root,"scopes",**context)
+    if plan:
+        back=url(root,"scopes",**context,**({"group":group} if group else {}))
+        body=intro("Review group changes","",picker)
+        body+=f'<p><a href="{back}">Return to device groups</a></p>'
+        controls=scope_filter_form(root,"scopes",name,bundle,persona,
+            (("group","Destination group",group,group_options),
+             ("device","Device to move",device,lambda entry:device_options(entry,"No move selected"))),
+            submit="Review group",extra_fields=(("mode","Workspace","groups",[("groups","Device groups")]),))
+        controls=controls.replace('<button type="submit">Review group</button>',
+            '<input type="hidden" name="group_task" value="plan">'
+            +f'<label>Proposed group name<input name="proposed_name" maxlength="128" value="{e(proposed)}" placeholder="Leave unchanged"></label>'
+            +'<button type="submit">Review group</button>')
+        controls=controls.replace(url(root,"scopes",snapshot=name,mode="groups")+'"',url(root,"scopes",**context,group_task="plan")+'"')
+        body+='<div class="group-task-controls">'+controls+'</div>'
+    elif group:
+        body=intro(label(groups[group]),"",picker)
+        body+=f'<p><a href="{browse}">Return to device groups</a></p>'
+    else:
+        controls=scope_filter_form(root,"scopes",name,bundle,persona,(),submit="Show groups",
+            extra_fields=(("mode","Workspace","groups",[("groups","Device groups")]),))
+        controls=controls.replace('<a class="button reset-link" href="'+url(root,"scopes",snapshot=name,mode="groups")+'">Reset</a>',"")
+        body+='<div class="group-task-controls">'+controls+'</div>'
     membership = membership_review(bundle)
     count_rows = {row["scope"]: row for row in membership["rows"] if row["kind"] == "group"}
     rows = []
@@ -54,18 +67,24 @@ def group_review_view(workspace, query):
         rows.append(tr(e(label(row)), e(sid), str(len(inventory["members"][sid])),
                        number("observed"), number("reported"), e(pretty(counts.get("state", "unavailable"))),
                        f'<a href="{url(root, "scopes", snapshot=name, mode="groups", persona=persona, group=sid)}">Review group</a>'))
-    body += '<section id="captured-group-worklist" data-no-section-index><h2>Captured groups</h2>' + table(("Group", "Scope ID", "Function members", "Inventory members", "Central device count", "Count comparison", ""), rows, search=True) + '<details><summary>Interpret membership counts</summary><p>Function members are the selected configuration capture. Inventory members use explicit IDs across all saved inventory records, including uncollected functions. Reported deviceCount comes from scope metadata. Equal counts do not prove complete or current membership. Unresolved membership is not proof of an unassigned device. No group changes are performed; comparisons do not predict effective configuration after a move.</p></details></section>'
-    if inventory["unknown"]:
-        body += '<section><h2>Unresolved membership</h2>' + table(("Device", "Evidence"), [
-            tr(e(label(devices[sid])), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
-            for sid in inventory["unknown"]], search=True) + '</section>'
+    if not plan and not group:
+        body+='<div id="captured-group-worklist" data-no-section-index class="group-worklist"><h2 class="sr-only">Captured groups</h2>'
+        body+='<p class="group-count">'+str(len(groups))+' groups · '+str(len(inventory["unknown"]))+' unresolved memberships</p>'
+        body+=table(("Group","Scope ID","Function members","Inventory members","Central device count","Count comparison",""),rows,search=True)
+        body+='<details class="context-help"><summary>Count definitions</summary><p>Function members: captured configuration. Inventory members: observed explicit IDs across functions. Central count: scope metadata. Matching counts do not establish completeness.</p></details></div>'
+        if inventory["unknown"]:
+            body+='<div class="group-unresolved"><h2>Unresolved membership</h2>'+table(("Device","Evidence"),[
+                tr(e(label(devices[sid])),f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=sid)}">Review device</a>')
+                for sid in inventory["unknown"]],search=True)+'</div>'
+        body+=f'<p><a href="{url(root,"scopes",**context,group_task="plan")}">Review a rename or membership change</a></p>'
+    if group and not plan:
+        body+='<div id="group-members" data-no-section-index><h2>Captured members</h2>'
+        body+=table(("Observed device","Evidence"),[
+            tr(e(label(devices[sid])),f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=sid)}">Review device</a>')
+            for sid in inventory["members"][group]],search=True)
+        body+='<p class="filter-hint">Selected device function only.</p>'
+        body+=f'<div class="workspace-actions"><a class="button" href="{url(root,"scopes",**context,group=group,group_task="plan")}">Review group changes</a> <a href="{url(root,"report",snapshot=name,persona=persona,scope=group)}">Configuration</a> <a href="{url(root,"assignments",snapshot=name,persona=persona,scope=group)}">Library assignments</a></div></div>'
     if group:
-        body += '<section><h2>Members of ' + e(label(groups[group])) + '</h2>'
-        body += f'<p><a href="{url(root, "report", snapshot=name, persona=persona, scope=group)}">Open group configuration</a> · <a href="{url(root, "assignments", snapshot=name, persona=persona, scope=group)}">Observed Library assignments</a></p>'
-        body += table(("Observed device", "Evidence"), [
-            tr(e(label(devices[sid])), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
-            for sid in inventory["members"][group]], search=True)
-        body += '<p class="note">Members are limited to this captured device function. Other functions and unresolved inventory may contain additional members.</p></section>'
         if proposed:
             review = rename_review(bundle, persona, group, proposed)
             body += '<section><h2>Rename review</h2>' + table(("Current name", "Proposed name"), [
@@ -103,7 +122,7 @@ def group_review_view(workspace, query):
             body += '<p class="note">' + ("Current group membership is unresolved; comparison withheld." if result["status"] == "source_unresolved"
                                           else "Device already belongs to the selected group.") + '</p></section>'
         else:
-            body += '<p class="note">Review observed group definitions that may be relevant to this move. Global, site, collection, device overrides, actual precedence and deployment must still be checked. Device local bodies are shown for group identities requiring review; a saved body does not prove the future override winner. Raw-only modules and device-only settings are not covered by this comparison.</p>'
+            body += '<p class="filter-hint">Captured comparison only. Future effective configuration is not verified.</p>'
             source = result["source"]
             module = query.get("group_module", "")
             view = query.get("group_view", "effective")
@@ -122,10 +141,7 @@ def group_review_view(workspace, query):
                     ("Both count confirmed" if row["count_confirmed"] else "Count unverified") +
                     '<small>' + e(pretty(row["source_status"]) + " / " + pretty(row["target_status"])) + '</small>',
                     f'<a href="{url(root, "scopes", **params, group_module=row["module"], group_view=row["view"])}#group-identities">Inspect profiles</a>'))
-            body += metrics([("Differing observed profiles", counts["different"], "Saved and effective comparisons"),
-                             ("Source-only / target-only", f'{counts["source_only"]} / {counts["target_only"]}', "Opposite collection count confirmed"),
-                             ("Unqualified identities", counts["unqualified"], "Missing or incomplete evidence"),
-                             ("Individual evidence conflicts", counts["individual_evidence_conflict"], "Collection and keyed observations disagree")])
+            body += '<p class="group-count">'+ " · ".join('<strong>'+str(counts[key])+'</strong> '+label for key,label in (("different","different"),("source_only","source only"),("target_only","target only"),("unqualified","unqualified"),("individual_evidence_conflict","individual conflicts")))+'</p>'
             body += table(("Module", "View", "Match", "Different", "Source only", "Target only", "Unqualified", "Individual conflicts", "Device local bodies", "Read qualification", ""), module_rows, search=True) + '</section>'
             if module:
                 selected = next(row for row in result["modules"] if row["module"] == module and row["view"] == view)
@@ -140,4 +156,4 @@ def group_review_view(workspace, query):
                 [tr(e(module_label(row["module"])), e(row["identity"]), e(pretty(row["state"])),
                     f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=row["module"], identity=row["identity"])}">Review assignments</a>')
                  for row in result["assignments"]], search=True) + '</section>'
-    return page("Device groups", body, workspace.nav(name), context_title="Device groups")
+    return page("Device groups", body, workspace.nav(name), extra_css=".group-task-controls{margin-bottom:16px}.group-count{font-size:13px;margin:0 0 12px}.group-unresolved{margin-top:24px}.group-worklist .context-help{margin-top:10px}", context_title="Device groups")
