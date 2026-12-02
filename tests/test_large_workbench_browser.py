@@ -1,5 +1,6 @@
 """Exercise compact selectors and worklists with larger synthetic datasets."""
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -146,6 +147,40 @@ class LargeWorkbenchBrowserTests(unittest.TestCase):
                             self.assertEqual(search.input_value(), "2139")
                             self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 1)
                             self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 2)
+                            self.assertEqual(errors, [])
+                            output = os.environ.get("CENTRAL_UI_PREVIEW_DIR")
+                            if output:
+                                preview = Path(output) / "large-workbench"
+                                preview.mkdir(parents=True, exist_ok=True)
+                                search.fill("")
+                                tab.screenshot(path=str(preview / f"comparison-{width}-light.png"),
+                                               animations="disabled")
+                                tab.evaluate("document.documentElement.dataset.theme='dark'")
+                                tab.screenshot(path=str(preview / f"comparison-{width}-dark.png"),
+                                               animations="disabled")
+                            if width == 1440:
+                                search.fill("")
+                                for wide, height in ((1280, 720), (1920, 1080), (2560, 1440)):
+                                    tab.set_viewport_size({"width": wide, "height": height})
+                                    for theme in ("light", "dark"):
+                                        tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme", theme)
+                                        tab.evaluate("window.scrollTo(0,0)")
+                                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), wide + 2)
+                                        self.assertTrue(grid.is_visible())
+                                        self.assertTrue(search.is_visible())
+                                        if output:
+                                            tab.screenshot(path=str(preview / f"comparison-{wide}-{height}-{theme}.png"),
+                                                           animations="disabled")
+                                tab.emulate_media(forced_colors="active", reduced_motion="reduce")
+                                self.assertTrue(tab.evaluate("matchMedia('(forced-colors: active)').matches"))
+                                self.assertTrue(tab.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"))
+                                search.focus()
+                                self.assertTrue(search.evaluate("el=>document.activeElement===el"))
+                                search.fill("2139")
+                                self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 1)
+                                if output:
+                                    tab.screenshot(path=str(preview / "comparison-forced-colors.png"),
+                                                   animations="disabled")
                             self.assertEqual(errors, [])
                             tab.close()
                 finally:
