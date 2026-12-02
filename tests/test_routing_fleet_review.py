@@ -48,7 +48,14 @@ class RoutingFleetReviewTests(unittest.TestCase):
             html=Workspace(directory).scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH",
                                               "fleet_module":"vrfs","fleet_identity":"default"})
             self.assertIn("Routing profile comparison across devices",html)
-            self.assertIn("Literal effective variants",html)
+            self.assertIn("literal effective variants",html)
+            self.assertNotIn("Fleet configuration evidence",html)
+            self.assertNotIn("Review routing</button>",html)
+            self.assertIn("Routing tasks",html)
+            fleet=Workspace(directory).scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH"})
+            self.assertIn("Fleet configuration evidence",fleet)
+            self.assertNotIn("Routing profile comparison across devices",fleet)
+            self.assertIn("routing_task=compare",fleet)
             self.assertIn("identity=default",html)
             self.assertIn("Variant 1",html)
         with self.assertRaises(ValueError):
