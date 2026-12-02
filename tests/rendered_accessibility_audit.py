@@ -59,6 +59,64 @@ def populated_states():
     return bundle, scenarios
 
 
+def review_incomplete_contrast(tab, report):
+    """Retry exact inconclusive contrast targets in view, without changing styles.
+
+    Keep the original result. A missing, ambiguous or still-incomplete target
+    is not a pass. A newly exposed violation remains a regression.
+    """
+    reviews=[]
+    for rule in report["incomplete"]:
+        if rule["id"]!="color-contrast":
+            continue
+        for node in rule["nodes"]:
+            target=node["target"]
+            review={"target":target,"status":"unresolved","violations":[]}
+            reviews.append(review)
+            if len(target)!=1 or not isinstance(target[0],str):
+                review["reason"]="Unsupported compound target"
+                continue
+            locator=tab.locator(target[0])
+            if locator.count()!=1:
+                review["reason"]="Target not unique"
+                continue
+            # Preserve the initial page and nested-picker scroll positions.
+            positions=locator.evaluate("""el=>{
+                const ancestors=[];
+                for(let p=el.parentElement;p;p=p.parentElement)
+                    ancestors.push([p.scrollLeft,p.scrollTop]);
+                return {ancestors,window:[window.scrollX,window.scrollY]};
+            }""")
+            try:
+                locator.evaluate("el=>el.scrollIntoView({block:'center',inline:'center',behavior:'instant'})")
+                tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                retry=tab.evaluate("""async()=>await axe.run(document,{
+                    runOnly:{type:'rule',values:['color-contrast']},
+                    resultTypes:['violations','incomplete','passes','inapplicable']
+                })""")
+                review["violations"]=[{"target":n["target"],"failure":n.get("failureSummary","")}
+                                      for v in retry["violations"] for n in v["nodes"]]
+                for category,status in (("violations","violation"),("incomplete","unresolved"),("passes","passed")):
+                    matches=[n for v in retry[category] for n in v["nodes"] if n["target"]==target]
+                    if matches:
+                        review["status"]=status
+                        review["reason"]=matches[0].get("failureSummary","")
+                        break
+                else:
+                    review["reason"]="Exact target not reported after scrolling"
+            finally:
+                locator.evaluate("""(el,positions)=>{
+                    let i=0;
+                    for(let p=el.parentElement;p;p=p.parentElement){
+                        const pos=positions.ancestors[i++];
+                        if(pos){p.scrollLeft=pos[0];p.scrollTop=pos[1];}
+                    }
+                    window.scrollTo(...positions.window);
+                }""",positions)
+                tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+    return reviews
+
+
 def main():
     axe=Path(os.environ["CENTRAL_AXE_SCRIPT"]).resolve(strict=True)
     output=Path(os.environ["CENTRAL_AXE_REPORT"])
@@ -105,7 +163,9 @@ def main():
                                 if defects:raise RuntimeError("Mobile layout defects: "+json.dumps({"flags":sorted(defects),"worklists":surface["worklists"]}))
                             def compact(items):
                                 return [{"id":v["id"],"impact":v["impact"],"description":v["description"],"nodes":[{"target":n["target"],"failure":n.get("failureSummary",""),"html":n["html"][:600]} for n in v["nodes"]]} for v in items]
+                            contrast_reviews=review_incomplete_contrast(tab,report)
                             results.append({"group":group,"state":label,"width":width,"theme":theme,
+                                            "contrast_reviews":contrast_reviews,
                                             "passed_rules":len(report["passes"]),"violations":compact(report["violations"]),
                                             "incomplete":compact(report["incomplete"])})
                     except Exception as exc:
@@ -119,10 +179,14 @@ def main():
              "rules_with_violations":sorted({v["id"] for r in results for v in r["violations"]}),
              "incomplete_checks":sum(bool(r["incomplete"]) for r in results),
              "incomplete_rules":sorted({v["id"] for r in results for v in r["incomplete"]}),
+             "contrast_targets_rechecked":sum(len(r["contrast_reviews"]) for r in results),
+             "contrast_targets_passed_on_recheck":sum(v["status"]=="passed" for r in results for v in r["contrast_reviews"]),
+             "contrast_targets_unresolved_on_recheck":sum(v["status"]=="unresolved" for r in results for v in r["contrast_reviews"]),
+             "contrast_recheck_violating_checks":sum(any(v["violations"] for v in r["contrast_reviews"]) for r in results),
              "errors":errors,"results":results}
     output.write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in summary.items() if k!="results"},indent=2))
-    if errors or len(results)!=expected or summary["violating_checks"]:raise SystemExit(1)
+    if errors or len(results)!=expected or summary["violating_checks"] or summary["contrast_recheck_violating_checks"]:raise SystemExit(1)
 
 
 if __name__=="__main__":
