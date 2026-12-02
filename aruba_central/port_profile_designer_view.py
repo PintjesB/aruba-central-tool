@@ -52,7 +52,7 @@ def port_designer_view(workspace,query):
     for field in sorted(PORT_FIELDS-{"routing"}):
         editor+=f'<label><input type="checkbox" data-shared-field value="{e(field)}"'+(" checked" if field in selected_fields else "")+'>'+e(pretty(field))+'</label>'
     editor+='</div></fieldset>'
-    editor+=f'<details class="context-help"><summary>Enter exact selectors manually</summary><label>Ports (scope ID:port per line)<textarea name="ports" rows="3" maxlength="4096">{e(ports)}</textarea></label><label>Fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512"></label></details>'
+    editor+=f'<details class="context-help" id="port-exact-selectors"><summary>Enter exact selectors manually</summary><label>Ports (scope ID:port per line)<textarea name="ports" rows="3" maxlength="4096">{e(ports)}</textarea></label><label>Fields (comma-separated)<input name="fields" value="{e(fields)}" maxlength="512"></label></details>'
     editor+=f'<details class="context-help"{" open" if template else ""}><summary>Optional target template</summary><label>Literal JSON<textarea name="template" rows="3" maxlength="4096" placeholder="{{&quot;mtu&quot;:1500}}">{e(template)}</textarea></label></details><button type="submit" class="primary">Review selected ports</button></form></div>'
     device=query.get("device","")
     keyword=query.get("port_q","")
@@ -87,12 +87,12 @@ def port_designer_view(workspace,query):
         remove.addEventListener('click',()=>{input.value=selected().filter(v=>v!==row).join('\\n');render();});
         item.append(remove);list.append(item);
       }
-      status.textContent=rows.length+' selected'+(rows.length<2?' · choose at least two':'');
+      status.textContent=rows.length+' selected ports'+(rows.length<2?' · choose at least two':'');
       for(const button of candidates){const added=rows.includes(button.dataset.addPort);button.textContent=added?'Added':'Add port';button.disabled=added;}
     }
     function add(buttons){
       const next=[...new Set([...selected(),...buttons.map(button=>button.dataset.addPort)])];
-      if(next.length>50||next.join('\\n').length>4096){status.textContent='Select no more than 50 ports or 4096 characters.';return;}
+      if(next.length>50||next.join('\\n').length>4096){status.textContent='Selection exceeds 50 ports or 4096 characters.';return;}
       input.value=next.join('\\n');render();
     }
     for(const button of candidates)button.addEventListener('click',()=>add([button]));

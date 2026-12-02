@@ -49,7 +49,7 @@ def planning_routes(bundle):
             add("vlan_assignment_matrix","library",{"mode":"assignment-matrix",**base},"Profile × device evidence")
     if port:
         persona,sid=port
-        add("captured_port_picker","advanced",{"workflow":"port-designer","persona":persona,"device":sid,"action":"search"},"Find captured ports")
+        add("captured_port_picker","advanced",{"workflow":"port-designer","persona":persona,"device":sid,"action":"search"},"matching captured ports")
     for label in ("vlan_lifecycle","configuration_consistency","vlan_combined_scenario","vlan_assignment_matrix","captured_port_picker"):
         checks.setdefault(label,{"state":"no_qualified_captured_context"})
     return routes,checks
