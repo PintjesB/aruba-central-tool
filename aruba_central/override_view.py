@@ -372,7 +372,7 @@ def overrides_view(workspace, query):
                        e(RESULTS[state]) + evidence_line, fallback_summary,
                        f'<strong title="{e(next_step)}">{e(action_label)}</strong>',
                        control))
-    result_summary = '<div class="result-summary" aria-label="Comparison results">' + "".join(
+    result_summary = '<div class="result-summary" role="group" aria-label="Comparison results">' + "".join(
         f'<span><strong>{counts[key]}</strong> {e(label)}</span>' for key, label in (
             ("identical", "Global matches"), ("nearest_match", "nearest-scope matches"), ("nearest_settings_match", "identity changes"), ("effective_match", "effective matches"),
             ("partial_match", "likely redundant"), ("different", "different"), ("omitted", "insufficient evidence"), ("no_global", "no Global profile"),
@@ -400,7 +400,7 @@ def overrides_view(workspace, query):
     body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
             + '<section class="worklist"><div class="worklist-controls">' + filters + '</div>'
             + '<div class="worklist-summary"><h2>Device-local configuration</h2></div>'
-            + '<div class="compact-review-summary" aria-label="Removal readiness">' + "".join(
+            + '<div class="compact-review-summary" role="group" aria-label="Removal readiness">' + "".join(
                 f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items() if readiness_counts[key]) + '</div>'
             + paging
             + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
