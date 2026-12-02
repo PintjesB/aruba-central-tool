@@ -86,7 +86,11 @@ def port_designer_view(workspace,query):
         const i=row.indexOf(':');return i>0&&i<row.length-1;
       });
       const hasFields=fields.value.split(',').some(v=>v.trim());
-      reviewButton.disabled=!validPorts||(!hasFields&&!templateInput.value.trim())||searchForm.elements.persona.value!==original;
+      const sameFunction=searchForm.elements.persona.value===original;
+      const hasSettings=hasFields||!!templateInput.value.trim();
+      reviewButton.disabled=!validPorts||!hasSettings||!sameFunction;
+      const requirement=!sameFunction?' · find ports for the selected function':rows.length<2?' · choose at least two':!validPorts?' · use 2–50 distinct exact port selectors':!hasSettings?' · select shared fields or enter a target template':'';
+      status.textContent=rows.length+' selected ports'+requirement;
     }
     function render(){
       const rows=selected();list.replaceChildren();
@@ -98,7 +102,6 @@ def port_designer_view(workspace,query):
         remove.addEventListener('click',()=>{input.value=selected().filter(v=>v!==row).join('\\n');render();});
         item.append(remove);list.append(item);
       }
-      status.textContent=rows.length+' selected ports'+(rows.length<2?' · choose at least two':'');
       for(const button of candidates){const added=rows.includes(button.dataset.addPort);button.textContent=added?'Added':'Add port';button.disabled=added;}
       updateReview();
     }
