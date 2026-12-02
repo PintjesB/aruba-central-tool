@@ -2081,7 +2081,11 @@ def library_view(workspace, query):
     actions.append(f'<a class="button" href="{url(root, "assignments", snapshot=name, module=module)}">Review Library assignments</a>')
     if not module:
         actions.append(f'<a class="button" href="{url(root, "advanced", snapshot=name, workflow="duplicates")}">Review duplicate Library profiles</a>')
-    body += '<nav class="workspace-actions" aria-label="Library tools">' + "".join(actions) + '</nav>'
+    related_tools = '<nav class="workspace-actions" aria-label="Library tools">' + "".join(actions) + '</nav>'
+    if not module:
+        body += related_tools
+    else:
+        body += '<details class="context-help"><summary>Related Library tasks</summary>' + related_tools + '</details>'
     if not module:
         for key, evidence in sorted(additional.items()):
             if key in modules:
