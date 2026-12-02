@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'aruba_central/**'
+      - 'tests/test_toolbox_visual_audit.py'
       - 'tests/rendered_accessibility_audit.py'
       - '.github/workflows/accessibility-audit.yml'
 permissions:

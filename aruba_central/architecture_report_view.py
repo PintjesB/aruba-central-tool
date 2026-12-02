@@ -10,12 +10,11 @@ def architecture_report_view(workspace,query):
     if empty:return empty
     root,name,bundle,picker=loaded
     result=architecture_report(bundle)
-    body='<div class="report-actions"><button type="button" id="print-architecture">Print / save PDF</button></div>'
-    body+=f'<p><a class="button" href="{url(root,"architecture-xlsx",snapshot=name)}">Export Excel workbook</a></p>'
-    body+=intro("Captured network architecture","Private inventory and configuration documentation from one saved capture. Not physical topology, verified deployment or complete design documentation.",picker)
-    body+='<p>Capture: '+e(result["captured_at"] or "Unavailable")+'</p>'
+    body=intro("Captured network architecture","Private inventory and configuration documentation from one saved capture. Not physical topology, verified deployment or complete design documentation.",picker)
+    body+='<p class="compact-review-summary">Capture: '+e(result["captured_at"] or "Unavailable")+' · <strong>'+str(len(result["functions"]))+'</strong> device functions · <strong>'+str(sum(len(f["devices"]) for f in result["functions"]))+'</strong> device/function pairs · Assignment capture: '+e(pretty(result["assignment_status"]))+'</p>'
+    body+='<div class="report-actions architecture-actions"><button type="button" id="print-architecture">Print / save PDF</button>'
+    body+=f'<a class="button" href="{url(root,"architecture-xlsx",snapshot=name)}">Export Excel workbook</a></div>'
     if result["mixed_capture_times"]:body+='<p class="note">Resumed collection: capture contains mixed observation times.</p>'
-    body+=metrics([("Device functions",len(result["functions"]),"Captured"),("Device/function pairs",sum(len(f["devices"]) for f in result["functions"]),"Distinct observed scope IDs"),("Assignment capture",pretty(result["assignment_status"]),"Observed records only")])
     for f in result["functions"]:
         persona=f["persona"]
         body+='<section><h2>'+e(pretty(persona))+'</h2><h3>Scope inventory</h3>'+table(("Scope kind","Observed unique IDs"),[tr(e(pretty(k)),str(v)) for k,v in sorted(f["scope_counts"].items())])
@@ -35,4 +34,4 @@ def architecture_report_view(workspace,query):
         tr(e(pretty(r["persona"])),e(module_label(r["module"])),str(r["observations"])) for r in result["assignments"]])
     body+='<p>Contains private names and identities. Share only with authorized recipients. No profile bodies, credentials or client registration records are included.</p>'+private_export("private-network-architecture",{"snapshot":name,"report":result})+'</section>'
     body+='<script>document.getElementById("print-architecture").addEventListener("click",()=>window.print());</script>'
-    return page("Configuration assessment",body,workspace.nav(name),extra_css=PRINT_CSS,context_title="Captured network architecture")
+    return page("Configuration assessment",body,workspace.nav(name),extra_css=PRINT_CSS+".architecture-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}",context_title="Captured network architecture")

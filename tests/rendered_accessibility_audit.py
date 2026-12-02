@@ -67,6 +67,7 @@ def main():
     entries=[("default",label,"report" if route=="find" else route,params,"") for route,label,_,_,_,params in
              [entry for _,group in NAVIGATION for entry in group]+list(WORKBENCHES)+list(QUICK_WORKBENCHES)]
     entries.extend(("populated",slug,route,params,selector) for slug,route,params,selector in scenarios)
+    viewports=((1440,900,"light"),(1440,900,"dark"),(390,844,"light"),(390,844,"dark"))
     results=[]
     errors=[]
     with tempfile.TemporaryDirectory() as directory:
@@ -86,7 +87,7 @@ def main():
                             tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
                         if selector:tab.locator(selector).first.wait_for(state="visible")
                         tab.add_script_tag(path=str(axe))
-                        for width,height,theme in ((1440,900,"light"),(390,844,"dark")):
+                        for width,height,theme in viewports:
                             tab.set_viewport_size({"width":width,"height":height})
                             tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                             tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
@@ -108,13 +109,16 @@ def main():
             finally:
                 browser.close()
         if capture.read_bytes()!=original:raise RuntimeError("Synthetic capture changed")
-    summary={"expected_checks":len(entries)*2,"completed_checks":len(results),
+    expected=len(entries)*len(viewports)
+    summary={"expected_checks":expected,"completed_checks":len(results),
              "violating_checks":sum(bool(r["violations"]) for r in results),
              "rules_with_violations":sorted({v["id"] for r in results for v in r["violations"]}),
+             "incomplete_checks":sum(bool(r["incomplete"]) for r in results),
+             "incomplete_rules":sorted({v["id"] for r in results for v in r["incomplete"]}),
              "errors":errors,"results":results}
     output.write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in summary.items() if k!="results"},indent=2))
-    if errors or len(results)!=len(entries)*2:raise SystemExit(1)
+    if errors or len(results)!=expected or summary["violating_checks"]:raise SystemExit(1)
 
 
 if __name__=="__main__":

@@ -26,19 +26,19 @@ def service_overlap_view(workspace, query):
                       [(s["id"], s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in scopes], scope, "Scope")
              + '<button type="submit">Review services</button></form>'
              + '<script>document.getElementById("persona").addEventListener("change",()=>{document.getElementById("scope").value="";});</script>'
-             + '<p>Submit a changed device function to load its scopes. Missing operators, ALG and proxy settings remain unqualified. Equal explicit port sets do not establish equivalent service behavior or safe replacement.</p></section>')
+             + '</section>')
     if persona != "Library" and not scope:
+        body += '<p class="filter-hint">Review the selected function to load its captured scopes.</p>'
         return page("Library", body, workspace.nav(name), context_title="Service definition review")
     result = service_overlap_review(bundle, persona, scope)
     counts = Counter(row["status"] for row in result["definitions"])
-    body += metrics([("Observed definitions", len(result["definitions"]), pretty(result["collection_status"])),
-                     ("Explicit TCP/UDP definitions", counts["literal_ports"], "Literal protocol and port clauses"),
-                     ("Protocol only", counts["protocol_only"], "No port matching inferred"),
-                     ("Unqualified or conflicting", counts["unqualified"] + counts["individual_conflict"] + counts["individual_only"], "Do not normalize"),
-                     ("Port-set relationships", len(result["pairs"]), "Same protocol, nonempty intersection")])
+    body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
+        ("observed definitions",len(result["definitions"])),("explicit TCP/UDP",counts["literal_ports"]),
+        ("protocol only",counts["protocol_only"]),("unqualified or conflicting",counts["unqualified"]+counts["individual_conflict"]+counts["individual_only"]),
+        ("port-set relationships",len(result["pairs"]))))+' · '+e(pretty(result["collection_status"]))+'</p>'
     if result["truncated"]:
         body += '<p class="note">Comparison limit reached. More relationships may exist.</p>'
-    body += '<p>Collection count: ' + ("Confirmed" if result["count_confirmed"] else "Unverified") + '. Coverage and behavioral equivalence remain unverified.</p>'
+    body += '<p class="filter-hint">Collection count: ' + ("Confirmed" if result["count_confirmed"] else "Unverified") + '. Coverage and behavioral equivalence remain unverified.</p>'
     def ports(ranges):
         return ", ".join(str(a) if a == b else str(a)+"–"+str(b) for a,b in ranges)
     def profile_link(identity):
@@ -50,7 +50,7 @@ def service_overlap_view(workspace, query):
         ("Service A","Service B","Protocol","A ports","B ports","Intersection","Relationship"),[
             tr(link(row["left"]),link(row["right"]),e(row["protocol"].upper()),e(ports(row["left_ports"])),
                e(ports(row["right_ports"])),e(ports(row["common_ports"])),e(pretty(row["relationship"])))
-            for row in result["pairs"]],search=True)+'</section>'
+            for row in result["pairs"]],search=True,mobile_records=True)+'</section>'
     if result["protocol_pairs"] or result["protocol_truncated"]:
         body += '<section><h2>Explicit protocol-only relationships</h2><p>Equal captured numeric protocol identifiers; no port defaults or service behavior inferred.</p>'+table(
             ("Service A","Service B","IP protocol number","Relationship"),[
@@ -64,4 +64,5 @@ def service_overlap_view(workspace, query):
            property_table(row.get("literal") or row.get("protocol") or row.get("individual_definition") or row["components"]),
            f'<a href="{url(root,"impact",snapshot=name,module="net-services",identity=row["identity"],persona=persona,scope=scope)}">Trace consumers</a>')
         for row in sorted(result["definitions"],key=lambda row:(row["status"]=="literal_ports",row["identity"]))],search=True)+'</section>'
+    body += '<details class="context-help"><summary>Qualification limits</summary><p>Missing operators, ALG and proxy settings remain unqualified. Equal explicit port sets do not establish equivalent service behavior or safe replacement.</p></details>'
     return page("Library",body,workspace.nav(name), context_title="Service definition review")

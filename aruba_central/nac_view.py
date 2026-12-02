@@ -52,14 +52,13 @@ def nac_view(workspace, query):
              ("nac-roles","Role enforcement"),("nac-services","Service inventory")]
     if policies["authentication"]:
         tasks.insert(2, ("nac-authentication","Authentication profiles"))
-    body += '<nav class="assessment-nav nac-task-nav" data-page-section-nav aria-label="NAC worklists">' + " ".join(
-        f'<a class="button" href="#{anchor}">{label}</a>' for anchor,label in tasks) + '</nav>'
+    body += '<nav class="verification-tabs nac-task-nav" data-page-section-nav aria-label="NAC worklists">' + " ".join(
+        f'<a href="#{anchor}">{label}</a>' for anchor,label in tasks) + '</nav>'
     navigation = body
-    body = '<div class="workspace-actions"><a class="button" href="' + url(root,"scopes",snapshot=name,mode="practical",workflow="client") + '">Investigate client</a></div>'
-    body += '<div class="assignment-summary">' + f'<strong>{len(rows)}</strong> registrations'
+    body = '<p class="compact-review-summary">' + f'<strong>{len(rows)}</strong> registrations'
     if report["duplicate_mac_groups"]:
         body += f' · <strong>{len(report["duplicate_mac_groups"])}</strong> duplicate MAC groups'
-    body += '</div>'
+    body += '</p>'
     if not report["count_confirmed"]:
         body += '<p class="note">Registration count not confirmed. Missing identities or tags are not evidence of absence.</p>'
     services = bundle.get("nac_service_inventory")
@@ -109,7 +108,7 @@ def nac_view(workspace, query):
                           e(tag_status),
                           f'<a href="{url(root, "nac", snapshot=name, registration=index, binding=binding)}">Review registration</a>'))
     body += table(("Name", "MAC address", "Review finding", "State", "Static tags", ""), listing, search=True) + '</section>'
-    registration_html = body
+    registration_html = body + '<p><a class="context-task-link" href="' + url(root,"scopes",snapshot=name,mode="practical",workflow="client") + '">Investigate client</a></p>'
     body = '<section id="nac-tags"><h2>Static tag definitions</h2><details class="context-help"><summary>Observed registration usage only</summary><p>Counts are exact captured registration values, not a complete policy-use inventory. Name matches do not establish immutable identity.</p></details>'
     body += table(("Tag ID", "Name", "ID occurrences", "Name occurrences", ""), [
         tr(e(identity), f'<a href="{url(root, "nac", snapshot=name, tag=identity)}">{e(profile.get("name") or identity)}</a>', str(report["tag_usage"].get(identity, 0)),
@@ -231,7 +230,7 @@ def nac_view(workspace, query):
  activate();
 })();
 </script>"""
-    return page("NAC identities", body, workspace.nav(name), extra_css=".nac-task-nav a[aria-current=page]{background:var(--primary);color:white;border-color:var(--primary)}[data-nac-task][hidden]{display:none!important}")
+    return page("NAC identities", body, workspace.nav(name), extra_css=".nac-task-nav{gap:2px 12px}.nac-task-nav a{min-height:32px;display:inline-flex;align-items:center}[data-nac-task][hidden]{display:none!important}")
 
 
 def registration_detail(row):
