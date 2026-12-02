@@ -147,7 +147,7 @@ def assignments_view(workspace, query):
                           str(counts["different_body"]) if row["scope_resolved"] else "Unknown",
                           str(counts["not_visible"]) if row["scope_resolved"] else "Unknown",
                           str(counts["unverified"] + counts["matching_source_unverified"] + counts["individual_evidence_conflict"] + counts["individual_only"] + counts["ambiguous_collection"]) if row["scope_resolved"] else "Unknown", control("assignment", index)))
-    body += '<section><h2>Assignment worklist</h2>' + controls + table(("Module", "Profile", "Function", "Scope", "Type", "Known recipients", "Unknown membership", "Shared matches", "Different", "Not visible", "Unverified", ""), listing, search=True, default_hidden=("Shared matches",), local_search=False) + '</section>'
+    body += '<section><h2>Assignment worklist</h2>' + controls + table(("Module", "Profile", "Function", "Scope", "Type", "Known recipients", "Unknown membership", "Shared matches", "Different", "Not visible", "Unverified", ""), listing, search=True, default_hidden=("Shared matches",), local_search=False, show_loaded_count=False) + '</section>'
     body += planning
     body += '<details><summary>Supporting assignment evidence</summary>' + diagnostic_html
     body += '<section><h2>Overlapping assignment observations</h2><details class="context-help"><summary>Overlaps may be intentional, not proven conflicts</summary><p>Complete groups include other profile names outside the filter. Atomic modules are grouped by module; overlap does not establish precedence.</p></details>'
