@@ -44,8 +44,11 @@ def identity_view(workspace,query):
                or (state=="separate_context" and r["collection_collision_observed"] and not r["same_context_collisions"])
                or (state=="individual_only" and not r["collection_collision_observed"]))]
     body=intro("Profile identity review","Find distinct captured names and unresolved individual name responses. Returned names alone never establish an alias or collection collision.",picker)
-    body+=metrics([("Collection collision groups",sum(r["collection_collision_observed"] for r in rows),"Exact names retained"),("Individual-only groups",sum(not r["collection_collision_observed"] for r in rows),"No collection collision established"),("Same-context groups",sum(r["same_context_collisions"]>0 for r in rows),"At least two names in one selector"),
-                    ("Unresolved individual reads",sum(len(r["unresolved_individual_responses"]) for r in rows),"Linked to observed name groups")])
+    body+='<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
+        ("collection collision groups",sum(r["collection_collision_observed"] for r in rows)),
+        ("individual-only groups",sum(not r["collection_collision_observed"] for r in rows)),
+        ("same-context groups",sum(r["same_context_collisions"]>0 for r in rows)),
+        ("unresolved individual reads",sum(len(r["unresolved_individual_responses"]) for r in rows))))+'</p>'
     body+=(f'<form class="filter-bar" action="{e(root+"assessment")}" method="get">'
            f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="identities">'
            +select("module",[("","All modules")]+[(m,module_label(m)) for m in sorted({r["module"] for r in rows})],module,"Module")

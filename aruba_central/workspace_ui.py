@@ -327,7 +327,7 @@ def snapshot_picker(root, route, files, selected, *, query=None):
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
                       f'{e(p.name.removeprefix("config-audit-").removesuffix(".json"))}</option>' for p in files)
     return (f'<form class="snapshot-picker" method="get" action="{e(root + route)}">'
-            + context + f'<label>Snapshot<select name="snapshot">{options}</select></label>'
+            + context + f'<label><span class="snapshot-label">Snapshot</span><select name="snapshot">{options}</select></label>'
             '<noscript><button type="submit" class="quiet">Open</button></noscript></form>')
 
 
@@ -1031,7 +1031,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
   .mobile-nav .nav-scrim { display:block; position:fixed; inset:0; z-index:10; width:100%; height:100%; background:#14262285; border:0; border-radius:0; padding:0; }
   .app-shell .topbar { padding: 9px 14px; min-height: 58px; gap: 8px; }
   .topbar-left,.topbar-actions { gap: 6px; } .topbar-left strong { display: none; }
-  #snapshot-slot label { font-size: 0; gap: 0; } .snapshot-picker select { max-width: 165px; }
+  #snapshot-slot label { gap: 0; } #snapshot-slot .snapshot-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} .snapshot-picker select { max-width: 165px; }
   .overview-layout,.app-shell .overview-focus,.overview-links { grid-template-columns: 1fr; gap: 16px; }
   .overview-breakdown,.overview-links > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
   .overview-breakdown { border-top-color: var(--line); }

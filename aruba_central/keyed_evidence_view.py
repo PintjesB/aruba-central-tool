@@ -139,12 +139,12 @@ def keyed_view(workspace, query):
     body += f'<p><a href="{url(root, "assessment", snapshot=name)}">Back to configuration assessment</a></p>'
     if scope:
         body += '<p class="note">Exact scope filter: ' + e(scope) + '</p>'
-    body += metrics([("Unqualified", counts["unqualified"], "Individual read could not be qualified"),
-                     ("Differing bodies", counts["different"] + counts["order_only"] + sum(counts[k] for k in SERVER_COUNT_CATEGORIES), "Exact field comparisons"),
-                     ("Order-only", counts["order_only"], "Order may be significant"),
-                     ("Collection-only", counts["sampled"], "No individual read at this selector")])
+    body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
+        ("unqualified",counts["unqualified"]),
+        ("differing bodies",counts["different"]+counts["order_only"]+sum(counts[k] for k in SERVER_COUNT_CATEGORIES)),
+        ("order-only",counts["order_only"]),("collection-only",counts["sampled"])))+'</p>'
     if any(counts[k] for k in SERVER_COUNT_CATEGORIES):
-        body += metrics([(label,counts[k],"Captured sole-field difference; still requires review") for k,label in SERVER_COUNT_CATEGORIES.items()])
+        body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(counts[k])+'</strong> '+e(label) for k,label in SERVER_COUNT_CATEGORIES.items() if counts[k])+'</p>'
     if not bundle.get("keyed_profile_details"):
         body += '<p class="note">Individual profile evidence was not collected in this snapshot.</p>'
     body += (f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}">'
@@ -154,8 +154,7 @@ def keyed_view(workspace, query):
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(personas)], persona, "Function")
              + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted(modules)], module, "Module")
              + f'<label>Search all observations<input type="search" name="q" maxlength="200" value="{e(keyword)}"></label>'
-             + '<button type="submit">Filter evidence</button></form>'
-             '<p class="note">Collection and individual reads are independent observations. Neither is automatically authoritative. Order-only differences remain differences; no removal or migration is authorized.</p></section>')
+             + '<button type="submit">Filter evidence</button></form></section>')
     rows = []
     for row in selected:
         read = row["read"]
@@ -175,7 +174,7 @@ def keyed_view(workspace, query):
         body += f'<a class="button" href="{url(root, "assessment", **params, offset=offset+200)}">Next batch</a>'
     if offset and not selected:
         body += f'<p><a href="{url(root, "assessment", **params)}">Return to first batch</a></p>'
-    body += table(("Scope", "Function", "Module", "Profile", "View", "Evidence", "Differences", ""), rows, search=True, local_search=False) + '</section>'
+    body += table(("Scope", "Function", "Module", "Profile", "View", "Evidence", "Differences", ""), rows, search=True, local_search=False) + '<p class="filter-hint">Collection and individual reads are independent. Order differences remain significant; no migration is authorized.</p></section>'
     return page("Configuration assessment", body, workspace.nav(name))
 
 

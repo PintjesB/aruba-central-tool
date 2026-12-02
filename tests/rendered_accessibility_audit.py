@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from aruba_central.config_app import Workspace
 from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
-from test_toolbox_visual_audit import audit_browser, synthetic_bundle
+from test_toolbox_visual_audit import audit_browser, synthetic_bundle, task_surface_metrics
 from test_management_workbench_browser import served, sync_playwright
 
 
@@ -67,6 +67,7 @@ def main():
     entries=[("default",label,"report" if route=="find" else route,params,"") for route,label,_,_,_,params in
              [entry for _,group in NAVIGATION for entry in group]+list(WORKBENCHES)+list(QUICK_WORKBENCHES)]
     entries.extend(("populated",slug,route,params,selector) for slug,route,params,selector in scenarios)
+    viewports=((1440,900,"light"),(1440,900,"dark"),(390,844,"light"),(390,844,"dark"))
     results=[]
     errors=[]
     with tempfile.TemporaryDirectory() as directory:
@@ -86,7 +87,7 @@ def main():
                             tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
                         if selector:tab.locator(selector).first.wait_for(state="visible")
                         tab.add_script_tag(path=str(axe))
-                        for width,height,theme in ((1440,900,"light"),(390,844,"dark")):
+                        for width,height,theme in viewports:
                             tab.set_viewport_size({"width":width,"height":height})
                             tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                             tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
@@ -98,6 +99,10 @@ def main():
                                 tab.screenshot(path=str(screenshots/f"{label}-{width}-{theme}.png"),animations="disabled")
                             if tab.evaluate("document.documentElement.scrollWidth")>width+2:
                                 raise RuntimeError("Page overflow at "+str(width)+" px")
+                            if width==390 and label in ("group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected"):
+                                surface=task_surface_metrics(tab)
+                                defects=set(surface["review_flags"]) & {"horizontal_scroll_required","sticky_action_clips_columns","first_result_below_fold"}
+                                if defects:raise RuntimeError("Mobile layout defects: "+json.dumps({"flags":sorted(defects),"worklists":surface["worklists"]}))
                             def compact(items):
                                 return [{"id":v["id"],"impact":v["impact"],"description":v["description"],"nodes":[{"target":n["target"],"failure":n.get("failureSummary",""),"html":n["html"][:600]} for n in v["nodes"]]} for v in items]
                             results.append({"group":group,"state":label,"width":width,"theme":theme,
@@ -108,13 +113,16 @@ def main():
             finally:
                 browser.close()
         if capture.read_bytes()!=original:raise RuntimeError("Synthetic capture changed")
-    summary={"expected_checks":len(entries)*2,"completed_checks":len(results),
+    expected=len(entries)*len(viewports)
+    summary={"expected_checks":expected,"completed_checks":len(results),
              "violating_checks":sum(bool(r["violations"]) for r in results),
              "rules_with_violations":sorted({v["id"] for r in results for v in r["violations"]}),
+             "incomplete_checks":sum(bool(r["incomplete"]) for r in results),
+             "incomplete_rules":sorted({v["id"] for r in results for v in r["incomplete"]}),
              "errors":errors,"results":results}
     output.write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in summary.items() if k!="results"},indent=2))
-    if errors or len(results)!=len(entries)*2:raise SystemExit(1)
+    if errors or len(results)!=expected or summary["violating_checks"]:raise SystemExit(1)
 
 
 if __name__=="__main__":

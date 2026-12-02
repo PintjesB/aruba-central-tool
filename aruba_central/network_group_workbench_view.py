@@ -23,16 +23,16 @@ def network_group_workbench_view(workspace,query):
     if persona!="Library" and not scope:
         return page("Library",body,workspace.nav(name))
     result=network_group_workbench(bundle,persona,scope)
-    body+=metrics([("Observed definitions",len(result["definitions"]),pretty(result["collection_status"])),
-                   ("Literal union candidates",len(result["unions"]["pairs"]),"Not effective match sets"),
-                   ("Qualified literal exclusions",result["exclusions"]["qualified"],"Single-level arithmetic")])
+    body+='<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
+        ("observed definitions",len(result["definitions"])),("literal union candidates",len(result["unions"]["pairs"])),
+        ("qualified literal exclusions",result["exclusions"]["qualified"])))+' · '+e(pretty(result["collection_status"]))+'</p>'
     def link(identity):
         href=(url(root,"library",snapshot=name,module="net-groups",profile=identity) if persona=="Library"
               else url(root,"report",snapshot=name,persona=persona,scope=scope,module="net-groups",identity=identity,view="all"))
         return f'<a href="{href}">{e(identity)}</a>'
     body+='<section><h2>Literal address union relationships</h2><p>Compare captured HOST/NETWORK components only; no group equivalence or safe replacement is established.</p>'+table(
         ("Group A","Group B","Shared addresses","Relationship"),[
-        tr(link(r["left"]),link(r["right"]),e(r["intersection_address_count"]),e(pretty(r["relationship"]))) for r in result["unions"]["pairs"]],search=True)+'</section>'
+        tr(link(r["left"]),link(r["right"]),e(r["intersection_address_count"]),e(pretty(r["relationship"]))) for r in result["unions"]["pairs"]],search=True,mobile_records=True)+'</section>'
     mixed=result["mixed_family_relationships"]
     if mixed["pairs"] or mixed["truncated"]:
         body+='<section><h2>Mixed-family literal address partitions</h2><p>Compare fully parsed literal lists by address family. Matching one partition does not establish whole-group equality.</p>'+table(
@@ -43,7 +43,7 @@ def network_group_workbench_view(workspace,query):
             body+='<p class="note">Mixed-family comparison limit reached.</p>'
     body+='<section><h2>Explicit single-level address subtraction</h2>'+table(
         ("Group","Excluded group","Removed addresses","Remaining addresses"),[
-        tr(link(r["group"]),link(r["excluded_group"]),e(r["removed_address_count"]),e(r["remaining_address_count"])) for r in result["exclusions"]["rows"]],search=True)+'</section>'
+        tr(link(r["group"]),link(r["excluded_group"]),e(r["removed_address_count"]),e(r["remaining_address_count"])) for r in result["exclusions"]["rows"]],search=True,mobile_records=True)+'</section>'
     if result["unions"]["truncated"] or result["exclusions"]["truncated"]:
         body+='<p class="note">Comparison limit reached.</p>'
     chains=[r for r in result["definitions"] if "exclusion_chain" in r and
