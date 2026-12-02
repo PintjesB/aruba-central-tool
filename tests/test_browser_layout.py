@@ -701,7 +701,7 @@ class BrowserLayoutTests(unittest.TestCase):
                 grid=tab.locator("[data-mobile-records]")
                 self.assertEqual(grid.count(),1)
                 self.assertEqual(grid.locator("thead").evaluate("el=>getComputedStyle(el).clipPath"),"inset(50%)")
-                    self.assertGreater(grid.get_by_role("columnheader").count(),0)
+                self.assertGreater(grid.get_by_role("columnheader").count(),0)
                 self.assertLessEqual(grid.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
                 row=grid.locator("tbody tr:visible").first
                 bounds=row.bounding_box()
