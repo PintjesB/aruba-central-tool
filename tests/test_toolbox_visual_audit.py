@@ -116,6 +116,42 @@ def task_surface_metrics(tab):
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class ToolboxVisualAudit(unittest.TestCase):
+    def test_responsive_record_table_accessibility_and_sorting(self):
+        from aruba_central.workspace_ui import page,table,tr
+        rows=[tr("Switch "+str(i),str(i),"Office",'<button type="button">Inspect</button>') for i in range(1,13)]
+        html=page("Record test",'<section><h2>Switch evidence</h2>'+table(("Device","Count","Site",""),rows,search=True,mobile_records=True)+'</section>')
+        with sync_playwright() as pw:
+            browser=audit_browser(pw)
+            try:
+                tab=browser.new_page(viewport={"width":390,"height":844})
+                tab.set_content(html)
+                grid=tab.locator("[data-mobile-records]")
+                records=grid.get_by_role("table",name="Switch evidence")
+                self.assertEqual(records.get_by_role("columnheader",name="Count").count(),1)
+                self.assertEqual(records.get_by_role("columnheader",name="Actions").count(),1)
+                self.assertEqual(records.get_by_role("cell",name="12",exact=True).count(),1)
+                header=records.locator("th").nth(1)
+                cell=records.locator("tbody tr").first.locator("td").nth(1)
+                self.assertEqual(cell.get_attribute("headers"),header.get_attribute("id"))
+                self.assertEqual(cell.text_content(),"1")
+                self.assertEqual(cell.locator(".record-label").get_attribute("aria-hidden"),"true")
+                self.assertEqual(records.locator("thead button").first.get_attribute("tabindex"),"-1")
+                snapshot=records.aria_snapshot()
+                self.assertIn('columnheader "Count"',snapshot)
+                grid.get_by_role("combobox",name="Sort records").select_option("1:-1")
+                self.assertEqual(records.locator("tbody tr").first.locator("td").nth(1).text_content(),"12")
+                self.assertEqual(header.get_attribute("aria-sort"),"descending")
+                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+                tab.set_viewport_size({"width":1440,"height":900})
+                self.assertIsNone(records.locator("thead button").first.get_attribute("tabindex"))
+                records.get_by_role("button",name="Count",exact=True).click()
+                self.assertEqual(records.locator("tbody tr").first.locator("td").nth(1).text_content(),"1")
+                tab.set_viewport_size({"width":320,"height":844})
+                self.assertEqual(records.locator("thead button").first.get_attribute("tabindex"),"-1")
+                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),322)
+            finally:
+                browser.close()
+
     def test_primary_and_specialist_routes_at_desktop_and_mobile_widths(self):
         name = "config-audit-example.json"
         with tempfile.TemporaryDirectory() as directory:
