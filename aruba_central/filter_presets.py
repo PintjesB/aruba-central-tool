@@ -97,6 +97,39 @@ def preset_link(root, snapshot, route, query):
     return f'<a class="button quiet" href="{url(root, "filters", snapshot=snapshot, source=route, selection=json.dumps(params, ensure_ascii=False))}">Saved filters</a>'
 
 
+def contextual_saved_views(workspace, root, snapshot, bundle, route, query):
+    """Apply compatible saved selections without leaving the current task."""
+    from .workspace_views import url
+    from .workspace_ui import icon
+    from .review_dispositions import snapshot_binding
+    if route not in ROUTES:
+        return ""
+    # Do not silently drop a nonempty selector which cannot be stored.
+    transport={"snapshot","offset","assignment_offset","coverage_offset"}
+    if any(v and k not in ROUTES[route] and k not in transport for k,v in query.items()):
+        return ""
+    params=selection(route,{k:v for k,v in query.items() if k in ROUTES[route]})
+    binding=snapshot_binding(workspace,snapshot,bundle)
+    def same_task(record):
+        return record["route"]==route and all(record["params"].get(k,"")==params.get(k,"") for k in ("mode","workflow"))
+    applicable=[record for record in read_presets(workspace.directory) if same_task(record)
+                and (record.get("binding") is None or (record.get("snapshot")==snapshot and record["binding"]==binding))]
+    content='<details class="saved-view-menu" data-saved-view-menu><summary aria-label="Saved filters">'+icon("bookmark")+'<span>Views</span></summary><div class="saved-view-panel">'
+    if applicable:
+        content+='<div class="saved-view-list">'
+        for record in applicable:
+            content+=f'<a href="{url(root,route,snapshot=snapshot,**record["params"])}"'+(' aria-current="true"' if record["params"]==params else '')+'>'+e(record["name"])+'</a>'
+        content+='</div>'
+    content+=(f'<form method="post" action="{e(root+"save-filter")}" class="saved-view-form">'
+              f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(snapshot)}">'
+              f'<input type="hidden" name="route" value="{e(route)}"><input type="hidden" name="params" value="{e(json.dumps(params,ensure_ascii=False))}">'
+              f'<input type="hidden" name="binding" value="{e(binding)}"><input type="hidden" name="return_view" value="1">'
+              '<label>Save current view<input name="name" required maxlength="100" placeholder="View name"></label>'
+              '<button type="submit">Save view</button></form>')
+    content+=f'<a class="saved-view-manage" href="{url(root,"filters",snapshot=snapshot)}">Manage saved views</a></div></details>'
+    return content
+
+
 def filters_view(workspace, query):
     from .workspace_views import load, url
     from .review_dispositions import snapshot_binding
