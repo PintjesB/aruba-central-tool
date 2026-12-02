@@ -57,5 +57,5 @@ class EngineeringWorkflowIntegrationTests(unittest.TestCase):
             self.assertIn("Focused scope recipients",topology)
             self.assertIn("cohort=2",topology)
             matrix=w.library({"snapshot":name,"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan","cohort":"2"})
-            self.assertIn("Uncertain membership",matrix)
+            self.assertIn("uncertain members excluded",matrix)
             self.assertIn("Switch A",matrix)

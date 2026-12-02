@@ -260,6 +260,17 @@ def overrides_view(workspace, query):
     filters = filters.replace('<button type="submit">Compare with Global</button>',
         f'<label>Search all findings<input name="q" type="search" value="{e(search)}" maxlength="200" placeholder="Device, profile or module"></label>'
         '<button type="submit">Compare with Global</button>')
+    secondary = (
+        select("device",device_options(entry),device,"Device"),
+        select("module",module_options(entry,"All modules",comparable=True),module,"Configuration"),
+        select("readiness",[("","All assessments")]+list(REMOVAL_FILTERS.items()),readiness,"Removal readiness"),
+    )
+    for field in secondary:
+        filters=filters.replace(field,"",1)
+    active=sum(bool(v) for v in (device,module,readiness))
+    filters=filters.replace('<button type="submit">Compare with Global</button>',
+        '<details class="secondary-review-filters"><summary>Scope and readiness'+(f' ({active} active)' if active else '')+'</summary><div class="filter-bar">'
+        +"".join(secondary)+'</div></details><button type="submit">Compare with Global</button>')
     short_action = {
         "identical": "Review redundant local copy",
         "nearest_match": "Review nearest-scope match",
@@ -389,7 +400,7 @@ def overrides_view(workspace, query):
     body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
             + '<section class="worklist"><div class="worklist-controls">' + filters + '</div>'
             + '<div class="worklist-summary"><h2>Device-local configuration</h2></div>'
-            + '<div class="result-summary" aria-label="Removal readiness">' + "".join(
+            + '<div class="compact-review-summary" aria-label="Removal readiness">' + "".join(
                 f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items() if readiness_counts[key]) + '</div>'
             + paging
             + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
