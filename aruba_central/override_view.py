@@ -400,11 +400,12 @@ def overrides_view(workspace, query):
     body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
             + '<section class="worklist"><div class="worklist-controls">' + filters + '</div>'
             + '<div class="worklist-summary"><h2>Device-local configuration</h2></div>'
-            + '<div class="compact-review-summary" role="group" aria-label="Removal readiness">' + "".join(
-                f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items() if readiness_counts[key]) + '</div>'
             + paging
             + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
             + f'<p class="filter-hint">{len(missing)} device/module reads unavailable. VLAN 1 is protected; device-only interfaces are excluded. Review only.</p></section>'
-            + '<details><summary>Comparison counts and evidence</summary>' + result_summary
+            + '<details><summary>Comparison counts and evidence</summary>'
+            + '<div class="compact-review-summary" role="group" aria-label="Removal readiness">' + " · ".join(
+                f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items() if readiness_counts[key]) + '</div>'
+            + result_summary
             + '<p>Matching Global does not establish removal readiness. Review actual inheritance before removing local settings.</p>' + report + '</details>')
     return page("Device overrides", body, workspace.nav(name))
