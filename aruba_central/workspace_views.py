@@ -17,10 +17,10 @@ def load(workspace, query, title, route, *, presets=True):
     name = query.get("snapshot", files[0].name)
     bundle = workspace.reviewed_snapshot(name)
     picker = snapshot_picker(root, route, files, name, query=query)
-    from .filter_presets import preset_link
+    from .filter_presets import contextual_saved_views
     try:
         if presets:
-            picker += preset_link(root, name, route, query)
+            picker += contextual_saved_views(workspace, root, name, bundle, route, query)
     except ValueError:
         pass  # An invalid preset selection must not change the existing page behavior.
     if bundle.get("collection_checkpoint", {}).get("mixed_capture_times"):

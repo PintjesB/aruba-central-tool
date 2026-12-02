@@ -1758,17 +1758,21 @@ def handler_for(workspace):
                 if self.path in (root + "save-filter", root + "delete-filter"):
                     from .filter_presets import save_preset, delete_preset
                     form = {key: value[0] for key, value in values.items()}
+                    destination=root+"filters?"+urlencode({"snapshot":form.get("snapshot","")})
                     if self.path == root + "save-filter":
-                        if set(form) != {"snapshot", "route", "params", "name", "binding"}:
+                        return_view=form.pop("return_view","")
+                        if return_view not in ("","1") or set(form) != {"snapshot", "route", "params", "name", "binding"}:
                             raise ValueError("Invalid filter form")
-                        save_preset(workspace, form["snapshot"], form["route"], json.loads(form["params"]), form["name"], form["binding"])
+                        record=save_preset(workspace, form["snapshot"], form["route"], json.loads(form["params"]), form["name"], form["binding"])
+                        if return_view=="1":
+                            destination=root+record["route"]+"?"+urlencode({"snapshot":form["snapshot"],**record["params"]})
                     else:
                         if set(form) != {"snapshot", "id"}:
                             raise ValueError("Invalid filter form")
                         workspace.reviewed_snapshot(form["snapshot"])
                         delete_preset(workspace.directory, form["id"])
                     self.send_response(303)
-                    self.send_header("Location", root + "filters?" + urlencode({"snapshot": form["snapshot"]}))
+                    self.send_header("Location", destination)
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
