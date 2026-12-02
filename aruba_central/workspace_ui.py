@@ -823,7 +823,7 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 th { font-size: 11px; font-weight: 650; color: var(--muted); background: var(--bg); white-space: normal; }
 td,th { padding: 12px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 td { overflow-wrap: anywhere; } tbody tr:hover { background: var(--soft); }
-@media(min-width:601px){#scope-health-worklist .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}}
+@media(min-width:821px){#scope-health-worklist .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}}
 tbody tr:last-child td { border-bottom: 0; } td strong { font-weight: 650; } td small { display: block; margin-top: 3px; }
 table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child {
   position:sticky; right:0; z-index:1; min-width:105px; max-width:170px; border-left:1px solid var(--line);
@@ -889,7 +889,7 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .data-grid[data-filter-empty] > .table-scroll{display:none}
 @media(max-width:600px){.data-grid[data-long-grid] > .table-scroll{max-height:56vh}}
 .mobile-record-sort,.record-label {display:none}
-@media screen and (max-width:760px){
+@media screen and (max-width:820px){
   /* A sticky action must never cover configuration columns on a narrow screen. */
   main table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child{
     position:static;min-width:0;max-width:none;box-shadow:none;border-left:0
@@ -1675,7 +1675,7 @@ function syncStaticMatrixRegions(){
   }
  }
 }
-const recordMedia=matchMedia('screen and (max-width:760px)');
+const recordMedia=matchMedia('screen and (max-width:820px)');
 function syncRecordHeaderFocus(){
  for(const button of document.querySelectorAll('main [data-mobile-records] > .table-scroll > table > thead button')){
   if(recordMedia.matches)button.tabIndex=-1;
