@@ -35,15 +35,15 @@ def group_review_view(workspace, query):
         (("group", "Group to review / destination", group, group_options),
          ("device", "Optional device to move", device, lambda entry: device_options(entry, "No move selected"))),
         submit="Review group", extra_fields=(("mode", "Workspace", "groups", [("groups", "Device groups")]),))
-    controls = controls.replace('<button type="submit">Review group</button>',
-        f'<label>Optional proposed group name<input name="proposed_name" maxlength="128" value="{e(proposed)}"></label>'
-        '<button type="submit">Review group</button>')
+    device_field=select("device",device_options(bundle["results"][persona],"No move selected"),device,"Optional device to move")
+    controls=controls.replace(device_field,"",1)
+    planning=('<details class="group-planning-options"'+(' open' if device or proposed else '')+'><summary>Optional rename or membership review</summary><div class="filter-bar">'
+              +device_field+f'<label>Proposed group name<input name="proposed_name" maxlength="128" value="{e(proposed)}"></label></div></details>')
+    controls=controls.replace('<button type="submit">Review group</button>',planning+'<button type="submit">Review group</button>')
     controls = controls.replace('class="button reset-link" href="' + url(root, "scopes", snapshot=name) + '"',
         'class="button reset-link" href="' + url(root, "scopes", snapshot=name, mode="groups") + '"')
-    body += '<section>' + controls + '<p class="note">This workspace does not change group names, membership or configuration. Only explicit captured IDs resolve membership. A group configuration comparison does not predict a moved device\'s effective configuration.</p></section>'
-    body += metrics([("Captured groups", len(groups), "Selected device function"),
-                     ("Known group members", len(devices)-len(inventory["unknown"]), "Captured devices with resolved group ID"),
-                     ("Unresolved membership", len(inventory["unknown"]), "Not proof of an unassigned device")])
+    body += '<section>'+controls+'</section><p><strong>'+str(len(groups))+'</strong> captured groups · <strong>'+str(len(devices)-len(inventory["unknown"]))+'</strong> resolved members · <strong>'+str(len(inventory["unknown"]))+'</strong> unresolved</p>'
+    body += '<style>.group-planning-options{flex:1 1 100%;min-width:0}.group-planning-options[open]>summary{margin-bottom:8px}.group-planning-options>.filter-bar{gap:8px 12px}</style>'
     membership = membership_review(bundle)
     count_rows = {row["scope"]: row for row in membership["rows"] if row["kind"] == "group"}
     rows = []
@@ -54,7 +54,7 @@ def group_review_view(workspace, query):
         rows.append(tr(e(label(row)), e(sid), str(len(inventory["members"][sid])),
                        number("observed"), number("reported"), e(pretty(counts.get("state", "unavailable"))),
                        f'<a href="{url(root, "scopes", snapshot=name, mode="groups", persona=persona, group=sid)}">Review group</a>'))
-    body += '<section><h2>Captured groups</h2><p>Function members are the selected configuration capture. Inventory members use explicit IDs across all saved inventory records, including uncollected functions. Reported deviceCount comes from scope metadata. Equal counts do not prove complete or current membership.</p>' + table(("Group", "Scope ID", "Function members", "Inventory members", "Central device count", "Count comparison", ""), rows, search=True) + '</section>'
+    body += '<section id="captured-group-worklist" data-no-section-index><h2>Captured groups</h2>' + table(("Group", "Scope ID", "Function members", "Inventory members", "Central device count", "Count comparison", ""), rows, search=True) + '<details><summary>Interpret membership counts</summary><p>Function members are the selected configuration capture. Inventory members use explicit IDs across all saved inventory records, including uncollected functions. Reported deviceCount comes from scope metadata. Equal counts do not prove complete or current membership. Unresolved membership is not proof of an unassigned device. No group changes are performed; comparisons do not predict effective configuration after a move.</p></details></section>'
     if inventory["unknown"]:
         body += '<section><h2>Unresolved membership</h2>' + table(("Device", "Evidence"), [
             tr(e(label(devices[sid])), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
