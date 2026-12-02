@@ -390,7 +390,7 @@ def overrides_view(workspace, query):
               "result": result, "readiness": readiness, "q": search}
     total = selected["total"]
     first, last = (offset + 1, offset + len(rows)) if rows else (0, 0)
-    paging = f'<p>{total} matching local definitions. Showing {first}–{last}. CSV export contains the loaded batch only.</p>'
+    paging = f'<p class="filter-hint">Showing {first}–{last} of {total} matching local definitions.</p>'
     if offset:
         paging += f'<a class="button" href="{url(root, "overrides", **params, offset=max(0, offset-100))}">Previous batch</a> '
     if selected["truncated"]:
@@ -403,7 +403,7 @@ def overrides_view(workspace, query):
             + '<div class="compact-review-summary" role="group" aria-label="Removal readiness">' + "".join(
                 f'<span><strong>{readiness_counts[key]}</strong> {e(label)}</span>' for key, label in REMOVAL_FILTERS.items() if readiness_counts[key]) + '</div>'
             + paging
-            + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False)
+            + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False, show_loaded_count=False)
             + f'<p class="filter-hint">{len(missing)} device/module reads unavailable. VLAN 1 is protected; device-only interfaces are excluded. Review only.</p></section>'
             + '<details><summary>Comparison counts and evidence</summary>' + result_summary
             + '<p>Matching Global does not establish removal readiness. Review actual inheritance before removing local settings.</p>' + report + '</details>')
