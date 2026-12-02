@@ -409,6 +409,8 @@ class BrowserLayoutTests(unittest.TestCase):
                 with downloaded.value.path().open(encoding="utf-8-sig",newline="") as stream:
                     rows=list(csv.reader(stream))
                 self.assertEqual(rows,[["Profile","Device","Status","Action"],["Guest","Switch 2","Unknown","Review"]])
+                self.assertEqual(downloaded.value.suggested_filename,"central-worklist-profile-device-status-filtered.csv")
+                self.assertIsNone(grid.locator(".table-scroll").get_attribute("tabindex"))
                 grid.locator("[data-table-view] summary").click()
                 grid.get_by_label("Device",exact=True).check()
                 self.assertTrue(grid.locator("thead th").nth(1).is_visible())
@@ -442,6 +444,7 @@ class BrowserLayoutTests(unittest.TestCase):
                     rows=list(csv.reader(stream))
                 self.assertEqual(len(rows),46)
                 self.assertEqual(rows[0],["Profile","Device","Status","Action"])
+                self.assertEqual(downloaded.value.suggested_filename,"central-worklist-profile-device-status-batch.csv")
             finally:
                 browser.close()
 
@@ -560,6 +563,7 @@ class BrowserLayoutTests(unittest.TestCase):
                     head=grid.locator("thead th").first
                     self.assertTrue(grid.evaluate("el=>el.hasAttribute('data-long-grid')"))
                     self.assertEqual(scroll.get_attribute("tabindex"),"0")
+                    self.assertEqual(scroll.get_attribute("aria-label"),"Device, Status, Review")
                     self.assertGreater(scroll.evaluate("el=>el.scrollHeight"),scroll.evaluate("el=>el.clientHeight"))
                     scroll.evaluate("el=>el.scrollTop=200")
                     self.assertGreater(scroll.evaluate("el=>el.scrollTop"),0)
@@ -571,6 +575,8 @@ class BrowserLayoutTests(unittest.TestCase):
                     self.assertEqual(grid.locator("tbody tr:visible").count(),1)
                     self.assertFalse(grid.locator("[data-page-size]").is_visible())
                     self.assertFalse(grid.evaluate("el=>el.hasAttribute('data-long-grid')"))
+                    if width == 1440:
+                        self.assertIsNone(scroll.get_attribute("tabindex"))
                     search.fill("not present")
                     self.assertFalse(scroll.is_visible())
                     self.assertTrue(grid.get_by_text("No matching records.").is_visible())
