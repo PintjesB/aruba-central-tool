@@ -179,7 +179,7 @@ class ComparisonMatrixTests(unittest.TestCase):
                     tab.get_by_role("heading",name="Profile comparison: 10").wait_for()
                     editor = tab.locator("details#matrix-comparison-selection")
                     self.assertFalse(editor.locator("form").is_visible())
-                    editor.locator("summary").click()
+                    editor.locator(":scope > summary").click()
                     self.assertTrue(editor.locator("form").is_visible())
                     self.assertTrue(extra.evaluate("el=>el.open"))
                     for slot,value in ((1,"1"),(2,"2"),(3,"3"),(4,""),(5,"")):

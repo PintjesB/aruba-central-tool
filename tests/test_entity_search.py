@@ -27,7 +27,10 @@ class EntitySearchTests(unittest.TestCase):
             self.assertIn("scope=3", html)
             detail = workspace.report({"snapshot": name, "persona": "ACCESS_SWITCH", "scope": "3",
                                         "module": "layer2-vlan", "identity": "20", "view": "all"})
-            self.assertIn("1 records", detail)
+            self.assertIn('id="configuration-profile-worklist"', detail)
+            worklist = detail.split('<section id="configuration-profile-worklist">', 1)[1]
+            rows = worklist.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+            self.assertEqual(rows.count("<tr"), 1)
             self.assertIn("Exact profile:", detail)
             self.assertIn("20 · Local repeat", detail)
             self.assertNotIn("40 · Exception", detail)
