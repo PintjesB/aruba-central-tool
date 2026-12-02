@@ -117,3 +117,36 @@ class ConfigurationHealthTests(unittest.TestCase):
             (Path(d)/name).write_text(json.dumps(bundle))
             html=Workspace(d).assessment({"snapshot":name,"mode":"health",**query})
             self.assertIn("no established membership",html)
+
+
+    def test_dense_scope_worklist_keeps_secondary_counts_in_export(self):
+        import csv,io
+        from urllib.parse import urlencode
+        from test_management_workbench_browser import served,sync_playwright
+        from test_toolbox_visual_audit import audit_browser
+        if not sync_playwright:
+            self.skipTest("Browser test dependency unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            capture = Path(directory) / name
+            capture.write_text(json.dumps(fixture()))
+            original = capture.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width":1280,"height":720},accept_downloads=True)
+                    self.assertEqual(tab.goto(address+"assessment?"+urlencode({"snapshot":name,"mode":"health"})).status,200)
+                    grid = tab.locator("#scope-health-worklist")
+                    self.assertLessEqual(grid.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
+                    self.assertTrue(grid.locator("thead th").nth(8).is_hidden())
+                    self.assertTrue(grid.locator("thead th").nth(9).is_hidden())
+                    with tab.expect_download() as downloaded:
+                        grid.locator("[data-export-csv]").click()
+                    records = list(csv.reader(io.StringIO(downloaded.value.path().read_text(encoding="utf-8-sig"))))
+                    self.assertIn("Global matches",records[0])
+                    self.assertIn("Local definitions",records[0])
+                    self.assertGreater(len(records),1)
+                    self.assertEqual(len(records[0]),10)
+                    self.assertEqual(capture.read_bytes(),original)
+                finally:
+                    browser.close()
