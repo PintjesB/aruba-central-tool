@@ -108,7 +108,7 @@ def entity_search_view(workspace, query):
              f'<label>Name, ID or scope<input name="q" type="search" maxlength="200" value="{e(text)}" placeholder="Device, VLAN, role or tag"></label>'
              + select("entity_category", [("", "All object types")] + list(CATEGORIES.items()), category, "Object type")
              + '<button type="submit">Find</button></form>'
-             + f'<p><a href="{url(root, "report", snapshot=name, mode="search", q=text)}">Search configuration field values instead</a></p>'
+             + f'<p><a class="context-task-link" href="{url(root, "report", snapshot=name, mode="search", q=text)}">Search configuration field values instead</a></p>'
              '<p class="note">Use double quotes for an exact phrase. Searches captured inventory, parsed Library definitions, scoped profile identities and NAC tags. It does not search registration records, uncaptured objects or arbitrary raw field values.</p></section>')
     if text.strip():
         params = {"snapshot": name, "mode": "entities", "q": text}

@@ -1,0 +1,40 @@
+name: Rendered accessibility audit
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/rendered_accessibility_audit.py'
+      - '.github/workflows/accessibility-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install audit dependencies
+        run: |
+          python -m pip install playwright==1.55.0 protobuf websockets==15.0.1
+          python -m playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/central-axe" --ignore-scripts --no-package-lock --no-audit --no-fund axe-core@4.10.3
+      - name: Audit synthetic rendered UI
+        env:
+          PYTHONPATH: .
+          CENTRAL_AXE_SCRIPT: ${{ runner.temp }}/central-axe/node_modules/axe-core/axe.min.js
+          CENTRAL_AXE_REPORT: ${{ runner.temp }}/central-accessibility/report.json
+        run: python tests/rendered_accessibility_audit.py
+      - name: Upload audit findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-accessibility-audit
+          path: ${{ runner.temp }}/central-accessibility
+          if-no-files-found: warn
+          retention-days: 7

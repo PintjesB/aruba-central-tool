@@ -1,0 +1,121 @@
+"""Rendered WCAG A/AA rule audit. Synthetic fixtures only; no tenant access."""
+import json
+import os
+import tempfile
+from pathlib import Path
+from urllib.parse import urlencode
+
+from aruba_central.config_app import Workspace
+from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
+from test_toolbox_visual_audit import audit_browser, synthetic_bundle
+from test_management_workbench_browser import served, sync_playwright
+
+
+def populated_states():
+    bundle=synthetic_bundle()
+    # A targeted device handoff requires a unique captured serial, not just a scope ID.
+    for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
+        if scope["kind"]=="device":
+            scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
+    records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+    for sid, label in (("3","Reference example"),("4","Comparison example")):
+        next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
+    # Explicit port settings exercise both distinct submitted review modes.
+    for sid, mtu in (("3",1500),("4",9000)):
+        port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
+        port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
+    anyrole={"type":"ADDRESS_ANY"}
+    rule={"position":1,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_ANY","source":anyrole,"destination":anyrole},"action":{"type":"ALLOW"}}
+    bundle["library"]["modules"]["policies"]={"status":"list_parsed","profiles":{"synthetic-policy":{"name":"synthetic-policy","type":"POLICY_TYPE_SECURITY","security-policy":{"type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":[rule]}}}}
+    acl_rule={"position":1,"src-role":"source","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+    bundle["library"]["modules"]["role-acls"]={"status":"list_parsed","profiles":{"synthetic-acl":{"acl-type":"ACL_IPV4","rules":[acl_rule]}}}
+    scenarios=(
+        ("group-members","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7"},"#group-members"),
+        ("group-change-review","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7","group_task":"plan"},".group-task-controls"),
+        ("project-create","assessment",{"mode":"projects","project_task":"create"},"#create-project-form"),
+        ("project-import","assessment",{"mode":"projects","project_task":"import"},"#portable-template-form"),
+        ("prior-opportunity","remediation",{"task":"opportunity"},"main [name=previous]"),
+        ("saved-standards","standards",{"task":"saved"},"main h1"),
+        ("policy-flow-result","advanced",{"workflow":"flow","identity":"synthetic-policy","source_role":"source","destination_role":"destination","protocol":"IP_TCP","source_port":"49152","destination_port":"443","established":"false"},"#policy-flow-results"),
+        ("role-acl-result","advanced",{"workflow":"acl-flow","identity":"synthetic-acl","source_role":"source","vrf":"default","destination":"192.0.2.0/24"},"#acl-rule-results"),
+        ("port-selected","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","device":"3","ports":"3:1/1/1","fields":"mtu","action":"search"},".selected-port"),
+        ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
+        ("assessment","assessment",{},"#bulk-review-table"),
+        ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
+        ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
+        ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
+        ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
+        ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
+        ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
+        ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
+        ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
+        ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
+        ("nac-policies","nac",{},"#nac-policies"),
+        ("port-profile-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"poe,mtu"},"main h1"),
+        ("port-template-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu","template":json.dumps({"mtu":1500})},"main h1"),
+        ("vlan-identity-review","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"20","expected_name":"Office"},"main h1"),
+    )
+
+    return bundle, scenarios
+
+
+def main():
+    axe=Path(os.environ["CENTRAL_AXE_SCRIPT"]).resolve(strict=True)
+    output=Path(os.environ["CENTRAL_AXE_REPORT"])
+    output.parent.mkdir(parents=True,exist_ok=True)
+    bundle,scenarios=populated_states()
+    entries=[("default",label,"report" if route=="find" else route,params,"") for route,label,_,_,_,params in
+             [entry for _,group in NAVIGATION for entry in group]+list(WORKBENCHES)+list(QUICK_WORKBENCHES)]
+    entries.extend(("populated",slug,route,params,selector) for slug,route,params,selector in scenarios)
+    results=[]
+    errors=[]
+    with tempfile.TemporaryDirectory() as directory:
+        name="config-audit-example.json"
+        capture=Path(directory)/name
+        capture.write_text(json.dumps(bundle))
+        original=capture.read_bytes()
+        with served(Workspace(directory)) as address,sync_playwright() as pw:
+            browser=audit_browser(pw)
+            try:
+                tab=browser.new_page(viewport={"width":1440,"height":900})
+                for group,label,route,params,selector in entries:
+                    try:
+                        response=tab.goto(address+route+"?"+urlencode({"snapshot":name,**params}))
+                        if response.status!=200:raise RuntimeError("HTTP "+str(response.status))
+                        if label=="nac-policies":
+                            tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
+                        if selector:tab.locator(selector).first.wait_for(state="visible")
+                        tab.add_script_tag(path=str(axe))
+                        for width,height,theme in ((1440,900,"light"),(390,844,"dark")):
+                            tab.set_viewport_size({"width":width,"height":height})
+                            tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
+                            tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                            report=tab.evaluate("""async()=>await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']},resultTypes:['violations','incomplete','passes','inapplicable']})""")
+                            if not report["passes"]:raise RuntimeError("No rules executed")
+                            if label in ("group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected"):
+                                screenshots=output.parent/"screenshots"
+                                screenshots.mkdir(exist_ok=True)
+                                tab.screenshot(path=str(screenshots/f"{label}-{width}-{theme}.png"),animations="disabled")
+                            if tab.evaluate("document.documentElement.scrollWidth")>width+2:
+                                raise RuntimeError("Page overflow at "+str(width)+" px")
+                            def compact(items):
+                                return [{"id":v["id"],"impact":v["impact"],"description":v["description"],"nodes":[{"target":n["target"],"failure":n.get("failureSummary",""),"html":n["html"][:600]} for n in v["nodes"]]} for v in items]
+                            results.append({"group":group,"state":label,"width":width,"theme":theme,
+                                            "passed_rules":len(report["passes"]),"violations":compact(report["violations"]),
+                                            "incomplete":compact(report["incomplete"])})
+                    except Exception as exc:
+                        errors.append({"group":group,"state":label,"error":str(exc)[:1000]})
+            finally:
+                browser.close()
+        if capture.read_bytes()!=original:raise RuntimeError("Synthetic capture changed")
+    summary={"expected_checks":len(entries)*2,"completed_checks":len(results),
+             "violating_checks":sum(bool(r["violations"]) for r in results),
+             "rules_with_violations":sorted({v["id"] for r in results for v in r["violations"]}),
+             "errors":errors,"results":results}
+    output.write_text(json.dumps(summary,indent=2),encoding="utf-8")
+    print(json.dumps({k:v for k,v in summary.items() if k!="results"},indent=2))
+    if errors or len(results)!=len(entries)*2:raise SystemExit(1)
+
+
+if __name__=="__main__":
+    main()

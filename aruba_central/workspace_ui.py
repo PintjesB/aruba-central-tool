@@ -624,7 +624,7 @@ button,input,select { font: inherit; color: var(--text); }
 button,.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   padding: 8px 13px; min-height: 36px; border: 1px solid var(--line); border-radius: 7px;
   background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text);
-  font-weight: 600; font-size: 12px; white-space: nowrap; transition: background .12s,border-color .12s; }
+  font-weight: 600; font-size: 12px; white-space: nowrap;  }
 button:hover,.button:hover { background: var(--soft); border-color: var(--accent); text-decoration: none; }
 button.primary,.button.primary,button[type=submit]:not(.quiet) { background: var(--primary); color: #fff; border-color: var(--primary); }
 button.primary:hover,.button.primary:hover,button[type=submit]:not(.quiet):hover { background: var(--primary-hover); }
@@ -886,7 +886,7 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .inspector .data-grid[data-long-grid] > .table-scroll > table[data-sticky-action] > thead > tr > th:not(:last-child){position:static}
 .data-grid[data-filter-empty] > .table-scroll{display:none}
 @media(max-width:600px){.data-grid[data-long-grid] > .table-scroll{max-height:56vh}}
-.mobile-record-sort {display:none}
+.mobile-record-sort,.record-label {display:none}
 @media screen and (max-width:760px){
   /* A sticky action must never cover configuration columns on a narrow screen. */
   main table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child{
@@ -897,7 +897,10 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
   main .data-grid > .table-toolbar > .table-options{flex-wrap:wrap;justify-content:space-between}
   main .data-grid[data-mobile-records] > .table-scroll{overflow:visible;max-height:none;scrollbar-gutter:auto;border:0;border-radius:0}
   main .data-grid[data-mobile-records] > .table-scroll > table{display:block;width:100%;min-width:0;table-layout:auto}
-  main .data-grid[data-mobile-records] > .table-scroll > table > thead{display:none}
+  main .data-grid[data-mobile-records] > .table-scroll > table > thead{
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+    clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0
+  }
   main .data-grid[data-mobile-records] > .table-scroll > table > tbody{display:grid;gap:12px}
   main .data-grid[data-mobile-records] > .table-scroll > table > tbody > tr{
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:14px;
@@ -909,9 +912,10 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
     display:block;position:static;width:auto;min-width:0;max-width:none;padding:0;border:0;
     background:transparent;box-shadow:none;white-space:normal;overflow-wrap:anywhere;align-self:start;text-align:left
   }
-  main .data-grid[data-mobile-records] td[data-record-label]::before{
-    content:attr(data-record-label);display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:3px
+  main .data-grid[data-mobile-records] td > .record-label{
+    display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:3px
   }
+  main .data-grid[data-mobile-records] td > .record-label::before{content:attr(data-label)}
   main .data-grid[data-mobile-records] td[data-record-primary]{grid-column:1/-1;font-weight:650;font-size:14px}
   main .data-grid[data-mobile-records] td[data-record-select]{grid-column:1/-1}
   main .data-grid[data-mobile-records] td[data-record-action]{grid-column:1/-1;justify-self:start}
@@ -1006,6 +1010,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .command-footer span { margin-left: auto; } #command-empty { padding: 20px; margin: 0; }
 [hidden] { display: none !important; }
 .skip-link,.sr-only { position: absolute; left: -10000px; }
+.context-task-link{display:inline-flex;align-items:center;min-height:24px;max-width:100%;overflow-wrap:anywhere}
 .skip-link:focus { left: 12px; top: 12px; background: var(--surface); padding: 12px; z-index: 50; }
 @media(max-width: 1100px) {
   .app-shell main { padding: 25px; } .app-shell .topbar { padding: 10px 18px; }
@@ -1073,7 +1078,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .tool-category[open] { grid-column:1/-1; }
 .tool-category > .tool-grid { padding:0 12px 12px; }
 .tool-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:10px; }
-.tool-card { display:flex; align-items:flex-start; gap:9px; padding:10px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface); transition:border-color .15s,background .15s; }
+.tool-card { display:flex; align-items:flex-start; gap:9px; padding:10px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface);  }
 .tool-card[hidden], .workflow-grid[hidden] { display:none; }
 .tool-card:hover,.tool-card:focus-visible { border-color:var(--accent); background:var(--soft); text-decoration:none; }
 .tool-glyph { display:grid; place-items:center; border-radius:8px; width:30px; height:30px; flex:none; background:var(--soft); color:var(--accent); }
@@ -1614,7 +1619,8 @@ function initGrid(grid){
 }
 // Preserve the original table DOM for sorting, search, CSV and exact inspectors.
  // Genuine nested/matrix tables retain horizontal scrolling.
-for(const grid of document.querySelectorAll('[data-record-worklist]')){
+let recordGridNumber=0;
+for(const grid of document.querySelectorAll('main [data-record-worklist]')){
  const table=grid.querySelector(':scope > .table-scroll > table');
  if(!table||table.querySelector('td table'))continue;
  const columns=[...table.querySelectorAll(':scope > thead > tr > th')];
@@ -1625,6 +1631,13 @@ for(const grid of document.querySelectorAll('[data-record-worklist]')){
  if(primary<0)continue;
  grid.setAttribute('data-mobile-records','');
  table.setAttribute('role','table');
+ const heading=grid.closest('section')?.querySelector('h2,h3')?.textContent.trim();
+ table.setAttribute('aria-label',heading||labels.filter(Boolean).slice(0,3).join(', ')||'Records');
+ const prefix='workspace-record-'+(++recordGridNumber)+'-';
+ columns.forEach((column,index)=>{
+  column.id=prefix+index;
+  if(!labels[index])column.setAttribute('aria-label','Actions');
+ });
  table.tHead?.setAttribute('role','rowgroup');
  for(const body of table.tBodies)body.setAttribute('role','rowgroup');
  for(const row of table.rows){
@@ -1633,10 +1646,17 @@ for(const grid of document.querySelectorAll('[data-record-worklist]')){
    cell.setAttribute('role',cell.tagName==='TH'?'columnheader':'cell');
    if(cell.tagName!=='TD')continue;
    const index=cell.cellIndex,label=labels[index];
+   cell.setAttribute('headers',columns[index].id);
    if(index===primary)cell.dataset.recordPrimary='';
    else if(index===0&&(!label||label.toLowerCase()==='select'))cell.dataset.recordSelect='';
    else if(!table.classList.contains('assignment-matrix')&&index===labels.length-1&&(!label||/^(action|actions|review|evidence)$/i.test(label)))cell.dataset.recordAction='';
-   else if(label)cell.dataset.recordLabel=label;
+   else if(label){
+    cell.dataset.recordLabel=label;
+    const caption=document.createElement('span');
+    caption.className='record-label';caption.setAttribute('aria-hidden','true');
+    // Keep visual labels out of textContent, which drives sorting/search/CSV.
+    caption.dataset.label=label;cell.prepend(caption);
+   }
   }
  }
 }
@@ -1653,6 +1673,15 @@ function syncStaticMatrixRegions(){
   }
  }
 }
+const recordMedia=matchMedia('screen and (max-width:760px)');
+function syncRecordHeaderFocus(){
+ for(const button of document.querySelectorAll('main [data-mobile-records] > .table-scroll > table > thead button')){
+  if(recordMedia.matches)button.tabIndex=-1;
+  else button.removeAttribute('tabindex');
+ }
+}
+syncRecordHeaderFocus();
+recordMedia.addEventListener('change',syncRecordHeaderFocus);
 function syncWorklistRegions(){
  for(const grid of document.querySelectorAll('[data-paginated]'))grid.dispatchEvent(new Event('workspace-grid-resize'));
  syncStaticMatrixRegions();

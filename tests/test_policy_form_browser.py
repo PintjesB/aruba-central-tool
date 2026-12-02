@@ -15,6 +15,11 @@ from test_management_workbench_browser import served, sync_playwright
 class PolicyFormBrowserTests(unittest.TestCase):
     def test_policy_context_protocol_and_validation_recovery(self):
         bundle=synthetic_bundle()
+        anyrole={"type":"ADDRESS_ANY"}
+        rule={"position":1,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_ANY","source":anyrole,"destination":anyrole},"action":{"type":"ALLOW"}}
+        bundle["library"]["modules"]["policies"]={"status":"list_parsed","profiles":{"synthetic-policy":{"name":"synthetic-policy","type":"POLICY_TYPE_SECURITY","security-policy":{"type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":[rule]}}}}
+        acl_rule={"position":1,"src-role":"source","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+        bundle["library"]["modules"]["role-acls"]={"status":"list_parsed","profiles":{"synthetic-acl":{"acl-type":"ACL_IPV4","rules":[acl_rule]}}}
         name="config-audit-example.json"
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory)/name).write_text(json.dumps(bundle))
@@ -57,6 +62,13 @@ class PolicyFormBrowserTests(unittest.TestCase):
                         form.get_by_role("button",name="Review flow").click()
                     self.assertEqual(navigation.value.status,200)
                     self.assertIn("Rule-by-rule flow evidence",tab.locator("main").inner_text())
+                    self.assertEqual(form.count(),0)
+                    self.assertEqual(tab.locator("main .metric-card:visible").count(),0)
+                    self.assertLess(tab.locator("#policy-flow-results tbody tr").first.bounding_box()["y"],844)
+                    tab.get_by_role("link",name="Edit criteria").click()
+                    self.assertEqual(form.locator('[name="identity"]').input_value(),"synthetic-policy")
+                    self.assertEqual(form.locator('[name="destination_port"]').input_value(),"443")
+                    self.assertEqual(tab.locator("#policy-flow-results").count(),0)
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
                     response=tab.goto(address+"advanced?"+urlencode({"snapshot":name,"workflow":"acl-flow","operation":"review","identity":"synthetic-acl","source_role":"source","vrf":"default","destination":"192.0.2.1/24"}))
                     self.assertEqual(response.status,400)
@@ -67,6 +79,11 @@ class PolicyFormBrowserTests(unittest.TestCase):
                         form.get_by_role("button",name="Review destination").click()
                     self.assertEqual(navigation.value.status,200)
                     self.assertIn("Captured rule occurrences",tab.locator("main").inner_text())
+                    self.assertEqual(form.count(),0)
+                    self.assertLess(tab.locator("#acl-coverage-results tbody tr").first.bounding_box()["y"],844)
+                    tab.get_by_role("link",name="Edit criteria").click()
+                    self.assertEqual(form.locator('[name="destination"]').input_value(),"192.0.2.0/24")
+                    self.assertEqual(tab.locator("#acl-rule-results").count(),0)
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
                     self.assertEqual(errors,[])
                 finally:
