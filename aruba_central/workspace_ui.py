@@ -663,7 +663,9 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .filter-section { padding: 15px 18px !important; }
 .filter-bar { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .filter-bar label { flex: 1 1 165px; min-width: 0; }
-.filter-bar select,.filter-bar input { width: 100%; min-width: 0; }
+.filter-bar select,.filter-bar input:not([type=checkbox]):not([type=radio]) { width: 100%; min-width: 0; }
+.filter-bar label > span{overflow-wrap:anywhere}
+.filter-bar input:is([type=checkbox],[type=radio]){width:16px;flex:none}
 .select-value-shell{display:block;position:relative;width:100%;min-width:0}
 .select-value-shell > select{width:100%;min-width:0}
 .select-value-shell > .select-value-display{display:none}
@@ -891,8 +893,8 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
   main .data-grid[data-mobile-records] td[data-record-action]{grid-column:1/-1;justify-self:start}
   main .data-grid[data-mobile-records] td :is(button,a){max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
   main .data-grid[data-mobile-records] td .inspect-trigger{justify-content:flex-start}
-  main .data-grid[data-mobile-records] .mobile-record-sort{display:flex;flex:1 1 100%;gap:8px;align-items:center}
-  main .data-grid[data-mobile-records] .mobile-record-sort select{flex:1;min-width:0}
+  main .data-grid[data-mobile-records] .mobile-record-sort{display:flex;flex:1 1 100%;width:100%;min-width:0;max-width:100%;gap:8px;align-items:center}
+  main .data-grid[data-mobile-records] .mobile-record-sort select{flex:1 1 0;width:0;min-width:0;max-width:100%}
 }
 
 .tag { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 4px 7px; font-size: 11px; font-weight: 600; white-space: normal; }
@@ -1010,6 +1012,12 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
   main .filter-bar select, main .filter-bar input:not([type=hidden]):not([type=checkbox]):not([type=radio]) { min-height:40px; }
   main .assessment-nav .button { white-space:normal; text-align:center; }
   .filter-bar label { flex-basis: calc(50% - 10px); max-width:100%; min-width:0; }
+  main :is(form,.filter-bar,.toolbar,.table-toolbar,.table-options) {min-width:0;max-width:100%}
+  main :is(form,.filter-bar,.toolbar,.table-toolbar,.table-options) > :is(label,div,details,fieldset,span) {min-width:0;max-width:100%}
+  main :is(form,.filter-bar,.toolbar,.workspace-actions) :is(button,.button){max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
+  main :is(form,.filter-bar) label > :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%}
+  main :is(form,.filter-bar) label > span{min-width:0;max-width:100%}
+  main .context-help label input:not([type=checkbox]):not([type=radio]){width:100%;min-width:0;max-width:100%}
   .filter-bar :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%}
   .filter-bar input[type=file]{width:100%}
   .filter-bar label:has(input[type=file]){flex-basis:100%}

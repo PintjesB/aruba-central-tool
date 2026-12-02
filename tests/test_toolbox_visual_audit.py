@@ -215,7 +215,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         visible_words:main.innerText.trim().split(/\s+/).filter(Boolean).length,
                                         prose_words:prose.reduce((n,e)=>n+e.innerText.trim().split(/\s+/).filter(Boolean).length,0),
                                         first_table_y:firstTable?.getBoundingClientRect().top??null,
-                                        overflow_candidates:[...main.querySelectorAll('*')].filter(e=>visible(e)&&!e.closest('.table-scroll,template')&&e.getBoundingClientRect().right>window.innerWidth+2).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,width:Math.round(e.getBoundingClientRect().width)}))};
+                                        overflow_candidates:[...document.querySelectorAll('body *')].filter(e=>visible(e)&&!e.closest('.table-scroll,template,dialog')&&(e.getBoundingClientRect().right>window.innerWidth+2||(e.clientWidth>0&&e.scrollWidth-e.clientWidth>2&&getComputedStyle(e).overflowX==='visible'))).slice(0,24).map(e=>({tag:e.tagName,cls:typeof e.className==='string'?e.className:'',width:Math.round(e.getBoundingClientRect().width),right:Math.round(e.getBoundingClientRect().right),client:e.clientWidth,scroll:e.scrollWidth}))};
                                 }""")
                                 task_surface=task_surface_metrics(tab)
                                 if width==390:
@@ -238,7 +238,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     self.assertTrue(compare.evaluate("el=>document.activeElement===el"))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
                                                            "task_surface":task_surface})
-                                if output and width in (390,1440):
+                                if output and (width in (390,1440) or metrics["width"]>width+2):
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
                                 for grid in metrics["worklists"]:
