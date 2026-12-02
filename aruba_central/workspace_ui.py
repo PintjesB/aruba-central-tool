@@ -281,6 +281,13 @@ def metrics(items):
     return '<div class="overview-metrics">' + "".join(cards) + '</div>'
 
 
+def verification_tabs(root,snapshot,route,active,tasks):
+    from .workspace_views import url
+    return '<nav class="verification-tabs" aria-label="Review task">'+"".join(
+        f'<a href="{url(root,route,snapshot=snapshot,task=task)}"'+(' aria-current="page"' if task==active else '')+'>'+e(label)+'</a>'
+        for task,label in tasks)+'</nav>'
+
+
 def intro(title, subtitle="", action=""):
     return (f'<div class="page-intro"><div><h1>{e(title)}</h1>'
             + (f'<p class="muted">{e(subtitle)}</p>' if subtitle else "")
@@ -306,7 +313,15 @@ def snapshot_task_params(route, query=None):
 
 
 def snapshot_picker(root, route, files, selected, *, query=None):
-    task = snapshot_task_params(route, query)
+    task = dict(snapshot_task_params(route, query))
+    if route in ("remediation","standards"):
+        selected_task=(query or {}).get("task")
+        if selected_task in (("plan","opportunity") if route=="remediation" else ("assess","saved")):
+            task["task"]=selected_task
+        elif route=="remediation" and any((query or {}).get(k) for k in ("previous","candidate")):
+            task["task"]="opportunity"
+        elif route=="standards" and (query or {}).get("standard"):
+            task["task"]="saved"
     context = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">'
                       for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
@@ -568,6 +583,11 @@ p { margin: 0 0 12px; }
 .row-context { display:block; font-size:12px; color:var(--text); line-height:1.35; }
 .muted { font-size: 13px; } .page-intro p { margin: 0; font-size: 14px; max-width: 760px; }
 .page-intro h1:only-child { margin-bottom:0; }
+.verification-tabs{display:flex;flex-wrap:wrap;gap:4px 16px;border-bottom:1px solid var(--line);margin:0 0 16px}
+.verification-tabs a{padding:8px 2px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;font-size:13px;font-weight:600}
+.verification-tabs a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent)}
+.baseline-choice{margin-bottom:14px}
+.baseline-choice[open] > summary{margin-bottom:8px}
 .task-heading{display:flex;align-items:center;gap:8px;min-width:0}
 .task-heading h1{min-width:0;overflow-wrap:anywhere}
 .task-back{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;color:var(--muted);border-radius:6px;text-decoration:none}
