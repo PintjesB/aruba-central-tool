@@ -454,14 +454,14 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<button class="nav-close icon-button" id="workspace-nav-close" type="button" aria-label="Close navigation">' + icon("close") + '</button></div>'
             f'<nav aria-label="Main navigation">{nav}</nav>'
             '<div class="nav-footer">' + icon("shield") + '<div><strong>Read-only workspace</strong><small>Private local data</small></div></div></aside>'
-            '<button id="workspace-nav-scrim" class="nav-scrim" type="button" aria-label="Close navigation overlay" hidden></button>'
+            '<button id="workspace-nav-scrim" class="nav-scrim" type="button" tabindex="-1" aria-hidden="true" aria-label="Close navigation overlay" hidden></button>'
             '<div class="app-body"><header class="topbar"><div class="topbar-left">'
             '<button id="workspace-menu" class="icon-button" type="button" aria-label="Toggle navigation" aria-controls="workspace-sidebar" aria-expanded="false">' + icon("menu") + '</button>'
             + breadcrumb + icon("chevron") + f'<strong id="workspace-context" title="{e(context)}">{e(context)}</strong></div>'
             '<div class="topbar-actions"><div id="snapshot-slot"></div>'
             '<button id="workspace-command" class="command-trigger" type="button" aria-label="Quick navigation" aria-haspopup="dialog">' + icon("search") + '<span>Quick navigation</span><kbd>Ctrl K</kbd></button>'
             '<button id="workspace-theme" class="icon-button" type="button" aria-label="Switch color theme" aria-pressed="false">' + '<span class="theme-moon">' + icon("moon") + '</span><span class="theme-sun">' + icon("sun") + '</span></button></div></header>'
-            f'<main id="main-content">{content}</main></div>'
+            f'<main id="main-content" tabindex="-1">{content}</main></div>'
             '<dialog class="inspector" id="workspace-inspector" aria-labelledby="workspace-inspector-title"><div class="inspector-head">'
             '<div><small>Configuration review</small><h2 id="workspace-inspector-title"></h2></div>'
             '<div class="inspector-actions"><button type="button" class="quiet" id="workspace-inspector-back" hidden>Back</button>'
@@ -624,7 +624,7 @@ button,input,select { font: inherit; color: var(--text); }
 button,.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   padding: 8px 13px; min-height: 36px; border: 1px solid var(--line); border-radius: 7px;
   background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text);
-  font-weight: 600; font-size: 12px; white-space: nowrap; transition: background .12s,border-color .12s; }
+  font-weight: 600; font-size: 12px; white-space: nowrap;  }
 button:hover,.button:hover { background: var(--soft); border-color: var(--accent); text-decoration: none; }
 button.primary,.button.primary,button[type=submit]:not(.quiet) { background: var(--primary); color: #fff; border-color: var(--primary); }
 button.primary:hover,.button.primary:hover,button[type=submit]:not(.quiet):hover { background: var(--primary-hover); }
@@ -634,7 +634,7 @@ button.quiet { background: transparent; }
 .inspect-trigger:hover { background: var(--soft); border-color: transparent; }
 .reset-link { border: 0; background: transparent; color: var(--muted); }
 button:disabled { opacity: .45; cursor: default; }
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sidebar :is(a,button,summary):focus-visible{outline-color:#8bdbb6}
 main p a:not(.button){text-decoration:underline;text-underline-offset:2px}
 input:not([type=checkbox]):not([type=radio]),select { border: 1px solid var(--control-line); border-radius: 7px;
@@ -1006,6 +1006,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .command-footer span { margin-left: auto; } #command-empty { padding: 20px; margin: 0; }
 [hidden] { display: none !important; }
 .skip-link,.sr-only { position: absolute; left: -10000px; }
+.context-task-link{display:inline-flex;align-items:center;min-height:24px;max-width:100%;overflow-wrap:anywhere}
 .skip-link:focus { left: 12px; top: 12px; background: var(--surface); padding: 12px; z-index: 50; }
 @media(max-width: 1100px) {
   .app-shell main { padding: 25px; } .app-shell .topbar { padding: 10px 18px; }
@@ -1073,7 +1074,7 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .tool-category[open] { grid-column:1/-1; }
 .tool-category > .tool-grid { padding:0 12px 12px; }
 .tool-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:10px; }
-.tool-card { display:flex; align-items:flex-start; gap:9px; padding:10px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface); transition:border-color .15s,background .15s; }
+.tool-card { display:flex; align-items:flex-start; gap:9px; padding:10px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; min-width:0; background:var(--surface);  }
 .tool-card[hidden], .workflow-grid[hidden] { display:none; }
 .tool-card:hover,.tool-card:focus-visible { border-color:var(--accent); background:var(--soft); text-decoration:none; }
 .tool-glyph { display:grid; place-items:center; border-radius:8px; width:30px; height:30px; flex:none; background:var(--soft); color:var(--accent); }
@@ -1088,7 +1089,10 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 .command-group { flex:none; color:var(--muted); font-size:10px; }
 @media(max-width: 480px) { .command-group { display:none; } }
 .nav-scrim { display:none; }
-#main-content :is(section,h2)[data-section-anchor] { scroll-margin-top:90px; }
+html { scroll-padding-top:80px; }
+#main-content :is(section,h2)[data-section-anchor] { scroll-margin-top:10px; }
+@media(max-width:820px){html{scroll-padding-top:70px}}
+#main-content:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .section-index { margin:0 0 14px; border:1px solid var(--line); background:var(--surface); border-radius:8px; padding:8px 12px; width:fit-content;max-width:100%; }
 .section-index[open]{width:100%;padding:12px 14px}
 .section-index summary { margin:0; color:var(--text); font-size:12px; }
@@ -1196,6 +1200,7 @@ const sidebar=document.getElementById('workspace-sidebar');
 const navClose=document.getElementById('workspace-nav-close');
 const scrim=document.getElementById('workspace-nav-scrim');
 const appBody=document.querySelector('.app-body');
+const skipLink=document.querySelector('.skip-link');
 try{if(sessionStorage.getItem('central-compact-nav')==='true')shell.classList.add('compact-nav');}catch{}
 const navGroups=[...sidebar.querySelectorAll('[data-nav-group]')];
 let collapsedGroups=new Set(['Assurance']);
@@ -1221,8 +1226,17 @@ function scrollActiveNav(){
 function syncMenu(){
  const opened=mobile.matches&&shell.classList.contains('mobile-nav');
  menu.setAttribute('aria-expanded',String(mobile.matches?opened:!shell.classList.contains('compact-nav')));
- scrim.hidden=!opened;appBody.inert=opened;
- if(opened)scrollActiveNav();
+ scrim.hidden=!opened;appBody.inert=opened;skipLink.inert=opened;
+ if(opened){
+  sidebar.setAttribute('role','dialog');
+  sidebar.setAttribute('aria-modal','true');
+  sidebar.setAttribute('aria-label','Workspace navigation');
+  scrollActiveNav();
+ }else{
+  sidebar.removeAttribute('role');
+  sidebar.removeAttribute('aria-modal');
+  sidebar.removeAttribute('aria-label');
+ }
 }
 function closeMobileNav(){
  shell.classList.remove('mobile-nav');syncMenu();menu.focus({preventScroll:true});
@@ -1234,6 +1248,14 @@ menu.addEventListener('click',()=>{
  if(mobile.matches&&shell.classList.contains('mobile-nav'))navClose.focus({preventScroll:true});
 });
 navClose.addEventListener('click',closeMobileNav);scrim.addEventListener('click',closeMobileNav);
+sidebar.addEventListener('keydown',event=>{
+ if(event.key!=='Tab'||!mobile.matches||!shell.classList.contains('mobile-nav'))return;
+ const controls=[...sidebar.querySelectorAll('a[href],button:not([disabled]),[tabindex]')].filter(el=>el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+ if(!controls.length){event.preventDefault();return;}
+ const first=controls[0],last=controls[controls.length-1];
+ if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+ else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+});
 mobile.addEventListener('change',()=>{const wasOpen=shell.classList.contains('mobile-nav');shell.classList.remove('mobile-nav');syncMenu();if(wasOpen)menu.focus({preventScroll:true});});
 syncMenu();if(!mobile.matches)scrollActiveNav();
 const parentLabel=document.getElementById('workspace-parent');
@@ -1347,7 +1369,7 @@ document.addEventListener('keydown',event=>{
   if(shell.classList.contains('mobile-nav')||document.querySelector('.inspector[open]'))return;
   event.preventDefault();if(palette.open)palette.close();else openPalette();
  }else if(event.key==='Escape'&&!palette.open&&shell.classList.contains('mobile-nav')){
-  closeMobileNav();
+  event.preventDefault();closeMobileNav();
  }
 });
 palette.addEventListener('click',event=>{if(event.target===palette)palette.close();});

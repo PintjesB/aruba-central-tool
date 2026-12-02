@@ -17,7 +17,8 @@ PORT_CSS="""
 .port-field-options{margin:0;padding:0;border:0;min-width:0}
 .port-field-options legend{font-weight:600;margin-bottom:8px}
 .port-field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px 12px}
-.port-field-grid label{display:flex;align-items:center;gap:6px}
+.port-field-grid label{display:flex;align-items:center;gap:6px;min-height:28px}
+.port-field-grid input[type=checkbox]{width:24px;height:24px;flex:none}
 .port-picker .context-help label{display:grid;margin-top:8px}
 .port-picker textarea{width:100%;min-width:0}
 .port-template-save{margin-top:16px}
@@ -46,7 +47,7 @@ def port_designer_view(workspace,query):
         body+=f'<form method="post" action="{e(root+"port-template")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="template_id" value="{e(saved)}"><input type="hidden" name="operation" value="delete"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved template</span></label><button>Delete template</button></form>'
     if len(template.encode("utf-8"))>4096:raise ValueError("Template too large")
     editor=f'<div class="port-selection-editor"><form method="get" id="port-design-form" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="port-designer"><input type="hidden" name="action" value="review"><input type="hidden" name="persona" value="{e(persona)}">'
-    editor+='<h2>Selected ports</h2><p id="port-selection-status" role="status">Select at least two captured ports.</p><div id="selected-port-list" aria-label="Selected ports"></div>'
+    editor+='<h2>Selected ports</h2><p id="port-selection-status" role="status">Select at least two captured ports.</p><div id="selected-port-list" role="group" aria-label="Selected ports"></div>'
     editor+='<fieldset class="port-field-options"><legend>Shared fields</legend><div class="port-field-grid">'
     selected_fields={v.strip() for v in fields.split(",") if v.strip()}
     for field in sorted(PORT_FIELDS-{"routing"}):
