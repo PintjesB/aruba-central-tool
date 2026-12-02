@@ -24,7 +24,7 @@ def architecture_report_view(workspace,query):
             v=d["membership"].get(k)
             return e(v["name"]) if v else "Unavailable"
         body+='<h3>Device membership</h3>'+table(("Device","Identity evidence","Site","Collection","Group"),[
-            tr(e(d["name"]),e(pretty(d["identity_state"])),member(d,"site"),member(d,"collection"),member(d,"group")) for d in f["devices"]])
+            tr(e(d["name"]),e(pretty(d["identity_state"])),member(d,"site"),member(d,"collection"),member(d,"group")) for d in f["devices"]],mobile_records=True)
         body+='<h3>Captured profile families</h3>'+table(("Family","Observed profile identities","Device collections counted"),[
             tr(e(module_label(r["module"])),str(len(r["profiles"])),str(r["coverage"].get("count_confirmed",0))) for r in f["families"]])
         for r in f["families"]:
