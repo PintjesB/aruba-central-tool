@@ -50,7 +50,7 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                     ratios=tab.evaluate("""() => {
                         const css=getComputedStyle(document.documentElement);
-                        const rgb=s=>s.trim().replace('#','').match(/../g).map(v=>parseInt(v,16)/255);
+                        const rgb=s=>{let hex=s.trim().replace('#','');if(hex.length===3)hex=[...hex].map(v=>v+v).join('');if(!/^[0-9a-f]{6}$/i.test(hex))throw Error('Invalid RGB token: '+s);return hex.match(/../g).map(v=>parseInt(v,16)/255);};
                         const luminance=s=>rgb(s).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
                         const color=s=>s.startsWith('--')?css.getPropertyValue(s):s;
                         const pairs=[['--text','--surface',4.5],['--text','--bg',4.5],['--muted','--surface',4.5],['--muted','--bg',4.5],['--accent','--surface',4.5],['--accent','--soft',4.5],['--green','--green-bg',4.5],['--warn','--warn-bg',4.5],['#ffffff','--primary',4.5],['--control-line','--surface',3],['--control-line','--bg',3],['--nav-text','--nav',4.5],['--nav-muted','--nav',4.5]];
