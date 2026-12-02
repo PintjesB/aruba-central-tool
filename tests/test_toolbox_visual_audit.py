@@ -20,6 +20,28 @@ from test_nac_policy_review import policy_fixture
 from test_management_workbench_browser import served, sync_playwright
 
 
+def audit_browser(playwright):
+    engine=os.environ.get("CENTRAL_UI_BROWSER","chromium")
+    if engine=="chromium":
+        return playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+    if engine not in ("firefox","webkit"):
+        raise ValueError("Unknown UI qualification browser")
+    return getattr(playwright,engine).launch()
+
+
+def audit_viewports():
+    baseline=((1440,900,"light"),(390,844,"light"),(1440,900,"dark"))
+    if os.environ.get("CENTRAL_UI_EXTENDED")=="1":
+        return baseline+((320,844,"light"),(390,844,"dark"),(768,1024,"light"))
+    return baseline
+
+
+def assert_mobile_layout(test,surface,label):
+    # These three previously measured defects are now regression gates.
+    for flag in ("horizontal_scroll_required","sticky_action_clips_columns","first_result_below_fold"):
+        test.assertNotIn(flag,surface["review_flags"],(label,flag,surface["worklists"]))
+
+
 def synthetic_bundle():
     bundle = group_fixture()
     bundle["results"]["CAMPUS_AP"] = wireless_fixture()["results"]["CAMPUS_AP"]
@@ -115,8 +137,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                 output.mkdir(parents=True, exist_ok=True)
             results = []
             with served(workspace) as address, sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
-                                             args=["--no-sandbox"])
+                browser = audit_browser(pw)
                 tab = browser.new_page(viewport={"width":1440,"height":900}, color_scheme="light")
                 tab.set_default_timeout(5000)
                 errors = []
@@ -151,7 +172,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                             heading = tab.locator("main h1").inner_text()
                             entry = {"tool":label,"heading":heading,"viewports":[]}
                             slug = str(index+1).zfill(2)+"-"+ "".join(c.lower() if c.isalnum() else "-" for c in label)
-                            for width, height, theme in ((1440,900,"light"),(390,844,"light"),(1440,900,"dark")):
+                            for width, height, theme in audit_viewports():
                                 tab.set_viewport_size({"width":width,"height":height})
                                 tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                                 tab.evaluate("window.scrollTo(0,0)")
@@ -194,9 +215,11 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         visible_words:main.innerText.trim().split(/\s+/).filter(Boolean).length,
                                         prose_words:prose.reduce((n,e)=>n+e.innerText.trim().split(/\s+/).filter(Boolean).length,0),
                                         first_table_y:firstTable?.getBoundingClientRect().top??null,
-                                        overflow_candidates:[...main.querySelectorAll('*')].filter(e=>visible(e)&&!e.closest('.table-scroll,template')&&e.getBoundingClientRect().right>window.innerWidth+2).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,width:Math.round(e.getBoundingClientRect().width)}))};
+                                        overflow_candidates:[...document.querySelectorAll('body *')].filter(e=>visible(e)&&!e.closest('.table-scroll,template,dialog')&&(e.getBoundingClientRect().right>window.innerWidth+2||(e.clientWidth>0&&e.scrollWidth-e.clientWidth>2&&getComputedStyle(e).overflowX==='visible'))).slice(0,24).map(e=>({tag:e.tagName,cls:typeof e.className==='string'?e.className:'',width:Math.round(e.getBoundingClientRect().width),right:Math.round(e.getBoundingClientRect().right),client:e.clientWidth,scroll:e.scrollWidth}))};
                                 }""")
                                 task_surface=task_surface_metrics(tab)
+                                if width==390:
+                                    assert_mobile_layout(self,task_surface,label)
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
                                     self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references"):
@@ -215,7 +238,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     self.assertTrue(compare.evaluate("el=>document.activeElement===el"))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
                                                            "task_surface":task_surface})
-                                if output:
+                                if output and (width in (390,1440) or metrics["width"]>width+2):
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
                                 for grid in metrics["worklists"]:
@@ -280,7 +303,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                 output.mkdir(parents=True,exist_ok=True)
             results=[]
             with served(Workspace(directory)) as address,sync_playwright() as pw:
-                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                browser=audit_browser(pw)
                 try:
                     tab=browser.new_page(viewport={"width":1440,"height":900})
                     errors=[]
@@ -304,17 +327,19 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertEqual(tab.locator("#vlan-lifecycle-worklist").count(),0)
                             entry={"workflow":slug,"viewports":[]}
                             results.append(entry)
-                            for width,height,theme in ((1440,900,"light"),(390,844,"light"),(1440,900,"dark")):
+                            for width,height,theme in audit_viewports():
                                 tab.set_viewport_size({"width":width,"height":height})
                                 tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                                 tab.evaluate("window.scrollTo(0,0)")
                                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
                                 self.assertTrue(target.is_visible(),slug)
                                 surface=task_surface_metrics(tab)
+                                if width==390:
+                                    assert_mobile_layout(self,surface,slug)
                                 if width==390 and slug=="vlan-identity-review":
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"])
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
-                                if output:
+                                if output and width in (390,1440):
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
                             self.assertEqual(errors,[])
                 finally:
@@ -353,8 +378,7 @@ class ToolboxSearchTests(unittest.TestCase):
     def test_specialist_search_and_reset(self):
         from aruba_central.workspace_ui import page, tool_launcher
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
-                                         args=["--no-sandbox"])
+            browser = audit_browser(pw)
             try:
                 tab = browser.new_page()
                 tab.set_content(page("Overview", tool_launcher("/local/", "config-audit-example.json")))
