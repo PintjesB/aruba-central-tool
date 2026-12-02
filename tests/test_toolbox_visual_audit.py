@@ -42,6 +42,53 @@ def synthetic_bundle():
     return bundle
 
 
+def task_surface_metrics(tab):
+    """Measure content inside scroll containers too; page overflow alone misses clipping."""
+    return tab.evaluate("""() => {
+        const main=document.querySelector('main');
+        const visible=e=>{
+            if(!e.getClientRects().length||e.closest('[hidden],template')||getComputedStyle(e).visibility==='hidden')return false;
+            for(let p=e.parentElement;p&&p!==main;p=p.parentElement){
+                if(p.tagName==='DETAILS'&&!p.open&&!p.querySelector(':scope > summary')?.contains(e))return false;
+            }
+            return true;
+        };
+        const top=e=>Math.round(e.getBoundingClientRect().top+window.scrollY);
+        const tables=[...main.querySelectorAll('table')].filter(e=>visible(e)&&!e.closest('table table,template'));
+        const worklists=tables.map(t=>{
+            const scroll=t.closest('.table-scroll');
+            const row=[...t.querySelectorAll(':scope > tbody > tr')].find(visible);
+            const sticky=[...t.querySelectorAll(':scope > thead > tr > th')].some(c=>getComputedStyle(c).position==='sticky'&&getComputedStyle(c).right!=='auto');
+            const horizontal=!!scroll&&scroll.scrollWidth>scroll.clientWidth+2;
+            return {table_y:top(t),first_row_y:row?top(row):null,
+                columns:t.querySelector(':scope > thead > tr')?.cells.length??0,
+                horizontal_scroll:horizontal,sticky_action:sticky,
+                clipped_by_sticky_action:horizontal&&sticky,
+                scroll_width:scroll?.scrollWidth??null,available_width:scroll?.clientWidth??null};
+        });
+        const forms=[...main.querySelectorAll('form')].filter(visible);
+        const primary=[...main.querySelectorAll('button[type=submit],a.primary,button.primary')].filter(e=>visible(e)&&!e.disabled);
+        const filters=[...main.querySelectorAll('select,input[type=search],input:not([type])')].filter(visible);
+        const topVisible=worklists.find(w=>w.first_row_y!==null);
+        const firstForm=forms[0];
+        const firstAction=primary[0];
+        return {viewport_width:window.innerWidth,viewport_height:window.innerHeight,
+            first_result_row_y:topVisible?.first_row_y??null,
+            first_form_y:firstForm?top(firstForm):null,
+            first_primary_action_y:firstAction?top(firstAction):null,
+            visible_forms:forms.length,visible_filters:filters.length,
+            visible_saved_filters:[...main.querySelectorAll('a,button')].filter(e=>visible(e)&&e.textContent.trim()==='Saved filters').length,
+            worklists,
+            review_flags:[
+                ...(topVisible&&topVisible.first_row_y>=window.innerHeight?['first_result_below_fold']:[]),
+                ...(!topVisible&&firstAction&&top(firstAction)>=window.innerHeight?['setup_action_below_fold']:[]),
+                ...(worklists.some(w=>w.clipped_by_sticky_action)?['sticky_action_clips_columns']:[]),
+                ...(worklists.some(w=>w.horizontal_scroll)?['horizontal_scroll_required']:[]),
+                ...(forms.length>1?['multiple_forms_review_purpose']:[])
+            ]};
+    }""")
+
+
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class ToolboxVisualAudit(unittest.TestCase):
     def test_primary_and_specialist_routes_at_desktop_and_mobile_widths(self):
@@ -146,7 +193,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         first_table_y:firstTable?.getBoundingClientRect().top??null,
                                         overflow_candidates:[...main.querySelectorAll('*')].filter(e=>visible(e)&&!e.closest('.table-scroll,template')&&e.getBoundingClientRect().right>window.innerWidth+2).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,width:Math.round(e.getBoundingClientRect().width)}))};
                                 }""")
-                                entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics})
+                                entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
+                                                           "task_surface":task_surface_metrics(tab)})
                                 if output:
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
@@ -210,6 +258,7 @@ class ToolboxVisualAudit(unittest.TestCase):
             output=Path(preview)/"populated-workflows" if preview else None
             if output:
                 output.mkdir(parents=True,exist_ok=True)
+            results=[]
             with served(Workspace(directory)) as address,sync_playwright() as pw:
                 browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
                 try:
@@ -233,17 +282,22 @@ class ToolboxVisualAudit(unittest.TestCase):
                             if slug=="vlan-identity-review":
                                 self.assertEqual(target.inner_text(),"VLAN identity review")
                                 self.assertEqual(tab.locator("#vlan-lifecycle-worklist").count(),0)
+                            entry={"workflow":slug,"viewports":[]}
+                            results.append(entry)
                             for width,height,theme in ((1440,900,"light"),(390,844,"light"),(1440,900,"dark")):
                                 tab.set_viewport_size({"width":width,"height":height})
                                 tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                                 tab.evaluate("window.scrollTo(0,0)")
                                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
                                 self.assertTrue(target.is_visible(),slug)
+                                entry["viewports"].append({"width":width,"height":height,"theme":theme,**task_surface_metrics(tab)})
                                 if output:
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
                             self.assertEqual(errors,[])
                 finally:
                     browser.close()
+                    if output:
+                        (output/"task-surface-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
             self.assertEqual(capture.read_bytes(),original)
 
 
