@@ -670,6 +670,10 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .select-value-shell > select{width:100%;min-width:0}
 .select-value-shell > .select-value-display{display:none}
 @media(max-width:820px){
+ /* WebKit can propagate the intrinsic width of native option text outside a
+    correctly sized select. Contain that overflow at the control, not the page. */
+ .select-value-shell{overflow:hidden;max-width:100%;border-radius:7px}
+ .select-value-shell:focus-within{outline:2px solid var(--accent);outline-offset:2px}
  .select-value-shell[data-wrapped-value] > select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
  .select-value-shell[data-wrapped-value] > .select-value-display{display:flex;align-items:center;min-height:40px;padding:8px 26px 8px 10px;border:1px solid var(--control-line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;line-height:1.35;overflow-wrap:anywhere;white-space:normal;pointer-events:none}
  .select-value-shell[data-wrapped-value] > .select-value-display::after{content:"";position:absolute;right:11px;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-4px}
