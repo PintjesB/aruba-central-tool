@@ -605,19 +605,28 @@ const $=id=>document.getElementById(id), rows=Array.from($('advisor-table').quer
 const checks=rows.map(r=>r.querySelector('.choose'));
 const categories={opportunities:['remove_override','promote_local','reuse_library'],review:['conflict','default_review'],optional:['create_library','unassigned_library']};
 let page=0, filtered=[],exporting=false;const size=30;
+let ordered=rows,sortMode='',lastVisible=new Set(rows.filter(r=>!r.hidden));
 function filter(reset=true){
  if(reset)page=0;
  const terms=$('search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const action=$('finding-type').value;
  const readiness=$('readiness').value;
- filtered=rows.filter(r=>(!action||(categories[action]?categories[action].includes(r.dataset.action):r.dataset.action===action))&&(!$('module').value||r.dataset.module===$('module').value)&&(!$('persona').value||r.dataset.persona===$('persona').value)&&(!readiness||(readiness==='preview'?['selectable','destination'].includes(r.dataset.readiness):r.dataset.readiness===readiness))&&terms.every(term=>(r.dataset.search+' '+r.textContent).toLowerCase().includes(term)));
- const ordered=$('advisor-sort').value==='copies'?rows.slice().sort((a,b)=>Number(b.dataset.sourceCount)-Number(a.dataset.sourceCount)):rows;
- const included=new Set(filtered);filtered=ordered.filter(r=>included.has(r));
- const tbody=rows[0]?.parentElement;
- if(tbody){const fragment=document.createDocumentFragment();for(const row of ordered)fragment.append(row);tbody.append(fragment);}
+ const module=$('module').value,persona=$('persona').value;
+ const nextSort=$('advisor-sort').value;
+ // Keep existing DOM nodes and their focus/selection during paging or search.
+ // Reorder only when the explicit sort changes.
+ if(nextSort!==sortMode){
+  sortMode=nextSort;
+  ordered=sortMode==='copies'?rows.slice().sort((a,b)=>Number(b.dataset.sourceCount)-Number(a.dataset.sourceCount)):rows;
+  const tbody=rows[0]?.parentElement;
+  if(tbody){const fragment=document.createDocumentFragment();for(const row of ordered)fragment.append(row);tbody.append(fragment);}
+ }
+ filtered=ordered.filter(r=>(!action||(categories[action]?categories[action].includes(r.dataset.action):r.dataset.action===action))&&(!module||r.dataset.module===module)&&(!persona||r.dataset.persona===persona)&&(!readiness||(readiness==='preview'?['selectable','destination'].includes(r.dataset.readiness):r.dataset.readiness===readiness))&&terms.every(term=>(r.dataset.search+' '+r.textContent).toLowerCase().includes(term)));
  const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
  const visible=new Set(filtered.slice(page*size,(page+1)*size));
- for(const r of rows)r.hidden=!visible.has(r);
+ for(const r of lastVisible)if(!visible.has(r))r.hidden=true;
+ for(const r of visible)if(!lastVisible.has(r))r.hidden=false;
+ lastVisible=visible;
  $('visible-count').textContent=filtered.length+' of '+rows.length+' recommendations';
  $('advisor-page').textContent=(page+1)+' / '+pages;$('advisor-prev').disabled=page===0;$('advisor-next').disabled=page+1>=pages;
  $('advisor-empty').hidden=filtered.length>0;
@@ -889,6 +898,7 @@ function rememberAdvisorSearch(){
 const savedAdvisorSearch=history.state?.centralAdvisorSearch;
 if(savedAdvisorSearch?.url===location.href&&typeof savedAdvisorSearch.value==='string')$('search').value=savedAdvisorSearch.value;
 $('search').addEventListener('input',()=>{rememberAdvisorSearch();filter();});
+$('search').addEventListener('keydown',event=>{if(event.key==='Escape'&&$('search').value){event.preventDefault();event.stopPropagation();$('search').value='';rememberAdvisorSearch();filter();}});
 $('clear').addEventListener('click',()=>{$('finding-type').value='opportunities';$('module').value='';$('persona').value='';$('readiness').value='';$('advisor-sort').value='';$('search').value='';rememberAdvisorSearch();filter();});
 $('advisor-prev').addEventListener('click',()=>{page--;filter(false);});$('advisor-next').addEventListener('click',()=>{page++;filter(false);});
 for(const c of checks)c.addEventListener('change',selection);
