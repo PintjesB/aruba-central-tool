@@ -3,7 +3,7 @@ from collections import Counter
 from .routing_review import ROUTING_FUNCTIONS, ROUTING_MODULES, routing_review
 from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, property_table
 from .workspace_views import load, scope_filter_form, device_options, url
-from .access_review_filters import review_filter_fields, matching_rows, result_count
+from .access_review_filters import review_filter_fields, matching_rows, result_count, compact_review_filters, access_summary, ACCESS_REVIEW_CSS
 
 
 def routing_review_view(workspace, query):
@@ -14,7 +14,7 @@ def routing_review_view(workspace, query):
     body = intro("Routing configuration review", "", picker)
     functions = {p: entry for p, entry in bundle["results"].items() if p in ROUTING_FUNCTIONS}
     if not functions:
-        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration",extra_css=ACCESS_REVIEW_CSS)
     persona = query.get("persona") or sorted(functions)[0]
     if persona not in functions:
         raise ValueError("Unknown routing function")
@@ -26,7 +26,7 @@ def routing_review_view(workspace, query):
         submit="Review routing",extra_fields=(("mode","Workspace","routing",[("routing","Routing configuration")]),
         ("module","Profile family",module,[("","All routing families")]+[(m,module_label(m)) for m in ROUTING_MODULES])) + review_filter_fields(query))
     compare = not device and (query.get("routing_task") == "compare" or any(query.get(k) for k in ("fleet_module","fleet_identity","variant_a","variant_b")))
-    body += '<div data-no-section-index><nav class="assessment-nav" aria-label="Routing tasks">'
+    body += '<div data-no-section-index><nav class="assessment-nav access-review-nav" aria-label="Routing tasks">'
     for label, params, active in (
         ("Device configuration", {}, not compare),
         ("Compare profiles", {"routing_task":"compare"}, compare)):
@@ -36,12 +36,12 @@ def routing_review_view(workspace, query):
         from .routing_fleet_review_view import routing_fleet_view
         body += routing_fleet_view(root,name,bundle,persona,query.get("fleet_module",""),query.get("fleet_identity",""),
                                    query.get("variant_a",""),query.get("variant_b",""),query.get("fleet_cohort",""))
-        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
-    body += controls
+        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=ACCESS_REVIEW_CSS)
+    body += compact_review_filters(controls,query)
     if not device:
         from .access_fleet_view import fleet_view
         body += fleet_view(root,name,bundle,persona,"routing",module,query=query)
-        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=ACCESS_REVIEW_CSS)
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
     all_rows = rows
@@ -50,7 +50,7 @@ def routing_review_view(workspace, query):
     body += f'<p><a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=device)}">Review selected device</a></p>'
     summary = [(len(rows),"profiles"),(sum(r["comparison"]=="different_body" for r in rows),"different bodies"),
                (sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent")),"unqualified effective observations")]
-    body += '<div class="assignment-summary">' + " · ".join(f'<strong>{value}</strong> {label}' for index,(value,label) in enumerate(summary) if index==0 or value) + '</div>'
+    body += access_summary([(label,value) for index,(value,label) in enumerate(summary) if index==0 or value])
     coverage_html = '<section><h2>Routing collection coverage</h2><p>Candidate profile families are not a platform support claim.</p>'+table(
         ("Module","Saved collection","Effective collection","Count evidence"),[
             tr(e(module_label(row["module"])),e(pretty(row["views"]["local"]["state"])),e(pretty(row["views"]["effective"]["state"])),
@@ -114,4 +114,4 @@ def routing_review_view(workspace, query):
             body += f'<p><a href="{fleet_target}#routing-fleet-comparison">Compare this profile across devices</a></p>'
         body += f'<p><a href="{url(root,"impact",snapshot=name,module=module,identity=identity,persona=persona,scope=device)}">Trace observed dependencies</a></p></section>'
     body += supporting
-    return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+    return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=ACCESS_REVIEW_CSS)
