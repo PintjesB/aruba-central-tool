@@ -343,3 +343,33 @@ class ActionFirstBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)
+
+    def test_engineering_workflows_have_one_task_picker_and_heading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            snapshot=Path(directory)/name
+            snapshot.write_text(json.dumps(synthetic_bundle()))
+            original=snapshot.read_bytes()
+            with served(Workspace(directory)) as address,sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":390,"height":844})
+                    for task,title in (("ports","Port consolidation"),("shadow","Scope precedence"),
+                                       ("variants","Policy variants"),("rules","Policy rule review"),
+                                       ("duplicates","Duplicate Library profiles"),("references","Reference review"),
+                                       ("resolved","Observed references")):
+                        self.assertEqual(tab.goto(address+"advanced?"+urlencode({"snapshot":name,"workflow":task})).status,200)
+                        self.assertEqual(tab.locator("main h1").inner_text(),title)
+                        picker=tab.locator(".engineering-task-picker")
+                        self.assertEqual(picker.count(),1)
+                        self.assertEqual(picker.locator("select").input_value(),task)
+                        self.assertEqual(tab.locator("main .workflow-tabs,main nav[aria-label='Engineering workbenches']").count(),0)
+                        self.assertEqual(tab.locator("main").get_by_text("Saved filters",exact=True).count(),0)
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+                    picker.locator("select").select_option("variants")
+                    picker.get_by_role("button",name="Open task").click()
+                    self.assertEqual(tab.locator("main h1").inner_text(),"Policy variants")
+                    self.assertEqual(parse_qs(urlsplit(tab.url).query)["snapshot"],[name])
+                finally:
+                    browser.close()
+            self.assertEqual(snapshot.read_bytes(),original)
