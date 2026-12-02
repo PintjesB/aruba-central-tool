@@ -260,6 +260,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if width==768:
                                     for flag in ('horizontal_scroll_required','sticky_action_clips_columns'):
                                         self.assertNotIn(flag,task_surface['review_flags'],(label,task_surface['worklists']))
+                                if width==320 and label in ("Coverage","Device overrides"):
+                                    assert_mobile_layout(self,task_surface,label)
                                 if width==390:
                                     assert_mobile_layout(self,task_surface,label)
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
@@ -280,7 +282,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     self.assertTrue(compare.evaluate("el=>document.activeElement===el"))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
                                                            "task_surface":task_surface})
-                                if output and (width in (390,1440) or metrics["width"]>width+2):
+                                if output and (width in (390,1440) or (width==320 and label in ("Coverage","Device overrides")) or (width==768 and label in ("Configuration assessment","Consolidation","Device overrides","Inventory","Library assignments","Routing configuration","Scope health","Scope membership")) or metrics["width"]>width+2):
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
                                 for grid in metrics["worklists"]:
@@ -387,7 +389,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if width==390 and slug=="vlan-identity-review":
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"])
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
-                                if output and width in (390,1440):
+                                if output and (width in (390,1440) or (width==768 and slug in ("assessment","consolidation","library-visibility"))):
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
                             self.assertEqual(errors,[])
                 finally:
