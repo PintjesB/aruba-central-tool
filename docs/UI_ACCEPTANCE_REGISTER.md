@@ -122,3 +122,24 @@ Across 1,095 measurements of the 58 default and 15 populated states, no worklist
 Synthetic browser driver timings: filter 70 recommendations 19–24 ms, next page 53–61 ms, select all 26–40 ms, CSV 27–33 ms; reference next server batch 76–135 ms and inspector 38–70 ms. Local HTTP and driver overhead included, not production timings.
 
 Integrated automated evidence is not independent operator acceptance. B7 and U11.5/U11.6 remain open for remaining visual dispositions, real Windows/assistive-technology/zoom/print review, independent engineering task testing and owner acceptance. Earlier implementation gates are recorded in #216/#990; no claim of complete WCAG compliance or live tenant validation. No new Central requests required.
+
+
+## Responsive follow-up (#1023)
+
+Merged main `262ffa78ca6db2f6babde686cc970ed0afec9c66` has the same tree `90dea0b10a5ab1ea8b7eba9b0e20b474b33a363e` as qualified head `8c86fb072b0cb813f9e1e3dc1f1792f5ecef0be1`. All 5 jobs passed; [1,312 tests](https://github.com/PintjesB/aruba-central-tool/actions/runs/46979862449), [1,095 viewport measurements](https://github.com/PintjesB/aruba-central-tool/actions/runs/46979862309) across all 73 states (including Chromium unit artifacts), and [332 rendered accessibility checks](https://github.com/PintjesB/aruba-central-tool/actions/runs/46979862327). Zero detected axe violations/errors or unqualified contrast targets; all four previously qualified worklist/setup flags remain absent.
+
+| Element overflow diagnostic | #1022 | #1023 |
+|---|---:|---:|
+| Chromium | 0 | 0 |
+| Firefox | 1 | 0 |
+| WebKit | 47 | 23 |
+
+Actual before/after WebKit images confirm the longer selected labels wrap in Remediation verification, Standards compliance and Switch security. Scope health presents its records earlier; supporting counts remain available. The only 23 remaining raw overflow candidates are native SELECT elements, not ordinary report text or table geometry. Retain the raw metrics: native internal scroll width alone cannot establish visible clipping. Measure the selected label and wrapped text range separately, and inspect remaining native-label candidates.
+
+## Remaining acceptance protocol
+
+- Automated extended matrix: all 58 default and 15 original populated states at 1440 light/dark, 390 light/dark, 320 light/dark, 768 light/dark, 1280 x 720, 1920 x 1080 and 2560 x 1440 in Chromium, Firefox and WebKit. Record the actual completed matrix and findings rather than mark the planned checks as passed. Retain original regression gates and diagnostic candidates.
+- Print/handoff: inspect actual synthetic A4 PDF pages for clipping, headings, page breaks, readable counts and evidence limits. Excel/CSV contents must remain exact and offline.
+- Manual Windows/Edge and assistive-technology qualification: use the same synthetic snapshot, keyboard only, Windows display scaling 125%/150%, browser zoom 200% and 400% where applicable; verify focus visibility, dialogs, menu dismissal, selection and native controls. Use NVDA or an available screen reader to verify row/column association, announcements and task completion. Record versions and actual observations. Automated browser emulation is not a substitute.
+- Owner/independent engineer: use the actual UI to find a device and captured source, trace an unresolved reference, compare an SSID or policy, review a consolidation group and export the private plan, select ports and review a template, inspect a saved verification result, and prepare the report. Record completion, unnecessary actions, confusion about evidence, and visual feedback. Keep tenant data private and do not initiate a new capture for UI acceptance. Explicitly record pass, defect or not exercised; no invented completion rates.
+- Governance: preserve B7/U11 and the Q01–Q16 manual gates until evidence or an explicit owner disposition exists. The baseline tables remain historical; the integrated section records current automated evidence. Do not equate clean automated tests with full WCAG compliance or owner approval.

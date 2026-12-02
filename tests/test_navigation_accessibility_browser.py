@@ -1,7 +1,7 @@
 """Keyboard navigation and shared theme contrast checks on real browser engines."""
 import unittest
 from aruba_central.workspace_ui import page,intro,navigation
-from test_toolbox_visual_audit import audit_browser
+from test_toolbox_visual_audit import audit_browser,task_surface_metrics
 from test_management_workbench_browser import sync_playwright
 
 
@@ -96,5 +96,32 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 tab.locator("main form").evaluate("el=>el.style.maxWidth='100%'")
                 display.wait_for(state="hidden")
                 self.assertEqual(field.input_value(),"verify")
+            finally:
+                browser.close()
+
+
+    def test_selected_value_audit_distinguishes_native_option_width(self):
+        html=page("Selected value evidence",'<form class="filter-bar" style="max-width:180px">'
+                  '<label>Purpose<select name="purpose"><option value="short">Office</option>'
+                  '<option value="long">A considerably longer selected purpose for captured configuration review</option></select></label></form>')
+        with sync_playwright() as pw:
+            browser=audit_browser(pw)
+            try:
+                tab=browser.new_page(viewport={"width":390,"height":844})
+                tab.set_content(html)
+                field=tab.get_by_role("combobox",name="Purpose")
+                def result():
+                    return next(v for v in task_surface_metrics(tab)["selected_value_review"] if v["name"]=="purpose")
+                self.assertEqual(result()["status"],"native_fit_estimate")
+                self.assertEqual(result()["selected_label"],"Office")
+                field.select_option("long")
+                tab.locator(".select-value-display").wait_for(state="visible")
+                self.assertEqual(result()["status"],"wrapped_readable")
+                # A deliberate mutation demonstrates the metric detects a lost label.
+                tab.locator(".select-value-display").evaluate("el=>el.textContent='wrong value'")
+                self.assertEqual(result()["status"],"wrapped_missing_or_mismatch")
+                self.assertIn("wrapped_selected_value_defect",task_surface_metrics(tab)["review_flags"])
+                field.select_option("short")
+                self.assertEqual(result()["status"],"native_fit_estimate")
             finally:
                 browser.close()
