@@ -70,7 +70,7 @@ def group_review_view(workspace, query):
                        f'<a href="{url(root, "scopes", snapshot=name, mode="groups", persona=persona, group=sid)}">Review group</a>'))
     if not plan and not group:
         body+='<div id="captured-group-worklist" data-no-section-index class="group-worklist"><h2 class="sr-only">Captured groups</h2>'
-        body+=table(("Group","Scope ID","Function members","Inventory members","Central device count","Count comparison",""),rows,search=True,style="group-browse-table",mobile_records=True)
+        body+=table(("Group","Scope ID","Function members","Inventory members","Central device count","Count comparison",""),rows,search=True,mobile_records=True)
         body+='<details class="context-help"><summary>Count definitions</summary><p>Function members: captured configuration. Inventory members: observed explicit IDs across functions. Central count: scope metadata. Matching counts do not establish completeness.</p></details></div>'
         if inventory["unknown"]:
             body+='<div class="group-unresolved"><h2>Unresolved membership</h2>'+table(("Device","Evidence"),[
@@ -156,4 +156,4 @@ def group_review_view(workspace, query):
                 [tr(e(module_label(row["module"])), e(row["identity"]), e(pretty(row["state"])),
                     f'<a href="{url(root, "assignments", snapshot=name, persona=persona, module=row["module"], identity=row["identity"])}">Review assignments</a>')
                  for row in result["assignments"]], search=True) + '</section>'
-    return page("Device groups", body, workspace.nav(name), extra_css=".group-task-controls{margin-bottom:16px}.group-browse-controls label{flex:0 1 270px}.group-count{font-size:13px;margin:0 0 12px}.group-unresolved{margin:24px 0 16px}.group-worklist .context-help{margin-top:10px}.group-worklist [data-export-csv],.group-unresolved [data-export-csv]{background:transparent;border-color:transparent;color:var(--accent);padding:4px 8px;min-height:30px;font-weight:500}.group-worklist .table-options,.group-unresolved .table-options{gap:6px}.group-worklist .table-toolbar,.group-unresolved .table-toolbar{margin-bottom:6px}", context_title="Device groups")
+    return page("Device groups", body, workspace.nav(name), extra_css=".group-task-controls{margin-bottom:16px}.group-task-controls.group-browse-controls .filter-bar label{flex:0 1 270px}.group-count{font-size:13px;margin:0 0 12px}.group-unresolved{margin:24px 0 16px}.group-worklist .context-help{margin-top:10px}.group-worklist [data-export-csv],.group-unresolved [data-export-csv]{background:transparent;border-color:transparent;color:var(--accent);padding:4px 8px;min-height:30px;font-weight:500}.group-worklist .table-options,.group-unresolved .table-options{gap:6px}.group-worklist .table-toolbar,.group-unresolved .table-toolbar{margin-bottom:6px}", context_title="Device groups")

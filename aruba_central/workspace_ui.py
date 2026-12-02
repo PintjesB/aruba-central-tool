@@ -341,6 +341,7 @@ ICONS = {
     "search": '<circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4 4"/>',
     "arrow": '<path d="M5 12h14m-5-5 5 5-5 5"/>',
     "chevron": '<path d="m9 18 6-6-6-6"/>',
+    "bookmark": '<path d="M6 4h12v16l-6-4-6 4z"/>',
     "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "shield": '<path d="m12 3 8 3v6c0 4-3 7-8 9-5-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
@@ -567,6 +568,32 @@ p { margin: 0 0 12px; }
 .row-context { display:block; font-size:12px; color:var(--text); line-height:1.35; }
 .muted { font-size: 13px; } .page-intro p { margin: 0; font-size: 14px; max-width: 760px; }
 .page-intro h1:only-child { margin-bottom:0; }
+.task-heading{display:flex;align-items:center;gap:8px;min-width:0}
+.task-heading h1{min-width:0;overflow-wrap:anywhere}
+.task-back{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;color:var(--muted);border-radius:6px;text-decoration:none}
+.task-back:hover,.task-back:focus-visible{background:var(--soft);color:var(--accent)}
+.task-back svg{width:18px;height:18px}
+.task-back[data-parent-back]{display:none}
+.saved-view-menu{position:relative;margin:0;padding:0;flex:none;border:0;background:transparent}
+.saved-view-menu > summary{list-style:none;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;padding:7px 9px;border-radius:6px;color:var(--muted)}
+.saved-view-menu > summary::-webkit-details-marker{display:none}
+.saved-view-menu[open] > summary,.saved-view-menu > summary:hover{background:var(--soft);color:var(--accent)}
+.saved-view-menu > summary .ui-icon{width:16px;height:16px}
+.saved-view-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:8;width:min(280px,calc(100vw - 32px));padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #0002;display:grid;gap:10px}
+.saved-view-list{display:grid;gap:2px;max-height:220px;overflow:auto}
+.saved-view-list a{display:block;padding:7px 8px;overflow-wrap:anywhere;text-decoration:none;border-radius:5px}
+.saved-view-list a[aria-current=true],.saved-view-list a:hover{background:var(--soft);color:var(--accent)}
+.saved-view-form{display:grid;gap:8px;margin:0}
+.saved-view-form label{display:grid;gap:5px;min-width:0}
+.saved-view-form input{width:100%;min-width:0}
+.saved-view-manage{font-size:12px;color:var(--muted)}
+@media(max-width:1100px){.task-back[data-parent-back]{display:inline-flex}}
+@media(max-width:820px){
+ .page-intro:has(.saved-view-menu){flex-wrap:nowrap;gap:8px}
+ .page-intro:has(.saved-view-menu)>div:first-child{min-width:0}
+ .saved-view-menu > summary{padding:7px 5px}
+ .saved-view-panel{position:fixed;top:auto;right:16px;max-width:calc(100vw - 32px)}
+}
 .app-shell section { background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: none; padding: var(--space-panel); margin: 0 0 var(--space-content); min-width: 0; }
 .section-head { display: flex; align-items: center; justify-content: space-between;
@@ -1182,6 +1209,30 @@ const parentNav=sidebar.querySelector('a[aria-current=page]');
 if(parentLabel&&parentNav){const link=document.createElement('a');link.className='breadcrumb';link.id=parentLabel.id;link.href=parentNav.getAttribute('href');link.textContent=parentLabel.textContent;link.title='Open '+parentLabel.textContent;parentLabel.replaceWith(link);}
 const picker=document.querySelector('.page-intro .snapshot-picker');
 if(picker)document.getElementById('snapshot-slot').append(picker);
+// Integrate existing exact-context return links with the task heading. Never
+// substitute browser history or infer a destination from captured data.
+const taskMain=document.getElementById('main-content');
+const taskIntro=taskMain.querySelector(':scope > .page-intro');
+const taskTitle=taskIntro?.querySelector('h1');
+if(taskTitle){
+ const returns=[...taskMain.querySelectorAll(':scope > p')].map(p=>({p,a:p.querySelector(':scope > a:only-child')}))
+  .find(({p,a})=>a&&/^(Return to|Back to) /i.test(a.textContent.trim())&&p.textContent.trim()===a.textContent.trim()&&a.origin===location.origin&&a.pathname.split('/')[1]===location.pathname.split('/')[1]);
+ let back=returns?.a;
+ if(!back&&parentLabel&&parentNav){
+  back=parentNav.cloneNode(false);back.removeAttribute('data-nav');back.removeAttribute('aria-current');back.removeAttribute('title');back.removeAttribute('aria-label');back.textContent='Return to '+parentLabel.textContent;back.dataset.parentBack='';
+ }
+ if(back){
+  const label=back.textContent.trim();
+  back.className='task-back';back.setAttribute('aria-label',label);back.title=label;
+  back.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg>';
+  const heading=document.createElement('div');heading.className='task-heading';taskTitle.before(heading);heading.append(back,taskTitle);
+  returns?.p.remove();
+ }
+}
+for(const menu of document.querySelectorAll('[data-saved-view-menu]')){
+ menu.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu.open){event.preventDefault();menu.open=false;menu.querySelector('summary').focus();}});
+ document.addEventListener('pointerdown',event=>{if(menu.open&&!menu.contains(event.target))menu.open=false;});
+}
 const palette=document.getElementById('workspace-palette');
 const query=document.getElementById('command-query');
 const results=document.getElementById('command-results');
