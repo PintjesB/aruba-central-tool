@@ -1157,35 +1157,47 @@ function renderInspector(template,button){
  openInspector(button);
  document.dispatchEvent(new Event('workspace-inspector-loaded'));
 }
-document.addEventListener('click',async event=>{
+async function loadInspector(endpoint,button){
+ const request=++inspectionRequest;
+ title.textContent='Configuration review';
+ const loading=document.createElement('p');loading.textContent='Loading captured evidence…';loading.setAttribute('role','status');
+ body.replaceChildren(loading);openInspector(button);
+ let retryable=true;
+ try{
+  const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store',redirect:'error'});
+  retryable=response.status>=500||response.status===429;
+  if(!response.ok)throw Error('Evidence unavailable');
+  const documentCopy=new DOMParser().parseFromString(await response.text(),'text/html');
+  const template=documentCopy.querySelector('template[data-advisor-evidence]');
+  if(!template)throw Error('Evidence unavailable');
+  if(request!==inspectionRequest||!dialog.open)return;
+  renderInspector(template,button);
+ }catch(error){
+  if(request!==inspectionRequest||!dialog.open)return;
+  const message=document.createElement('p');
+  message.textContent=retryable?'Unable to load captured evidence. Retry this finding.':'Unable to load the exact finding. Close the inspector and reopen the worklist; the snapshot or selection may have changed.';
+  message.setAttribute('role','alert');body.replaceChildren(message);
+  if(retryable){
+   const retry=document.createElement('button');
+   retry.type='button';retry.textContent='Retry evidence';
+   retry.addEventListener('click',()=>loadInspector(endpoint,button));
+   body.append(retry);retry.focus({preventScroll:true});
+  }
+ }
+}
+document.addEventListener('click',event=>{
  const button=event.target.closest('[data-inspect]');
  if(!button)return;
- const request=++inspectionRequest;
  if(button.dataset.inspectUrl){
   const endpoint=new URL(button.dataset.inspectUrl,location.href);
   if(endpoint.origin!==location.origin)return;
   rememberInspector(button);
-  title.textContent='Configuration review';
-  const loading=document.createElement('p');loading.textContent='Loading captured evidence…';loading.setAttribute('role','status');
-  body.replaceChildren(loading);openInspector(button);
-  try{
-   const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store',redirect:'error'});
-   if(!response.ok)throw Error('Evidence unavailable');
-   const documentCopy=new DOMParser().parseFromString(await response.text(),'text/html');
-   const template=documentCopy.querySelector('template[data-advisor-evidence]');
-   if(!template)throw Error('Evidence unavailable');
-   if(request!==inspectionRequest||!dialog.open)return;
-   renderInspector(template,button);
-  }catch(error){
-   if(request!==inspectionRequest||!dialog.open)return;
-   const message=document.createElement('p');
-   message.textContent='Unable to load the exact finding. Reopen the worklist if the snapshot changed, or close and retry.';
-   message.setAttribute('role','alert');body.replaceChildren(message);
-  }
+  loadInspector(endpoint,button);
   return;
  }
  const template=button.nextElementSibling;
  if(!template||template.tagName!=='TEMPLATE')return;
+ inspectionRequest++;
  rememberInspector(button);
  renderInspector(template,button);
 });
