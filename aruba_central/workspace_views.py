@@ -16,7 +16,7 @@ def load(workspace, query, title, route, *, presets=True):
         return None, page(title, intro(title) + '<section class="empty">No snapshots available. Connect from Overview.</section>', workspace.nav())
     name = query.get("snapshot", files[0].name)
     bundle = workspace.reviewed_snapshot(name)
-    picker = snapshot_picker(root, route, files, name)
+    picker = snapshot_picker(root, route, files, name, query=query)
     from .filter_presets import preset_link
     try:
         if presets:
@@ -540,7 +540,7 @@ def advisor_view(workspace, query):
         + select("readiness", [("", "All findings"), ("preview", "Preview candidates"), ("blocked", "Evidence blocks preview"), ("review", "Inspection only")], label="Review readiness")
         + select("advisor-sort", [("", "Default order"), ("copies", "Most local copies first")], label="Sort")
         + '</div></div>')
-    listing = '<div id="advisor-table">' + table(("Select", "Profile", "Recommendation", "Local copies", "Target / action", "Matching devices", ""), rows, style="advisor-table") + '</div>'
+    listing = '<div id="advisor-table">' + table(("Select", "Profile", "Recommendation", "Local copies", "Target / action", "Matching devices", ""), rows, style="advisor-table", mobile_records=True) + '</div>'
     bar = ('<div class="selection-bar" id="advisor-selection" hidden><div><strong id="selected" aria-live="polite">0 selected</strong>'
            '<small id="hidden-selected" aria-live="polite"></small><small>Preview only · no Central writes</small></div><div class="selection-actions">'
            '<button id="clear-selection" type="button">Clear</button>'
@@ -587,6 +587,12 @@ ADVISOR_CSS = """
 
 #advisor-table td:nth-child(2){min-width:125px}#advisor-table td:nth-child(5){max-width:225px;min-width:120px}
 #advisor-table td:nth-child(5) select{width:100%;font-size:12px}
+@media(max-width:760px){
+  #advisor-table [data-mobile-records] .advisor-table{min-width:0}
+  #advisor-table [data-mobile-records] .advisor-table > tbody > tr > td{min-width:0;max-width:none;width:auto;padding:0;overflow-wrap:anywhere}
+  #advisor-table [data-mobile-records] .advisor-table > tbody > tr > td:last-child{position:static;border-left:0;background:transparent;z-index:auto}
+  #advisor-table [data-mobile-records] .advisor-table select{max-width:100%;min-width:0}
+}
 #advisor-table th:first-child{font-size:0;width:38px}#advisor-table[data-no-eligible] :is(th,td):first-child{display:none}.selection-bar{position:sticky;bottom:12px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 5px 24px #0002;border-radius:10px}
 .selection-bar small{display:block}.selection-actions{display:flex;gap:8px;flex-wrap:wrap}.plan-content{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px}.plan-item{padding:14px 0;border-bottom:1px solid var(--line)}.plan-item h3{margin:0 0 5px}.preview-metrics,.preview-transition{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0}.preview-metrics>div,.preview-transition>div,.preview-decision{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0;overflow-wrap:anywhere}.preview-metrics strong{font-size:24px}.preview-metrics small,.preview-transition small{display:block;color:var(--muted)}.preview-decision{background:var(--bg)}.preview-transition ul{padding-left:18px;margin-bottom:0}.plan-item p{margin:4px 0}.tabs button[aria-pressed=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:700}
 """
