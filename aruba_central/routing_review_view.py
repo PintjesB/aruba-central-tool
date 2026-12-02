@@ -14,7 +14,7 @@ def routing_review_view(workspace, query):
     body = intro("Routing configuration review", "", picker)
     functions = {p: entry for p, entry in bundle["results"].items() if p in ROUTING_FUNCTIONS}
     if not functions:
-        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+        return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
     persona = query.get("persona") or sorted(functions)[0]
     if persona not in functions:
         raise ValueError("Unknown routing function")
@@ -30,18 +30,18 @@ def routing_review_view(workspace, query):
     for label, params, active in (
         ("Device configuration", {}, not compare),
         ("Compare profiles", {"routing_task":"compare"}, compare)):
-        body += f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="routing",persona=persona,**params)}"'+(' aria-current="page"' if active else '')+'>'+label+'</a>'
+        body += f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="routing",persona=persona,**params)}"'+(' aria-current="true"' if active else '')+'>'+label+'</a>'
     body += '</nav>'
     if compare:
         from .routing_fleet_review_view import routing_fleet_view
         body += routing_fleet_view(root,name,bundle,persona,query.get("fleet_module",""),query.get("fleet_identity",""),
                                    query.get("variant_a",""),query.get("variant_b",""),query.get("fleet_cohort",""))
-        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
     body += controls
     if not device:
         from .access_fleet_view import fleet_view
         body += fleet_view(root,name,bundle,persona,"routing",module,query=query)
-        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+        return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
     result = routing_review(bundle,persona,device)
     rows = [r for r in result["rows"] if not module or r["module"] == module]
     all_rows = rows
@@ -114,4 +114,4 @@ def routing_review_view(workspace, query):
             body += f'<p><a href="{fleet_target}#routing-fleet-comparison">Compare this profile across devices</a></p>'
         body += f'<p><a href="{url(root,"impact",snapshot=name,module=module,identity=identity,persona=persona,scope=device)}">Trace observed dependencies</a></p></section>'
     body += supporting
-    return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=page]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
+    return page("Scopes",body+'</div>',workspace.nav(name), context_title="Routing configuration",extra_css=".assessment-nav a[aria-current=true]{background:var(--primary);color:white}.assessment-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}")
