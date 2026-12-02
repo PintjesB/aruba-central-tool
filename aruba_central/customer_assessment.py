@@ -125,8 +125,8 @@ REPORT_CSS = """
 .customer-report .report-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
 .customer-report .report-kpi { display:flex; flex-direction:column; gap:5px; background:var(--r-soft); border:1px solid var(--r-border); border-top:4px solid #607c90; border-radius:8px; padding:14px; min-width:0; }
 .customer-report .report-kpi strong { font-size:clamp(21px,2.4vw,32px); line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.customer-report .report-kpi span { font-size:12px; font-weight:600; color:var(--r-muted); }
-.customer-report .report-kpi small { font-size:12px; color:var(--r-muted); }
+.customer-report .report-kpi span { font-size:12px; font-weight:600; color:var(--r-muted); overflow-wrap:anywhere; min-width:0; }
+.customer-report .report-kpi small { font-size:12px; color:var(--r-muted); overflow-wrap:anywhere; min-width:0; }
 .customer-report .report-kpi.opportunity { border-top-color:#167699; }
 .customer-report .report-kpi.confirmed { border-top-color:#187c68; }
 .customer-report .report-kpi.gap { border-top-color:#b86b16; }
