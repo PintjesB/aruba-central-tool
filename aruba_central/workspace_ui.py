@@ -596,7 +596,12 @@ input[type=checkbox] { accent-color: var(--primary); width: 16px; height: 16px; 
 label { display: grid; gap: 5px; color: var(--muted); font-weight: 600; font-size: 11px; }
 form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .worklist { padding: 20px; }
-.worklist-controls { padding: 0 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.worklist-controls { padding: 0 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.secondary-review-filters{flex:1 1 100%;min-width:0;margin:0;padding:0}
+.secondary-review-filters[open] > summary{margin-bottom:8px}
+.secondary-review-filters > .filter-bar{gap:8px 12px}
+.compact-review-summary{margin:0 0 12px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.compact-review-summary strong{font-variant-numeric:tabular-nums}
 .worklist-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
 .worklist-summary h2,.worklist-summary .result-summary { margin: 0; }
 .worklist .filter-bar label { flex-basis: 175px; }
@@ -1510,7 +1515,7 @@ for(const grid of document.querySelectorAll('[data-record-worklist]')){
  if(!table||table.querySelector('td table'))continue;
  const columns=[...table.querySelectorAll(':scope > thead > tr > th')];
  const rows=[...table.querySelectorAll(':scope > tbody > tr')];
- if(columns.length<3||rows.some(row=>row.cells.length!==columns.length||[...row.cells].some(cell=>cell.colSpan!==1)))continue;
+ if(columns.length<(table.classList.contains('assignment-matrix')?2:3)||rows.some(row=>row.cells.length!==columns.length||[...row.cells].some(cell=>cell.colSpan!==1)))continue;
  const labels=columns.map(cell=>cell.textContent.trim());
  const primary=labels.findIndex(label=>label&&label.toLowerCase()!=='select');
  if(primary<0)continue;
@@ -1526,15 +1531,29 @@ for(const grid of document.querySelectorAll('[data-record-worklist]')){
    const index=cell.cellIndex,label=labels[index];
    if(index===primary)cell.dataset.recordPrimary='';
    else if(index===0&&(!label||label.toLowerCase()==='select'))cell.dataset.recordSelect='';
-   else if(index===labels.length-1&&(!label||/^(action|actions|review|evidence)$/i.test(label)))cell.dataset.recordAction='';
+   else if(!table.classList.contains('assignment-matrix')&&index===labels.length-1&&(!label||/^(action|actions|review|evidence)$/i.test(label)))cell.dataset.recordAction='';
    else if(label)cell.dataset.recordLabel=label;
   }
  }
 }
 for(const grid of document.querySelectorAll('[data-paginated]'))initGrid(grid);
+function syncStaticMatrixRegions(){
+ for(const table of document.querySelectorAll('table.assignment-matrix')){
+  const scroll=table.closest('.table-scroll');
+  if(!scroll)continue;
+  const scrollable=scroll.clientWidth>0&&scroll.clientHeight>0&&scroll.scrollWidth-scroll.clientWidth>1&&['auto','scroll'].includes(getComputedStyle(scroll).overflowX);
+  if(scrollable){
+   scroll.setAttribute('tabindex','0');scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Profile by device evidence matrix');
+  }else{
+   scroll.removeAttribute('tabindex');scroll.removeAttribute('role');scroll.removeAttribute('aria-label');
+  }
+ }
+}
 function syncWorklistRegions(){
  for(const grid of document.querySelectorAll('[data-paginated]'))grid.dispatchEvent(new Event('workspace-grid-resize'));
+ syncStaticMatrixRegions();
 }
+syncStaticMatrixRegions();
 window.addEventListener('resize',syncWorklistRegions);
 // Keep real native select controls (including their keyboard and touch pickers).
 // Mirror only values that cannot fit at mobile widths; no extra caption or action.

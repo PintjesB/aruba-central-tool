@@ -103,19 +103,20 @@ def health_view(workspace, query):
     body = intro("Configuration health and evidence", "Review captured configuration consistency and evidence gaps by scope.", picker)
     params={"snapshot":name,"persona":persona,"group_by":grouping}
     if drill:params.update(drill=drill,parent_kind=parent_kind)
-    body += f'<p><a href="{url(root, "assessment", snapshot=name)}">Return to optimization worklist</a> · <a class="button" href="{url(root,"scope-health-xlsx",**params)}">Export selected scope evidence to Excel</a></p>'
+    actions = f'<p><a href="{url(root, "assessment", snapshot=name)}">Return to optimization worklist</a> · <a class="button" href="{url(root,"scope-health-xlsx",**params)}">Export selected scope evidence to Excel</a></p>'
     total=Counter()
     for row in records:total.update(row["counts"])
-    body+=metrics([("Device/function pairs",sum(row["devices"] for row in records),"Current selection"),
-                  ("Comparable modules",f'{total["qualified_modules"]}/{total["module_observations"]}',"Observed comparisons"),
-                  ("Count-confirmed views",f'{total["count_confirmed_views"]}/{total["expected_views"]}',"Captured module/device pairs"),
-                  ("Uncertain membership" if grouping != "device" or selected else "Ambiguous device identities",sum(row["devices"] for row in records if row["membership_unknown"] or row["scope_ambiguous"] or (selected or {}).get("membership_unknown")),"Separate from known cohorts" if grouping != "device" or selected else "Membership not assessed in device grouping")])
+    uncertain=sum(row["devices"] for row in records if row["membership_unknown"] or row["scope_ambiguous"] or (selected or {}).get("membership_unknown"))
+    body += '<p class="compact-review-summary">'+" · ".join('<strong>'+e(value)+'</strong> '+e(label) for value,label in (
+        (sum(row["devices"] for row in records),"device/function pairs"),
+        (f'{total["qualified_modules"]}/{total["module_observations"]}',"comparable modules"),
+        (f'{total["count_confirmed_views"]}/{total["expected_views"]}',"count-confirmed views"),
+        (uncertain,"uncertain membership" if grouping!="device" or selected else "ambiguous device identities")))+'</p>'
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "assessment")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="health">'
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(bundle["results"])], persona, "Function")
              + select("group_by", [("site", "Site"), ("group", "Device group"), ("collection", "Site collection"), ("device", "Device")], grouping, "Group by")
-             + '<button type="submit">Review evidence</button></form>'
-             '<p class="note">Counts are observations within captured modules, not a health score or proof of compliance. A local copy matching Global is not a safe removal. Missing reads and unknown memberships are not defects. Device/function pairs remain separate.</p></section>')
+             + '<button type="submit">Review evidence</button></form></section>')
     if selected is not None:
         body += '<section><h2>Devices in ' + e(selected["name"]) + '</h2><p>' + ("These devices have no established membership for the selected parent type." if selected["membership_unknown"] else "Only observed members of the selected scope are shown.") + '</p>'
         body += f'<a href="{url(root, "assessment", snapshot=name, mode="health", persona=persona, group_by=parent_kind)}">Back to scope overview</a></section>'
@@ -142,7 +143,8 @@ def health_view(workspace, query):
                        str(count.get("source_disagreements", 0)), str(count.get("global_matches", 0)),
                        str(count.get("local_definitions", 0)),
                        links))
-    body += '<section><h2>Scope review</h2>' + table(("Scope", "Function", "Devices", "Qualified modules", "Unparsed views", "Unconfirmed counts", "Ambiguous views", "Source disagreements", "Global matches", "Local definitions", ""), rows, search=True) + '</section>'
+    body += '<section id="scope-health-worklist"><h2>Scope review</h2>' + table(("Scope", "Function", "Devices", "Qualified modules", "Unparsed views", "Unconfirmed counts", "Ambiguous views", "Source disagreements", "Global matches", "Local definitions", ""), rows, search=True) + '</section>'
     if grouping != "device":
         body += '<p class="note">Open a scope to review its exact observed member devices. Unresolved membership is kept separate.</p>'
+    body += actions + '<details><summary>Interpret scope evidence</summary><p>Counts are observations within captured modules, not a health score or proof of compliance. A local copy matching Global is not a safe removal. Missing reads and unknown memberships are not defects. Device/function pairs remain separate.</p></details>'
     return page("Configuration assessment", body, workspace.nav(name))
