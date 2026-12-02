@@ -1,0 +1,43 @@
+name: UI browser qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'aruba_central/**'
+      - 'tests/test_*browser*.py'
+      - 'tests/test_toolbox_visual_audit.py'
+      - '.github/workflows/ui-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  browser-audit:
+    name: ${{ matrix.browser }} responsive qualification
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser and test dependencies
+        run: |
+          python -m pip install playwright==1.55.0 protobuf websockets==15.0.1
+          python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Audit synthetic routes and populated states
+        run: python -m unittest discover -s tests -p test_toolbox_visual_audit.py -v
+        env:
+          CENTRAL_UI_BROWSER: ${{ matrix.browser }}
+          CENTRAL_UI_EXTENDED: '1'
+          CENTRAL_UI_PREVIEW_DIR: ${{ runner.temp }}/central-ui-qualification
+      - name: Upload qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workspace-ui-${{ matrix.browser }}
+          path: ${{ runner.temp }}/central-ui-qualification
+          if-no-files-found: ignore
+          retention-days: 7
