@@ -62,6 +62,8 @@ def task_surface_metrics(tab):
             const horizontal=!!scroll&&scroll.scrollWidth>scroll.clientWidth+2;
             return {table_y:top(t),first_row_y:row?top(row):null,
                 columns:t.querySelector(':scope > thead > tr')?.cells.length??0,
+                section:t.closest('section')?.querySelector('h2,h3')?.textContent.trim()??null,
+                column_labels:[...t.querySelectorAll(':scope > thead > tr > th')].map(c=>c.textContent.trim()),
                 horizontal_scroll:horizontal,sticky_action:sticky,
                 clipped_by_sticky_action:horizontal&&sticky,
                 scroll_width:scroll?.scrollWidth??null,available_width:scroll?.clientWidth??null};
@@ -77,6 +79,7 @@ def task_surface_metrics(tab):
             first_form_y:firstForm?top(firstForm):null,
             first_primary_action_y:firstAction?top(firstAction):null,
             visible_forms:forms.length,visible_filters:filters.length,
+            wrapped_selects:filters.filter(e=>e.closest('[data-wrapped-value]')).map(e=>e.name||e.id||'unnamed'),
             visible_saved_filters:[...main.querySelectorAll('a,button')].filter(e=>visible(e)&&e.textContent.trim()==='Saved filters').length,
             worklists,
             review_flags:[
