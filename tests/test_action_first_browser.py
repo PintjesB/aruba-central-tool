@@ -492,8 +492,9 @@ class ActionFirstBrowserTests(unittest.TestCase):
                         self.assertEqual(tab.locator("main .workflow-tabs,main nav[aria-label='Engineering workbenches']").count(),0)
                         self.assertEqual(tab.locator("main").get_by_text("Saved filters",exact=True).count(),0)
                         self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
-                    picker.locator("select").select_option("variants")
-                    picker.get_by_role("button",name="Open task").click()
+                    self.assertEqual(picker.get_by_role("button",name="Open task").count(),0)
+                    with tab.expect_navigation():
+                        picker.locator("select").select_option("variants")
                     self.assertEqual(tab.locator("main h1").inner_text(),"Policy variants")
                     self.assertEqual(parse_qs(urlsplit(tab.url).query)["snapshot"],[name])
                 finally:

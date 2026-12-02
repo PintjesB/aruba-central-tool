@@ -5,13 +5,24 @@ from .workspace_views import load,url
 from .workspace_ui import e,page,intro,table,tr,pretty,property_table
 
 def projects_view(workspace,query):
-    loaded,empty=load(workspace,query,"Configuration assessment","assessment")
+    loaded,empty=load(workspace,query,"Configuration assessment","assessment",presets=False)
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Engineering projects","Save validated review selections and notes locally. Reopen against their original snapshot binding; no execution state is stored.",picker)
+    identity=query.get("project","")
+    task=query.get("project_task","browse")
+    if task not in ("browse","create","import") or (identity and task!="browse"):
+        raise ValueError("Unknown project task")
+    if task!="browse":
+        picker=picker.replace("<noscript>",f'<input type="hidden" name="project_task" value="{e(task)}"><noscript>',1)
+    body=intro("Engineering projects","",picker)
+    body+='<nav class="project-tasks" aria-label="Project task">'+"".join(
+        f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project_task=key)}"'+(' aria-current="page"' if key==task else '')+'>'+e(label)+'</a>'
+        for key,label in (("browse","Projects"),("create","New project"),("import","Import template")))+'</nav>'
+    css=".project-tasks{display:flex;flex-wrap:wrap;gap:4px 16px;border-bottom:1px solid var(--line);margin:0 0 16px}.project-tasks a{padding:8px 2px;color:var(--muted);font-size:13px;font-weight:600;text-decoration:none;border-bottom:2px solid transparent}.project-tasks a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent)}.project-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:680px}.project-editor label{min-width:0}.project-editor textarea{width:100%;min-width:0;max-width:100%}.project-editor input[type=file]{width:100%;min-width:0}.project-editor button{justify-self:start}.project-editor [role=status]:empty{display:none}"
     hidden=f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
-    body+=f'<section><h2>Create project</h2><form method="post" id="create-project-form" action="{e(root+"save-project")}">{hidden}<label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000" rows="3"></textarea></label><label>Import private selection JSON (optional)<input id="project-selection-file" type="file" accept=".json,application/json"></label><p id="project-import-status" role="status"></p><label>Selection manifest JSON<textarea name="manifest" maxlength="14000" rows="6" required></textarea></label><button>Save engineering project</button></form><p>Use a downloaded consolidation selection manifest, including one from the combined optimizer.</p></section>'
-    body+="""<script>
+    if task=="create":
+        body+=f'<div><form class="project-editor" method="post" id="create-project-form" action="{e(root+"save-project")}">{hidden}<label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000" rows="3"></textarea></label><label>Import private selection JSON (optional)<input id="project-selection-file" type="file" accept=".json,application/json"></label><p id="project-import-status" role="status"></p><label>Selection manifest JSON<textarea name="manifest" maxlength="14000" rows="6" required></textarea></label><button>Save engineering project</button></form><p class="filter-hint">Import a validated selection manifest from Consolidation or paste its JSON.</p></div>'
+        body+="""<script>
     (()=>{
       const input=document.getElementById('project-selection-file'),form=document.getElementById('create-project-form'),status=document.getElementById('project-import-status');
       input.addEventListener('change',async()=>{
@@ -30,8 +41,10 @@ def projects_view(workspace,query):
       });
     })();
     </script>"""
-    body+=f'<section><h2>Reuse portable project template</h2><p>Import review intent without customer-specific profile bodies or scope IDs. Select each target proposal explicitly; all review gates are reconstructed.</p><form method="post" id="portable-template-form" action="{e(root+"project-template")}">{hidden}<label>Import template JSON<input id="portable-template-file" type="file" accept=".json,application/json"></label><label>Portable review template JSON<textarea name="template" maxlength="16000" rows="4" required></textarea></label><p id="portable-template-status" role="status"></p><button name="operation" value="map">Choose target proposals</button></form></section>'
-    body+="""<script>
+        return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
+    if task=="import":
+        body+=f'<div><form class="project-editor" method="post" id="portable-template-form" action="{e(root+"project-template")}">{hidden}<label>Import template JSON<input id="portable-template-file" type="file" accept=".json,application/json"></label><label>Portable review template JSON<textarea name="template" maxlength="16000" rows="4" required></textarea></label><p id="portable-template-status" role="status"></p><button name="operation" value="map">Choose target proposals</button></form><p class="filter-hint">Map review intent to this capture. Every selection is independently validated.</p></div>'
+        body+="""<script>
     (()=>{const file=document.getElementById('portable-template-file'),form=document.getElementById('portable-template-form'),status=document.getElementById('portable-template-status');
       file.addEventListener('change',async()=>{try{
         const chosen=file.files[0];if(!chosen||chosen.size>16000)throw Error();
@@ -40,13 +53,15 @@ def projects_view(workspace,query):
       }catch(error){status.textContent='Invalid template file. Existing form contents were retained.';}});
     })();
     </script>"""
+        return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
     rows=[]
     records=list_projects(workspace.directory)
     for r in records:
         link=f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project=r["id"])}">Open project</a>'
         rows.append(tr(e(r["name"])+(" <small>Revision</small>" if r.get("parent") else ""),e(r["manifest"].get("snapshot","Unknown")),link))
-    body+='<section><h2>Saved projects</h2>'+table(("Project","Bound snapshot","Review"),rows,search=True)+'</section>'
-    identity=query.get("project","")
+    if not identity:
+        body+='<div data-no-section-index><h2 class="sr-only">Saved projects</h2>'+table(("Project","Bound snapshot","Review"),rows,search=True,mobile_records=True)+'</div>'
+        return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
     if identity:
         selected=next((r for r in records if r["id"]==identity),None)
         if selected is None:raise ValueError("Unknown project")
@@ -103,7 +118,7 @@ def projects_view(workspace,query):
             else:
                 body+='<p>Collect a separate fresh capture to revalidate or compare manual changes.</p>'
         body+=f'<form method="post" action="{e(root+"delete-project")}">{hidden}<input type="hidden" name="id" value="{e(identity)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete this local project</span></label><button>Delete project</button></form></section>'
-    return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects")
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
 
 
 def portable_template_view(workspace,snapshot,template,*,mappings=None,expected_binding=None):
