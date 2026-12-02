@@ -1360,7 +1360,7 @@ function initGrid(grid){
   if(requestedDirection!==undefined){sortColumn=column;direction=requestedDirection;}
   else if(sortColumn===column)direction=-direction;else{sortColumn=column;direction=1;}
   for(const header of headers)header.closest('th').removeAttribute('aria-sort');
-  button.closest('th').setAttribute('aria-sort',direction===1?'ascending':'descending');
+  headers.find(header=>Number(header.dataset.sortColumn)===column)?.closest('th').setAttribute('aria-sort',direction===1?'ascending':'descending');
   ordered=indexed.slice().sort((a,b)=>{
    const left=a.values[column]||'',right=b.values[column]||'';
    if(!left||!right)return left? -1:right?1:a.index-b.index;
