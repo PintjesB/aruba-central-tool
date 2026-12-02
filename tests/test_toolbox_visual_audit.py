@@ -257,6 +257,9 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if width==1440 and label in ("Library assignments","Routing configuration","Scope health"):
                                     self.assertNotIn("sticky_action_clips_columns",task_surface["review_flags"],(label,task_surface["worklists"]))
                                     self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
+                                if width==768:
+                                    for flag in ('horizontal_scroll_required','sticky_action_clips_columns'):
+                                        self.assertNotIn(flag,task_surface['review_flags'],(label,task_surface['worklists']))
                                 if width==390:
                                     assert_mobile_layout(self,task_surface,label)
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
@@ -376,6 +379,9 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if width==1440 and slug=="library-visibility":
                                     self.assertNotIn("sticky_action_clips_columns",surface["review_flags"],surface["worklists"])
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"],surface["worklists"])
+                                if width==768:
+                                    for flag in ('horizontal_scroll_required','sticky_action_clips_columns'):
+                                        self.assertNotIn(flag,surface['review_flags'],(slug,surface['worklists']))
                                 if width==390:
                                     assert_mobile_layout(self,surface,slug)
                                 if width==390 and slug=="vlan-identity-review":
