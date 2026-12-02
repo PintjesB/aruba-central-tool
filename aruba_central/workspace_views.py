@@ -605,19 +605,28 @@ const $=id=>document.getElementById(id), rows=Array.from($('advisor-table').quer
 const checks=rows.map(r=>r.querySelector('.choose'));
 const categories={opportunities:['remove_override','promote_local','reuse_library'],review:['conflict','default_review'],optional:['create_library','unassigned_library']};
 let page=0, filtered=[],exporting=false;const size=30;
+let ordered=rows,sortMode='',lastVisible=new Set(rows.filter(r=>!r.hidden));
 function filter(reset=true){
  if(reset)page=0;
  const terms=$('search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const action=$('finding-type').value;
  const readiness=$('readiness').value;
- filtered=rows.filter(r=>(!action||(categories[action]?categories[action].includes(r.dataset.action):r.dataset.action===action))&&(!$('module').value||r.dataset.module===$('module').value)&&(!$('persona').value||r.dataset.persona===$('persona').value)&&(!readiness||(readiness==='preview'?['selectable','destination'].includes(r.dataset.readiness):r.dataset.readiness===readiness))&&terms.every(term=>(r.dataset.search+' '+r.textContent).toLowerCase().includes(term)));
- const ordered=$('advisor-sort').value==='copies'?rows.slice().sort((a,b)=>Number(b.dataset.sourceCount)-Number(a.dataset.sourceCount)):rows;
- const included=new Set(filtered);filtered=ordered.filter(r=>included.has(r));
- const tbody=rows[0]?.parentElement;
- if(tbody){const fragment=document.createDocumentFragment();for(const row of ordered)fragment.append(row);tbody.append(fragment);}
+ const module=$('module').value,persona=$('persona').value;
+ const nextSort=$('advisor-sort').value;
+ // Keep existing DOM nodes and their focus/selection during paging or search.
+ // Reorder only when the explicit sort changes.
+ if(nextSort!==sortMode){
+  sortMode=nextSort;
+  ordered=sortMode==='copies'?rows.slice().sort((a,b)=>Number(b.dataset.sourceCount)-Number(a.dataset.sourceCount)):rows;
+  const tbody=rows[0]?.parentElement;
+  if(tbody){const fragment=document.createDocumentFragment();for(const row of ordered)fragment.append(row);tbody.append(fragment);}
+ }
+ filtered=ordered.filter(r=>(!action||(categories[action]?categories[action].includes(r.dataset.action):r.dataset.action===action))&&(!module||r.dataset.module===module)&&(!persona||r.dataset.persona===persona)&&(!readiness||(readiness==='preview'?['selectable','destination'].includes(r.dataset.readiness):r.dataset.readiness===readiness))&&terms.every(term=>(r.dataset.search+' '+r.textContent).toLowerCase().includes(term)));
  const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
  const visible=new Set(filtered.slice(page*size,(page+1)*size));
- for(const r of rows)r.hidden=!visible.has(r);
+ for(const r of lastVisible)if(!visible.has(r))r.hidden=true;
+ for(const r of visible)if(!lastVisible.has(r))r.hidden=false;
+ lastVisible=visible;
  $('visible-count').textContent=filtered.length+' of '+rows.length+' recommendations';
  $('advisor-page').textContent=(page+1)+' / '+pages;$('advisor-prev').disabled=page===0;$('advisor-next').disabled=page+1>=pages;
  $('advisor-empty').hidden=filtered.length>0;
@@ -889,6 +898,7 @@ function rememberAdvisorSearch(){
 const savedAdvisorSearch=history.state?.centralAdvisorSearch;
 if(savedAdvisorSearch?.url===location.href&&typeof savedAdvisorSearch.value==='string')$('search').value=savedAdvisorSearch.value;
 $('search').addEventListener('input',()=>{rememberAdvisorSearch();filter();});
+$('search').addEventListener('keydown',event=>{if(event.key==='Escape'&&$('search').value){event.preventDefault();event.stopPropagation();$('search').value='';rememberAdvisorSearch();filter();}});
 $('clear').addEventListener('click',()=>{$('finding-type').value='opportunities';$('module').value='';$('persona').value='';$('readiness').value='';$('advisor-sort').value='';$('search').value='';rememberAdvisorSearch();filter();});
 $('advisor-prev').addEventListener('click',()=>{page--;filter(false);});$('advisor-next').addEventListener('click',()=>{page++;filter(false);});
 for(const c of checks)c.addEventListener('change',selection);
@@ -1110,7 +1120,10 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 + '<button type="submit">Filter</button>'
                 + f'<a class="button reset-link" href="{url(root,"advanced",**params)}">Reset</a></div></form>')
     controls += '<style>.reference-filter-actions{margin-top:10px}.reference-filter-form{display:block!important}.reference-extra-filters{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.reference-extra-filters>summary{font-size:12px;margin:0}.reference-extra-filters[open]>summary{margin-bottom:10px}</style>'
-    controls += f'<p>Showing {offset+1 if selected else 0}–{min(len(selected),offset+50)} of {len(selected)} matching observations ({len(records)} in this workflow). '
+    controls += f'<p class="filter-hint">Showing {offset+1 if selected else 0}–{min(len(selected),offset+50)} of {len(selected)} matching observations'
+    if len(selected) != len(records):
+        controls += f' ({len(records)} in this workflow)'
+    controls += '. '
     for label, position in (("Previous", offset-50), ("Next", offset+50)):
         if 0 <= position < len(selected):
             controls += f'<a class="button" href="{url(root,"advanced",**filters,ref_offset=position)}">{label}</a> '
@@ -2081,7 +2094,11 @@ def library_view(workspace, query):
     actions.append(f'<a class="button" href="{url(root, "assignments", snapshot=name, module=module)}">Review Library assignments</a>')
     if not module:
         actions.append(f'<a class="button" href="{url(root, "advanced", snapshot=name, workflow="duplicates")}">Review duplicate Library profiles</a>')
-    body += '<nav class="workspace-actions" aria-label="Library tools">' + "".join(actions) + '</nav>'
+    related_tools = '<nav class="workspace-actions" aria-label="Library tools">' + "".join(actions) + '</nav>'
+    if not module:
+        body += related_tools
+    else:
+        body += '<details class="context-help"><summary>Related Library tasks</summary>' + related_tools + '</details>'
     if not module:
         for key, evidence in sorted(additional.items()):
             if key in modules:
@@ -2343,13 +2360,13 @@ def coverage_view(workspace, query):
     counted = sum(collection_count_qualified(v) for v in scoped_reads)
     body = intro("Coverage", "Identify what was collected, what could be interpreted and what remains unavailable.", picker)
     body += '<p class="coverage-warning"><strong>Full configuration coverage is not verified.</strong> Missing values remain unavailable.</p>'
-    body += '<p class="coverage-inline-summary">'+ " · ".join(
+    body += '<details><summary>Collection counts</summary><p class="coverage-inline-summary">'+ " · ".join(
         '<strong>'+e(value)+'</strong> '+e(label) for value,label in (
             (f"{parsed}/{len(scoped_reads)}","scoped reads parsed"),
             (str(counted),"count-confirmed reads"),
             (f"{counts['qualified']}/{len(records)}","qualified modules"),
             (str(len(unknown)),"types without adapter"),
-            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p>'
+            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p></details>'
     from .coverage_navigation import coverage_navigation, gap_summary, coverage_batch, COVERAGE_CSS
     transport = bundle.get("http_get_transport")
     header = body + '<details data-page-section-nav><summary>Jump to coverage section</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
@@ -2388,7 +2405,7 @@ def coverage_view(workspace, query):
                          if k not in dimensions and k != "expected" and v)
     body += controls + table(("Function", "Module", "Scope kind", "View", "Expected", "Observed outcomes"), [
         tr(e(persona_label(r["persona"])), e(module_label(r["module"])), e(pretty(r["scope_kind"])),
-           e(pretty(r["view"])), str(r.get("expected", 0)), e(matrix_outcomes(r))) for r in batch], search=True, local_search=False)
+           e(pretty(r["view"])), str(r.get("expected", 0)), e(matrix_outcomes(r))) for r in batch], search=True, local_search=False, show_loaded_count=False)
     body += '<p class="note">Device-only Library exclusions: ' + e(", ".join(matrix["device_only_library_exclusions"]) or "None") + '. No excluded view is treated as verified absence.</p></section>'
     from .module_contract_register import module_contract_register
     contracts = module_contract_register(bundle, matrix)["rows"]
@@ -2406,7 +2423,7 @@ def coverage_view(workspace, query):
     body += controls + table(("Module","Parser identity","Documented keyed identity","Inheritance review","Local observations","Effective observations","Library observations"),[
         tr(e(r["module"]),e(r["identity_field"]),e(r["documented_keyed_identity"] or "Not qualified"),
            e(pretty(r["inheritance_review_mode"])),e(side_summary(r,"local")),
-           e(side_summary(r,"effective")),e(side_summary(r,"library"))) for r in batch], search=True, local_search=False)+'</section>'
+           e(side_summary(r,"effective")),e(side_summary(r,"library"))) for r in batch], search=True, local_search=False, show_loaded_count=False)+'</section>'
     body += '<section id="coverage-module-references"><h2>Named module reference evidence</h2><p>Existing graph records by source family and captured view; compact VLAN member records count once. Counts describe references, not deployment or complete dependency coverage.</p>'
     if query.get("coverage_table") == "module-references":
         from .module_contract_register import module_reference_evidence
@@ -2417,7 +2434,7 @@ def coverage_view(workspace, query):
             tr(e(r["module"]),e(pretty(r["view"])),str(r["records"]),
                str(r.get("observed",0)+r.get("definition_observed",0)),str(r.get("not_observed",0)),
                str(r.get("unresolved",0)),str(r.get("conflicting_observation",0)),str(r.get("compact_member_records",0)))
-            for r in batch],search=True, local_search=False)
+            for r in batch],search=True, local_search=False, show_loaded_count=False)
     else:
         body += f'<p><a class="button" href="{url(root,"coverage",snapshot=name,coverage_table="module-references")}#coverage-module-references">Open module reference evidence</a> (compute graph only when requested)</p>'
     body += '</section>'
@@ -2433,7 +2450,7 @@ def coverage_view(workspace, query):
     if reason and reason not in reason_counts:
         raise ValueError("Unknown collection gap reason")
     supporting_evidence = body
-    body = '<section id="coverage-gaps"><h2>Collection gaps requiring review</h2><p>Counts describe failed, incomplete or unverified observations, not missing profiles. Identical reused responses count once.</p>'
+    body = '<section id="coverage-gaps"><h2>Collection gaps requiring review</h2><p>Counts are failed, incomplete or unverified observations, not missing profiles. Reused responses count once.</p>'
     body += gap_summary(root, name, gaps, reason)
     selected_gaps = [g for g in gaps if not reason or g["reason"] == reason]
     gap_batch, gap_controls = coverage_batch(root, name, query, "gaps", selected_gaps,
@@ -2450,8 +2467,10 @@ def coverage_view(workspace, query):
                        module=module, view="diagnostics")
         gap_rows.append(tr(e(module_label(module)), e(source), e(g["reason"]),
                            str(g["observations"]), '<a href="' + link + '">Inspect evidence</a>'))
-    body += f'<p class="filter-hint">{len(selected_gaps)} matching module/context/reason groups of {len(gaps)}.</p>' + gap_controls
-    body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True, local_search=False) + '</section>'
+    if reason:
+        body += f'<p class="filter-hint">{len(selected_gaps)} of {len(gaps)} module/context/reason groups.</p>'
+    body += gap_controls
+    body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True, local_search=False, show_loaded_count=False) + '</section>'
     gap_content = body
     body = ""
     health = bundle.get("configuration_health")
@@ -2538,7 +2557,7 @@ def coverage_view(workspace, query):
                    status(r["status"]), "Identical" if r.get("body_matches_inventory") is True else
                    "Different" if r.get("body_matches_inventory") is False else "Unavailable",
                    evidence("assignment", index))
-                for index, r in assignment_batch], search=True, local_search=False)
+                for index, r in assignment_batch], search=True, local_search=False, show_loaded_count=False)
         body += '</section>'
     from .library_visibility import visibility_summary
     visibility = visibility_summary(bundle)
@@ -2555,7 +2574,7 @@ def coverage_view(workspace, query):
            str(v["assignment_visibility"].get("count_confirmed_absence", 0)),
            str(v["assignment_visibility"].get("unverified", 0) + v["assignment_visibility"].get("library_definition_unobserved", 0)),
            f'<a href="{url(root, "assignments", snapshot=name, module=v["module"])}">Review assignments</a> · <a href="{url(root, "library", snapshot=name, module=v["module"])}">Library and references</a>')
-        for v in visibility_batch], search=True, local_search=False) + '</section>'
+        for v in visibility_batch], search=True, local_search=False, show_loaded_count=False) + '</section>'
     from .nac_authorization import nac_collection
     nac_rows = []
     for module in ("auth-profiles", "authz-policies", "identity-stores", "static-tag"):
@@ -2683,7 +2702,7 @@ def coverage_view(workspace, query):
                                      str(row["attempted"]), str(row["received"]), e(outcomes or "None"),
                                      e(DISPOSITIONS[row["disposition"]]) + "<small>" +
                                      e(gap_handling(row, gap_context)) + "</small>"))
-        body += table(("Category", "GET path", "Read result", "Attempts", "Responses", "Outcomes", "Current handling / next step"), operation_rows, search=True, local_search=False)
+        body += table(("Category", "GET path", "Read result", "Attempts", "Responses", "Outcomes", "Current handling / next step"), operation_rows, search=True, local_search=False, show_loaded_count=False)
         body += '<p class="note">Current handling describes tool policy, not whether the saved capture attempted or qualified the endpoint. A path selector is not the only possible required parameter.</p>'
         body += '<p>Other or ambiguous GET paths: ' + str(sum(ledger.get("unmatched_get_outcomes", {}).values())) + ' calls. These are not attributed to a documented path.</p></section>'
     else:
@@ -2697,7 +2716,7 @@ def coverage_view(workspace, query):
     rows = [tr(e(persona_label(r["persona"])), e(module_label(r["module"])), f'{r["qualified"]}/{r["total"]}', status(r["status"]),
                f'<a href="{url(root, "report", snapshot=name, persona=r["persona"], module=r["module"], view="diagnostics")}">View evidence</a>')
             for r in structured_batch]
-    body += '<section id="coverage-structured"><h2>Scoped configuration</h2>' + structured_controls + table(("Device function", "Module", "Qualified scopes", "Read status", ""), rows, search=True, local_search=False) + '</section>'
+    body += '<section id="coverage-structured"><h2>Scoped configuration</h2>' + structured_controls + table(("Device function", "Module", "Qualified scopes", "Read status", ""), rows, search=True, local_search=False, show_loaded_count=False) + '</section>'
     structured_library = library.get("modules", {})
     library_records = [(m, "structured", v) for m, v in sorted(structured_library.items())]
     library_records += [(m, "raw", additional.get(m, {}).get("library", {}))
@@ -2723,7 +2742,7 @@ def coverage_view(workspace, query):
                            f'<a href="{url(root, "unadapted", snapshot=name, module=m)}">Inspect evidence</a>'))
     structured_content=body
     library_content = '<section id="coverage-library"><h2>Distinct Library profile collections</h2>' + library_controls + table(
-        ("Profile type", "Interpretation", "Library read", "Parsed profiles", "Collection count", ""), rows, search=True, local_search=False) + '<details><summary>Library collection counting</summary><p>Modules with both structured and supplemental reads appear once. Supplemental evidence remains available from the collection or the scoped evidence table.</p></details></section>'
+        ("Profile type", "Interpretation", "Library read", "Parsed profiles", "Collection count", ""), rows, search=True, local_search=False, show_loaded_count=False) + '<details><summary>Library collection counting</summary><p>Modules with both structured and supplemental reads appear once. Supplemental evidence remains available from the collection or the scoped evidence table.</p></details></section>'
     body = ""
     if additional:
         supplemental_records = []
@@ -2741,7 +2760,7 @@ def coverage_view(workspace, query):
                      f'<a href="{url(root, "unadapted", snapshot=name, module=m)}">Inspect settings</a>')
                   for m, attempted, captured, total, counted, gap in supplemental_batch]
         body += '<section id="coverage-supplemental"><h2>Additional scoped configuration</h2><p class="filter-hint">These reads preserve returned data without assuming profile identity or scope applicability. Scopes not surveyed are not verified empty. Fast catalog may miss previously unobserved local-only configuration; use Deep catalog for all supplemental scope surveys. Rejected or incomplete reads remain visible.</p>' + supplemental_controls + table(
-            ("Profile type", "Scope views attempted", "Responses captured", "Count-confirmed reads", "Unfiltered scopes not surveyed", ""), scoped, search=True, local_search=False) + '</section>'
+            ("Profile type", "Scope views attempted", "Responses captured", "Count-confirmed reads", "Unfiltered scopes not surveyed", ""), scoped, search=True, local_search=False, show_loaded_count=False) + '</section>'
 
     collections=[("structured",structured_content),("library",library_content),("supplemental",body)]
     active=query.get("coverage_table")

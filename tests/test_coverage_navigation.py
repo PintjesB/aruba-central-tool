@@ -26,7 +26,7 @@ class CoverageNavigationTests(unittest.TestCase):
                 self.assertIn(f'id="{target}"', html)
             filtered = workspace.coverage({"snapshot": name, "gap_reason": "HTTP 400"})
             self.assertIn('gap_reason=HTTP+400#coverage-gaps', filtered)
-            self.assertIn("1 matching module/context/reason groups", filtered)
+            self.assertIn(f"1 of {len(gaps)} module/context/reason groups.", filtered)
             with self.assertRaises(ValueError):
                 workspace.coverage({"snapshot": name, "gap_reason": "unknown"})
 
@@ -44,6 +44,9 @@ class CoverageNavigationTests(unittest.TestCase):
         self.assertEqual(rows,records[:15])
         self.assertIn("Open full table",html)
         self.assertIn("coverage_offset=0",html)
+        self.assertIn("Showing 1–15 of 125 rows.",html)
+        self.assertNotIn("CSV export contains",html)
+        self.assertNotIn("(125 total)",html)
         rows,html=coverage_batch(*args,{"coverage_table":"operations"},"operations",records,str)
         self.assertEqual(rows,records[:100])
         self.assertIn("coverage_offset=100",html)
@@ -53,6 +56,9 @@ class CoverageNavigationTests(unittest.TestCase):
         rows,html=coverage_batch(*args,{"coverage_table":"operations","coverage_q":"row-124"},"operations",records,str)
         self.assertEqual(rows,["row-124"])
         self.assertIn("of 1 matching rows (125 total)",html)
+        rows,html=coverage_batch(*args,{},"operations",[],str)
+        self.assertEqual(rows,[])
+        self.assertIn("No rows.",html)
 
 
     def test_expected_qualification_matrix_is_searchable(self):

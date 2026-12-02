@@ -78,6 +78,20 @@ def port_designer_view(workspace,query):
     const input=designForm.elements.ports,fields=designForm.elements.fields,status=document.getElementById('port-selection-status'),list=document.getElementById('selected-port-list');
     const names=JSON.parse(searchForm.dataset.portNames),devices=JSON.parse(searchForm.dataset.portDevices),original=searchForm.elements.persona.value;
     const selected=()=>input.value.split(/\\r?\\n/).map(row=>row.trim()).filter(Boolean);
+    const reviewButton=designForm.querySelector('button[type=submit]');
+    const templateInput=designForm.elements.template;
+    function updateReview(){
+      const rows=selected();
+      const validPorts=rows.length>=2&&rows.length<=50&&new Set(rows).size===rows.length&&rows.every(row=>{
+        const i=row.indexOf(':');return i>0&&i<row.length-1;
+      });
+      const hasFields=fields.value.split(',').some(v=>v.trim());
+      const sameFunction=searchForm.elements.persona.value===original;
+      const hasSettings=hasFields||!!templateInput.value.trim();
+      reviewButton.disabled=!validPorts||!hasSettings||!sameFunction;
+      const requirement=!sameFunction?' · find ports for the selected function':rows.length<2?' · choose at least two':!validPorts?' · use 2–50 distinct exact port selectors':!hasSettings?' · select shared fields or enter a target template':'';
+      status.textContent=rows.length+' selected ports'+requirement;
+    }
     function render(){
       const rows=selected();list.replaceChildren();
       for(const row of rows){
@@ -88,8 +102,8 @@ def port_designer_view(workspace,query):
         remove.addEventListener('click',()=>{input.value=selected().filter(v=>v!==row).join('\\n');render();});
         item.append(remove);list.append(item);
       }
-      status.textContent=rows.length+' selected ports'+(rows.length<2?' · choose at least two':'');
       for(const button of candidates){const added=rows.includes(button.dataset.addPort);button.textContent=added?'Added':'Add port';button.disabled=added;}
+      updateReview();
     }
     function add(buttons){
       const next=[...new Set([...selected(),...buttons.map(button=>button.dataset.addPort)])];
@@ -98,12 +112,13 @@ def port_designer_view(workspace,query):
     }
     for(const button of candidates)button.addEventListener('click',()=>add([button]));
     document.getElementById('add-visible-ports')?.addEventListener('click',()=>add(candidates.filter(button=>!button.closest('tr')?.hidden)));
-    for(const check of checks)check.addEventListener('change',()=>{fields.value=checks.filter(c=>c.checked).map(c=>c.value).join(',');});
-    fields.addEventListener('input',()=>{const values=fields.value.split(',').map(v=>v.trim());for(const check of checks)check.checked=values.includes(check.value);});
+    for(const check of checks)check.addEventListener('change',()=>{fields.value=checks.filter(c=>c.checked).map(c=>c.value).join(',');updateReview();});
+    fields.addEventListener('input',()=>{const values=fields.value.split(',').map(v=>v.trim());for(const check of checks)check.checked=values.includes(check.value);updateReview();});
+    templateInput.addEventListener('input',updateReview);
     input.addEventListener('input',render);
     searchForm.elements.persona.addEventListener('change',()=>{
       searchForm.elements.device.replaceChildren(...devices[searchForm.elements.persona.value].map(([value,label])=>new Option(label,value)));
-      designForm.querySelector('button[type=submit]').disabled=searchForm.elements.persona.value!==original;
+      updateReview();
     });
     searchForm.addEventListener('submit',()=>{
       searchForm.elements.ports.value=searchForm.elements.persona.value===original?input.value:'';
