@@ -2344,11 +2344,14 @@ def coverage_view(workspace, query):
     from .standard_evidence import collection_count_qualified
     counted = sum(collection_count_qualified(v) for v in scoped_reads)
     body = intro("Coverage", "Identify what was collected, what could be interpreted and what remains unavailable.", picker)
-    body += '<section class="review-decision"><div><strong>Full configuration coverage is not verified</strong><p>Parsed responses do not prove that Central returned every setting, profile type or scope. Missing values remain unavailable.</p></div></section>'
-    body += metrics([("Scoped reads parsed", f"{parsed}/{len(scoped_reads)}", f"{counted} with explicit count evidence"),
-                     ("Qualified modules", f"{counts['qualified']}/{len(records)}", "All requested scopes interpretable"),
-                     ("Observed types without adapter", len(unknown), "Raw evidence only"),
-                     ("Distinct Library collections", len(set(library.get("modules", {})) | set(additional)), "Structured and supplemental evidence deduplicated")])
+    body += '<p class="coverage-warning"><strong>Full configuration coverage is not verified.</strong> Missing values remain unavailable.</p>'
+    body += '<p class="coverage-inline-summary">'+ " · ".join(
+        '<strong>'+e(value)+'</strong> '+e(label) for value,label in (
+            (f"{parsed}/{len(scoped_reads)}","scoped reads parsed"),
+            (str(counted),"count-confirmed reads"),
+            (f"{counts['qualified']}/{len(records)}","qualified modules"),
+            (str(len(unknown)),"types without adapter"),
+            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p>'
     from .coverage_navigation import coverage_navigation, gap_summary, coverage_batch, COVERAGE_CSS
     transport = bundle.get("http_get_transport")
     header = body + '<details data-page-section-nav><summary>Jump to coverage section</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
@@ -2451,7 +2454,7 @@ def coverage_view(workspace, query):
                            str(g["observations"]), '<a href="' + link + '">Inspect evidence</a>'))
     body += f'<p class="filter-hint">{len(selected_gaps)} matching module/context/reason groups of {len(gaps)}.</p>' + gap_controls
     body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True, local_search=False) + '</section>'
-    primary = header + body
+    gap_content = body
     body = ""
     health = bundle.get("configuration_health")
     if health:
@@ -2720,8 +2723,10 @@ def coverage_view(workspace, query):
                            status(v.get("status", "not_collected")), "Unavailable",
                            e("Count confirmed" if v.get("collection_count_verified") else "Count unverified"),
                            f'<a href="{url(root, "unadapted", snapshot=name, module=m)}">Inspect evidence</a>'))
-    body += '<section id="coverage-library"><h2>Distinct Library profile collections</h2><p>Modules with both structured and supplemental reads appear once. Supplemental evidence remains available from the collection or the scoped evidence table.</p>' + library_controls + table(
-        ("Profile type", "Interpretation", "Library read", "Parsed profiles", "Collection count", ""), rows, search=True, local_search=False) + '</section>'
+    structured_content=body
+    library_content = '<section id="coverage-library"><h2>Distinct Library profile collections</h2>' + library_controls + table(
+        ("Profile type", "Interpretation", "Library read", "Parsed profiles", "Collection count", ""), rows, search=True, local_search=False) + '<details><summary>Library collection counting</summary><p>Modules with both structured and supplemental reads appear once. Supplemental evidence remains available from the collection or the scoped evidence table.</p></details></section>'
+    body = ""
     if additional:
         supplemental_records = []
         for m, v in sorted(additional.items()):
@@ -2740,11 +2745,23 @@ def coverage_view(workspace, query):
         body += '<section id="coverage-supplemental"><h2>Additional scoped configuration</h2><p class="filter-hint">These reads preserve returned data without assuming profile identity or scope applicability. Scopes not surveyed are not verified empty. Fast catalog may miss previously unobserved local-only configuration; use Deep catalog for all supplemental scope surveys. Rejected or incomplete reads remain visible.</p>' + supplemental_controls + table(
             ("Profile type", "Scope views attempted", "Responses captured", "Count-confirmed reads", "Unfiltered scopes not surveyed", ""), scoped, search=True, local_search=False) + '</section>'
 
-    body = (primary
-            + coverage_group("Collection qualification and limitations", supporting_evidence, ("qualification", "contracts", "module-references"))
-            + coverage_group("Deployment, assignments and NAC evidence", source_evidence, ("hierarchy", "visibility"))
-            + coverage_group("API catalog and operation evidence", api_evidence, ("operations", "versions", "selectors"))
-            + coverage_group("Scoped and Library collections", body, ("structured", "library", "supplemental")))
+    collections=[("structured",structured_content),("library",library_content),("supplemental",body)]
+    active=query.get("coverage_table")
+    collections.sort(key=lambda item:item[0]!=active)
+    groups=[
+        ("Collection qualification and limitations",supporting_evidence,("qualification","contracts","module-references")),
+        ("Deployment, assignments and NAC evidence",source_evidence,("hierarchy","visibility")),
+        ("API catalog and operation evidence",api_evidence,("operations","versions","selectors")),
+        ("Scoped and Library collections","".join(content for _,content in collections),("structured","library","supplemental")),
+    ]
+    if any(active in tables for _,_,tables in groups):
+        groups.sort(key=lambda item:active not in item[2])
+        title,content,tables=groups.pop(0)
+        body=header+coverage_group(title,content,tables)
+        body+='<details class="coverage-group"><summary>Collection gaps requiring review</summary>'+gap_content+'</details>'
+    else:
+        body=header+gap_content
+    body+="".join(coverage_group(title,content,tables) for title,content,tables in groups)
     return page("Module coverage", body, workspace.nav(name), extra_css=COVERAGE_CSS)
 
 
