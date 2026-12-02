@@ -1,7 +1,7 @@
 """Private cross-device routing evidence, not a topology or forwarding test."""
 from collections import Counter
 from .routing_fleet_review import FLEET_ROUTING_MODULES, routing_fleet
-from .workspace_ui import e, metrics, module_label, pretty, property_table, table, tr
+from .workspace_ui import e, module_label, pretty, property_table, table, tr
 from .workspace_views import select, url
 from .fleet_variant_diff import variant_difference_view, fleet_variant_summary
 
@@ -14,14 +14,14 @@ def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", 
     body = '<section id="routing-fleet-comparison"><h2>Routing profile comparison across devices</h2><p>Compare one captured identity in the selected device function. Addressing and topology-specific differences may be intentional. Identical bodies do not establish equivalent routing behavior.</p>'
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
-             f'<input type="hidden" name="mode" value="routing">'
+             f'<input type="hidden" name="mode" value="routing"><input type="hidden" name="routing_task" value="compare">'
              f'<input type="hidden" name="persona" value="{e(persona)}">'
              f'<input type="hidden" name="fleet_cohort" value="{e(cohort)}">'
              + select("fleet_module", [(m, module_label(m)) for m in FLEET_ROUTING_MODULES], module, "Profile family")
              + '<button type="submit">Select family</button></form>')
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
-             f'<input type="hidden" name="mode" value="routing">'
+             f'<input type="hidden" name="mode" value="routing"><input type="hidden" name="routing_task" value="compare">'
              f'<input type="hidden" name="persona" value="{e(persona)}">'
              f'<input type="hidden" name="fleet_module" value="{e(module)}">'
              + select("fleet_cohort", selection["options"], cohort, "Membership cohort")
@@ -32,10 +32,10 @@ def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", 
         return body + '</section>'
     rows, variants = report["rows"], report["variants"]
     counts = Counter(r["effective"] for r in rows)
-    body += metrics([("Devices compared", len(rows), "Selected membership cohort"),
-                     ("Literal effective variants", len(variants), "Non-conflicting collection bodies"),
-                     ("Count-confirmed absent", counts["count_confirmed_absent"], "Captured absence only"),
-                     ("Other evidence states", len(rows) - counts["observed"] - counts["count_confirmed_absent"], "Unknown or disputed")])
+    summary = [(len(rows),"devices compared"),(len(variants),"literal effective variants"),
+               (counts["count_confirmed_absent"],"count-confirmed absent"),
+               (len(rows)-counts["observed"]-counts["count_confirmed_absent"],"unknown or disputed")]
+    body += '<div class="assignment-summary">' + " · ".join(f'<strong>{value}</strong> {label}' for index,(value,label) in enumerate(summary) if index<2 or value) + '</div>'
     def link(row):
         params = {"snapshot":snapshot, "mode":"routing", "persona":persona, "device":row["device"], "module":module, "fleet_cohort":cohort}
         if row["detail_observed"]:

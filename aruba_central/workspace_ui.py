@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -128,7 +128,9 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
              '<p data-table-empty class="empty" hidden>No matching records.</p>' if search else "")
     narrow = not style and len(headers) <= 3
     select_column = bool(headers and headers[0].casefold() == "select")
-    return ('<div class="data-grid"' + (' data-paginated' if search else '') + (' data-batch-grid' if search and not local_search else '') + (' data-narrow-grid' if narrow else '')
+    if mobile_records is None:
+        mobile_records = search and style in ("", "override-table") and len(headers) >= 4 and headers[-1].lower() in ("", "action", "actions", "review", "evidence")
+    return ('<div class="data-grid"' + (' data-record-worklist' if mobile_records else '') + (' data-paginated' if search else '') + (' data-batch-grid' if search and not local_search else '') + (' data-narrow-grid' if narrow else '')
             + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '')
             + (f' data-default-hidden="{e(",".join(hidden_columns))}"' if hidden_columns else '') + '>' + controls
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
@@ -259,7 +261,7 @@ def review_table(headers, rows, *, search=False):
     """Report-owned export; small result sets need no worklist toolbar."""
     rows = list(rows)
     return table(headers, rows, search=search and len(rows) > 8,
-                 export_csv=False, view_options=False)
+                 export_csv=False, view_options=False, mobile_records=len(headers) >= 4)
 
 
 def metrics(items):
@@ -792,6 +794,39 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .inspector .data-grid[data-long-grid] > .table-scroll > table[data-sticky-action] > thead > tr > th:not(:last-child){position:static}
 .data-grid[data-filter-empty] > .table-scroll{display:none}
 @media(max-width:600px){.data-grid[data-long-grid] > .table-scroll{max-height:56vh}}
+.mobile-record-sort {display:none}
+@media(max-width:760px){
+  /* A sticky action must never cover configuration columns on a narrow screen. */
+  main table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child{
+    position:static;min-width:0;max-width:none;box-shadow:none;border-left:0
+  }
+  main .data-grid > .table-toolbar:not(.paging) > .table-search{flex:1 1 100%;width:100%;min-width:0}
+  main .data-grid > .table-toolbar .table-search input{width:100%;min-width:0}
+  main .data-grid > .table-toolbar > .table-options{flex-wrap:wrap;justify-content:space-between}
+  main .data-grid[data-mobile-records] > .table-scroll{overflow:visible;max-height:none;scrollbar-gutter:auto;border:0;border-radius:0}
+  main .data-grid[data-mobile-records] > .table-scroll > table{display:block;width:100%;min-width:0;table-layout:auto}
+  main .data-grid[data-mobile-records] > .table-scroll > table > thead{display:none}
+  main .data-grid[data-mobile-records] > .table-scroll > table > tbody{display:grid;gap:12px}
+  main .data-grid[data-mobile-records] > .table-scroll > table > tbody > tr{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:14px;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)
+  }
+  main .data-grid[data-mobile-records] > .table-scroll > table > tbody > tr[hidden],
+  main .data-grid[data-mobile-records] > .table-scroll > table > tbody > tr > td[hidden]{display:none!important}
+  main .data-grid[data-mobile-records] > .table-scroll > table > tbody > tr > td{
+    display:block;position:static;width:auto;min-width:0;max-width:none;padding:0;border:0;
+    background:transparent;box-shadow:none;white-space:normal;overflow-wrap:anywhere;align-self:start;text-align:left
+  }
+  main .data-grid[data-mobile-records] td[data-record-label]::before{
+    content:attr(data-record-label);display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:3px
+  }
+  main .data-grid[data-mobile-records] td[data-record-primary]{grid-column:1/-1;font-weight:650;font-size:14px}
+  main .data-grid[data-mobile-records] td[data-record-select]{grid-column:1/-1}
+  main .data-grid[data-mobile-records] td[data-record-action]{grid-column:1/-1;justify-self:start}
+  main .data-grid[data-mobile-records] td[data-record-action] :is(button,a){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  main .data-grid[data-mobile-records] .mobile-record-sort{display:flex;flex:1 1 100%;gap:8px;align-items:center}
+  main .data-grid[data-mobile-records] .mobile-record-sort select{flex:1;min-width:0}
+}
 
 .tag { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 4px 7px; font-size: 11px; font-weight: 600; white-space: normal; }
 .tag.neutral { background: var(--bg); color: var(--muted); }
@@ -1321,11 +1356,11 @@ function initGrid(grid){
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
  }
- for(const button of headers)button.addEventListener('click',()=>{
-  const column=Number(button.dataset.sortColumn);
-  if(sortColumn===column)direction=-direction;else{sortColumn=column;direction=1;}
+ function sortBy(column,requestedDirection){
+  if(requestedDirection!==undefined){sortColumn=column;direction=requestedDirection;}
+  else if(sortColumn===column)direction=-direction;else{sortColumn=column;direction=1;}
   for(const header of headers)header.closest('th').removeAttribute('aria-sort');
-  button.closest('th').setAttribute('aria-sort',direction===1?'ascending':'descending');
+  headers.find(header=>Number(header.dataset.sortColumn)===column)?.closest('th').setAttribute('aria-sort',direction===1?'ascending':'descending');
   ordered=indexed.slice().sort((a,b)=>{
    const left=a.values[column]||'',right=b.values[column]||'';
    if(!left||!right)return left? -1:right?1:a.index-b.index;
@@ -1334,7 +1369,34 @@ function initGrid(grid){
   const fragment=document.createDocumentFragment();
   for(const record of ordered)fragment.append(record.row);
   tbody.append(fragment);update(true,true);
- });
+  if(mobileSort)mobileSort.value=column+':'+direction;
+ }
+ for(const button of headers)button.addEventListener('click',()=>sortBy(Number(button.dataset.sortColumn)));
+ let mobileSort=null;
+ if(grid.hasAttribute('data-mobile-records')&&rows.length>8&&headers.length){
+  const field=document.createElement('label');
+  field.className='mobile-record-sort';
+  field.textContent='Sort';
+  mobileSort=document.createElement('select');
+  mobileSort.setAttribute('aria-label','Sort records');
+  mobileSort.append(new Option('Original order',''));
+  for(const button of headers){
+   const column=button.dataset.sortColumn,label=button.textContent.trim();
+   mobileSort.append(new Option(label+' (ascending)',column+':1'),new Option(label+' (descending)',column+':-1'));
+  }
+  mobileSort.addEventListener('change',()=>{
+   if(!mobileSort.value){
+    sortColumn=-1;direction=1;ordered=indexed;
+    for(const header of headers)header.closest('th').removeAttribute('aria-sort');
+    const fragment=document.createDocumentFragment();
+    for(const record of indexed)fragment.append(record.row);
+    tbody.append(fragment);update(true,true);return;
+   }
+   const [column,dir]=mobileSort.value.split(':').map(Number);
+   sortBy(column,dir);
+  });
+  field.append(mobileSort);grid.querySelector(':scope > .table-toolbar').append(field);
+ }
  exportButton?.addEventListener('click',()=>{
   const columns=headers.map(button=>({index:Number(button.dataset.sortColumn),label:button.textContent.trim()}));
   function csvCell(value){
@@ -1359,6 +1421,34 @@ function initGrid(grid){
  }
  prev.addEventListener('click',()=>{page--;update();});
  next.addEventListener('click',()=>{page++;update();});update();
+}
+// Preserve the original table DOM for sorting, search, CSV and exact inspectors.
+ // Genuine nested/matrix tables retain horizontal scrolling.
+for(const grid of document.querySelectorAll('[data-record-worklist]')){
+ const table=grid.querySelector(':scope > .table-scroll > table');
+ if(!table||table.querySelector('td table'))continue;
+ const columns=[...table.querySelectorAll(':scope > thead > tr > th')];
+ const rows=[...table.querySelectorAll(':scope > tbody > tr')];
+ if(columns.length<4||rows.some(row=>row.cells.length!==columns.length||[...row.cells].some(cell=>cell.colSpan!==1)))continue;
+ const labels=columns.map(cell=>cell.textContent.trim());
+ const primary=labels.findIndex(label=>label&&label.toLowerCase()!=='select');
+ if(primary<0)continue;
+ grid.setAttribute('data-mobile-records','');
+ table.setAttribute('role','table');
+ table.tHead?.setAttribute('role','rowgroup');
+ for(const body of table.tBodies)body.setAttribute('role','rowgroup');
+ for(const row of table.rows){
+  row.setAttribute('role','row');
+  for(const cell of row.cells){
+   cell.setAttribute('role',cell.tagName==='TH'?'columnheader':'cell');
+   if(cell.tagName!=='TD')continue;
+   const index=cell.cellIndex,label=labels[index];
+   if(index===primary)cell.dataset.recordPrimary='';
+   else if(index===0&&(!label||label.toLowerCase()==='select'))cell.dataset.recordSelect='';
+   else if(index===labels.length-1&&(!label||/^(action|actions|review|evidence)$/i.test(label)))cell.dataset.recordAction='';
+   else if(label)cell.dataset.recordLabel=label;
+  }
+ }
 }
 for(const grid of document.querySelectorAll('[data-paginated]'))initGrid(grid);
 for(const list of document.querySelectorAll('[data-choice-list]')){

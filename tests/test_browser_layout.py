@@ -376,7 +376,8 @@ class BrowserLayoutTests(unittest.TestCase):
                     tab.locator("#workspace-close").click()
                     grid.locator("[data-table-view] summary").click()
                     grid.locator("[data-reset-table-view]").click()
-                    self.assertTrue(grid.locator("thead th").nth(1).is_visible())
+                    self.assertIsNone(grid.locator("thead th").nth(1).get_attribute("hidden"))
+                    self.assertTrue(grid.locator("tbody tr:visible td:nth-child(2)").first.is_visible())
                     self.assertNotIn("compact-table",grid.get_attribute("class"))
                     self.assertEqual(grid.locator("tbody tr:visible").count(),1)
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
@@ -481,7 +482,7 @@ class BrowserLayoutTests(unittest.TestCase):
                 browser.close()
 
 
-    def test_wide_worklist_review_action_stays_accessible_without_horizontal_scroll(self):
+    def test_wide_matrix_review_action_remains_accessible(self):
         from playwright.sync_api import sync_playwright
         content = table(("Device","Configuration","Global reference","Fallback","Assessment","Action"),[
             tr("Switch A","Example configuration","Matching observed fields","Not established",
@@ -497,8 +498,13 @@ class BrowserLayoutTests(unittest.TestCase):
                     self.assertGreater(scroll.evaluate("el=>el.scrollWidth"),scroll.evaluate("el=>el.clientWidth"))
                     self.assertEqual(scroll.evaluate("el=>el.scrollLeft"),0)
                     action=tab.get_by_role("button",name="Compare settings")
-                    self.assertLessEqual(action.bounding_box()["x"]+action.bounding_box()["width"],
-                                         scroll.bounding_box()["x"]+scroll.bounding_box()["width"]+2)
+                    if width==1280:
+                        self.assertLessEqual(action.bounding_box()["x"]+action.bounding_box()["width"],
+                                             scroll.bounding_box()["x"]+scroll.bounding_box()["width"]+2)
+                    else:
+                        self.assertEqual(action.locator("xpath=ancestor::td").evaluate("el=>getComputedStyle(el).position"),"static")
+                        action.scroll_into_view_if_needed()
+                        self.assertGreater(scroll.evaluate("el=>el.scrollLeft"),0)
                     action.click()
                     self.assertEqual(tab.locator("#workspace-inspector-title").inner_text(),"Review exact profile")
                     tab.locator("#workspace-close").click()
@@ -635,6 +641,41 @@ class BrowserLayoutTests(unittest.TestCase):
                         self.assertGreaterEqual(tab.locator("main .assessment-nav .button").first.bounding_box()["height"],40)
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
                     tab.close()
+            finally:
+                browser.close()
+
+    def test_mobile_records_preserve_all_values_sort_search_and_review(self):
+        from playwright.sync_api import sync_playwright
+        content=table(("Profile","Device","Module","State","Action"),[
+            tr("Profile "+str(i),"Switch "+str(i),"VLAN","Observed",inspect("Exact "+str(i),"<p>Captured value</p>","Review"))
+            for i in range(12)],search=True)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            try:
+                tab=browser.new_page(viewport={"width":390,"height":844})
+                tab.set_content(page("Mobile records",content))
+                grid=tab.locator("[data-mobile-records]")
+                self.assertEqual(grid.count(),1)
+                self.assertFalse(grid.locator("thead").is_visible())
+                self.assertLessEqual(grid.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
+                row=grid.locator("tbody tr:visible").first
+                bounds=row.bounding_box()
+                for cell in row.locator("td").all():
+                    box=cell.bounding_box()
+                    self.assertGreaterEqual(box["x"],bounds["x"]-1)
+                    self.assertLessEqual(box["x"]+box["width"],bounds["x"]+bounds["width"]+1)
+                self.assertGreaterEqual(grid.locator("[data-table-search]").bounding_box()["width"],280)
+                grid.get_by_role("combobox",name="Sort records").select_option("0:-1")
+                self.assertEqual(grid.locator("tbody tr:visible td").first.inner_text(),"Profile 11")
+                grid.locator("[data-table-search]").fill("Switch 7")
+                self.assertEqual(grid.locator("tbody tr:visible").count(),1)
+                grid.locator("tbody tr:visible").get_by_role("button",name="Review").click()
+                self.assertEqual(tab.locator("#workspace-inspector-title").inner_text(),"Exact 7")
+                tab.locator("#workspace-close").click()
+                tab.set_viewport_size({"width":1440,"height":900})
+                self.assertTrue(grid.locator("thead").is_visible())
+                self.assertFalse(grid.get_by_role("combobox",name="Sort records").is_visible())
+                self.assertEqual(grid.locator("tbody tr:visible").count(),1)
             finally:
                 browser.close()
 
