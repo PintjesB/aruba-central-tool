@@ -1336,9 +1336,20 @@ function initGrid(grid){
    window.history.replaceState({...state,centralWorklistSearch:{url:location.href,terms}},'');
   }catch{}
  }
- scroll.setAttribute('tabindex','0');
- scroll.setAttribute('role','region');
- scroll.setAttribute('aria-label','Scrollable worklist');
+ const columnLabels=[...grid.querySelectorAll(':scope > .table-scroll > table > thead th')].map(el=>el.textContent.trim()).filter(Boolean);
+ const sectionHeading=grid.closest('section')?.querySelector('h2,h3')?.textContent.trim();
+ const regionLabel=[sectionHeading,columnLabels.slice(0,3).join(', ')].filter(Boolean).join(': ')||'Records';
+ function syncScrollRegion(){
+  const style=getComputedStyle(scroll);
+  const canScroll=(axis,overflow)=>['auto','scroll'].includes(overflow)&&axis>1;
+  const scrollable=scroll.clientWidth>0&&scroll.clientHeight>0&&(canScroll(scroll.scrollWidth-scroll.clientWidth,style.overflowX)||canScroll(scroll.scrollHeight-scroll.clientHeight,style.overflowY));
+  if(scrollable){
+   scroll.setAttribute('tabindex','0');scroll.setAttribute('role','region');scroll.setAttribute('aria-label',regionLabel);
+  }else{
+   scroll.removeAttribute('tabindex');scroll.removeAttribute('role');scroll.removeAttribute('aria-label');
+  }
+ }
+ grid.addEventListener('workspace-grid-resize',syncScrollRegion);
  const headers=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > thead [data-sort-column]'));
  const indexed=rows.map((row,index)=>({row,index,search:row.textContent.toLowerCase(),values:Array.from(row.cells,c=>c.textContent.trim())}));
  const viewControl=grid.querySelector(':scope > .table-toolbar [data-table-view]');
@@ -1352,6 +1363,7 @@ function initGrid(grid){
    const heading=headers.find(button=>Number(button.dataset.sortColumn)===column);
    if(heading)heading.closest('th').hidden=!show;
    for(const row of rows)if(row.cells[column])row.cells[column].hidden=!show;
+   syncScrollRegion();
   }
   if(headers.length>=4){
    for(const button of headers){
@@ -1365,7 +1377,7 @@ function initGrid(grid){
     check.addEventListener('change',()=>visibility(column,check.checked));
    }
   }
-  compact.addEventListener('change',()=>grid.classList.toggle('compact-table',compact.checked));
+  compact.addEventListener('change',()=>{grid.classList.toggle('compact-table',compact.checked);syncScrollRegion();});
   viewControl.querySelector('[data-reset-table-view]').addEventListener('click',()=>{
    compact.checked=false;grid.classList.remove('compact-table');
    for(const check of optional){
@@ -1404,6 +1416,7 @@ function initGrid(grid){
   sizeControl.closest('label').hidden=filtered.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
+   syncScrollRegion();
  }
  function sortBy(column,requestedDirection){
   if(requestedDirection!==undefined){sortColumn=column;direction=requestedDirection;}
@@ -1459,7 +1472,15 @@ function initGrid(grid){
   const content='\uFEFF'+records.map(row=>row.map(csvCell).join(',')).join('\r\n');
   const link=document.createElement('a');
   const objectUrl=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));
-  link.href=objectUrl;link.download='central-worklist.csv';link.click();
+  // Use task and schema labels only, not captured row values, search text or snapshot names.
+  const slug=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48).replace(/-+$/,'');
+  const route=(/^https?:$/.test(location.protocol)&&slug(location.pathname.split('/').filter(Boolean).pop()))||'worklist';
+  const params=new URLSearchParams(location.search);
+  const mode=slug(params.get('mode')||params.get('workflow'));
+  const schema=slug(columnLabels.slice(0,3).join(' '));
+  const scope=grid.hasAttribute('data-batch-grid')?'batch':'filtered';
+  const ordinal=worklistIndex>=0&&worklists.length>1?String(worklistIndex+1):'';
+  link.href=objectUrl;link.download=['central',route,mode,schema,ordinal,scope].filter(Boolean).join('-')+'.csv';link.click();
   setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
  });
  sizeControl.addEventListener('change',()=>{size=Number(sizeControl.value);update(true);});
@@ -1500,6 +1521,11 @@ for(const grid of document.querySelectorAll('[data-record-worklist]')){
  }
 }
 for(const grid of document.querySelectorAll('[data-paginated]'))initGrid(grid);
+function syncWorklistRegions(){
+ for(const grid of document.querySelectorAll('[data-paginated]'))grid.dispatchEvent(new Event('workspace-grid-resize'));
+}
+window.addEventListener('resize',syncWorklistRegions);
+document.addEventListener('workspace-inspector-loaded',syncWorklistRegions);
 for(const list of document.querySelectorAll('[data-choice-list]')){
  const search=list.querySelector('[data-choice-search]'),selected=list.querySelector('[data-choice-selected]');
  if(!search||!selected)continue;
