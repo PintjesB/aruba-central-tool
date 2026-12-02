@@ -1110,7 +1110,10 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                 + '<button type="submit">Filter</button>'
                 + f'<a class="button reset-link" href="{url(root,"advanced",**params)}">Reset</a></div></form>')
     controls += '<style>.reference-filter-actions{margin-top:10px}.reference-filter-form{display:block!important}.reference-extra-filters{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.reference-extra-filters>summary{font-size:12px;margin:0}.reference-extra-filters[open]>summary{margin-bottom:10px}</style>'
-    controls += f'<p>Showing {offset+1 if selected else 0}–{min(len(selected),offset+50)} of {len(selected)} matching observations ({len(records)} in this workflow). '
+    controls += f'<p class="filter-hint">Showing {offset+1 if selected else 0}–{min(len(selected),offset+50)} of {len(selected)} matching observations'
+    if len(selected) != len(records):
+        controls += f' ({len(records)} in this workflow)'
+    controls += '. '
     for label, position in (("Previous", offset-50), ("Next", offset+50)):
         if 0 <= position < len(selected):
             controls += f'<a class="button" href="{url(root,"advanced",**filters,ref_offset=position)}">{label}</a> '
