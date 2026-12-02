@@ -860,7 +860,7 @@ main > details:not(.section-index) + details:not(.section-index) { margin-top:va
 .inspector .table-view-panel { position:static; box-shadow:none; width:min(250px,100%); }
 .inspector .table-view-panel [data-column-options] { max-height:none; overflow:visible; }
 @media(max-width: 600px) { .table-view-control { position:static; } .table-options { position:relative; } .table-view-panel { right:0; } }
-.table-sort { display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer; }
+.table-sort { display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;background:transparent;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:normal;min-width:0;max-width:100%; }
 .table-sort:hover { color:var(--accent);background:transparent; }
 .sort-indicator { opacity:.55; }
 .sort-indicator::after { content:"↕"; }
