@@ -69,29 +69,30 @@ def practical_review_view(workspace, query):
         raise ValueError("Unknown practical task")
     workflow_names = {"device": "Device investigation", "client": "Client investigation", "migration": "Migration preflight"}
     body = intro(workflow_names[workflow], "Read-only local investigation. This page makes no Central requests.", picker)
-    body += '<nav class="dashboard-tasks" aria-label="Practical workflows">' + " ".join(
+    body += '<nav class="verification-tabs" aria-label="Practical workflows">' + " ".join(
         f'<a href="{url(root, "scopes", snapshot=name, mode="practical", workflow=key)}"'+
         (' aria-current="page"' if key == workflow else '')+f'>{e(label)}</a>'
-        for key, label in (("device", "Targeted device review"), ("client", "Client authorization investigation"), ("migration", "Migration preflight"))) + '</nav>'
+        for key, label in (("device", "Device review"), ("client", "Client authorization"), ("migration", "Migration preflight"))) + '</nav>'
     choices = qualified_device_choices(bundle)
     persona = query.get("persona", "")
     scope = query.get("scope", "")
     module = query.get("module", "")
     context = {"snapshot": name, "mode": "practical", "workflow": workflow}
     context.update({key: value for key, value in (("persona", persona), ("scope", scope), ("module", module)) if value})
-    body += '<nav class="workspace-actions" aria-label="Investigation task">' + " ".join(
-        f'<a class="button{" primary" if key == task else ""}" href="{url(root, "scopes", **context, practical_task=key)}"'
+    body += '<nav class="verification-tabs" aria-label="Investigation task">' + " ".join(
+        f'<a href="{url(root, "scopes", **context, practical_task=key)}"'
         + (' aria-current="page"' if key == task else '') + f'>{label}</a>'
         for key, label in (("prepare", "Prepare local command"), ("result", "Inspect saved result"))) + '</nav>'
+    if workflow != "migration":
+        if persona and persona not in choices:
+            raise ValueError("Unknown qualified device function")
+        if scope and scope not in dict(choices.get(persona, [])):
+            raise ValueError("Unknown qualified device")
+        applicable = [m for m in MODULES if persona and persona in CONFIG_MODULES[m][1]]
+        if module and module not in applicable:
+            raise ValueError("Unknown applicable module")
     if task == "prepare":
         if workflow != "migration":
-            if persona and persona not in choices:
-                raise ValueError("Unknown qualified device function")
-            if scope and scope not in dict(choices.get(persona, [])):
-                raise ValueError("Unknown qualified device")
-            applicable = [m for m in MODULES if persona and persona in CONFIG_MODULES[m][1]]
-            if module and module not in applicable:
-                raise ValueError("Unknown applicable module")
             dependent = {p: {"scope": [("", "Choose device")] + devices,
                              **({"module": [("", "Choose family")] + [(m, module_label(m)) for m in MODULES if p and p in CONFIG_MODULES[m][1]]} if workflow == "device" else {})}
                          for p, devices in {"": [], **choices}.items()}
@@ -132,4 +133,4 @@ def practical_review_view(workspace, query):
         body += '</section>'
     body += '<details><summary>Review results and next action</summary><p>Compare the returned evidence with the saved snapshot. The command does not overwrite that snapshot, infer authorization, apply a migration or certify rollback.</p>'
     body += f'<p><a href="{url(root,"coverage",snapshot=name)}">Collection qualification</a> · <a href="{url(root,"remediation",snapshot=name)}">Manual change verification</a></p></details>'
-    return page("Scopes", body, workspace.nav(name), extra_css='.dashboard-tasks a[aria-current=page]{border-color:var(--accent);background:var(--soft);color:var(--accent)}', context_title="Guided practical review")
+    return page("Scopes", body, workspace.nav(name), context_title="Guided practical review")
