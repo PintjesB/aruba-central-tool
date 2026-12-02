@@ -63,6 +63,44 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     browser.close()
             self.assertEqual((Path(directory)/bad).read_text(),"private malformed data")
 
+    def test_scenario_result_first_and_advanced_parameters(self):
+        bundle=synthetic_bundle()
+        with tempfile.TemporaryDirectory() as directory:
+            name="config-audit-example.json"
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":390,"height":844})
+                    for mode in ("combined-optimizer","optimizer"):
+                        response=tab.goto(address+"assessment?"+urlencode({"snapshot":name,"mode":mode}))
+                        self.assertEqual(response.status,200)
+                        result=tab.locator("#scenario-results")
+                        self.assertLess(result.bounding_box()["y"],510)
+                        self.assertLess(result.locator(".table-scroll:visible, .empty-grid-message:visible").first.bounding_box()["y"],720)
+                        self.assertEqual(tab.locator("main .metric-card").count(),0)
+                        self.assertEqual(tab.locator("main").get_by_text("Saved filters",exact=True).count(),0)
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+                    tab.goto(address+"assessment?"+urlencode({"snapshot":name,"mode":"combined-optimizer"}))
+                    advanced=tab.locator(".scenario-advanced")
+                    self.assertFalse(advanced.evaluate("(el)=>el.open"))
+                    advanced.locator("summary").click()
+                    advanced.locator('select[name="limit"]').select_option("10")
+                    advanced.locator('select[name="propagation"]').select_option("review")
+                    advanced.locator('select[name="validation_budget"]').select_option("100")
+                    with tab.expect_navigation() as nav:
+                        tab.get_by_role("button",name="Build scenario").click()
+                    self.assertEqual(nav.value.status,200)
+                    params=parse_qs(urlsplit(tab.url).query)
+                    self.assertEqual(params["limit"],["10"])
+                    self.assertEqual(params["propagation"],["review"])
+                    self.assertEqual(params["validation_budget"],["100"])
+                    self.assertFalse(advanced.evaluate("(el)=>el.open"))
+                    self.assertIn("modified",advanced.locator("summary").inner_text())
+                    self.assertEqual(advanced.locator('select[name="limit"]').input_value(),"10")
+                finally:
+                    browser.close()
+
     def test_snapshot_task_context_and_keyboard_selection(self):
         bundle=synthetic_bundle()
         with tempfile.TemporaryDirectory() as directory:

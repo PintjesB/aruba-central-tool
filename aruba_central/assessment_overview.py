@@ -65,6 +65,14 @@ OVERVIEW_CSS = """
 #optimization-worklist .data-grid > .table-toolbar .table-search { flex:1 1 180px; min-width:0; }
 #optimization-worklist .table-search input { width:100%; }
 #optimization-worklist .table-scroll { background:var(--surface); }
+.bulk-review-controls { display:grid; gap:8px; padding:10px 12px; margin:0 0 12px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
+.bulk-review-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.bulk-review-summary button { min-height:32px; }
+.bulk-review-controls details[open] > summary { margin-bottom:10px; }
+.bulk-review-controls form { gap:8px; }
+.bulk-review-controls form label { min-width:0; max-width:100%; }
+.bulk-review-controls form :is(input,select) { max-width:100%; }
+.bulk-review-controls .note { margin-bottom:0; }
 .assessment-support { margin-top:var(--space-section); padding:12px 0; border-top:1px solid var(--line); }
 .assessment-support > summary { cursor:pointer; font-weight:650; }
 .assessment-support[open] > summary { margin-bottom:var(--space-content); }
@@ -76,8 +84,13 @@ OVERVIEW_CSS = """
   #optimization-worklist .assessment-filters button { grid-column:1/-1; justify-self:start; }
   #optimization-worklist .data-grid > .table-toolbar .table-search { grid-row:2; width:100%; margin:0; }
   #optimization-worklist .data-grid > .table-toolbar .table-options { grid-row:5; justify-content:space-between; }
+  #optimization-worklist .data-grid:has(.bulk-review-controls:not([hidden])) > .table-toolbar .table-options { grid-row:6; }
+  #optimization-worklist .data-grid:has(.bulk-review-controls:not([hidden])) > .table-scroll { grid-row:4; }
+  #optimization-worklist .data-grid:has(.bulk-review-controls:not([hidden])) > .paging { grid-row:5; }
+  #optimization-worklist .bulk-review-controls { grid-row:3; margin:0; }
   #optimization-worklist .data-grid > .table-scroll { grid-row:3; overflow:visible; max-height:none; border:0; border-radius:0; background:transparent; }
   #optimization-worklist .data-grid > .paging { grid-row:4; margin:0; }
+  #optimization-worklist .bulk-review-controls form { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; }
   #optimization-worklist .compact-review-table { display:block; min-width:0; width:100%; }
   #optimization-worklist .compact-review-table thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
   #optimization-worklist .compact-review-table tbody { display:grid; gap:12px; }

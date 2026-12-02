@@ -216,21 +216,24 @@ def assessment_view(workspace, query):
              + select("state", [("", f'All review statuses ({overview["total"]})')] + [(key, f'{label} ({overview["states"].get(key, 0)})') for key, label in STATES.items()], state_filter, "Review status")
              + '<button type="submit">Filter</button></form>')
     review_rows = [review_row(row, key, disposition) for row, key, disposition in records if not category or row["category"] == category]
+    selection_panel = ('<div id="bulk-review-controls" class="bulk-review-controls" hidden>'
+                       '<div class="bulk-review-summary"><span id="bulk-selection" aria-live="polite"></span>'
+                       '<button type="button" id="bulk-clear" class="quiet">Clear selection</button></div>'
+                       '<details id="bulk-review-details"><summary>Review selected findings</summary>'
+                       f'<form id="bulk-review-form" method="post" action="{e(root + "bulk-review-disposition")}">'
+                       f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
+                       '<input type="hidden" name="keys" value="[]">'
+                       + return_fields
+                       + select("state", list(STATES.items()), "reviewed", "New review status").replace('id="state"', 'id="bulk-state"')
+                       + '<label>Notes<select name="replace_notes"><option value="no">Preserve existing notes</option><option value="yes">Replace with shared note</option></select></label>'
+                       '<label>Shared note<input name="note" maxlength="500"></label>'
+                       '<label><input type="checkbox" name="confirmed" value="yes" required>Confirm local status update only</label>'
+                       '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
+                       '<p class="note" id="bulk-review-help">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p></details></div>')
     body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
-                  [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True,
-                  toolbar_prefix=filters, view_options=False, sticky_action=False) + '</div>'
-    body += ('<div class="table-toolbar"><button type="button" id="bulk-select-page">Select visible page</button>'
-             '<button type="button" id="bulk-clear" hidden>Clear selection</button><span id="bulk-selection" aria-live="polite"></span></div>'
-             f'<form id="bulk-review-form" hidden method="post" action="{e(root + "bulk-review-disposition")}">'
-             f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
-             '<input type="hidden" name="keys" value="[]">'
-             + return_fields
-             + select("state", list(STATES.items()), "reviewed", "New review status").replace('id="state"', 'id="bulk-state"')
-             + '<label>Notes<select name="replace_notes"><option value="no">Preserve existing notes</option><option value="yes">Replace with shared note</option></select></label>'
-             '<label>Shared note<input name="note" maxlength="500"></label>'
-             '<label><input type="checkbox" name="confirmed" value="yes" required>Confirm local status update only</label>'
-             '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
-             '<p class="note" id="bulk-review-help" hidden>Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p>')
+                   [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True,
+                   toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel,
+                   toolbar_actions='<button type="button" id="bulk-select-page">Select visible page</button>') + '</div>'
     body += '</div><script>' + BULK_REVIEW_JS + '</script>'
     body += '<details class="assessment-support"><summary>Supporting evidence and related tools</summary>'
     body += count_help + overview_panel(overview, categories, STATES)
@@ -283,16 +286,16 @@ BULK_REVIEW_JS = r"""
  const submit = document.querySelector('#bulk-review-submit');
  const count = document.querySelector('#bulk-selection');
  const confirmed = form.elements.confirmed;
+ const panel = document.querySelector('#bulk-review-controls');
+ const detail = document.querySelector('#bulk-review-details');
  const visible = box => !box.closest('tr').hidden;
  function update() {
    const selected = boxes.filter(box => box.checked);
    const hidden = selected.filter(box => !visible(box)).length;
-   form.hidden = selected.length === 0;
-   document.querySelector('#bulk-review-help').hidden = form.hidden;
-   document.querySelector('#bulk-clear').hidden = form.hidden;
+   panel.hidden = selected.length === 0;
+   if(panel.hidden)detail.open=false;
    document.querySelector('#bulk-select-page').hidden = !boxes.some(visible);
-   count.hidden = form.hidden;
-   count.textContent = selected.length + ' selected' + (hidden ? ' (' + hidden + ' outside visible page)' : '') + (selected.length > 200 ? ' — maximum 200' : '');
+   count.textContent = selected.length + ' selected · ' + (selected.length-hidden) + ' on visible page' + (hidden ? ' (' + hidden + ' outside visible page)' : '') + (selected.length > 200 ? ' · maximum 200' : '');
    form.elements.keys.value = JSON.stringify(selected.map(box => box.dataset.bulkKey));
    submit.disabled = !selected.length || selected.length > 200 || !confirmed.checked;
  }
@@ -304,9 +307,12 @@ BULK_REVIEW_JS = r"""
  document.querySelector('#bulk-clear').addEventListener('click', () => {
    for (const box of boxes) box.checked = false;
    confirmed.checked = false; update();
+   const selectPage=document.querySelector('#bulk-select-page');
+   if(!selectPage.hidden)selectPage.focus();
+   else document.querySelector('#bulk-review-table [data-table-search]')?.focus();
  });
  form.addEventListener('change', event => { if (event.target !== confirmed) confirmed.checked = false; update(); });
- new MutationObserver(update).observe(document.querySelector('#bulk-review-table'), {subtree:true, attributes:true, attributeFilter:['hidden']});
+ new MutationObserver(records=>{if(records.some(record=>record.target.tagName==='TR'))update();}).observe(document.querySelector('#bulk-review-table'), {subtree:true, attributes:true, attributeFilter:['hidden']});
  update();
 })();
 """

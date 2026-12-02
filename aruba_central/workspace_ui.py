@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows=""):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -114,7 +114,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
                     '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if show_search else ""
         controls = ('<div class="table-toolbar">' + toolbar_prefix + search_control +
-                    '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
+                    '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>' + toolbar_actions +
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
                     + ('<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
                     '<strong>Table appearance</strong><label><input type="checkbox" data-compact-table> Compact rows</label>'
@@ -132,7 +132,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
         mobile_records = search and style in ("", "override-table") and len(headers) >= 4 and headers[-1].lower() in ("", "action", "actions", "review", "evidence")
     return ('<div class="data-grid"' + (' data-record-worklist' if mobile_records else '') + (' data-paginated' if search else '') + (' data-batch-grid' if search and not local_search else '') + (' data-narrow-grid' if narrow else '')
             + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '')
-            + (f' data-default-hidden="{e(",".join(hidden_columns))}"' if hidden_columns else '') + '>' + controls
+            + (f' data-default-hidden="{e(",".join(hidden_columns))}"' if hidden_columns else '') + '>' + controls + before_rows
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
             + "".join(rows) + '</tbody></table></div>' + empty + pager + '</div>')
 
@@ -1526,6 +1526,9 @@ function syncWorklistRegions(){
 }
 window.addEventListener('resize',syncWorklistRegions);
 document.addEventListener('workspace-inspector-loaded',syncWorklistRegions);
+document.addEventListener('toggle',event=>{
+ if(event.target instanceof HTMLDetailsElement)for(const grid of event.target.querySelectorAll('[data-paginated]'))grid.dispatchEvent(new Event('workspace-grid-resize'));
+},true);
 for(const list of document.querySelectorAll('[data-choice-list]')){
  const search=list.querySelector('[data-choice-search]'),selected=list.querySelector('[data-choice-selected]');
  if(!search||!selected)continue;
