@@ -620,7 +620,7 @@ p { margin: 0 0 12px; }
   gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .section-head h2 { margin: 0; }
 a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
-button,input,select { font: inherit; color: var(--text); }
+button,input,select,textarea { font: inherit; color: var(--text); }
 button,.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   padding: 8px 13px; min-height: 36px; border: 1px solid var(--line); border-radius: 7px;
   background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text);
@@ -637,8 +637,9 @@ button:disabled { opacity: .45; cursor: default; }
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sidebar :is(a,button,summary):focus-visible{outline-color:#8bdbb6}
 main p a:not(.button){text-decoration:underline;text-underline-offset:2px}
-input:not([type=checkbox]):not([type=radio]),select { border: 1px solid var(--control-line); border-radius: 7px;
+input:not([type=checkbox]):not([type=radio]),select,textarea { border: 1px solid var(--control-line); border-radius: 7px;
   background: var(--surface); padding: 8px 10px; min-height: 36px; max-width: 100%; }
+textarea { resize:vertical; min-width:0; }
 input[type=checkbox] { accent-color: var(--primary); width: 16px; height: 16px; vertical-align: middle; margin: 0; }
 label { display: grid; gap: 5px; color: var(--muted); font-weight: 600; font-size: 11px; }
 form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
@@ -822,6 +823,7 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 th { font-size: 11px; font-weight: 650; color: var(--muted); background: var(--bg); white-space: normal; }
 td,th { padding: 12px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 td { overflow-wrap: anywhere; } tbody tr:hover { background: var(--soft); }
+@media(min-width:601px){#scope-health-worklist .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}}
 tbody tr:last-child td { border-bottom: 0; } td strong { font-weight: 650; } td small { display: block; margin-top: 3px; }
 table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child {
   position:sticky; right:0; z-index:1; min-width:105px; max-width:170px; border-left:1px solid var(--line);
