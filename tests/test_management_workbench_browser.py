@@ -64,6 +64,8 @@ class ManagementWorkbenchBrowserTests(unittest.TestCase):
                     tab.get_by_text("Other inventory tasks",exact=True).click()
                     tab.get_by_role("link", name="Review device groups", exact=True).click()
                     tab.locator('select[name="group"]').select_option("7")
+                    self.assertFalse(tab.locator('select[name="device"]').is_visible())
+                    tab.locator(".group-planning-options > summary").click()
                     tab.locator('select[name="device"]').select_option("3")
                     tab.locator('input[name="proposed_name"]').fill("Source")
                     tab.get_by_role("button", name="Review group", exact=True).click()
