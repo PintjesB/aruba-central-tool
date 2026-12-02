@@ -880,8 +880,16 @@ $('advisor-filter-toggle').addEventListener('click',()=>{
  $('advisor-filter-toggle').setAttribute('aria-expanded',String(!panel.hidden));
 });
 for(const k of ['module','persona','finding-type','readiness','advisor-sort'])$(k).addEventListener('change',()=>filter());
-$('search').addEventListener('input',()=>filter());
-$('clear').addEventListener('click',()=>{$('finding-type').value='opportunities';$('module').value='';$('persona').value='';$('readiness').value='';$('advisor-sort').value='';$('search').value='';filter();});
+function rememberAdvisorSearch(){
+ try{
+  const value=$('search').value,state=history.state||{};
+  history.replaceState({...state,centralAdvisorSearch:{url:location.href,value:value.length<=512?value:''}},'');
+ }catch{}
+}
+const savedAdvisorSearch=history.state?.centralAdvisorSearch;
+if(savedAdvisorSearch?.url===location.href&&typeof savedAdvisorSearch.value==='string')$('search').value=savedAdvisorSearch.value;
+$('search').addEventListener('input',()=>{rememberAdvisorSearch();filter();});
+$('clear').addEventListener('click',()=>{$('finding-type').value='opportunities';$('module').value='';$('persona').value='';$('readiness').value='';$('advisor-sort').value='';$('search').value='';rememberAdvisorSearch();filter();});
 $('advisor-prev').addEventListener('click',()=>{page--;filter(false);});$('advisor-next').addEventListener('click',()=>{page++;filter(false);});
 for(const c of checks)c.addEventListener('change',selection);
 for(const field of document.querySelectorAll('.destination'))field.addEventListener('change',selection);

@@ -15,6 +15,54 @@ import test_switch_security_review
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class ActionFirstBrowserTests(unittest.TestCase):
+    def test_snapshot_recovery_form_correction_and_worklist_refresh(self):
+        bundle=synthetic_bundle()
+        with tempfile.TemporaryDirectory() as directory:
+            good="config-audit-good.json"
+            bad="config-audit-bad.json"
+            (Path(directory)/good).write_text(json.dumps(bundle))
+            (Path(directory)/bad).write_text("private malformed data")
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    response=tab.goto(address+"scopes?"+urlencode({"snapshot":bad,"mode":"wireless"}))
+                    self.assertEqual(response.status,400)
+                    self.assertIn("Snapshot unavailable",tab.locator("main").inner_text())
+                    self.assertNotIn("private malformed data",tab.locator("main").inner_text())
+                    recovery=tab.get_by_role("link",name=good,exact=True)
+                    self.assertEqual(parse_qs(urlsplit(recovery.get_attribute("href")).query),{"snapshot":[good],"mode":["wireless"]})
+                    recovery.click()
+                    self.assertEqual(parse_qs(urlsplit(tab.url).query)["mode"],["wireless"])
+                    response=tab.goto(address+"assessment?"+urlencode({"snapshot":good,"mode":"audit-rules","field":"enable","expected":"not-json"}))
+                    self.assertEqual(response.status,400)
+                    self.assertIn("valid JSON",tab.get_by_role("alert").inner_text())
+                    self.assertEqual(tab.locator('input[name="field"]').input_value(),"enable")
+                    self.assertEqual(tab.locator('input[name="expected"]').input_value(),"not-json")
+                    tab.locator('input[name="expected"]').fill("true")
+                    with tab.expect_navigation() as navigation:
+                        tab.get_by_role("button",name="Evaluate rule").click()
+                    self.assertEqual(navigation.value.status,200)
+                    tab.goto(address+"assessment?"+urlencode({"snapshot":good}))
+                    search=tab.locator("#bulk-review-table [data-table-search]")
+                    search.fill("unlikely-private-search")
+                    tab.reload()
+                    self.assertEqual(search.input_value(),"unlikely-private-search")
+                    search.press("Escape")
+                    tab.reload()
+                    self.assertEqual(search.input_value(),"")
+                    tab.goto(address+"advisor?"+urlencode({"snapshot":good}))
+                    search=tab.locator("#search")
+                    search.fill("another-private-search")
+                    tab.reload()
+                    self.assertEqual(search.input_value(),"another-private-search")
+                    tab.locator("#clear").click()
+                    tab.reload()
+                    self.assertEqual(search.input_value(),"")
+                finally:
+                    browser.close()
+            self.assertEqual((Path(directory)/bad).read_text(),"private malformed data")
+
     def test_scenario_result_first_and_advanced_parameters(self):
         bundle=synthetic_bundle()
         with tempfile.TemporaryDirectory() as directory:

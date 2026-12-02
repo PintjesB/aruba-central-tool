@@ -50,13 +50,25 @@ def audit_files(directory):
                   key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
 
 
+class SnapshotReadError(ValueError):
+    """The selected capture cannot be opened; never expose raw parse errors."""
+
+    def __init__(self, name, reason):
+        super().__init__(reason)
+        self.name = name
+        self.reason = reason
+
+
 def read_audit(directory, name):
     path = next((p for p in audit_files(directory) if p.name == name), None)
     if path is None:
-        raise ValueError("Unknown snapshot")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("schema") != 1 or data.get("kind") != "configuration_audit":
-        raise ValueError("Not a configuration audit")
+        raise SnapshotReadError(name, "The selected snapshot is no longer available.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeError, OSError) as exc:
+        raise SnapshotReadError(name, "The selected snapshot could not be read as valid JSON.") from exc
+    if not isinstance(data, dict) or data.get("schema") != 1 or data.get("kind") != "configuration_audit":
+        raise SnapshotReadError(name, "The selected file is not a supported configuration audit.")
     return data
 
 
@@ -86,7 +98,8 @@ def verify_workspace_identity(directory, incoming):
         raise WorkspaceIdentityError("Workspace identity not established; use a separate customer directory") from exc
 
 
-from .workspace_ui import page, navigation, intro, snapshot_picker, metrics, tool_launcher, dashboard_tasks
+from .workspace_ui import (page, navigation, intro, snapshot_picker, metrics, tool_launcher,
+                           dashboard_tasks, snapshot_task_params, FormValidationError)
 
 
 def options(items, selected=None):
@@ -626,11 +639,11 @@ class Workspace:
         with self.snapshot_lock:
             path = next((p for p in audit_files(self.directory) if p.name == name), None)
             if path is None:
-                raise ValueError("Unknown snapshot")
+                raise SnapshotReadError(name, "The selected snapshot is no longer available.")
 
             def fingerprint():
                 if path.is_symlink():
-                    raise ValueError("Unknown snapshot")
+                    raise SnapshotReadError(name, "The selected snapshot is no longer available.")
                 stat = path.stat()
                 return (path.name, stat.st_dev, stat.st_ino, stat.st_size,
                         stat.st_mtime_ns, stat.st_ctime_ns)
@@ -640,8 +653,11 @@ class Workspace:
                 return self._reviewed_snapshot[1]
             self._clear_reviewed_snapshot()
             saved = read_audit(self.directory, name)
-            summary = self._saved_snapshot_summary(saved)
-            bundle = refresh_configuration_review(saved)
+            try:
+                summary = self._saved_snapshot_summary(saved)
+                bundle = refresh_configuration_review(saved)
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise SnapshotReadError(name, "The snapshot has missing or invalid configuration evidence.") from exc
             if before != fingerprint():
                 raise ValueError("Snapshot changed while loading; open it again")
             self._reviewed_snapshot = (before, bundle)
@@ -880,10 +896,10 @@ class Workspace:
         with self.snapshot_lock:
             path = next((p for p in audit_files(self.directory) if p.name == name), None)
             if path is None:
-                raise ValueError("Unknown snapshot")
+                raise SnapshotReadError(name, "The selected snapshot is no longer available.")
             def fingerprint():
                 if path.is_symlink():
-                    raise ValueError("Unknown snapshot")
+                    raise SnapshotReadError(name, "The selected snapshot is no longer available.")
                 stat = path.stat()
                 return (path.name, stat.st_dev, stat.st_ino, stat.st_size,
                         stat.st_mtime_ns, stat.st_ctime_ns)
@@ -900,8 +916,11 @@ class Workspace:
                 # second large snapshot. Keep saved coverage before reparsing.
                 self._clear_reviewed_snapshot()
                 saved = read_audit(self.directory, name)
-                summary = self._saved_snapshot_summary(saved)
-                reviewed = refresh_configuration_review(saved) if summary["findings_available"] else None
+                try:
+                    summary = self._saved_snapshot_summary(saved)
+                    reviewed = refresh_configuration_review(saved) if summary["findings_available"] else None
+                except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                    raise SnapshotReadError(name, "The snapshot has missing or invalid configuration evidence.") from exc
             if summary["findings_available"]:
                 findings = (self._consolidation_snapshot if active and self._consolidation_snapshot is not None
                             else profile_recommendations(reviewed))
@@ -1392,11 +1411,33 @@ def handler_for(workspace):
             self.end_headers()
             self.wfile.write(data)
 
+        def snapshot_recovery(self, error, route, query):
+            from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
+            routes = {entry[0] for _, entries in NAVIGATION for entry in entries}
+            routes.update(entry[0] for entry in WORKBENCHES + QUICK_WORKBENCHES)
+            if route not in routes:
+                route = ""
+            task = snapshot_task_params(route, query)
+            alternatives = [p for p in audit_files(workspace.directory) if p.name != error.name]
+            body = intro("Snapshot unavailable", "The requested evidence was not opened.")
+            body += '<section><h2>Recover the workspace</h2><p role="alert">' + e(error.reason) + '</p>'
+            if alternatives:
+                body += '<p>Choose another saved snapshot. The application will validate it before opening the task.</p><ul>'
+                for path in alternatives:
+                    href = root + route + "?" + urlencode({"snapshot":path.name, **task})
+                    body += f'<li><a href="{e(href)}">{e(path.name)}</a></li>'
+                body += '</ul>'
+            else:
+                body += '<p>No other saved snapshot is available. Restore a valid backup or move the unreadable file out of this workspace, then reopen the application.</p>'
+            body += '<p>No snapshot files were modified.</p></section>'
+            self.reply(page("Snapshot unavailable", body, workspace.nav()), 400)
+
         def do_GET(self):
             parsed = urlsplit(self.path)
             if not self.valid_host() or not parsed.path.startswith(root):
                 self.reply("Not found", 404)
                 return
+            query = {}
             try:
                 # The reference worklist has seventeen filter parameters plus
                 # paging/export selectors. Retain the existing limit elsewhere.
@@ -1567,8 +1608,20 @@ def handler_for(workspace):
                     self.reply("Not found", 404)
                     return
                 self.reply(body)
+            except FormValidationError as exc:
+                self.reply(exc.body, 400)
+            except SnapshotReadError as exc:
+                self.snapshot_recovery(exc, parsed.path[len(root):], query)
             except (ValueError, KeyError, OSError, TypeError):
-                self.reply(page("Invalid request", "<p>Invalid snapshot or selection.</p>", workspace.nav()), 400)
+                body = intro("Invalid request", "Invalid snapshot or selection.")
+                body += ('<section><p role="alert">Check the submitted values or reopen the task.</p>'
+                         '<button type="button" id="return-to-task" hidden>Return to previous page</button>'
+                         f'<p><a href="{e(root)}">Open workspace overview</a></p></section>'
+                         '<script>(()=>{const b=document.getElementById("return-to-task");'
+                         'try{const u=new URL(document.referrer);'
+                         f'if(u.origin===location.origin&&u.pathname.startsWith({json.dumps(root)}))'
+                         '{b.hidden=false;b.addEventListener("click",()=>history.back());}}catch{}})();</script>')
+                self.reply(page("Invalid request", body, workspace.nav()), 400)
 
         def do_POST(self):
             expected = f"http://127.0.0.1:{self.server.server_port}"
