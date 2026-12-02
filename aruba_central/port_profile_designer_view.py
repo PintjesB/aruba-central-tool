@@ -66,7 +66,7 @@ def port_designer_view(workspace,query):
     body+=select("device",choices,device,"Device")+f'<label>Port identity contains<input name="port_q" maxlength="128" value="{e(keyword)}"></label><button>Find ports</button></form>'
     if device:
         found=port_choices(bundle,persona,device,keyword=keyword)
-        body+='<p>'+e(pretty(found["collection_state"]))+' · '+str(found["total"])+' matching captured ports</p>'+table(("Port","Evidence","Select"),[tr(e(row["identity"]),e(pretty(row["state"])),f'<button type="button" data-add-port="{e(device+":"+row["identity"])}">Add port</button>' if row["state"]=="definition_observed" else "Review required") for row in found["rows"]])
+        body+='<h2>Captured ports</h2><p class="filter-hint">'+e(pretty(found["collection_state"]))+' · '+str(found["total"])+' matching captured ports</p>'+table(("Port","Evidence","Select"),[tr(e(row["identity"]),e(pretty(row["state"])),f'<button type="button" data-add-port="{e(device+":"+row["identity"])}">Add port</button>' if row["state"]=="definition_observed" else "Review required") for row in found["rows"]])
         if any(row["state"]=="definition_observed" for row in found["rows"]):body+='<p><button type="button" class="quiet" id="add-visible-ports">Add visible qualified ports</button></p>'
         if found["truncated"]:body+='<p class="note">Refine the search to view remaining captured ports.</p>'
     body+=editor+'</div>'
