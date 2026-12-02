@@ -367,7 +367,7 @@ class ConsolidationTests(unittest.TestCase):
             self.assertIn("Differences", html)
             self.assertIn("count-confirmed matches", html)
             self.assertIn("Module evidence", html)
-            self.assertIn("Not comparable", html)
+            self.assertIn("not comparable", html)
             self.assertIn("data-inspect", html)
             html = workspace.library({**query, "module": "layer2-vlan"})
             self.assertIn("Observed assignments", html)
