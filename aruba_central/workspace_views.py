@@ -2343,13 +2343,13 @@ def coverage_view(workspace, query):
     counted = sum(collection_count_qualified(v) for v in scoped_reads)
     body = intro("Coverage", "Identify what was collected, what could be interpreted and what remains unavailable.", picker)
     body += '<p class="coverage-warning"><strong>Full configuration coverage is not verified.</strong> Missing values remain unavailable.</p>'
-    body += '<p class="coverage-inline-summary">'+ " · ".join(
+    body += '<details><summary>Collection counts</summary><p class="coverage-inline-summary">'+ " · ".join(
         '<strong>'+e(value)+'</strong> '+e(label) for value,label in (
             (f"{parsed}/{len(scoped_reads)}","scoped reads parsed"),
             (str(counted),"count-confirmed reads"),
             (f"{counts['qualified']}/{len(records)}","qualified modules"),
             (str(len(unknown)),"types without adapter"),
-            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p>'
+            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p></details>'
     from .coverage_navigation import coverage_navigation, gap_summary, coverage_batch, COVERAGE_CSS
     transport = bundle.get("http_get_transport")
     header = body + '<details data-page-section-nav><summary>Jump to coverage section</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
@@ -2433,7 +2433,7 @@ def coverage_view(workspace, query):
     if reason and reason not in reason_counts:
         raise ValueError("Unknown collection gap reason")
     supporting_evidence = body
-    body = '<section id="coverage-gaps"><h2>Collection gaps requiring review</h2><p>Counts describe failed, incomplete or unverified observations, not missing profiles. Identical reused responses count once.</p>'
+    body = '<section id="coverage-gaps"><h2>Collection gaps requiring review</h2><p>Counts are failed, incomplete or unverified observations, not missing profiles. Reused responses count once.</p>'
     body += gap_summary(root, name, gaps, reason)
     selected_gaps = [g for g in gaps if not reason or g["reason"] == reason]
     gap_batch, gap_controls = coverage_batch(root, name, query, "gaps", selected_gaps,
@@ -2450,7 +2450,9 @@ def coverage_view(workspace, query):
                        module=module, view="diagnostics")
         gap_rows.append(tr(e(module_label(module)), e(source), e(g["reason"]),
                            str(g["observations"]), '<a href="' + link + '">Inspect evidence</a>'))
-    body += f'<p class="filter-hint">{len(selected_gaps)} matching module/context/reason groups of {len(gaps)}.</p>' + gap_controls
+    if reason:
+        body += f'<p class="filter-hint">{len(selected_gaps)} of {len(gaps)} module/context/reason groups.</p>'
+    body += gap_controls
     body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True, local_search=False) + '</section>'
     gap_content = body
     body = ""
