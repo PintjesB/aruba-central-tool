@@ -549,6 +549,44 @@ class BrowserLayoutTests(unittest.TestCase):
                 browser.close()
 
 
+    def test_mobile_native_filter_preserves_full_selected_value(self):
+        from playwright.sync_api import sync_playwright
+        long_label = "A very long captured configuration profile for an engineering task"
+        content = ('<form class="filter-bar"><label>Profile<select name="profile">'
+                   '<option value="long">' + long_label + '</option>'
+                   '<option value="short">Office</option></select></label>'
+                   '<label>Function<select name="function"><option>AP</option></select></label></form>')
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"), args=["--no-sandbox"])
+            try:
+                tab = browser.new_page(viewport={"width":390,"height":844})
+                tab.set_content(page("Readable filters",content))
+                field = tab.get_by_role("combobox",name="Profile")
+                wrapper = tab.locator(".select-value-shell").first
+                display = wrapper.locator(".select-value-display")
+                self.assertEqual(field.input_value(),"long")
+                self.assertTrue(display.is_visible())
+                self.assertEqual(display.inner_text(),long_label)
+                self.assertEqual(display.get_attribute("aria-hidden"),"true")
+                self.assertLessEqual(display.evaluate("el=>el.scrollWidth-el.clientWidth"),2)
+                self.assertEqual(tab.locator(".select-value-shell[data-wrapped-value]").count(),1)
+                field.focus()
+                self.assertTrue(field.evaluate("el=>document.activeElement===el"))
+                field.select_option("short")
+                self.assertFalse(display.is_visible())
+                self.assertEqual(field.input_value(),"short")
+                field.select_option("long")
+                self.assertTrue(display.is_visible())
+                tab.set_viewport_size({"width":1440,"height":900})
+                display.wait_for(state="hidden")
+                self.assertEqual(field.input_value(),"long")
+                self.assertEqual(tab.evaluate("new FormData(document.querySelector('main form')).get('profile')"),"long")
+                tab.set_viewport_size({"width":320,"height":844})
+                display.wait_for(state="visible")
+                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),322)
+            finally:
+                browser.close()
+
     def test_long_worklist_header_search_and_keyboard_scroll(self):
         from playwright.sync_api import sync_playwright
         content=table(("Device","Status","Review"),[tr("Switch "+str(i),"Observed",inspect("Evidence "+str(i),"<p>Captured data</p>")) for i in range(65)],search=True)
