@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from aruba_central.config_app import Workspace
 from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
-from test_toolbox_visual_audit import audit_browser, synthetic_bundle
+from test_toolbox_visual_audit import audit_browser, synthetic_bundle, task_surface_metrics
 from test_management_workbench_browser import served, sync_playwright
 
 
@@ -99,6 +99,10 @@ def main():
                                 tab.screenshot(path=str(screenshots/f"{label}-{width}-{theme}.png"),animations="disabled")
                             if tab.evaluate("document.documentElement.scrollWidth")>width+2:
                                 raise RuntimeError("Page overflow at "+str(width)+" px")
+                            if width==390 and label in ("group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected"):
+                                surface=task_surface_metrics(tab)
+                                defects=set(surface["review_flags"]) & {"horizontal_scroll_required","sticky_action_clips_columns","first_result_below_fold"}
+                                if defects:raise RuntimeError("Mobile layout defects: "+json.dumps({"flags":sorted(defects),"worklists":surface["worklists"]}))
                             def compact(items):
                                 return [{"id":v["id"],"impact":v["impact"],"description":v["description"],"nodes":[{"target":n["target"],"failure":n.get("failureSummary",""),"html":n["html"][:600]} for n in v["nodes"]]} for v in items]
                             results.append({"group":group,"state":label,"width":width,"theme":theme,

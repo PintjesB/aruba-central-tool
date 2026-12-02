@@ -1,7 +1,7 @@
 """Hypothetical role and transport flow investigation."""
 from .policy_flow_review import flow_review
 from .workspace_views import load,url,scope_filter_form,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,badge,persona_label,FormValidationError
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,setting_value,badge,persona_label,FormValidationError
 
 def policy_context_choices(bundle,persona,scope,family):
     """Positive captured selectors in exactly one context, not inferred matches."""
@@ -180,7 +180,7 @@ def policy_flow_view(workspace,query):
         body+='<section id="policy-flow-results"><h2>Rule-by-rule flow evidence</h2>'+table(("Position / index","Literal predicate","Differing criteria","Captured action","Action evidence"),[
             tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),
                ", ".join(e(pretty(k)) for k,v in r["criteria"].items() if v=="differs") or
-               (badge("None observed","good") if r["criteria"] else "Not qualified"),property_table(r["action"]),e(pretty(r["action_evidence"]["state"]))+
+               (badge("None observed","good") if r["criteria"] else "Not qualified"),setting_value(r["action"]) if r["action"] is not None else "No action captured",e(pretty(r["action_evidence"]["state"]))+
                ("<small>"+e(", ".join(r["action_evidence"]["additional_fields"]))+"</small>" if r["action_evidence"]["additional_fields"] else "")) for r in report["rows"]],search=True,mobile_records=True)+'<p class="filter-hint">Additional action fields are retained literally; side effects and action execution are unverified.</p></section>'
         if report["schema"]=="qualified":
             roles=report["role_evidence"]
