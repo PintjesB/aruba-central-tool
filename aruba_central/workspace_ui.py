@@ -829,7 +829,7 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .data-grid[data-filter-empty] > .table-scroll{display:none}
 @media(max-width:600px){.data-grid[data-long-grid] > .table-scroll{max-height:56vh}}
 .mobile-record-sort {display:none}
-@media(max-width:760px){
+@media screen and (max-width:760px){
   /* A sticky action must never cover configuration columns on a narrow screen. */
   main table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child{
     position:static;min-width:0;max-width:none;box-shadow:none;border-left:0
@@ -1509,7 +1509,7 @@ for(const grid of document.querySelectorAll('[data-record-worklist]')){
  if(!table||table.querySelector('td table'))continue;
  const columns=[...table.querySelectorAll(':scope > thead > tr > th')];
  const rows=[...table.querySelectorAll(':scope > tbody > tr')];
- if(columns.length<4||rows.some(row=>row.cells.length!==columns.length||[...row.cells].some(cell=>cell.colSpan!==1)))continue;
+ if(columns.length<3||rows.some(row=>row.cells.length!==columns.length||[...row.cells].some(cell=>cell.colSpan!==1)))continue;
  const labels=columns.map(cell=>cell.textContent.trim());
  const primary=labels.findIndex(label=>label&&label.toLowerCase()!=='select');
  if(primary<0)continue;

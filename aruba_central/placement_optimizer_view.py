@@ -1,7 +1,7 @@
 """Review ranked placement alternatives without constructing deployment changes."""
 from .placement_optimizer import placement_optimizer,OBJECTIVES
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty
+from .workspace_ui import e,page,intro,table,tr,pretty,inspect
 from .scenario_ui import SCENARIO_CSS, scenario_summary
 
 def optimizer_view(workspace,query):
@@ -23,9 +23,9 @@ def optimizer_view(workspace,query):
             tr(e(o["label"]),str(o["additional"]),str(o["additional_not_confirmed_matching"]),str(o["unknown"]),str(o["reference_gaps"]),str(o["conditional_reduction"])) for o in options])
         rows.append(tr(e(row["module"]+" / "+row["identity"]),e(row["persona"]),str(row["sources"]),
                        e(options[0]["label"] if options else "No option"),
-                       '<details><summary>Compare alternatives</summary>'+detail+'</details>',
+                       inspect("Placement alternatives: "+row["identity"],detail,"Compare alternatives"),
                        f'<a href="{url(root,"advisor",snapshot=name,finding=row["action"],group=row["id"])}">Review proposal</a>'))
-    body+='<section class="scenario-results" id="scenario-results"><h2>Ranked placement alternatives</h2>'+scenario_summary([("eligible proposals",report["eligible"]),("compared",len(report["rows"]))])+table(("Profile","Function","Sources","First review option","Alternatives","Review"),rows,search=True)+'</section>'
+    body+='<section class="scenario-results" id="scenario-results"><h2>Ranked placement alternatives</h2>'+scenario_summary([("eligible proposals",report["eligible"]),("compared",len(report["rows"]))])+table(("Profile","Function","Sources","First review option","Alternatives","Review"),rows,search=True,mobile_records=True)+'</section>'
     body+=f'<p><a class="button quiet" href="{url(root,"assessment",snapshot=name,mode="combined-optimizer",objective=objective,persona=persona,module=module)}">Build combined scenario</a></p>'
     body+='<details class="scenario-support"><summary>Placement interpretation</summary><p>Unknown membership, missing references and truncation rank before the selected objective. Reduction is conditional per proposal. Do not sum overlapping proposals; assignments, module applicability and behavioral equivalence remain unverified.</p></details>'
     if report["truncated"]:body+='<p class="note">Only the largest 100 eligible proposals were compared.</p>'

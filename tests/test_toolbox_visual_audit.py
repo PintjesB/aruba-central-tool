@@ -196,8 +196,19 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         first_table_y:firstTable?.getBoundingClientRect().top??null,
                                         overflow_candidates:[...main.querySelectorAll('*')].filter(e=>visible(e)&&!e.closest('.table-scroll,template')&&e.getBoundingClientRect().right>window.innerWidth+2).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,width:Math.round(e.getBoundingClientRect().width)}))};
                                 }""")
+                                task_surface=task_surface_metrics(tab)
+                                if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
+                                    self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],label)
+                                if width==390 and label in ("Engineering","Unresolved references","Observed references"):
+                                    observations=tab.locator("#reference-observations")
+                                    self.assertTrue(observations.locator("[data-mobile-records]").is_visible())
+                                    self.assertLess(observations.bounding_box()["y"],780)
+                                if width==390 and label=="Configuration placement optimizer":
+                                    records=tab.locator("#scenario-results [data-mobile-records]")
+                                    self.assertTrue(records.is_visible())
+                                    self.assertLessEqual(records.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
-                                                           "task_surface":task_surface_metrics(tab)})
+                                                           "task_surface":task_surface})
                                 if output:
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
@@ -293,7 +304,10 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.evaluate("window.scrollTo(0,0)")
                                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
                                 self.assertTrue(target.is_visible(),slug)
-                                entry["viewports"].append({"width":width,"height":height,"theme":theme,**task_surface_metrics(tab)})
+                                surface=task_surface_metrics(tab)
+                                if width==390 and slug=="vlan-identity-review":
+                                    self.assertNotIn("horizontal_scroll_required",surface["review_flags"])
+                                entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
                                 if output:
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
                             self.assertEqual(errors,[])
