@@ -15,6 +15,40 @@ import test_switch_security_review
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class ActionFirstBrowserTests(unittest.TestCase):
+    def test_snapshot_task_context_and_keyboard_selection(self):
+        bundle=synthetic_bundle()
+        with tempfile.TemporaryDirectory() as directory:
+            first="config-audit-first.json"
+            second="config-audit-second.json"
+            for name in (first,second):
+                (Path(directory)/name).write_text(json.dumps(bundle))
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    for route,key,value in (("scopes","mode","wireless"),("advanced","workflow","variants"),
+                                            ("assessment","mode","combined-optimizer"),("report","mode","search"),
+                                            ("library","mode","services"),("compare","mode","matrix")):
+                        with self.subTest(route=route,value=value):
+                            response=tab.goto(address+route+"?"+urlencode({"snapshot":first,key:value}))
+                            self.assertEqual(response.status,200)
+                            picker=tab.locator(".snapshot-picker")
+                            self.assertEqual(picker.locator('input[type=hidden]').count(),1)
+                            self.assertEqual(picker.locator(f'input[name="{key}"]').input_value(),value)
+                            with tab.expect_navigation():
+                                picker.locator("select").select_option(second)
+                            self.assertEqual(parse_qs(urlsplit(tab.url).query),{"snapshot":[second],key:[value]})
+                    tab.locator("#workspace-command").click()
+                    query=tab.locator("#command-query")
+                    status=tab.locator("#command-selection-status")
+                    self.assertTrue(status.inner_text().startswith("1 of "))
+                    query.press("ArrowDown")
+                    self.assertTrue(status.inner_text().startswith("2 of "))
+                    query.press("Escape")
+                    self.assertEqual(tab.evaluate("document.activeElement.id"),"workspace-command")
+                finally:
+                    browser.close()
+
     def test_assessment_variants_and_wireless_drilldown(self):
         bundle=synthetic_bundle()
         records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
@@ -215,9 +249,15 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     tab.locator("#clear").click()
                     self.assertEqual(control.input_value(),"opportunities")
                     self.assertFalse(tab.locator("#advisor-filter-count").is_visible())
-                    for width in (390,1440):
+                    for width in (320,390,1440):
                         tab.set_viewport_size({"width":width,"height":900})
                         self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
+                        if width<760:
+                            grid=tab.locator("#advisor-table [data-mobile-records]")
+                            self.assertEqual(grid.count(),1)
+                            scroll=grid.locator(".table-scroll")
+                            self.assertLessEqual(scroll.evaluate("(el)=>el.scrollWidth-el.clientWidth"),2)
+                            self.assertEqual(grid.locator("table").evaluate("(el)=>getComputedStyle(el).display"),"block")
                 finally:
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)

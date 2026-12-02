@@ -287,11 +287,20 @@ def intro(title, subtitle="", action=""):
             + '</div>' + action + '</div>')
 
 
-def snapshot_picker(root, route, files, selected):
+def snapshot_picker(root, route, files, selected, *, query=None):
+    """Keep the catalog task, never snapshot-bound selections or export parameters."""
+    from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
+    catalog = tuple(entry for _, entries in NAVIGATION for entry in entries) + WORKBENCHES + QUICK_WORKBENCHES
+    query = query or {}
+    task = next((params for target, _, _, _, _, params in catalog
+                 if params and (target == route or (target == "find" and route == "report"))
+                 and all(query.get(key) == value for key, value in params.items())), {})
+    context = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">'
+                      for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
                       f'{e(p.name.removeprefix("config-audit-").removesuffix(".json"))}</option>' for p in files)
     return (f'<form class="snapshot-picker" method="get" action="{e(root + route)}">'
-            f'<label>Snapshot<select name="snapshot">{options}</select></label>'
+            + context + f'<label>Snapshot<select name="snapshot">{options}</select></label>'
             '<noscript><button type="submit" class="quiet">Open</button></noscript></form>')
 
 
@@ -433,6 +442,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<dialog id="workspace-palette" class="command-palette" aria-label="Quick navigation"><div class="command-input">' + icon("search")
             + '<input id="command-query" type="search" placeholder="Find a tool or search captured configuration..." maxlength="200" aria-label="Find a workspace page"><kbd>Esc</kbd></div>'
             '<div id="command-results" class="command-results"></div><p id="command-empty" class="empty" hidden>No matching tools.</p>'
+            '<p id="command-selection-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>'
             '<div class="command-footer">Navigate <kbd>↑</kbd> <kbd>↓</kbd><span>Open <kbd>Enter</kbd></span></div></dialog>'
             f'<script>{SCRIPT}</script></body></html>')
 
@@ -443,7 +453,7 @@ CSS = """
   font: 14px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: light;
   --bg: #f6f7f9; --surface: #fff; --text: #192334; --muted: #657184;
-  --line: #e3e7ed; --accent: #176b5b; --primary: #147a66; --primary-hover: #0c6554;
+  --line: #e3e7ed; --control-line: #7b899b; --accent: #176b5b; --primary: #147a66; --primary-hover: #0c6554;
   --soft: #edf6f2; --green: #176c50; --green-bg: #e7f5ee;
   --warn: #94601d; --warn-bg: #fdf3df; --nav: #142622; --nav-text: #afc2b9;
   --nav-muted: #8aa49a; --nav-active: #26433a; --nav-line: #31453d;
@@ -454,14 +464,14 @@ CSS = """
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
     color-scheme: dark; --bg: #111815; --surface: #1b2420; --text: #e6eee9;
-    --muted: #a0b1a8; --line: #34423b; --accent: #7bdfbe; --primary: #147a66;
+    --muted: #a0b1a8; --line: #34423b; --control-line: #71887b; --accent: #7bdfbe; --primary: #147a66;
     --primary-hover: #0c6554; --soft: #243c32; --green: #8be0b3;
     --green-bg: #203d30; --warn: #efc47d; --warn-bg: #403522; --shadow: none;
   }
 }
 :root[data-theme=dark] {
   color-scheme: dark; --bg: #111815; --surface: #1b2420; --text: #e6eee9;
-  --muted: #a0b1a8; --line: #34423b; --accent: #7bdfbe; --primary: #147a66;
+  --muted: #a0b1a8; --line: #34423b; --control-line: #71887b; --accent: #7bdfbe; --primary: #147a66;
   --primary-hover: #0c6554; --soft: #243c32; --green: #8be0b3;
   --green-bg: #203d30; --warn: #efc47d; --warn-bg: #403522; --shadow: none;
 }
@@ -566,7 +576,9 @@ button.quiet { background: transparent; }
 .reset-link { border: 0; background: transparent; color: var(--muted); }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input:not([type=checkbox]):not([type=radio]),select { border: 1px solid var(--line); border-radius: 7px;
+.sidebar :is(a,button,summary):focus-visible{outline-color:#8bdbb6}
+main p a:not(.button){text-decoration:underline;text-underline-offset:2px}
+input:not([type=checkbox]):not([type=radio]),select { border: 1px solid var(--control-line); border-radius: 7px;
   background: var(--surface); padding: 8px 10px; min-height: 36px; max-width: 100%; }
 input[type=checkbox] { accent-color: var(--primary); width: 16px; height: 16px; vertical-align: middle; margin: 0; }
 label { display: grid; gap: 5px; color: var(--muted); font-weight: 600; font-size: 11px; }
@@ -942,7 +954,11 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
   main .assessment-nav .button, main .workspace-actions .button, main .filter-bar button,
   main .filter-bar select, main .filter-bar input:not([type=hidden]):not([type=checkbox]):not([type=radio]) { min-height:40px; }
   main .assessment-nav .button { white-space:normal; text-align:center; }
-  .filter-bar label { flex-basis: calc(50% - 10px); } .filter-section { padding: 14px !important; }
+  .filter-bar label { flex-basis: calc(50% - 10px); max-width:100%; min-width:0; }
+  .filter-bar :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%}
+  .filter-bar input[type=file]{width:100%}
+  .filter-bar label:has(input[type=file]){flex-basis:100%}
+  .filter-section { padding: 14px !important; }
   .connection-form { grid-template-columns: 1fr; }
 }
 @media(max-width: 760px) {
@@ -1147,7 +1163,10 @@ const pages=[...document.querySelectorAll('.sidebar a[data-nav]'),...(extraComma
 let selected=0, matching=[], paletteOpener=null;
 function highlight(){
  matching.forEach((link,index)=>link.classList.toggle('selected',index===selected));
- if(matching[selected])matching[selected].scrollIntoView({block:'nearest'});
+ const active=matching[selected];
+ const status=document.getElementById('command-selection-status');
+ status.textContent=active?(selected+1)+' of '+matching.length+': '+(active.querySelector('.command-label')?.textContent||active.textContent.trim()):'No matching tools.';
+ if(active)active.scrollIntoView({block:'nearest'});
 }
 function renderCommands(){
  const terms=query.value.trim().toLowerCase().split(/\s+/);
@@ -1200,7 +1219,7 @@ function renderCommands(){
 }
 function openPalette(){
  if(palette.open||shell.classList.contains('mobile-nav')||document.querySelector('.inspector[open]'))return;
- paletteOpener=document.activeElement;query.value='';renderCommands();palette.showModal();query.focus();
+ paletteOpener=document.activeElement;query.value='';palette.showModal();query.focus();renderCommands();
 }
 commandButton.addEventListener('click',openPalette);
 query.addEventListener('input',renderCommands);

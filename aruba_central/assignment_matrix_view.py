@@ -9,7 +9,7 @@ CSS="""
 .matrix-cell{display:block;border-radius:6px;padding:6px;background:var(--bg);color:var(--text)}
 .matrix-cell[data-state=matching_body]{background:var(--green-bg);color:var(--green)}
 .matrix-cell[data-state=different_body],.matrix-cell[data-state=individual_evidence_conflict]{background:var(--warn-bg);color:var(--warn)}
-.matrix-cell small{display:block}
+.matrix-cell small{display:block;color:inherit}
 """
 def assignment_matrix_view(workspace,query):
     loaded,empty=load(workspace,query,"Library","library")
