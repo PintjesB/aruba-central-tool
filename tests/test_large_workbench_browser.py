@@ -71,3 +71,83 @@ class LargeWorkbenchBrowserTests(unittest.TestCase):
                         tab.close()
                 finally:
                     browser.close()
+
+
+    def test_large_comparison_search_paging_export_and_recovery(self):
+        import csv
+
+        bundle = synthetic_bundle()
+        records = bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        for sid, label in (("3", "Reference"), ("4", "Comparison")):
+            row = next(row for row in records if row["scope"] == sid)
+            row["effective_view"] = {
+                "status": "list_parsed", "count_confirmed": True,
+                "profiles": {str(i): {"vlan": i, "name": f"{label} VLAN {i}"}
+                             for i in range(2000, 2140)},
+            }
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-large-comparison.json"
+            capture = Path(directory) / name
+            capture.write_text(json.dumps(bundle))
+            original = capture.read_bytes()
+            query = urlencode({"snapshot": name, "persona": "ACCESS_SWITCH",
+                               "left": "3", "right": "4", "module": "layer2-vlan"})
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser = pw.chromium.launch(
+                    executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                    args=["--no-sandbox"])
+                try:
+                    for width in (1440, 390):
+                        with self.subTest(width=width):
+                            tab = browser.new_page(viewport={"width": width, "height": 900},
+                                                   accept_downloads=True)
+                            tab.set_default_timeout(5000)
+                            errors = []
+                            tab.on("pageerror", lambda exc: errors.append(str(exc)))
+                            self.assertEqual(tab.goto(address + "compare?" + query).status, 200)
+                            grid = tab.locator("#comparison-findings > .data-grid")
+                            rows = grid.locator(":scope > .table-scroll > table > tbody > tr")
+                            search = grid.locator("[data-table-search]")
+                            export = grid.locator("[data-export-csv]")
+                            self.assertEqual(rows.count(), 140)
+                            self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 30)
+                            self.assertEqual(grid.locator("[data-page]").inner_text(), "Page 1 / 5")
+                            grid.get_by_role("button", name="Next page").click()
+                            self.assertEqual(grid.locator("[data-page]").inner_text(), "Page 2 / 5")
+                            search.fill("21")
+                            self.assertEqual(grid.locator("[data-table-count]").inner_text(), "40 of 140 records")
+                            self.assertEqual(grid.locator("[data-page]").inner_text(), "Page 1 / 2")
+                            grid.get_by_role("button", name="Next page").click()
+                            self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 10)
+                            # Export includes all matching records, not just the visible page.
+                            with tab.expect_download() as downloaded:
+                                export.click()
+                            with open(downloaded.value.path(), encoding="utf-8-sig", newline="") as stream:
+                                exported = list(csv.reader(stream))
+                            self.assertEqual(len(exported), 41)
+                            self.assertEqual({row[1][:4] for row in exported[1:]},
+                                             {str(i) for i in range(2100, 2140)})
+                            search.fill("no-such-profile")
+                            self.assertTrue(grid.locator("[data-table-empty]").is_visible())
+                            self.assertTrue(export.is_disabled())
+                            search.press("Escape")
+                            self.assertEqual(search.input_value(), "")
+                            self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 30)
+                            search.fill("2139")
+                            self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 1)
+                            inspect = grid.locator(":scope > .table-scroll > table > tbody > tr:visible").locator("[data-inspect]")
+                            inspect.focus()
+                            inspect.press("Enter")
+                            self.assertTrue(tab.locator("dialog.inspector[open]").is_visible())
+                            tab.keyboard.press("Escape")
+                            self.assertFalse(tab.locator("dialog.inspector[open]").count())
+                            tab.wait_for_function("document.activeElement?.hasAttribute('data-inspect')")
+                            tab.reload()
+                            self.assertEqual(search.input_value(), "2139")
+                            self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 1)
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 2)
+                            self.assertEqual(errors, [])
+                            tab.close()
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(), original)
