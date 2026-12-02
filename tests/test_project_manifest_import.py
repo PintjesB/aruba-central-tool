@@ -25,12 +25,19 @@ class ProjectImportTests(unittest.TestCase):
             self.assertIn("Project preparation",html)
             self.assertIn("Preparation and cleanup sequence",html)
             self.assertIn("private-project-preparation",html)
+            self.assertNotIn('id="create-project-form"',html)
+            self.assertNotIn('id="portable-template-form"',html)
+            create_html=w.assessment({"snapshot":name,"mode":"projects","project_task":"create"})
+            browse_html=w.assessment({"snapshot":name,"mode":"projects"})
+            self.assertIn("Saved projects",browse_html)
+            self.assertNotIn('id="create-project-form"',browse_html)
+            self.assertIn('id="portable-template-form"',w.assessment({"snapshot":name,"mode":"projects","project_task":"import"}))
             with sync_playwright() as playwright:
                 browser=playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
                 try:
                     view=browser.new_page()
                     for doc in (manifest,{"selection_manifest":manifest}):
-                        view.set_content(html)
+                        view.set_content(create_html)
                         view.locator("#project-selection-file").set_input_files({"name":"selection.json","mimeType":"application/json","buffer":json.dumps(doc).encode()})
                         view.wait_for_function("document.querySelector('#project-import-status').textContent.startsWith('Selection loaded')")
                         self.assertEqual(json.loads(view.locator("#create-project-form textarea[name=manifest]").input_value()),manifest)
