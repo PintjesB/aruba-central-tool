@@ -198,7 +198,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 }""")
                                 task_surface=task_surface_metrics(tab)
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
-                                    self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],label)
+                                    self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references"):
                                     observations=tab.locator("#reference-observations")
                                     self.assertTrue(observations.locator("[data-mobile-records]").is_visible())
@@ -207,6 +207,12 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     records=tab.locator("#scenario-results [data-mobile-records]")
                                     self.assertTrue(records.is_visible())
                                     self.assertLessEqual(records.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
+                                    compare=records.get_by_role("button",name="Compare alternatives").first
+                                    compare.click()
+                                    self.assertTrue(tab.locator("#workspace-inspector").is_visible())
+                                    self.assertIn("Additional recipients",tab.locator("#workspace-inspector-body").inner_text())
+                                    tab.locator("#workspace-close").click()
+                                    self.assertTrue(compare.evaluate("el=>document.activeElement===el"))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
                                                            "task_surface":task_surface})
                                 if output:
