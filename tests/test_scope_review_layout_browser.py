@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from aruba_central.config_app import Workspace
-from test_toolbox_visual_audit import synthetic_bundle, task_surface_metrics
+from test_toolbox_visual_audit import synthetic_bundle
 from test_management_workbench_browser import served, sync_playwright
 
 
@@ -32,7 +32,7 @@ class ScopeReviewLayoutTests(unittest.TestCase):
                             self.assertEqual(response.status,200)
                             worklist=tab.locator(selector)
                             self.assertTrue(worklist.is_visible())
-                            self.assertEqual(tab.locator("main > .metric-grid").count(),0)
+                            self.assertEqual(tab.locator("main .metric-card:visible").count(),0)
                             self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
                             self.assertLess(worklist.bounding_box()["y"],720)
                             row=worklist.locator("tbody tr:visible").first

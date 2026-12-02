@@ -103,12 +103,12 @@ def device_view(workspace, query):
         actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a>'
     if persona in PERSONAS:
         actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a>'
-    actions_html += '</div></details><details><summary>Review counts and qualifications</summary>' + table(("Evidence","Observed"),[
+    actions_html += '</div></details></section><details><summary>Review counts and qualifications</summary>' + table(("Evidence","Observed"),[
         tr("Count-qualified saved/effective read pairs",f"{count_qualified}/{len(modules)}"),
         tr("Matching fallback candidates",str(count["review_removal"])),
         tr("Removal candidates needing validation",str(count["verification_required"])),
         tr("Higher-scope differences",str(count["higher_scope_differs"]))])
-    actions_html += '<p class="muted">Matching fallback is review-only, not proven safe. Uncounted collections do not prove absence.</p></details></section>'
+    actions_html += '<p class="muted">Matching fallback is review-only, not proven safe. Uncounted collections do not prove absence.</p></details>'
     membership_html = '<details><summary>Observed scope membership</summary>' + table(("Scope type", "Scope", ""), [
         tr(e(kind.title()), e((scope.get("name") or scope["id"]) if scope else "Not established"),
            f'<a href="{url(root, "report", **params, scope=scope["id"], view="all")}">Inspect configuration</a>' if scope else "")
