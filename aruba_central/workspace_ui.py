@@ -287,14 +287,26 @@ def intro(title, subtitle="", action=""):
             + '</div>' + action + '</div>')
 
 
-def snapshot_picker(root, route, files, selected, *, query=None):
+class FormValidationError(ValueError):
+    """A safe, already escaped form response with the user's editable input."""
+
+    def __init__(self, body):
+        super().__init__("Invalid form")
+        self.body = body
+
+
+def snapshot_task_params(route, query=None):
     """Keep the catalog task, never snapshot-bound selections or export parameters."""
     from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
     catalog = tuple(entry for _, entries in NAVIGATION for entry in entries) + WORKBENCHES + QUICK_WORKBENCHES
     query = query or {}
-    task = next((params for target, _, _, _, _, params in catalog
+    return next((params for target, _, _, _, _, params in catalog
                  if params and (target == route or (target == "find" and route == "report"))
                  and all(query.get(key) == value for key, value in params.items())), {})
+
+
+def snapshot_picker(root, route, files, selected, *, query=None):
+    task = snapshot_task_params(route, query)
     context = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">'
                       for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
@@ -1306,6 +1318,24 @@ function initGrid(grid){
  const pageLabel=paging.querySelector('[data-page]'),empty=grid.querySelector(':scope > [data-table-empty]');
  const sizeControl=grid.querySelector(':scope > .table-toolbar [data-page-size]');
  const exportButton=grid.querySelector(':scope > .table-toolbar [data-export-csv]');
+ // Keep only search text on this history entry; never retain selected rows,
+ // plans, credentials, or state from a different snapshot or inspector.
+ const worklists=[...document.querySelectorAll('main [data-paginated]')].filter(el=>!el.closest('dialog,template'));
+ const worklistIndex=worklists.indexOf(grid);
+ const searchKey=worklistIndex<0?null:JSON.stringify([worklistIndex,[...grid.querySelectorAll(':scope > .table-scroll > table > thead th')].map(el=>el.textContent.trim())]);
+ if(search&&searchKey!==null){
+  const saved=window.history.state?.centralWorklistSearch;
+  if(saved?.url===location.href&&typeof saved.terms?.[searchKey]==='string')search.value=saved.terms[searchKey];
+ }
+ function rememberSearch(){
+  if(!search||searchKey===null)return;
+  try{
+   const state=window.history.state||{}, previous=state.centralWorklistSearch;
+   const terms=previous?.url===location.href?{...previous.terms}:{};
+   if(search.value&&search.value.length<=512)terms[searchKey]=search.value;else delete terms[searchKey];
+   window.history.replaceState({...state,centralWorklistSearch:{url:location.href,terms}},'');
+  }catch{}
+ }
  scroll.setAttribute('tabindex','0');
  scroll.setAttribute('role','region');
  scroll.setAttribute('aria-label','Scrollable worklist');
@@ -1433,9 +1463,9 @@ function initGrid(grid){
   setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
  });
  sizeControl.addEventListener('change',()=>{size=Number(sizeControl.value);update(true);});
- function clearSearch(){search.value='';update(true);search.focus();}
+ function clearSearch(){search.value='';rememberSearch();update(true);search.focus();}
  if(search&&clear){
-  search.addEventListener('input',()=>update(true));clear.addEventListener('click',clearSearch);
+  search.addEventListener('input',()=>{rememberSearch();update(true);});clear.addEventListener('click',clearSearch);
   search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();clearSearch();}});
  }
  prev.addEventListener('click',()=>{page--;update();});
