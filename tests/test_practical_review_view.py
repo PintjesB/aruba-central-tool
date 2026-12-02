@@ -30,7 +30,15 @@ class PracticalReviewTests(unittest.TestCase):
             (Path(directory)/name).write_text(json.dumps(snapshot()))
             w = Workspace(directory)
             base = {"snapshot": name, "mode": "practical"}
-            self.assertIn("Select the required captured context", w.scopes(base))
+            initial = w.scopes(base)
+            self.assertIn("Select the required captured context", initial)
+            self.assertNotIn('name="review_report"', initial)
+            result = w.scopes({**base, "practical_task": "result"})
+            self.assertIn('name="review_report"', result)
+            self.assertNotIn('data-scope-filters=', result)
+            self.assertNotIn("Run bounded review locally", result)
+            with self.assertRaises(ValueError):
+                w.scopes({**base, "practical_task": "invalid"})
             html = w.scopes({**base, "persona": "ACCESS_SWITCH", "scope": "3", "module": "layer2-vlan"})
             self.assertIn("Run bounded review locally", html)
             self.assertIn("--get-budget 150", html)
@@ -60,6 +68,7 @@ class PracticalReviewTests(unittest.TestCase):
                                   "effective": {"after_status": "list_parsed", "observed_profiles": 1}}]}
             (root/report_name).write_text(json.dumps(report))
             html = w.scopes({"snapshot": name, "mode": "practical", "review_report": report_name})
+            self.assertNotIn("Run bounded review locally", html)
             self.assertIn("Snapshot binding", html)
             self.assertIn("Matched", html)
             self.assertIn("1 profiles; count confirmed", html)

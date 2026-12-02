@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows=""):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows="", show_loaded_count=True):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -114,7 +114,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
                     '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if show_search else ""
         controls = ('<div class="table-toolbar">' + toolbar_prefix + search_control +
-                    '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>' + toolbar_actions +
+                    '<div class="table-options"><span data-table-count class="' + ("muted" if show_loaded_count or local_search else "sr-only") + '" aria-live="polite"></span>' + toolbar_actions +
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
                     + ('<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
                     '<strong>Table appearance</strong><label><input type="checkbox" data-compact-table> Compact rows</label>'
@@ -823,7 +823,7 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 th { font-size: 11px; font-weight: 650; color: var(--muted); background: var(--bg); white-space: normal; }
 td,th { padding: 12px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 td { overflow-wrap: anywhere; } tbody tr:hover { background: var(--soft); }
-@media(min-width:601px){#scope-health-worklist .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}}
+@media(min-width:821px){#scope-health-worklist .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}}
 tbody tr:last-child td { border-bottom: 0; } td strong { font-weight: 650; } td small { display: block; margin-top: 3px; }
 table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child {
   position:sticky; right:0; z-index:1; min-width:105px; max-width:170px; border-left:1px solid var(--line);
@@ -889,7 +889,7 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .data-grid[data-filter-empty] > .table-scroll{display:none}
 @media(max-width:600px){.data-grid[data-long-grid] > .table-scroll{max-height:56vh}}
 .mobile-record-sort,.record-label {display:none}
-@media screen and (max-width:760px){
+@media screen and (max-width:820px){
   /* A sticky action must never cover configuration columns on a narrow screen. */
   main table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child{
     position:static;min-width:0;max-width:none;box-shadow:none;border-left:0
@@ -1111,9 +1111,26 @@ html { scroll-padding-top:80px; }
 @media(prefers-reduced-motion: reduce) { * { transition: none !important; } }
 """
 
+# Search and export record data, not inert markup or fallback link URLs.
+RECORD_TEXT_JS = r"""
+function recordText(element){
+ if(!element.querySelector('noscript,script,style,template'))return element.textContent;
+ const walker=document.createTreeWalker(element,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+  acceptNode(node){
+   if(node.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+   return node.matches('noscript,script,style,template')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+  }
+ });
+ let text='';
+ while(walker.nextNode())text+=walker.currentNode.nodeValue;
+ return text;
+}
+"""
+
 SCRIPT = r"""
 (()=>{
 'use strict';
+""" + RECORD_TEXT_JS + r"""
 const dialog=document.getElementById('workspace-inspector');
 const body=document.getElementById('workspace-inspector-body');
 const title=document.getElementById('workspace-inspector-title');
@@ -1157,35 +1174,47 @@ function renderInspector(template,button){
  openInspector(button);
  document.dispatchEvent(new Event('workspace-inspector-loaded'));
 }
-document.addEventListener('click',async event=>{
+async function loadInspector(endpoint,button){
+ const request=++inspectionRequest;
+ title.textContent='Configuration review';
+ const loading=document.createElement('p');loading.textContent='Loading captured evidence…';loading.setAttribute('role','status');
+ body.replaceChildren(loading);openInspector(button);
+ let retryable=true;
+ try{
+  const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store',redirect:'error'});
+  retryable=response.status>=500||response.status===429;
+  if(!response.ok)throw Error('Evidence unavailable');
+  const documentCopy=new DOMParser().parseFromString(await response.text(),'text/html');
+  const template=documentCopy.querySelector('template[data-advisor-evidence]');
+  if(!template)throw Error('Evidence unavailable');
+  if(request!==inspectionRequest||!dialog.open)return;
+  renderInspector(template,button);
+ }catch(error){
+  if(request!==inspectionRequest||!dialog.open)return;
+  const message=document.createElement('p');
+  message.textContent=retryable?'Unable to load captured evidence. Retry this finding.':'Unable to load the exact finding. Close the inspector and reopen the worklist; the snapshot or selection may have changed.';
+  message.setAttribute('role','alert');body.replaceChildren(message);
+  if(retryable){
+   const retry=document.createElement('button');
+   retry.type='button';retry.textContent='Retry evidence';
+   retry.addEventListener('click',()=>loadInspector(endpoint,button));
+   body.append(retry);retry.focus({preventScroll:true});
+  }
+ }
+}
+document.addEventListener('click',event=>{
  const button=event.target.closest('[data-inspect]');
  if(!button)return;
- const request=++inspectionRequest;
  if(button.dataset.inspectUrl){
   const endpoint=new URL(button.dataset.inspectUrl,location.href);
   if(endpoint.origin!==location.origin)return;
   rememberInspector(button);
-  title.textContent='Configuration review';
-  const loading=document.createElement('p');loading.textContent='Loading captured evidence…';loading.setAttribute('role','status');
-  body.replaceChildren(loading);openInspector(button);
-  try{
-   const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store',redirect:'error'});
-   if(!response.ok)throw Error('Evidence unavailable');
-   const documentCopy=new DOMParser().parseFromString(await response.text(),'text/html');
-   const template=documentCopy.querySelector('template[data-advisor-evidence]');
-   if(!template)throw Error('Evidence unavailable');
-   if(request!==inspectionRequest||!dialog.open)return;
-   renderInspector(template,button);
-  }catch(error){
-   if(request!==inspectionRequest||!dialog.open)return;
-   const message=document.createElement('p');
-   message.textContent='Unable to load the exact finding. Reopen the worklist if the snapshot changed, or close and retry.';
-   message.setAttribute('role','alert');body.replaceChildren(message);
-  }
+  loadInspector(endpoint,button);
   return;
  }
  const template=button.nextElementSibling;
  if(!template||template.tagName!=='TEMPLATE')return;
+ inspectionRequest++;
  rememberInspector(button);
  renderInspector(template,button);
 });
@@ -1478,7 +1507,7 @@ function initGrid(grid){
  }
  grid.addEventListener('workspace-grid-resize',syncScrollRegion);
  const headers=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > thead [data-sort-column]'));
- const indexed=rows.map((row,index)=>({row,index,search:row.textContent.toLowerCase(),values:Array.from(row.cells,c=>c.textContent.trim())}));
+ const indexed=rows.map((row,index)=>({row,index,search:recordText(row).toLowerCase(),values:Array.from(row.cells,c=>recordText(c).trim())}));
  const viewControl=grid.querySelector(':scope > .table-toolbar [data-table-view]');
  if(viewControl){
   const compact=viewControl.querySelector('[data-compact-table]');
@@ -1492,7 +1521,8 @@ function initGrid(grid){
    for(const row of rows)if(row.cells[column])row.cells[column].hidden=!show;
    syncScrollRegion();
   }
-  if(headers.length>=4){
+  // Match table() eligibility: count all columns, including an unnamed action column.
+  if(grid.querySelectorAll(':scope > .table-scroll > table > thead th').length>=4){
    for(const button of headers){
     const column=Number(button.dataset.sortColumn),label=button.textContent.trim();
     if(column===0||fixed.has(label.toLowerCase()))continue;
@@ -1675,7 +1705,7 @@ function syncStaticMatrixRegions(){
   }
  }
 }
-const recordMedia=matchMedia('screen and (max-width:760px)');
+const recordMedia=matchMedia('screen and (max-width:820px)');
 function syncRecordHeaderFocus(){
  for(const button of document.querySelectorAll('main [data-mobile-records] > .table-scroll > table > thead button')){
   if(recordMedia.matches)button.tabIndex=-1;

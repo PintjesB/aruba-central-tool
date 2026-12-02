@@ -76,7 +76,7 @@ OVERVIEW_CSS = """
 .assessment-support { margin-top:var(--space-section); padding:12px 0; border-top:1px solid var(--line); }
 .assessment-support > summary { cursor:pointer; font-weight:650; }
 .assessment-support[open] > summary { margin-bottom:var(--space-content); }
-@media(max-width:760px) {
+@media(max-width:820px) {
   #optimization-worklist .data-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
   #optimization-worklist .data-grid > .table-toolbar:not(.paging) { display:contents; }
   #optimization-worklist .assessment-filters { grid-row:1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }

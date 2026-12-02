@@ -42,7 +42,19 @@ class LazyAdvisorTests(unittest.TestCase):
                         button = row.locator("[data-inspect-url]")
                         endpoint = button.get_attribute("data-inspect-url")
                         self.assertNotIn("Configuration comparison</summary>", response.text())
+                        # Simulate a transient failure of the existing local evidence URL.
+                        pattern = "**/advisor?**"
+                        def unavailable(route):
+                            route.fulfill(status=503, content_type="text/plain", body="Temporary local failure")
+                        tab.route(pattern, unavailable)
                         button.click()
+                        alert = tab.locator("#workspace-inspector-body [role=alert]")
+                        alert.wait_for()
+                        retry = tab.get_by_role("button", name="Retry evidence", exact=True)
+                        self.assertTrue(retry.is_visible())
+                        self.assertTrue(retry.evaluate("el=>document.activeElement===el"))
+                        tab.unroute(pattern, unavailable)
+                        retry.press("Enter")
                         comparison = tab.locator("#workspace-inspector-body > details.evidence-disclosure").filter(has=tab.locator("summary", has_text="Configuration comparison"))
                         comparison.locator(":scope > summary").wait_for()
                         self.assertEqual(comparison.get_attribute("open"), "")
@@ -56,6 +68,11 @@ class LazyAdvisorTests(unittest.TestCase):
                         self.assertEqual(tab.request.get(f"http://127.0.0.1:{server.server_port}" + endpoint).status, 400)
                         button.click()
                         tab.locator("#workspace-inspector-body [role=alert]").wait_for()
+                        self.assertIn("reopen the worklist", tab.locator("#workspace-inspector-body").inner_text())
+                        self.assertEqual(tab.get_by_role("button", name="Retry evidence", exact=True).count(), 0)
+                        tab.keyboard.press("Escape")
+                        self.assertTrue(row.locator(".choose").is_checked())
+                        tab.wait_for_function("document.activeElement?.hasAttribute('data-inspect')")
                         self.assertEqual(errors, [])
                     finally:
                         browser.close()

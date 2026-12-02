@@ -106,7 +106,13 @@ def coverage_batch(root, snapshot, query, section, records, search_text, *, page
         params["coverage_q"] = keyword
     first = offset + 1 if batch else 0
     last = offset + len(batch) if batch else 0
-    controls += f'<p class="filter-hint">Showing {first}–{last} of {total} matching rows ({len(records)} total). CSV export contains the loaded batch only.</p>'
+    if keyword:
+        summary = f"Showing {first}–{last} of {total} matching rows ({len(records)} total)."
+    elif total:
+        summary = f"Showing {first}–{last} of {total} rows."
+    else:
+        summary = "No rows."
+    controls += f'<p class="filter-hint">{e(summary)}</p>'
     if offset:
         controls += f'<a class="button" href="{url(root, "coverage", **params, coverage_offset=max(0, offset-page_size)) + anchor}">Previous batch</a> '
     if not active and len(batch) < total:
