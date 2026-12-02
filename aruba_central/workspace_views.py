@@ -1116,6 +1116,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
             controls += f'<a class="button" href="{url(root,"advanced",**filters,ref_offset=position)}">{label}</a> '
     controls += f'<a class="button" href="{url(root,"advanced",**filters,reference_export="1",binding=binding)}">Export all matching private JSON</a></p>'
     priority_groups = ""
+    supporting_groups = ""
     if workflow=="references":
         conflict_groups={}
         for _,row in selected:
@@ -1153,14 +1154,14 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
             group = absence_fields.setdefault(key,{"sample":r,"count":0})
             group["count"] += member_count(r)
     if absence_groups:
-        controls += '<details><summary>Absence from captured target views</summary><p>Set members can represent allowed VLANs, selection pools or spanning-tree membership. Their absence is not by itself a missing required definition. All member observations remain available for dependency tracing.</p>'+table(("Reference kind","Member observations",""),[
+        supporting_groups += '<details><summary>Absence from captured target views</summary><p>Set members can represent allowed VLANs, selection pools or spanning-tree membership. Their absence is not by itself a missing required definition. All member observations remain available for dependency tracing.</p>'+table(("Reference kind","Member observations",""),[
             tr(e(pretty(kind)),str(count),f'<a href="{url(root,"advanced",**{**filters,"ref_semantics":kind,"ref_state":"not_observed","ref_evidence":"count_confirmed_absence"})}">Review</a>')
             for kind,count in sorted(absence_groups.items())])+'<p>'+str(len(absence_fields))+' distinct captured set fields with unobserved members.</p></details>'
     if set_group:
         controls += f'<p>Exact captured set field selected. <a href="{url(root,"advanced",**{**filters,"ref_set_group":""})}">Clear set field</a></p>'
     elif absence_fields:
         groups_by_size=sorted(absence_fields.values(),key=lambda v:(-v["count"],set_id(v["sample"])))[:50]
-        controls += '<details><summary>Configured set fields ('+str(len(absence_fields))+')</summary><p>One row per captured source field. Counts are unobserved member observations, not required definitions. Largest 50 shown.</p>'+table(("Source scope","Function","Profile","Exact field","Members",""),[
+        supporting_groups += '<details><summary>Configured set fields ('+str(len(absence_fields))+')</summary><p>One row per captured source field. Counts are unobserved member observations, not required definitions. Largest 50 shown.</p>'+table(("Source scope","Function","Profile","Exact field","Members",""),[
             tr(e(g["sample"]["device"]),e(persona_label(g["sample"]["persona"])),
                e(g["sample"]["source_module"]+" / "+g["sample"]["source"]),
                e(str(g["sample"].get("path",[]))),str(g["count"]),
@@ -1179,13 +1180,13 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                                           "ref_field":pattern, "ref_state":"unresolved", "ref_evidence":""})
             group_rows.append(tr(e(module_label(source_module)),e(module_label(target_module)),e(pattern),str(count),
                                  f'<a href="{href}">Inspect field</a>'))
-        controls += ('<details><summary>Unknown reference identity patterns ('+str(len(groups))+')</summary>'
+        supporting_groups += ('<details><summary>Unknown reference identity patterns ('+str(len(groups))+')</summary>'
                      '<p>Exact field paths, with list positions grouped. Showing the 50 largest patterns; use source and target filters to narrow the remainder. These are observations, not confirmed dependencies.</p>'
                      + table(("Source module","Target module","Field pattern","Observations",""),group_rows)+'</details>')
     named_gaps=Counter((r["source_module"],r["target_module"],field(r)) for _,r in selected
                        if named_target_without_positive_context(r))
     if named_gaps and workflow=="references" and not field_filter:
-        controls += '<details><summary>Named targets without positive alternative evidence ('+str(len(named_gaps))+')</summary><p>Grouped by exact source field. These require targeted evidence review; no identity or applicability is inferred.</p>'+table(("Source module","Target module","Field pattern","Observations",""),[
+        supporting_groups += '<details><summary>Named targets without positive alternative evidence ('+str(len(named_gaps))+')</summary><p>Grouped by exact source field. These require targeted evidence review; no identity or applicability is inferred.</p>'+table(("Source module","Target module","Field pattern","Observations",""),[
             tr(e(module_label(source_module)),e(module_label(target_module)),e(pattern),str(count),
                f'<a href="{url(root,"advanced",**{**filters,"ref_source":source_module,"ref_module":target_module,"ref_field":pattern,"ref_state":"unresolved","ref_context":"no_positive_context","ref_target_kind":"scalar"})}">Inspect field</a>')
             for (source_module,target_module,pattern),count in sorted(named_gaps.items(),key=lambda item:(-item[1],item[0]))[:50]])+'</details>'
@@ -1222,7 +1223,9 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                        e("Keep reference; verify before profile removal" if r["status"] in ("observed","definition_observed") else
                          "Review configured set membership; not a missing definition by itself" if r["status"] == "not_observed" and reference_semantics(r) != "direct_or_unclassified" else
                          "Verify target profile and scope" if r["status"] == "not_observed" else "Collect or interpret missing reference evidence"), control))
-    return controls + priority_groups + '<h3>Individual reference observations</h3>' + table(("Source scope", "Function", "Source", "Target", "State", "Suggested next step", ""), rows)
+    return (controls + '<div id="reference-observations"><h3>Individual reference observations</h3>'
+            + table(("Source scope", "Function", "Source", "Target", "State", "Suggested next step", ""), rows, mobile_records=True)
+            + '</div>' + supporting_groups + priority_groups)
 
 
 
