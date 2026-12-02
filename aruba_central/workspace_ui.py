@@ -1324,16 +1324,16 @@ function initGrid(grid){
  const worklistIndex=worklists.indexOf(grid);
  const searchKey=worklistIndex<0?null:JSON.stringify([worklistIndex,[...grid.querySelectorAll(':scope > .table-scroll > table > thead th')].map(el=>el.textContent.trim())]);
  if(search&&searchKey!==null){
-  const saved=history.state?.centralWorklistSearch;
+  const saved=window.history.state?.centralWorklistSearch;
   if(saved?.url===location.href&&typeof saved.terms?.[searchKey]==='string')search.value=saved.terms[searchKey];
  }
  function rememberSearch(){
   if(!search||searchKey===null)return;
   try{
-   const state=history.state||{}, previous=state.centralWorklistSearch;
+   const state=window.history.state||{}, previous=state.centralWorklistSearch;
    const terms=previous?.url===location.href?{...previous.terms}:{};
    if(search.value&&search.value.length<=512)terms[searchKey]=search.value;else delete terms[searchKey];
-   history.replaceState({...state,centralWorklistSearch:{url:location.href,terms}},'');
+   window.history.replaceState({...state,centralWorklistSearch:{url:location.href,terms}},'');
   }catch{}
  }
  scroll.setAttribute('tabindex','0');
