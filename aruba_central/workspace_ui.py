@@ -90,7 +90,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -106,14 +106,14 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
         if search and h else f'<th scope="col">{e(h)}</th>'
         for index, h in enumerate(headers))
     table_class = f' class="{e(style)}"' if style else ""
-    if search and len(headers) >= 4 and headers[-1].lower() in ("", "action", "actions", "review", "evidence"):
+    if sticky_action and search and len(headers) >= 4 and headers[-1].lower() in ("", "action", "actions", "review", "evidence"):
         table_class += ' data-sticky-action="true"'
     controls = ""
     if search:
         search_control = (f'<div class="searchbox table-search"><label><span class="sr-only">{e(label)}</span>'
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
                     '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if show_search else ""
-        controls = ('<div class="table-toolbar">' + search_control +
+        controls = ('<div class="table-toolbar">' + toolbar_prefix + search_control +
                     '<div class="table-options"><span data-table-count class="muted" aria-live="polite"></span>'
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
                     + ('<details class="table-view-control" data-table-view hidden><summary>View</summary><div class="table-view-panel">'
@@ -1408,7 +1408,7 @@ for(const form of document.querySelectorAll('[data-placement-form]')){
  form.addEventListener('input',update);form.addEventListener('change',update);
 }
 function revealPageAnchor(){
- if(!main.querySelector('[data-page-section-nav]')||!location.hash)return;
+ if(!main.querySelector('[data-page-section-nav], [data-no-section-index]')||!location.hash)return;
  let id;
  try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}
  const target=document.getElementById(id);

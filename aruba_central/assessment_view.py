@@ -44,7 +44,7 @@ def assessment_view(workspace, query):
     if query.get("mode") == "health":
         from .configuration_health import health_view
         return health_view(workspace, query)
-    loaded, empty = load(workspace, query, "Configuration assessment", "assessment")
+    loaded, empty = load(workspace, query, "Configuration assessment", "assessment", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
@@ -56,8 +56,8 @@ def assessment_view(workspace, query):
     expected = coverage.get("expected", 0)
     parsed = coverage.get("parsed", 0)
     confirmed = coverage.get("count_confirmed", 0)
-    body = intro("Configuration assessment", "Review optimization opportunities and investigate actual configuration findings.", picker)
-    body += '<details class="assessment-tools"><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
+    body = intro("Configuration assessment", "", picker)
+    related_tools = '<details class="assessment-tools"><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
                             ("history", "Workload history"), ("customer-report", "Customer report"),
@@ -209,18 +209,16 @@ def assessment_view(workspace, query):
         actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a>'
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
-    body += '<section id="optimization-worklist"><h2>Prioritized optimization worklist</h2>'
-    body += '<p class="muted">Open and investigation findings first, then larger observed impact.</p>'
-    body += '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
-    body += (f'<form class="filter-bar" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
+    body += '<div id="optimization-worklist" data-no-section-index>'
+    count_help = '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
+    filters = (f'<form class="filter-bar assessment-filters" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", f'All categories ({overview["total"]})')] + [(key, f'{label} ({overview["categories"].get(key, {}).get("total", 0)})') for key, label in categories.items()], category, "Category")
              + select("state", [("", f'All review statuses ({overview["total"]})')] + [(key, f'{label} ({overview["states"].get(key, 0)})') for key, label in STATES.items()], state_filter, "Review status")
-             + '<button type="submit">Filter worklist</button></form>')
+             + '<button type="submit">Filter</button></form>')
     review_rows = [review_row(row, key, disposition) for row, key, disposition in records if not category or row["category"] == category]
-    visible_count = sum(row is not None for row in review_rows)
-
     body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
-                  [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True) + '</div>'
+                  [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True,
+                  toolbar_prefix=filters, view_options=False, sticky_action=False) + '</div>'
     body += ('<div class="table-toolbar"><button type="button" id="bulk-select-page">Select visible page</button>'
              '<button type="button" id="bulk-clear" hidden>Clear selection</button><span id="bulk-selection" aria-live="polite"></span></div>'
              f'<form id="bulk-review-form" hidden method="post" action="{e(root + "bulk-review-disposition")}">'
@@ -233,8 +231,10 @@ def assessment_view(workspace, query):
              '<label><input type="checkbox" name="confirmed" value="yes" required>Confirm local status update only</label>'
              '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
              '<p class="note" id="bulk-review-help" hidden>Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p>')
-    body += '</section><script>' + BULK_REVIEW_JS + '</script>'
-    body += overview_panel(overview, categories, STATES)
+    body += '</div><script>' + BULK_REVIEW_JS + '</script>'
+    body += '<details class="assessment-support"><summary>Supporting evidence and related tools</summary>'
+    body += count_help + overview_panel(overview, categories, STATES)
+    body += related_tools
     body += '<details><summary>Related optimization worklists</summary>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</details>'
     body += '<details class="assessment-diagnostics" id="assessment-evidence"><summary>Technical evidence and collection limitations</summary><p class="note">These observations support engineering review. Counts may overlap; incomplete data is not a defect.</p>'
     body += metrics([("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
@@ -271,7 +271,7 @@ def assessment_view(workspace, query):
         reused = checkpoint.get("reused_pairs", 0) + sum(checkpoint.get("additional_observations_reused", {}).values())
         body += "<p>" + e(str(reused)) + " checkpoint observations reused (scope pairs and additional reads). " + ("Mixed-time evidence; not valid for remediation verification." if checkpoint.get("mixed_capture_times") else "No earlier observations reused.") + "</p>"
     body += f'<p><a class="button" href="{url(root, "assessment", snapshot=name, mode="customer-report")}">Open customer assessment report</a></p>'
-    body += private_export("configuration-assessment", {"snapshot": name, "assessment": report}) + '</section>'
+    body += private_export("configuration-assessment", {"snapshot": name, "assessment": report}) + '</section></details>'
     from .assessment_overview import OVERVIEW_CSS
     return page("Configuration assessment", body, workspace.nav(name), extra_css=OVERVIEW_CSS)
 
