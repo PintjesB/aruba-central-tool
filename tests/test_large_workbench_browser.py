@@ -151,3 +151,56 @@ class LargeWorkbenchBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
             self.assertEqual(capture.read_bytes(), original)
+
+
+    def test_large_coverage_distinguishes_observations_from_gap_groups(self):
+        bundle = synthetic_bundle()
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        records = entry["modules"]["layer2-vlan"]["scope_results"]
+        for i in range(1000, 1120):
+            sid = str(i)
+            entry["scopes"].append({"id": sid, "kind": "device",
+                                    "name": f"Synthetic switch {sid}"})
+            records.append({
+                "scope": sid, "scope_kind": "device",
+                "local_view": {"status": "list_parsed", "profiles": {}, "count_confirmed": True},
+                "effective_view": {"status": "request_rejected", "profiles": {},
+                                   "http_error": 400 if i < 1080 else 503},
+            })
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-large-coverage.json"
+            capture = Path(directory) / name
+            capture.write_text(json.dumps(bundle))
+            original = capture.read_bytes()
+            query = urlencode({"snapshot": name, "gap_reason": "HTTP 400"})
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser = pw.chromium.launch(
+                    executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                    args=["--no-sandbox"])
+                try:
+                    for width in (1440, 390):
+                        with self.subTest(width=width):
+                            tab = browser.new_page(viewport={"width": width, "height": 900})
+                            tab.set_default_timeout(5000)
+                            errors = []
+                            tab.on("pageerror", lambda exc: errors.append(str(exc)))
+                            self.assertEqual(tab.goto(address + "coverage?" + query).status, 200)
+                            gaps = tab.locator("#coverage-gaps")
+                            rows = gaps.locator("table > tbody > tr")
+                            self.assertEqual(rows.count(), 1)
+                            self.assertEqual(rows.first.locator("td").nth(2).text_content(), "HTTP 400")
+                            self.assertEqual(rows.first.locator("td").nth(3).text_content(), "80")
+                            disclosure = gaps.locator(".gap-reason-filter")
+                            self.assertIn("80 observations", disclosure.locator("summary").inner_text())
+                            disclosure.locator("summary").click()
+                            disclosure.locator('a[href*="gap_reason=HTTP+503"]').click()
+                            self.assertEqual(rows.count(), 1)
+                            self.assertEqual(rows.first.locator("td").nth(2).text_content(), "HTTP 503")
+                            self.assertEqual(rows.first.locator("td").nth(3).text_content(), "40")
+                            self.assertIn("40 observations", disclosure.locator("summary").inner_text())
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 2)
+                            self.assertEqual(errors, [])
+                            tab.close()
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(), original)
