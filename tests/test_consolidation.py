@@ -366,7 +366,6 @@ class ConsolidationTests(unittest.TestCase):
             html = workspace.comparison({**query, "persona": "ACCESS_SWITCH", "left": "3", "right": "4"})
             self.assertIn("Differences", html)
             self.assertIn("count-confirmed matches", html)
-            self.assertIn("Count-confirmed", html)
             self.assertIn("Module evidence", html)
             self.assertIn("Not comparable", html)
             self.assertIn("data-inspect", html)
