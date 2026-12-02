@@ -76,3 +76,47 @@ class WorklistControlsTests(unittest.TestCase):
                 self.assertGreater(tab.locator("tbody > tr:visible").count(), 0)
             finally:
                 browser.close()
+
+
+    @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+    def test_server_batch_uses_one_visible_count_and_keeps_export_scope(self):
+        rows = [tr("Switch " + str(i), str(i)) for i in range(1, 61)]
+        html = page("Batch test", '<p id="server-range">Showing 1–60 of 125 records.</p>'
+                    + table(("Device", "Count"), rows, search=True,
+                            local_search=False, show_loaded_count=False))
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(
+                executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                args=["--no-sandbox"])
+            try:
+                for width in (320, 1440):
+                    with self.subTest(width=width):
+                        tab = browser.new_page(viewport={"width": width, "height": 900}, accept_downloads=True)
+                        tab.set_content(html)
+                        count = tab.locator("[data-table-count]")
+                        self.assertEqual(count.text_content(), "60 loaded records")
+                        self.assertEqual(count.get_attribute("class"), "sr-only")
+                        self.assertTrue(count.evaluate("el=>getComputedStyle(el).position==='absolute'"))
+                        self.assertTrue(tab.locator("#server-range").is_visible())
+                        self.assertEqual(tab.locator("[data-table-search]").count(), 0)
+                        tab.locator("[data-next]").click()
+                        self.assertEqual(tab.locator("tbody > tr:visible").count(), 30)
+                        self.assertEqual(tab.locator("[data-page]").inner_text(), "Page 2 / 2")
+                        export = tab.get_by_role("button", name="Export batch CSV", exact=True)
+                        self.assertEqual(export.get_attribute("title"), "Download every record in this loaded batch")
+                        import csv
+                        with tab.expect_download() as downloaded:
+                            export.click()
+                        with open(downloaded.value.path(), encoding="utf-8-sig", newline="") as stream:
+                            records = list(csv.reader(stream))
+                        self.assertEqual(len(records), 61)
+                        self.assertEqual({row[0] for row in records[1:]}, {f"Switch {i}" for i in range(1, 61)})
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 2)
+                        tab.close()
+            finally:
+                browser.close()
+
+    def test_local_filter_counts_remain_visible(self):
+        html = table(("Device", "Count"), [tr("Switch", "1")],
+                     search=True, show_loaded_count=False)
+        self.assertIn('data-table-count class="muted"', html)
