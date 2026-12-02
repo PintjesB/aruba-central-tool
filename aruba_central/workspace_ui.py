@@ -1521,7 +1521,8 @@ function initGrid(grid){
    for(const row of rows)if(row.cells[column])row.cells[column].hidden=!show;
    syncScrollRegion();
   }
-  if(headers.length>=4){
+  // Match table() eligibility: count all columns, including an unnamed action column.
+  if(grid.querySelectorAll(':scope > .table-scroll > table > thead th').length>=4){
    for(const button of headers){
     const column=Number(button.dataset.sortColumn),label=button.textContent.trim();
     if(column===0||fixed.has(label.toLowerCase()))continue;
