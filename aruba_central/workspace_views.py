@@ -1589,7 +1589,7 @@ def engineering_view(workspace, query):
         return policy_flow_view(workspace,query)
     from .advanced_review import library_usage, preferred_duplicate
     from .central_tool import field_differences
-    loaded, empty = load(workspace, query, "Engineering review", "advanced")
+    loaded, empty = load(workspace, query, "Engineering review", "advanced", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
@@ -1906,14 +1906,20 @@ def engineering_view(workspace, query):
         content = ('<section><p class="filter-hint">Observed references are not a complete dependency graph. Not observed does not prove a broken dependency.</p>'
                    + reference_worklist(workspace, root, name, bundle, query, reference_rows[key], key) + '</section>') if selected == key else ""
         panels.append((key, label, counts[key], content))
-    tabs = '<nav class="workflow-tabs" aria-label="Engineering workflows">' + "".join(
-        f'<a href="{url(root, "advanced", snapshot=name, workflow=k)}"{" aria-current=true" if k == selected else ""}>{e(label)} <span>{n}</span></a>'
-        for k, label, n, _ in panels) + '</nav>'
-    launchers='<nav class="assessment-nav" aria-label="Engineering workbenches">'+" ".join(
-        f'<a class="button" href="{url(root,"advanced",snapshot=name,workflow=workflow)}">{e(label)}</a>'
-        for workflow,label in (("flow","Policy flow analyzer"),("acl-flow","Role ACL destination analyzer"),("port-designer","Port profile designer")))+'</nav>'
-    return page("Engineering review", intro("Engineering review", "Review reusable ports, scope precedence, Library duplication and references.", picker)
-                + launchers + tabs + next(p[3] for p in panels if p[0] == selected) + '<script>' + DUPLICATE_JS + '</script>', workspace.nav(name))
+    # Each engineering entry point is one task. The shared navigation remains
+    # available globally; do not render a second wall of task buttons.
+    active = next(p for p in panels if p[0] == selected)
+    choices = [(key, f"{label} ({count})") for key, label, count, _ in panels]
+    choices += [("flow", "Policy flow analyzer"), ("acl-flow", "Role ACL destination analyzer"),
+                ("port-designer", "Port profile designer")]
+    task_picker = (f'<form class="filter-bar engineering-task-picker" method="get" action="{e(root+"advanced")}">'
+                   f'<input type="hidden" name="snapshot" value="{e(name)}">'
+                   + select("workflow", choices, selected, "Engineering task")
+                   + '<button type="submit">Open task</button></form>')
+    return page("Engineering review", intro(active[1], "", picker)
+                + '<div data-no-section-index>' + task_picker + active[3] + '</div><script>' + DUPLICATE_JS + '</script>',
+                workspace.nav(name), context_title=active[1],
+                extra_css=".engineering-task-picker{margin-bottom:var(--space-content)}.engineering-task-picker label{flex:1;min-width:0}.engineering-task-picker select{width:100%;min-width:0}")
 
 
 
