@@ -143,11 +143,11 @@ class ToolboxVisualAudit(unittest.TestCase):
                 self.assertEqual(header.get_attribute("aria-sort"),"descending")
                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
                 tab.set_viewport_size({"width":1440,"height":900})
-                self.assertIsNone(records.locator("thead button").first.get_attribute("tabindex"))
+                tab.wait_for_function("document.querySelector(\'[data-mobile-records] thead button\').getAttribute(\'tabindex\')===null")
                 records.get_by_role("button",name="Count",exact=True).click()
                 self.assertEqual(records.locator("tbody tr").first.locator("td").nth(1).text_content(),"1")
                 tab.set_viewport_size({"width":320,"height":844})
-                self.assertEqual(records.locator("thead button").first.get_attribute("tabindex"),"-1")
+                tab.wait_for_function("document.querySelector(\'[data-mobile-records] thead button\').getAttribute(\'tabindex\')===\'-1\'")
                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),322)
             finally:
                 browser.close()

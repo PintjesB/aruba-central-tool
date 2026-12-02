@@ -1929,14 +1929,14 @@ def engineering_view(workspace, query):
     choices = [(key, f"{label} ({count})") for key, label, count, _ in panels]
     choices += [("flow", "Policy flow analyzer"), ("acl-flow", "Role ACL destination analyzer"),
                 ("port-designer", "Port profile designer")]
-    task_picker = (f'<form class="filter-bar engineering-task-picker" method="get" action="{e(root+"advanced")}">'
+    task_picker = (f'<form class="filter-bar engineering-task-picker auto-select" method="get" action="{e(root+"advanced")}">'
                    f'<input type="hidden" name="snapshot" value="{e(name)}">'
                    + select("workflow", choices, selected, "Engineering task")
-                   + '<button type="submit">Open task</button></form>')
+                   + '<noscript><button type="submit">Open task</button></noscript></form>')
     return page("Engineering review", intro(active[1], "", picker)
                 + '<div data-no-section-index>' + task_picker + active[3] + '</div><script>' + DUPLICATE_JS + '</script>',
                 workspace.nav(name), context_title=active[1],
-                extra_css=".engineering-task-picker{margin-bottom:var(--space-content)}.engineering-task-picker label{flex:1;min-width:0}.engineering-task-picker select{width:100%;min-width:0}")
+                extra_css=".engineering-task-picker{margin-bottom:var(--space-content)}.engineering-task-picker label{flex:0 1 360px;min-width:0}.engineering-task-picker select{width:100%;min-width:0}")
 
 
 
