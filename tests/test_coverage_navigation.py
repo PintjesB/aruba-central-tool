@@ -26,7 +26,7 @@ class CoverageNavigationTests(unittest.TestCase):
                 self.assertIn(f'id="{target}"', html)
             filtered = workspace.coverage({"snapshot": name, "gap_reason": "HTTP 400"})
             self.assertIn('gap_reason=HTTP+400#coverage-gaps', filtered)
-            self.assertIn("1 matching module/context/reason groups", filtered)
+            self.assertIn(f"1 of {len(gaps)} module/context/reason groups.", filtered)
             with self.assertRaises(ValueError):
                 workspace.coverage({"snapshot": name, "gap_reason": "unknown"})
 
