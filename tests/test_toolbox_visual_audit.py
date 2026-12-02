@@ -32,7 +32,9 @@ def audit_browser(playwright):
 def audit_viewports():
     baseline=((1440,900,"light"),(390,844,"light"),(1440,900,"dark"))
     if os.environ.get("CENTRAL_UI_EXTENDED")=="1":
-        return baseline+((320,844,"light"),(390,844,"dark"),(768,1024,"light"))
+        return baseline+((320,844,"light"),(390,844,"dark"),(768,1024,"light"),
+                         (320,844,"dark"),(768,1024,"dark"),
+                         (1280,720,"light"),(1920,1080,"light"),(2560,1440,"light"))
     return baseline
 
 
@@ -93,6 +95,43 @@ def task_surface_metrics(tab):
         const forms=[...main.querySelectorAll('form')].filter(visible);
         const primary=[...main.querySelectorAll('button[type=submit],a.primary,button.primary')].filter(e=>visible(e)&&!e.disabled);
         const filters=[...main.querySelectorAll('select,input[type=search],input:not([type])')].filter(visible);
+        // Native select scrollWidth can reflect a long unselected option or the
+        // underlying transparent native control. Record it, but independently
+        // evaluate the displayed selected label rather than treating it as clipping.
+        const canvas=document.createElement('canvas').getContext('2d');
+        const selectedValues=[...main.querySelectorAll('select')].filter(e=>visible(e)&&!e.multiple&&e.size<=1).map(select=>{
+            const value=select.selectedOptions[0]?.label||'';
+            const style=getComputedStyle(select), rect=select.getBoundingClientRect();
+            const shell=select.parentElement?.matches('.select-value-shell')?select.parentElement:null;
+            const display=shell?.querySelector(':scope > .select-value-display');
+            const wrapped=!!shell?.hasAttribute('data-wrapped-value');
+            const nativeExcess=Math.max(0,select.scrollWidth-select.clientWidth);
+            let status='native_fit_estimate',textWidth=null,available=null;
+            if(wrapped){
+                if(!display||!visible(display)||display.textContent!==value)status='wrapped_missing_or_mismatch';
+                else{
+                    const bounds=display.getBoundingClientRect(),css=getComputedStyle(display);
+                    const right=bounds.right-parseFloat(css.borderRightWidth)-parseFloat(css.paddingRight);
+                    const left=bounds.left+parseFloat(css.borderLeftWidth)+parseFloat(css.paddingLeft);
+                    const top=bounds.top+parseFloat(css.borderTopWidth);
+                    const bottom=bounds.bottom-parseFloat(css.borderBottomWidth);
+                    const range=document.createRange();range.selectNodeContents(display);
+                    const lines=[...range.getClientRects()];
+                    status=lines.some(r=>r.right>right+2||r.left<left-2||r.top<top-2||r.bottom>bottom+2)
+                        ?'wrapped_text_overflow':'wrapped_readable';
+                }
+            }else if(canvas){
+                canvas.font=style.fontStyle+' '+style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+                textWidth=Math.round(canvas.measureText(value).width*10)/10;
+                // This is a conservative estimate, not pixel inspection of the
+                // platform-native popup or a claim about every OS's chrome.
+                available=Math.max(0,select.clientWidth-parseFloat(style.paddingLeft||0)-Math.max(28,parseFloat(style.paddingRight||0))-4);
+                if(textWidth>available+2)status='native_label_review';
+            }else status='native_measure_unavailable';
+            return {name:select.name||select.id||select.getAttribute('aria-label')||'unnamed',
+                selected_label:value,wrapped,status,native_scroll_excess:nativeExcess,
+                control_width:Math.round(rect.width),text_width:textWidth,estimated_available:available};
+        });
         const topVisible=worklists.find(w=>w.first_row_y!==null);
         const firstForm=forms[0];
         const firstAction=primary[0];
@@ -103,8 +142,9 @@ def task_surface_metrics(tab):
             visible_forms:forms.length,visible_filters:filters.length,
             wrapped_selects:filters.filter(e=>e.closest('[data-wrapped-value]')).map(e=>e.name||e.id||'unnamed'),
             visible_saved_filters:[...main.querySelectorAll('a,button')].filter(e=>visible(e)&&e.textContent.trim()==='Saved filters').length,
-            worklists,
+            worklists,selected_value_review:selectedValues,
             review_flags:[
+                ...(selectedValues.some(v=>v.status==='wrapped_missing_or_mismatch'||v.status==='wrapped_text_overflow')?['wrapped_selected_value_defect']:[]),
                 ...(topVisible&&topVisible.first_row_y>=window.innerHeight?['first_result_below_fold']:[]),
                 ...(!topVisible&&firstAction&&top(firstAction)>=window.innerHeight?['setup_action_below_fold']:[]),
                 ...(worklists.some(w=>w.clipped_by_sticky_action)?['sticky_action_clips_columns']:[]),
@@ -255,6 +295,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         overflow_candidates:[...document.querySelectorAll('body *')].filter(e=>visible(e)&&!e.closest('.table-scroll,template,dialog')&&(e.getBoundingClientRect().right>window.innerWidth+2||(e.clientWidth>0&&e.scrollWidth-e.clientWidth>2&&getComputedStyle(e).overflowX==='visible'))).slice(0,24).map(e=>({tag:e.tagName,cls:typeof e.className==='string'?e.className:'',width:Math.round(e.getBoundingClientRect().width),right:Math.round(e.getBoundingClientRect().right),client:e.clientWidth,scroll:e.scrollWidth}))};
                                 }""")
                                 task_surface=task_surface_metrics(tab)
+                                self.assertNotIn("wrapped_selected_value_defect",task_surface["review_flags"],(label,task_surface["selected_value_review"]))
                                 if width==1440 and label in ("Library assignments","Routing configuration","Scope health"):
                                     self.assertNotIn("sticky_action_clips_columns",task_surface["review_flags"],(label,task_surface["worklists"]))
                                     self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
@@ -283,7 +324,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     self.assertTrue(compare.evaluate("el=>document.activeElement===el"))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
                                                            "task_surface":task_surface})
-                                if output and (width in (390,1440) or (width==320 and label in ("Coverage","Device overrides")) or (width==768 and label in ("Configuration assessment","Consolidation","Device overrides","Inventory","Library assignments","Routing configuration","Scope health","Scope membership")) or metrics["width"]>width+2):
+                                if output and (width in (390,1440) or (width==320 and label in ("Coverage","Device overrides","Remediation verification","Switch security","Customer assessment report")) or (width==768 and label in ("Configuration assessment","Consolidation","Device overrides","Inventory","Library assignments","Routing configuration","Scope health","Scope membership")) or (width in (1280,1920,2560) and label in ("Overview","Configuration","Coverage","Consolidation","Configuration assessment","Compare","Customer assessment report")) or metrics["width"]>width+2):
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
                                 for grid in metrics["worklists"]:
@@ -380,6 +421,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
                                 self.assertTrue(target.is_visible(),slug)
                                 surface=task_surface_metrics(tab)
+                                self.assertNotIn("wrapped_selected_value_defect",surface["review_flags"],(slug,surface["selected_value_review"]))
                                 if width==1440 and slug=="library-visibility":
                                     self.assertNotIn("sticky_action_clips_columns",surface["review_flags"],surface["worklists"])
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"],surface["worklists"])
@@ -391,7 +433,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if width==390 and slug=="vlan-identity-review":
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"])
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
-                                if output and (width in (390,1440) or (width==768 and slug in ("assessment","consolidation","library-visibility"))):
+                                if output and (width in (390,1440) or (width in (320,768,1280,1920,2560) and slug in ("assessment","consolidation","comparison","library-visibility","assignment-matrix"))):
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
                             self.assertEqual(errors,[])
                 finally:

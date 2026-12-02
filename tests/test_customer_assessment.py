@@ -58,6 +58,15 @@ class CustomerAssessmentTests(unittest.TestCase):
                     pdf = tab.pdf(format="A4", prefer_css_page_size=True)
                     self.assertTrue(pdf.startswith(b"%PDF"))
                     self.assertGreater(len(pdf), 1000)
+                    # Keep actual synthetic print evidence, not only a PDF signature.
+                    import os
+                    preview = os.environ.get("CENTRAL_UI_PREVIEW_DIR")
+                    if preview:
+                        output = Path(preview) / "print-qualification"
+                        output.mkdir(parents=True, exist_ok=True)
+                        (output / "customer-assessment-a4.pdf").write_bytes(pdf)
+                        tab.screenshot(path=str(output / "customer-assessment-print.png"),
+                                       full_page=True, animations="disabled")
                 finally:
                     browser.close()
 
