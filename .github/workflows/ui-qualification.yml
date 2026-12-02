@@ -28,7 +28,9 @@ jobs:
           python -m pip install playwright==1.55.0 protobuf websockets==15.0.1
           python -m playwright install --with-deps ${{ matrix.browser }}
       - name: Audit synthetic routes and populated states
-        run: python -m unittest discover -s tests -p test_toolbox_visual_audit.py -v
+        run: |
+          python -m unittest discover -s tests -p test_toolbox_visual_audit.py -v
+          python -m unittest discover -s tests -p test_navigation_accessibility_browser.py -v
         env:
           CENTRAL_UI_BROWSER: ${{ matrix.browser }}
           CENTRAL_UI_EXTENDED: '1'
