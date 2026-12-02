@@ -36,32 +36,39 @@ def membership_review_view(workspace, query):
             detail += "<small>" + " · ".join(evidence_link(root, name, binding, "hierarchy", index, "Read " + str(n)) for n, index in enumerate(read["indices"], 1)) + "</small>"
         return detail
     counts = Counter(row["state"] for row in report["rows"])
-    body += metrics([("Qualified inventory identities", report["qualified_inventory_identities"] if report["inventory_available"] else "Unavailable", "Exact scope and serial identity"),
-                     ("Unqualified inventory records", report["unqualified_inventory_records"] if report["inventory_available"] else "Unavailable", "Excluded from positive membership"),
-                     ("Count matches", counts["observed_count_matches"], "Not complete membership proof"),
-                     ("Count differences", counts["observed_below_reported"]+counts["observed_above_reported"], "Observed and reported counts differ"),
-                     ("Unqualified scope comparisons", counts["count_unavailable"]+counts["scope_identity_conflict"], "Review missing or contradictory evidence")])
+    differences=counts["observed_below_reported"]+counts["observed_above_reported"]
+    unqualified=counts["count_unavailable"]+counts["scope_identity_conflict"]
+    body += '<p><strong>'+str(differences)+'</strong> count differences · <strong>'+str(unqualified)+'</strong> unqualified · <strong>'+str(counts["observed_count_matches"])+'</strong> count matches</p>'
+    if not report["inventory_available"]:
+        body += '<p class="note">Inventory was not saved in this capture. Membership counts are unavailable, not zero.</p>'
+    support='<details><summary>Inventory coverage and parent evidence</summary>'+table(("Evidence","Observed"),[
+        tr("Qualified inventory identities",str(report["qualified_inventory_identities"]) if report["inventory_available"] else "Unavailable"),
+        tr("Unqualified inventory records",str(report["unqualified_inventory_records"]) if report["inventory_available"] else "Unavailable")])
     if report["inventory_available"]:
-        body += '<p>Unresolved inventory membership by kind: ' + e(", ".join(pretty(k)+": "+str(report["unknown_membership_by_kind"].get(k,0)) for k in kinds)) + '.</p>'
+        support += '<p>Unresolved inventory membership by kind: ' + e(", ".join(pretty(k)+": "+str(report["unknown_membership_by_kind"].get(k,0)) for k in kinds)) + '.</p>'
         states = report["collection_membership_evidence"]
         labels = {"resolved": "Resolved parent scope", "parent_field_null": "Explicit null parent field",
                   "parent_field_missing": "Parent field missing", "parent_field_invalid": "Invalid parent field",
                   "parent_scope_unresolved": "Parent scope unresolved", "site_unresolved": "Site unresolved"}
         if states:
-            body += '<section><h2>Site collection parent evidence</h2><p>Counts describe captured device membership observations. Explicit null is not authoritative proof of absence and does not qualify inheritance or removal.</p>' + table(
+            support += '<section><h2>Site collection parent evidence</h2><p>Counts describe captured device membership observations. Explicit null is not authoritative proof of absence and does not qualify inheritance or removal.</p>' + table(
                 ("Evidence", "Inventory devices"), [tr(e(labels[state]), str(count)) for state, count in sorted(states.items())]) + '</section>'
     else:
-        body += '<p class="note">Inventory was not saved in this capture. Membership counts are unavailable, not zero.</p>'
+        support += '<p class="note">Inventory was not saved in this capture. Membership counts are unavailable, not zero.</p>'
+    support+='</details>'
     def number(value):
         return str(value) if value is not None else "Unavailable"
     rows = [row for row in report["rows"] if (not kind or row["kind"] == kind) and (not state or row["state"] == state)]
-    body += '<section><h2>Scope count comparisons</h2><p>Inventory members include all qualified observed device identities; captured configuration members are the subset represented in a device-function capture. Neither count proves current or complete membership. Independent hierarchy reads are linked by exact scope kind and ID; response receipt does not establish parent relationships.</p>'+table(
+    priority={"observed_below_reported":0,"observed_above_reported":0,"scope_identity_conflict":1,"count_unavailable":1,"observed_count_matches":2}
+    rows.sort(key=lambda row:priority.get(row["state"],3))
+    body += '<section id="scope-membership-worklist" data-no-section-index><h2>Scope count comparisons</h2>'+table(
         ("Scope","Kind","Inventory members","Configuration members","Central count","Evidence","Hierarchy read","Review"),[
             tr(e(row["name"]), e(pretty(row["kind"])), number(row["observed"]),
                number(row["captured_configuration_members"]) if row["observed"] is not None else "Unavailable",
                number(row["reported"]),e(pretty(row["state"])),hierarchy_cell(row),
                f'<a href="{url(root,"scopes",snapshot=name,mode="membership",kind=row["kind"],scope=row["scope"])}#membership-detail">Inspect members</a>')
-            for row in rows],search=True)+'</section>'
+            for row in rows],search=True)+'<details><summary>Interpret membership counts</summary><p>Inventory members include all qualified observed device identities; captured configuration members are the subset represented in a device-function capture. Neither count proves current or complete membership. Independent hierarchy reads are linked by exact scope kind and ID; response receipt does not establish parent relationships.</p></details></section>'
+    body += support
     if scope:
         selected = [row for row in report["rows"] if row["kind"] == kind and row["scope"] == scope]
         if len(selected) != 1:

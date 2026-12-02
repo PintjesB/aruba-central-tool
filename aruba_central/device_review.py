@@ -67,7 +67,7 @@ def device_review(bundle, persona, device):
 
 
 def device_view(workspace, query):
-    loaded, empty = load(workspace, query, "Scopes", "scopes")
+    loaded, empty = load(workspace, query, "Scopes", "scopes", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
@@ -83,31 +83,32 @@ def device_view(workspace, query):
     body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Back to inventory</a></p>'
     missing_modules = sum(not row["qualified"] for row in modules)
     count_qualified=sum(r["local_count_qualified"] and r["effective_count_qualified"] for r in modules)
-    body += metrics([("Comparable modules", f'{sum(r["qualified"] for r in modules)}/{len(modules)}', "Captured structured comparison"),
-                     ("Count-qualified read pairs", f"{count_qualified}/{len(modules)}", "Both saved and effective views"),
-                     ("Matching fallback candidates", count["review_removal"], "Review only; not proven safe"),
-                     ("Needs validation", count["verification_required"], "Removal candidates with evidence gaps"),
-                     ("Higher-scope differences", count["higher_scope_differs"], "Potential removal changes")])
-    body += '<section><h2>Device review actions</h2>'
+    body += '<p class="scope-review-summary"><strong>'+str(len(modules)-missing_modules)+'/'+str(len(modules))+'</strong> comparable modules · <strong>'+str(missing_modules)+'</strong> need evidence review</p>'
+    actions_html = '<section><h2>Device review actions</h2>'
     if missing_modules:
-        body += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' structured modules need evidence review</strong><p>Incomplete evidence, not a confirmed device fault.</p></div>'
-        body += f'<a class="button" href="{url(root, "report", **params, scope=device, view="diagnostics")}">Review incomplete evidence</a></div>'
-    body += '<div class="workspace-actions">' + " ".join(
+        actions_html += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' structured modules need evidence review</strong><p>Incomplete evidence, not a confirmed device fault.</p></div>'
+        actions_html += f'<a class="button" href="{url(root, "report", **params, scope=device, view="diagnostics")}">Review incomplete evidence</a></div>'
+    actions_html += '<div class="workspace-actions">' + " ".join(
         f'<a class="button" href="{url(root, route, **params, **extra)}">{e(title)}</a>'
         for title, route, extra in (
             ("Structured configuration", "report", {"scope": device, "view": "all"}),
             ("Review local overrides", "overrides", {"device": device}),
             *((("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),) if not missing_modules else ()),
             ("Compare with another device", "compare", {"left": device}))) + '</div>'
-    body += f'<details class="context-help"><summary>Specialized investigations</summary><div class="workspace-actions"><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a>'
+    actions_html += f'<details class="context-help"><summary>Specialized investigations</summary><div class="workspace-actions"><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a>'
     from .central_tool import PERSONAS, AP_PERSONAS, GATEWAY_PERSONAS
     if persona in PERSONAS | GATEWAY_PERSONAS:
-        body += f'<a class="button" href="{url(root, "scopes", **params, mode="routing", device=device)}">Review routing configuration</a>'
+        actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="routing", device=device)}">Review routing configuration</a>'
     if persona in AP_PERSONAS:
-        body += f'<a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a>'
+        actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a>'
     if persona in PERSONAS:
-        body += f'<a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a>'
-    body += '</div></details><p class="muted">Uncounted collections do not prove absence.</p></section>'
+        actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a>'
+    actions_html += '</div></details></section><details><summary>Review counts and qualifications</summary>' + table(("Evidence","Observed"),[
+        tr("Count-qualified saved/effective read pairs",f"{count_qualified}/{len(modules)}"),
+        tr("Matching fallback candidates",str(count["review_removal"])),
+        tr("Removal candidates needing validation",str(count["verification_required"])),
+        tr("Higher-scope differences",str(count["higher_scope_differs"]))])
+    actions_html += '<p class="muted">Matching fallback is review-only, not proven safe. Uncounted collections do not prove absence.</p></details>'
     membership_html = '<details><summary>Observed scope membership</summary>' + table(("Scope type", "Scope", ""), [
         tr(e(kind.title()), e((scope.get("name") or scope["id"]) if scope else "Not established"),
            f'<a href="{url(root, "report", **params, scope=scope["id"], view="all")}">Inspect configuration</a>' if scope else "")
@@ -133,8 +134,8 @@ def device_view(workspace, query):
         rows.append(tr(f'<strong>{e(module_label(module))}</strong><small>{e(module)}</small>', comparison,
                        cleanup, str(row["profiles"]) if row["qualified"] else "Unknown",
                        local_review, '<details><summary>Saved / effective</summary>' + reads + '</details>', actions))
-    body += '<section id="device-module-worklist"><h2>Configuration by module</h2>' + table(("Module", "Comparison", "Removal review", "Profiles", "Local definitions", "Collection evidence", "Actions"), rows, search=True) + '</section>'
-    body += membership_html
+    body += '<section id="device-module-worklist" data-no-section-index><h2>Configuration by module</h2>' + table(("Module", "Comparison", "Removal review", "Profiles", "Local definitions", "Collection evidence", "Actions"), rows, search=True) + '</section>'
+    body += actions_html + membership_html
     supplemental = report["supplemental"]
     if supplemental:
         body += '<details><summary>Supplemental configuration evidence</summary><p>Additional raw observations at this exact device scope. Unfiltered reads do not establish device-function applicability.</p>'
@@ -161,6 +162,9 @@ def device_view(workspace, query):
 
 
 DEVICE_CSS = """
+.scope-review-summary{margin:0 0 12px;color:var(--muted)}
+.scope-review-summary strong{color:var(--text);font-variant-numeric:tabular-nums}
+
 .device-read-pair { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:5px 8px; }
 .device-read-pair small { color:var(--muted); margin:0; }
 .device-read-pair .tag { justify-self:start; white-space:normal; }
