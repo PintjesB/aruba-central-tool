@@ -2,7 +2,7 @@
 from collections import Counter
 import json
 from .configuration_history import configuration_drift, reference_compliance, snapshot_identity_checks, STANDARD_MODULES, STANDARD_TEMPLATES
-from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty
+from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty, verification_tabs
 from .workspace_views import load, select, scope_filter_form, url
 
 
@@ -209,24 +209,35 @@ def standards_view(workspace, query):
     baseline_options = [(p.name, p.name) for p in audit_files(workspace.directory)]
     if baseline_name not in dict(baseline_options):
         raise ValueError("Unknown baseline snapshot")
-    body = intro("Standards compliance", "Choose a fixed saved baseline, approved reference device, module and intended target scope.", picker)
-    body += (f'<section><h2>Saved standards</h2><form class="filter-bar" method="get" action="{e(root + "standards")}">'
-             f'<input type="hidden" name="snapshot" value="{e(name)}">'
-             + select("standard", [("", "Create / assess a new standard")] +
-                      [(v["id"], v["name"] + " · " + v["created_at"][:10] + " · " + v["id"][:8]) for v in saved],
-                      standard_id, "Local standard version")
-             + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""}> Same tenant as baseline</span></label>'
-             + '<button type="submit">Load standard</button></form>'
-             + '<p class="note">Saved versions retain their original baseline checksum, target scope and module set. No Central settings are changed.</p></section>')
-    if standard:
-        body += '<section><h2>' + e(standard["name"]) + '</h2><p>Frozen version ' + e(standard["id"][:8]) + ' · ' + e(standard["baseline"]) + ' · ' + e(", ".join(standard["modules"])) + '</p>' + ('<p>Selected field rules: ' + str(len(standard["field_rules"])) + '</p>' + table(("Module", "Profile", "Field", "Expected value"), [tr(e(v["module"]), e(v["identity"]), e(".".join(v["path"])), property_table(v["value"])) for v in standard["field_rules"]], search=True) if standard.get("field_rules") else "") + '</section>'
+    task=query.get("task") or ("saved" if standard else "assess")
+    if task not in ("saved","assess") or (standard and task!="saved"):
+        raise ValueError("Unknown standards task")
+    body=intro("Standards compliance","",picker)
+    body+=verification_tabs(root,name,"standards",task,(("assess","New assessment"),("saved","Saved standards")))
+    if task=="saved":
+        if not saved:
+            body+='<p class="empty">No saved standards. Create an assessment first.</p>'
+            return page("Standards compliance",body,workspace.nav(name))
+        body += (f'<form class="filter-bar" method="get" action="{e(root + "standards")}">'
+                 f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="task" value="saved">'
+                 + select("standard", [("", "Choose standard")] +
+                          [(v["id"], v["name"] + " · " + v["created_at"][:10] + " · " + v["id"][:8]) for v in saved],
+                          standard_id, "Local standard version")
+                 + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""}> Same tenant as baseline</span></label>'
+                 + '<button type="submit">Load standard</button></form>')
+        if not standard:
+            return page("Standards compliance",body,workspace.nav(name))
+        body += '<h2>' + e(standard["name"]) + '</h2><p class="filter-hint">Frozen version ' + e(standard["id"][:8]) + ' · ' + e(standard["baseline"]) + ' · ' + e(", ".join(standard["modules"])) + '</p>'
+        if standard.get("field_rules"):
+            body += '<details class="context-help"><summary>Selected field rules ('+str(len(standard["field_rules"]))+')</summary>'+table(("Module","Profile","Field","Expected value"),[tr(e(v["module"]),e(v["identity"]),e(".".join(v["path"])),property_table(v["value"])) for v in standard["field_rules"]],search=True)+'</details>'
     else:
-        body += (f'<section><form class="filter-bar" method="get" action="{e(root + "standards")}">'
-             f'<input type="hidden" name="snapshot" value="{e(name)}">'
-             + select("baseline", baseline_options, baseline_name, "Approved baseline snapshot")
-             + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""}> Historical baseline belongs to the same tenant</span></label>'
-             + '<button type="submit">Use baseline</button></form>'
-             + '<p class="note">A saved baseline remains fixed while the selected current snapshot changes. Select a historical baseline to check even the original reference device for drift.</p></section>')
+        body += (f'<details class="baseline-choice"{" open" if baseline_name!=name and not confirmed else ""}><summary>Baseline: {e(baseline_name.removeprefix("config-audit-").removesuffix(".json"))}</summary>'
+                 f'<form class="filter-bar" method="get" action="{e(root + "standards")}">'
+                 f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="task" value="assess">'
+                 + select("baseline", baseline_options, baseline_name, "Approved baseline snapshot")
+                 + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""}> Historical baseline belongs to the same tenant</span></label>'
+                 + '<button type="submit">Use baseline</button></form>'
+                 + '<p class="filter-hint">A saved baseline remains fixed while the current snapshot changes.</p></details>')
     historical = baseline_name != name
     baseline = bundle
     if historical:
@@ -254,7 +265,7 @@ def standards_view(workspace, query):
         ("reference", "Approved reference device", reference, references),
         ("module", "Module or standard template", module, modules),
         ("target", "Target device or scope", target, targets)), submit="Check standard")
-    hidden = f'<input type="hidden" name="baseline" value="{e(baseline_name)}">'
+    hidden = f'<input type="hidden" name="baseline" value="{e(baseline_name)}"><input type="hidden" name="task" value="assess">'
     if confirmed:
         hidden += '<input type="hidden" name="confirmed" value="yes">'
     controls = controls.replace("</form>", hidden + "</form>")
@@ -279,22 +290,23 @@ def standards_view(workspace, query):
                               + '<label>Field rules<select name="field_selection" multiple size="12">'
                               + "".join(f'<option value="{e(field_key(v))}">{e(module_label(v["module"]) + " / " + v["identity"] + " / " + ".".join(v["path"]) + " = " + str(v["value"]))}</option>' for v in field_options)
                               + '</select></label></details>') if field_options else ""
-            body += ('<section><h2>Save this standard version</h2>' + post_form("save-standard", {
+            save_standard = ('<details class="context-help"><summary>Save this standard version</summary>' + post_form("save-standard", {
                 "snapshot": name, "baseline_name": baseline_name, "persona": persona, "reference": reference,
                 "module": module, "target": target}) +
                 '<label>Standard name<input name="name" required maxlength="120"></label>' + field_controls +
-                '<button type="submit">Save local standard</button></form><p class="note">This freezes the selected baseline and module set; later changes require a new version.</p></section>')
+                '<button type="submit">Save local standard</button></form><p class="filter-hint">The baseline and module set are frozen in this version.</p></details>')
         candidates = exception_candidates(bundle, standard, result, include_legacy=True) if standard else {}
         approved = active_exceptions(workspace.directory, standard_id, candidates) if standard else {}
         history = exception_history(workspace.directory, standard_id, candidates) if standard else []
         apply_approvals(result, candidates, approved)
         counts = Counter(r["status"] for r in result["findings"])
-        body += metrics([("Known target devices", result["target_count"], "Includes original reference when historical" if historical else "Excludes reference device"),
-                         ("Matches reference", counts["matches_reference"], "Count-confirmed exact observed bodies"),
-                         ("Differences observed", counts["differences_observed"], "Review intentional exceptions"),
-                         ("Devices with evidence gaps", sum(bool(r.get("has_gaps")) or r["status"] == "membership_unverified" for r in result["findings"]), "May also have observed differences"),
-                         ("Modules checked", len(result["modules"]), "Selected supported module set"),
-                         ("Approved deviations", len(approved), "Exact current deviations, not missing evidence")])
+        body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
+            ("known target devices",result["target_count"]),
+            ("Matches reference",counts["matches_reference"]),
+            ("Differences observed",counts["differences_observed"]),
+            ("with evidence gaps",sum(bool(r.get("has_gaps")) or r["status"]=="membership_unverified" for r in result["findings"])),
+            ("modules checked",len(result["modules"])),
+            ("approved deviations",len(approved))))+'</p>'
         rows = []
         for row in result["findings"]:
             module_rows = [tr(e(module_label(m)), badge(pretty(v["status"])), str(v["difference_count"]),
@@ -321,6 +333,8 @@ def standards_view(workspace, query):
             "configuration-standards", {"baseline_snapshot": baseline_name, "current_snapshot": name,
                                         "persona": persona, "module": module, "target_scope": target, "standard_id": standard_id, "report": result}) + '</div>' + table(("Device", "Result", "Module results", "Differences / gaps", ""), rows, search=True)
         body += '<p class="note">The selected reference is an explicit comparison standard, not an automatically approved network policy. A match concerns captured configuration only. Record intentional exceptions before any remediation.</p></section>'
+        if not standard:
+            body += save_standard
     if standard and reference and module and target:
         rows = []
         for item in history:

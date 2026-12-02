@@ -1,5 +1,5 @@
 """Browser workflow for comparing manual remediation with a newer capture."""
-from .workspace_ui import e, page, intro, metrics, badge, table, tr, inspect, raw, module_label, pretty
+from .workspace_ui import e, page, intro, metrics, badge, table, tr, inspect, raw, module_label, pretty, verification_tabs
 from .workspace_views import load, select, url
 from .remediation_review import comparable, override_candidates, duplicate_candidates, verify_override, verify_library_migration
 from .history_view import private_export
@@ -14,13 +14,19 @@ def remediation_view(workspace, query):
     root, name, current, picker = loaded
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
-    body = intro("Remediation verification", "Compare an earlier consolidation opportunity with a newer capture after manual changes.", picker)
-    body += f'<p><a class="button" href="{url(root,"scopes",snapshot=name,mode="practical",workflow="migration")}">Prepare live migration preflight</a></p>'
-    from .plan_verification_view import plan_form
-    body += plan_form(workspace, root, name)
+    task=query.get("task") or ("opportunity" if previous or query.get("candidate") else "plan")
+    if task not in ("plan","opportunity"):
+        raise ValueError("Unknown verification task")
+    body = intro("Remediation verification", "", picker)
+    body += verification_tabs(root, name, "remediation", task, (("plan","Saved plan"),("opportunity","Prior opportunity")))
+    if task=="plan":
+        from .plan_verification_view import plan_form
+        body += plan_form(workspace, root, name)
+        body += f'<p><a href="{url(root,"scopes",snapshot=name,mode="practical",workflow="migration")}">Prepare live migration preflight</a></p>'
+        return page("Remediation verification",body,workspace.nav(name))
     others = [(p.name, p.name) for p in audit_files(workspace.directory) if p.name != name]
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "remediation")}">'
-             f'<input type="hidden" name="snapshot" value="{e(name)}">'
+             f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="task" value="opportunity">'
              + select("previous", [("", "Choose before snapshot")] + others, previous, "Before snapshot")
              + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""} required> Both captures belong to the same tenant</span></label>'
              + '<button type="submit">Find prior candidates</button></form></section>')
@@ -51,7 +57,7 @@ def remediation_view(workspace, query):
                            for p in f["placement_options"])
     chosen = query.get("candidate", "")
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "remediation")}">'
-             f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="previous" value="{e(previous)}"><input type="hidden" name="confirmed" value="yes">'
+             f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="task" value="opportunity"><input type="hidden" name="previous" value="{e(previous)}"><input type="hidden" name="confirmed" value="yes">'
              + select("candidate", options, chosen, "Prior opportunity") + '<button type="submit">Verify observed outcome</button></form>'
              + '<p class="note">Prior device override candidates, duplicate Library groups, existing Library reuse and local-profile promotions are supported. This is not a replay of an executed plan.</p></section>')
     if chosen:
