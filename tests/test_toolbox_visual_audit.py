@@ -254,6 +254,9 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         overflow_candidates:[...document.querySelectorAll('body *')].filter(e=>visible(e)&&!e.closest('.table-scroll,template,dialog')&&(e.getBoundingClientRect().right>window.innerWidth+2||(e.clientWidth>0&&e.scrollWidth-e.clientWidth>2&&getComputedStyle(e).overflowX==='visible'))).slice(0,24).map(e=>({tag:e.tagName,cls:typeof e.className==='string'?e.className:'',width:Math.round(e.getBoundingClientRect().width),right:Math.round(e.getBoundingClientRect().right),client:e.clientWidth,scroll:e.scrollWidth}))};
                                 }""")
                                 task_surface=task_surface_metrics(tab)
+                                if width==1440 and label in ("Library assignments","Routing configuration","Scope health"):
+                                    self.assertNotIn("sticky_action_clips_columns",task_surface["review_flags"],(label,task_surface["worklists"]))
+                                    self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
                                 if width==390:
                                     assert_mobile_layout(self,task_surface,label)
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
@@ -370,6 +373,9 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
                                 self.assertTrue(target.is_visible(),slug)
                                 surface=task_surface_metrics(tab)
+                                if width==1440 and slug=="library-visibility":
+                                    self.assertNotIn("sticky_action_clips_columns",surface["review_flags"],surface["worklists"])
+                                    self.assertNotIn("horizontal_scroll_required",surface["review_flags"],surface["worklists"])
                                 if width==390:
                                     assert_mobile_layout(self,surface,slug)
                                 if width==390 and slug=="vlan-identity-review":
