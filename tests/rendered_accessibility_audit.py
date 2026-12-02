@@ -59,6 +59,67 @@ def populated_states():
     return bundle, scenarios
 
 
+def textarea_contrast_evidence(locator):
+    """Measure native editor text independently; never override axe violations.
+
+    Require opaque solid colors, an unobscured sampled editor interior, and
+    no ancestor compositing effects. Keep unsupported cases inconclusive.
+    """
+    return locator.evaluate("""el=>{
+        const result={method:'native-textarea-computed-contrast',status:'unresolved'};
+        if(el.tagName!=='TEXTAREA')return result;
+        const s=getComputedStyle(el), r=el.getBoundingClientRect();
+        const rgb=value=>{
+            const m=value.match(/^rgb\\(\\s*(\\d+(?:\\.\\d+)?)\\s*,\\s*(\\d+(?:\\.\\d+)?)\\s*,\\s*(\\d+(?:\\.\\d+)?)\\s*\\)$/);
+            return m?m.slice(1).map(Number):null;
+        };
+        const fg=rgb(s.color), bg=rgb(s.backgroundColor);
+        result.foreground=s.color;result.background=s.backgroundColor;
+        if(!fg||!bg||s.backgroundImage!=='none'||s.visibility!=='visible'||
+           (s.webkitTextFillColor&&s.webkitTextFillColor!==s.color)){
+            result.reason='Unsupported editor paint';return result;
+        }
+        for(let p=el;p;p=p.parentElement){
+            const c=getComputedStyle(p);
+            if(Number(c.opacity)!==1||c.filter!=='none'||c.mixBlendMode!=='normal'||
+               (c.backdropFilter&&c.backdropFilter!=='none')){
+                result.reason='Composited editor';return result;
+            }
+        }
+        if(r.width<12||r.height<12||r.left<0||r.top<0||
+           r.right>innerWidth||r.bottom>innerHeight){
+            result.reason='Editor not fully in viewport';return result;
+        }
+        for(const x of [.15,.5,.85])for(const y of [.15,.5,.85]){
+            if(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)!==el){
+                result.reason='Editor interior obscured';return result;
+            }
+        }
+        const luminance=channels=>channels.map(n=>{
+            const v=n/255;
+            return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);
+        }).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+        const ratio=(a,b)=>{
+            const x=luminance(a),y=luminance(b);
+            return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+        };
+        result.text_ratio=ratio(fg,bg);
+        result.threshold=4.5;
+        let minimum=result.text_ratio;
+        if(el.placeholder){
+            const p=getComputedStyle(el,'::placeholder'), color=rgb(p.color);
+            if(!color||Number(p.opacity)!==1||
+               (p.webkitTextFillColor&&p.webkitTextFillColor!==p.color)){
+                result.reason='Unsupported placeholder paint';return result;
+            }
+            result.placeholder_ratio=ratio(color,bg);
+            minimum=Math.min(minimum,result.placeholder_ratio);
+        }
+        result.status=minimum>=result.threshold?'passed':'violation';
+        return result;
+    }""")
+
+
 def review_incomplete_contrast(tab, report):
     """Retry exact inconclusive contrast targets in view, without changing styles.
 
@@ -104,6 +165,14 @@ def review_incomplete_contrast(tab, report):
                         break
                 else:
                     review["reason"]="Exact target not reported after scrolling"
+                if review["status"]=="unresolved":
+                    evidence=textarea_contrast_evidence(locator)
+                    if locator.evaluate("el=>el.tagName==='TEXTAREA'"):
+                        review["independent_contrast"]=evidence
+                        if evidence["status"]=="violation":
+                            review["violations"].append({"target":target,"failure":"Native editor contrast below 4.5:1"})
+                            review["status"]="violation"
+                        # Keep axe's unresolved status; report independent passes separately.
             finally:
                 locator.evaluate("""(el,positions)=>{
                     let i=0;
@@ -182,6 +251,8 @@ def main():
              "contrast_targets_rechecked":sum(len(r["contrast_reviews"]) for r in results),
              "contrast_targets_passed_on_recheck":sum(v["status"]=="passed" for r in results for v in r["contrast_reviews"]),
              "contrast_targets_unresolved_on_recheck":sum(v["status"]=="unresolved" for r in results for v in r["contrast_reviews"]),
+             "native_textarea_targets_passed":sum(v.get("independent_contrast",{}).get("status")=="passed" for r in results for v in r["contrast_reviews"]),
+             "contrast_targets_without_pass_evidence":sum(v["status"]=="unresolved" and v.get("independent_contrast",{}).get("status")!="passed" for r in results for v in r["contrast_reviews"]),
              "contrast_recheck_violating_checks":sum(any(v["violations"] for v in r["contrast_reviews"]) for r in results),
              "errors":errors,"results":results}
     output.write_text(json.dumps(summary,indent=2),encoding="utf-8")
