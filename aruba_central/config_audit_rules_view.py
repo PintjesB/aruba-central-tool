@@ -2,7 +2,7 @@
 import json
 from .config_audit_rules import audit_rule,OPERATORS
 from .workspace_views import load,url,scope_filter_form
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,FormValidationError
 
 def audit_rules_view(workspace,query):
     loaded,empty=load(workspace,query,"Configuration assessment","assessment")
@@ -30,9 +30,20 @@ def audit_rules_view(workspace,query):
     body+=select("operator",[(o,pretty(o)) for o in OPERATORS],operator,"Check")
     body+=f'<label>Expected JSON value<input name="expected" value="{e(value)}" maxlength="4096"></label><button>Evaluate rule</button></form><p><small>Examples: true, 20, "Guest", [20,30] for allowed values or array membership. Use / to select nested fields or a numeric array index. No scripts or regex are evaluated.</small></p></section>'
     if path and module:
-        if len(value)>4096:raise ValueError("Expected value too large")
-        expected=json.loads(value) if operator not in ("present","absent") else None
-        result=audit_rule(bundle,persona,module,path,operator,expected,scope=scope,identity=identity)
+        def invalid(message):
+            error = '<p class="note" role="alert">' + e(message) + '</p>'
+            corrected = body.replace('<section>', '<section>' + error, 1)
+            raise FormValidationError(page("Configuration assessment",corrected,workspace.nav(name),context_title="Custom configuration audit"))
+        if len(value)>4096:
+            invalid("Expected value exceeds 4096 characters. Shorten it and try again.")
+        try:
+            expected=json.loads(value) if operator not in ("present","absent") else None
+        except ValueError:
+            invalid("Expected value must be valid JSON. Correct it and evaluate the rule again.")
+        try:
+            result=audit_rule(bundle,persona,module,path,operator,expected,scope=scope,identity=identity)
+        except ValueError:
+            invalid("Check the field path, selected operator and expected value. No rule was evaluated.")
         rule={"name":"Captured field check","persona":persona,"module":module,"field":path,"operator":operator,"expected":expected}
         if scope:rule["scope"]=scope
         if identity:rule["identity"]=identity
