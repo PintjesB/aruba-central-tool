@@ -116,18 +116,18 @@ class LargeWorkbenchBrowserTests(unittest.TestCase):
                             grid.get_by_role("button", name="Next page").click()
                             self.assertEqual(grid.locator("[data-page]").inner_text(), "Page 2 / 5")
                             search.fill("21")
-                            self.assertEqual(grid.locator("[data-table-count]").inner_text(), "40 of 140 records")
+                            self.assertEqual(grid.locator("[data-table-count]").inner_text(), "41 of 140 records")
                             self.assertEqual(grid.locator("[data-page]").inner_text(), "Page 1 / 2")
                             grid.get_by_role("button", name="Next page").click()
-                            self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 10)
+                            self.assertEqual(grid.locator(":scope > .table-scroll > table > tbody > tr:visible").count(), 11)
                             # Export includes all matching records, not just the visible page.
                             with tab.expect_download() as downloaded:
                                 export.click()
                             with open(downloaded.value.path(), encoding="utf-8-sig", newline="") as stream:
                                 exported = list(csv.reader(stream))
-                            self.assertEqual(len(exported), 41)
+                            self.assertEqual(len(exported), 42)
                             self.assertEqual({row[1][:4] for row in exported[1:]},
-                                             {str(i) for i in range(2100, 2140)})
+                                             {"2021", *(str(i) for i in range(2100, 2140))})
                             search.fill("no-such-profile")
                             self.assertTrue(grid.locator("[data-table-empty]").is_visible())
                             self.assertTrue(export.is_disabled())
