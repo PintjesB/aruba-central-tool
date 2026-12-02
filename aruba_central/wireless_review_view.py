@@ -4,17 +4,16 @@ from .central_tool import AP_PERSONAS
 from .wireless_review import wireless_review
 from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, property_table
 from .workspace_views import load, scope_filter_form, device_options, url
-from .access_review_filters import review_filter_fields, matching_rows, result_count
+from .access_review_filters import review_filter_fields, matching_rows, result_count, compact_review_filters, access_summary, ACCESS_REVIEW_CSS
 from .vlan_membership import target_label
 
 
 def wireless_review_view(workspace, query):
-    loaded, empty = load(workspace, query, "Scopes", "scopes")
+    loaded, empty = load(workspace, query, "Scopes", "scopes", presets=False)
     if empty:
         return empty
     root, name, bundle, picker = loaded
     body = intro("Wireless access review", "Compare SSIDs and access dependencies.", picker)
-    body += f'<p><a href="{url(root,"scopes",snapshot=name)}">Return to inventory</a></p>'
     functions = {p: entry for p, entry in bundle["results"].items() if p in AP_PERSONAS}
     if not functions:
         return page("Scopes",body+'<section class="empty">No AP functions captured.</section>',workspace.nav(name), context_title="Wireless access")
@@ -25,23 +24,31 @@ def wireless_review_view(workspace, query):
     controls = scope_filter_form(root,"scopes",name,{"results":functions},persona,
         (("device","Access point",device,lambda entry:device_options(entry,"Select AP")),),
         submit="Review wireless access",extra_fields=(("mode","Workspace","wireless",[("wireless","Wireless access")]),) + review_filter_fields(query))
-    body += '<section>'+controls+'<details class="context-help"><summary>Configuration only; client access unverified</summary><p>SSID and reference evidence does not establish authentication, authorization, broadcast availability or forwarding.</p></details></section>'
-    if not device:
-        from .access_fleet_view import fleet_view
-        body += fleet_view(root,name,bundle,persona,"wireless",query=query)
+    compare=not device and (query.get("wireless_task")=="compare" or any(query.get(k) for k in ("fleet_identity","variant_a","variant_b","fleet_cohort")))
+    body += '<div data-no-section-index><nav class="assessment-nav access-review-nav" aria-label="Wireless tasks">'
+    for label,params,active in (("Device configuration",{},not compare),("Compare SSIDs",{"wireless_task":"compare"},compare)):
+        body += f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="wireless",persona=persona,**params)}"'+(' aria-current="true"' if active else '')+'>'+label+'</a>'
+    body += '</nav>'
+    if compare:
         from .wireless_fleet_review_view import ssid_fleet_view
         body += ssid_fleet_view(root,name,bundle,persona,query.get("fleet_identity",""),query.get("fleet_cohort",""),
                                 query.get("variant_a",""),query.get("variant_b",""))
-        return page("Scopes",body,workspace.nav(name), context_title="Wireless access")
+        return page("Scopes",body+'</div>',workspace.nav(name),context_title="Wireless access",extra_css=ACCESS_REVIEW_CSS)
+    body += compact_review_filters(controls,query)
+    if not device:
+        from .access_fleet_view import fleet_view
+        body += fleet_view(root,name,bundle,persona,"wireless",query=query)
+        body += '<details><summary>Configuration only; client access unverified</summary><p>SSID and reference evidence does not establish authentication, authorization, broadcast availability or forwarding.</p></details>'
+        return page("Scopes",body+'</div>',workspace.nav(name),context_title="Wireless access",extra_css=ACCESS_REVIEW_CSS)
     result = wireless_review(bundle,persona,device,workspace.advanced_snapshot(bundle)["references"])
     all_rows = result["rows"]
     rows = matching_rows(all_rows, query)
     counts = Counter(row["evidence"]["effective"]["state"] for row in rows)
     body += f'<p><a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=device)}">Review selected AP</a></p>'
-    body += metrics([("Observed SSID identities",len(rows),"Saved, effective and individual observations"),
-                     ("Effective collection bodies",counts["observed"],"Positive, non-conflicting observations"),
-                     ("Effective evidence gaps",sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent")),"Unqualified or contradictory evidence"),
-                     ("Different saved/effective bodies",sum(row["comparison"]=="different_body" for row in rows),"Literal comparison")])
+    body += access_summary([("SSID identities",len(rows)),
+                            ("effective bodies",counts["observed"]),
+                            ("effective evidence gaps",sum(n for k,n in counts.items() if k not in ("observed","count_confirmed_absent"))),
+                            ("different bodies",sum(row["comparison"]=="different_body" for row in rows))])
     body += result_count(all_rows, rows)
     body += '<section><h2>SSID configuration evidence</h2><p>Saved collection: '+e(pretty(result["views"]["local"]["state"]))+'; effective collection: '+e(pretty(result["views"]["effective"]["state"]))+'. Count evidence: '+("confirmed" if result["views"]["local"]["count_confirmed"] else "unverified")+' / '+("confirmed" if result["views"]["effective"]["count_confirmed"] else "unverified")+'.</p>'
     def link(row):
@@ -93,4 +100,5 @@ def wireless_review_view(workspace, query):
         ("Module","Effective collection","Observed identities","Count evidence"),[
         tr(e(module_label(row["module"])),e(pretty(row["state"])),str(row["observed_identities"]) if row["observed_identities"] is not None else "Unavailable",
            "Confirmed" if row["count_confirmed"] else "Unverified") for row in result["access_coverage"]])+'</section>'
-    return page("Scopes",body,workspace.nav(name), context_title="Wireless access")
+    body += '<details><summary>Configuration only; client access unverified</summary><p>SSID and reference evidence does not establish authentication, authorization, broadcast availability or forwarding.</p></details>'
+    return page("Scopes",body+'</div>',workspace.nav(name), context_title="Wireless access",extra_css=ACCESS_REVIEW_CSS)

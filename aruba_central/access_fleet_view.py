@@ -3,7 +3,7 @@ from .routing_review import routing_review
 from .wireless_review import wireless_review
 from .workspace_ui import e, metrics, table, tr
 from .workspace_views import url
-from .access_review_filters import matching_rows
+from .access_review_filters import matching_rows, access_summary
 
 
 def fleet_rows(bundle, persona, mode, module="", query=None):
@@ -55,11 +55,11 @@ def fleet_rows(bundle, persona, mode, module="", query=None):
 def fleet_view(root, snapshot, bundle, persona, mode, module="", query=None):
     query = query or {}
     rows = fleet_rows(bundle, persona, mode, module, query)
-    body = '<section><h2>Fleet configuration evidence</h2><p>Review captured devices in this function. Counts describe saved observations, not operational faults. Unqualified collections can include unavailable or inapplicable modules. Profile counts follow the evidence filters; collection counts and device membership remain independent.</p>'
-    body += metrics([("Captured devices", len(rows), "Selected device function"),
-                     ("Devices with literal differences", sum(r["differences"] > 0 for r in rows), "Saved versus effective bodies"),
-                     ("Devices with profile evidence gaps", sum(r["profile_gaps"] > 0 for r in rows), "Unqualified or disputed profiles"),
-                     ("Devices with unqualified collections", sum(r["collection_gaps"] > 0 for r in rows), "Count evidence not established")])
+    body = '<section id="access-fleet-worklist"><h2>Fleet configuration evidence</h2>'
+    body += access_summary([("captured devices",len(rows)),
+                            ("with literal differences",sum(r["differences"]>0 for r in rows)),
+                            ("with profile evidence gaps",sum(r["profile_gaps"]>0 for r in rows)),
+                            ("with unqualified collections",sum(r["collection_gaps"]>0 for r in rows))])
     def link(row):
         target = url(root, "scopes", snapshot=snapshot, mode=mode, persona=persona,
                      device=row["device"], evidence_state=query.get("evidence_state", ""),
@@ -69,10 +69,11 @@ def fleet_view(root, snapshot, bundle, persona, mode, module="", query=None):
     def extra(row):
         return tuple(f'{row["association_gaps"][key]["review"]} / {row["association_gaps"][key]["observations"]}'
                      for key in ("vrf","policy")) if mode=="routing" else ()
-    if mode=="routing":
-        body+='<p>Association counts show non-positive effective collection reference observations / all such observations. Zero observations do not establish compatibility. The profile evidence filter does not change these reference counts.</p>'
     body += table(("Device", "Matching / total profiles", "Literal differences", "Profile evidence gaps",
                    "Unqualified collections", *extra_headers, "Review"),
                   [tr(e(r["name"]), f'{r["profiles"]} / {r["total_profiles"]}', str(r["differences"]), str(r["profile_gaps"]),
                       f'{r["collection_gaps"]} / {r["collection_total"]}', *extra(r), link(r)) for r in rows], search=True)
-    return body + '</section>'
+    body += '<details><summary>Interpret evidence counts</summary><p>Counts describe saved observations, not operational faults. Unqualified collections can include unavailable or inapplicable modules. Profile counts follow the evidence filters; collection counts and device membership remain independent.</p>'
+    if mode=="routing":
+        body += '<p>Association counts show non-positive effective collection reference observations / all such observations. Zero observations do not establish compatibility. The profile evidence filter does not change these reference counts.</p>'
+    return body + '</details></section>'

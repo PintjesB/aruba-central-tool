@@ -4,6 +4,7 @@ from .wireless_fleet_review import ssid_fleet
 from .workspace_ui import e, metrics, pretty, property_table, table, tr
 from .workspace_views import url, select
 from .fleet_variant_diff import variant_difference_view, fleet_variant_summary
+from .access_review_filters import access_summary
 
 
 def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", left="", right=""):
@@ -12,7 +13,7 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
     body = '<section id="wireless-fleet-comparison"><h2>SSID consistency across access points</h2><p>Compare one exact SSID profile identity across captured APs. Different literal bodies may be intentional. This does not establish broadcast or client behavior.</p>'
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
-             f'<input type="hidden" name="mode" value="wireless">'
+             f'<input type="hidden" name="mode" value="wireless"><input type="hidden" name="wireless_task" value="compare">'
              f'<input type="hidden" name="persona" value="{e(persona)}">'
              + select("fleet_cohort", selection["options"], cohort, "Membership cohort")
              + select("fleet_identity", [("", "Select observed SSID")] + [(i, i) for i in report["identities"]], identity, "SSID identity")
@@ -22,10 +23,9 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
         return body + '</section>'
     rows, groups = report["rows"], report["groups"]
     counts = Counter(r["effective"] for r in rows)
-    body += metrics([("APs compared", len(rows), "Selected membership cohort"),
-                     ("Effective body variants", len(groups), "Qualified literal bodies only"),
-                     ("Count-confirmed absent", counts["count_confirmed_absent"], "Not observed in qualified effective collection"),
-                     ("Other evidence states", len(rows) - counts["observed"] - counts["count_confirmed_absent"], "Unqualified, individual-only or disputed")])
+    body += access_summary([("APs compared",len(rows)),("Effective body variants",len(groups)),
+                            ("count-confirmed absent",counts["count_confirmed_absent"]),
+                            ("other evidence states",len(rows)-counts["observed"]-counts["count_confirmed_absent"])])
     def link(row):
         params = {"snapshot":snapshot,"mode":"wireless","persona":persona,"device":row["device"],"fleet_cohort":cohort}
         if row["detail_observed"]:
