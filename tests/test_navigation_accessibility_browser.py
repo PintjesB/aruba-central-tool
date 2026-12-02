@@ -60,3 +60,41 @@ class NavigationAccessibilityTests(unittest.TestCase):
                         self.assertGreaterEqual(pair["ratio"],pair["min"],(theme,pair))
             finally:
                 browser.close()
+
+
+    def test_native_select_value_reflows_with_container_and_viewport(self):
+        long_label = "Verify observed outcome after manual changes"
+        html = page("Readable filters", '<form class="filter-bar" style="max-width:310px">'
+                    '<label>Purpose<select name="operation"><option value="verify">'
+                    + long_label + '</option><option value="short">Office</option></select></label>'
+                    '<label>Function<select name="function"><option>AP</option></select></label></form>')
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page(viewport={"width":1440,"height":900})
+                tab.set_content(html)
+                field = tab.get_by_role("combobox", name="Purpose")
+                wrapper = field.locator("..")
+                display = wrapper.locator(".select-value-display")
+                # A constrained desktop container is also eligible for wrapping.
+                tab.locator("main form").evaluate("el=>el.style.maxWidth='180px'")
+                display.wait_for(state="visible")
+                self.assertEqual(display.inner_text(), long_label)
+                for width in (390,320,768,1440):
+                    tab.set_viewport_size({"width":width,"height":900})
+                    display.wait_for(state="visible")
+                    self.assertLessEqual(display.evaluate("el=>el.scrollWidth-el.clientWidth"),2)
+                    self.assertEqual(display.get_attribute("aria-hidden"),"true")
+                    field.focus()
+                    self.assertTrue(field.evaluate("el=>document.activeElement===el"))
+                    self.assertEqual(tab.evaluate("new FormData(document.querySelector('main form')).get('operation')"),"verify")
+                field.select_option("short")
+                display.wait_for(state="hidden")
+                self.assertEqual(field.input_value(),"short")
+                field.select_option("verify")
+                display.wait_for(state="visible")
+                tab.locator("main form").evaluate("el=>el.style.maxWidth='100%'")
+                display.wait_for(state="hidden")
+                self.assertEqual(field.input_value(),"verify")
+            finally:
+                browser.close()

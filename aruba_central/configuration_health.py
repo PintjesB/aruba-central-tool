@@ -103,11 +103,11 @@ def health_view(workspace, query):
     body = intro("Configuration health and evidence", "Review captured configuration consistency and evidence gaps by scope.", picker)
     params={"snapshot":name,"persona":persona,"group_by":grouping}
     if drill:params.update(drill=drill,parent_kind=parent_kind)
-    actions = f'<p><a href="{url(root, "assessment", snapshot=name)}">Return to optimization worklist</a> · <a class="button" href="{url(root,"scope-health-xlsx",**params)}">Export selected scope evidence to Excel</a></p>'
+    actions = f'<div class="workspace-actions"><a class="button" href="{url(root,"scope-health-xlsx",**params)}" title="Export selected scope evidence to Excel">Export scope Excel</a><a href="{url(root, "assessment", snapshot=name)}">Optimization worklist</a></div>'
     total=Counter()
     for row in records:total.update(row["counts"])
     uncertain=sum(row["devices"] for row in records if row["membership_unknown"] or row["scope_ambiguous"] or (selected or {}).get("membership_unknown"))
-    body += '<p class="compact-review-summary">'+" · ".join('<strong>'+e(value)+'</strong> '+e(label) for value,label in (
+    summary = '<p class="compact-review-summary">'+" · ".join('<strong>'+e(value)+'</strong> '+e(label) for value,label in (
         (sum(row["devices"] for row in records),"device/function pairs"),
         (f'{total["qualified_modules"]}/{total["module_observations"]}',"comparable modules"),
         (f'{total["count_confirmed_views"]}/{total["expected_views"]}',"count-confirmed views"),
@@ -146,5 +146,5 @@ def health_view(workspace, query):
     body += '<section id="scope-health-worklist"><h2>Scope review</h2>' + table(("Scope", "Function", "Devices", "Qualified modules", "Unparsed views", "Unconfirmed counts", "Ambiguous views", "Source disagreements", "Global matches", "Local definitions", ""), rows, search=True) + '</section>'
     if grouping != "device":
         body += '<p class="note">Open a scope to review its exact observed member devices. Unresolved membership is kept separate.</p>'
-    body += actions + '<details><summary>Interpret scope evidence</summary><p>Counts are observations within captured modules, not a health score or proof of compliance. A local copy matching Global is not a safe removal. Missing reads and unknown memberships are not defects. Device/function pairs remain separate.</p></details>'
+    body += actions + '<details><summary>Scope counts and evidence</summary>' + summary + '<p>Counts are observations within captured modules, not a health score or proof of compliance. A local copy matching Global is not a safe removal. Missing reads and unknown memberships are not defects. Device/function pairs remain separate.</p></details>'
     return page("Configuration assessment", body, workspace.nav(name))

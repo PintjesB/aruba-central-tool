@@ -212,6 +212,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.set_viewport_size({"width":width,"height":height})
                                 tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                                 tab.evaluate("window.scrollTo(0,0)")
+                                tab.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                                 metrics = tab.evaluate("""() => {
                                     const main=document.querySelector('main');
                                     // Chromium can retain layout boxes inside closed details.
@@ -375,6 +376,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.set_viewport_size({"width":width,"height":height})
                                 tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                                 tab.evaluate("window.scrollTo(0,0)")
+                                tab.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                                 self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
                                 self.assertTrue(target.is_visible(),slug)
                                 surface=task_surface_metrics(tab)

@@ -687,20 +687,14 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .filter-bar select,.filter-bar input:not([type=checkbox]):not([type=radio]) { width: 100%; min-width: 0; }
 .filter-bar label > span{overflow-wrap:anywhere}
 .filter-bar input:is([type=checkbox],[type=radio]){width:16px;flex:none}
-.select-value-shell{display:block;position:relative;width:100%;min-width:0}
+.select-value-shell{display:block;position:relative;width:100%;min-width:0;max-width:100%;overflow:hidden;border-radius:7px}
 .select-value-shell > select{width:100%;min-width:0}
 .select-value-shell > .select-value-display{display:none}
-@media(max-width:820px){
- /* WebKit can propagate the intrinsic width of native option text outside a
-    correctly sized select. Contain that overflow at the control, not the page. */
- .select-value-shell{overflow:hidden;max-width:100%;border-radius:7px}
- .select-value-shell:focus-within{outline:2px solid var(--accent);outline-offset:2px}
- .select-value-shell[data-wrapped-value] > select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
- .select-value-shell[data-wrapped-value] > .select-value-display{display:flex;align-items:center;min-height:40px;padding:8px 26px 8px 10px;border:1px solid var(--control-line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;line-height:1.35;overflow-wrap:anywhere;white-space:normal;pointer-events:none}
- .select-value-shell[data-wrapped-value] > .select-value-display::after{content:"";position:absolute;right:11px;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-4px}
- .select-value-shell[data-wrapped-value]:focus-within{outline:2px solid var(--accent);outline-offset:2px;border-radius:7px}
- .select-value-shell[data-wrapped-value]:has(select:disabled) > .select-value-display{opacity:.55}
-}
+.select-value-shell:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.select-value-shell[data-wrapped-value] > select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.select-value-shell[data-wrapped-value] > .select-value-display{display:block;min-height:36px;padding:8px 26px 8px 10px;border:1px solid var(--control-line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;line-height:1.35;overflow-wrap:anywhere;white-space:normal;pointer-events:none}
+.select-value-shell[data-wrapped-value] > .select-value-display::after{content:"";position:absolute;right:11px;top:50%;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-65%) rotate(45deg)}
+.select-value-shell[data-wrapped-value]:has(select:disabled) > .select-value-display{opacity:.55}
 .filter-bar .searchbox { max-width: none; }
 .filter-bar button { min-height: 36px; }
 .filter-hint { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
@@ -1721,21 +1715,30 @@ function syncWorklistRegions(){
 syncStaticMatrixRegions();
 window.addEventListener('resize',syncWorklistRegions);
 // Keep real native select controls (including their keyboard and touch pickers).
-// Mirror only values that cannot fit at mobile widths; no extra caption or action.
+// Mirror only values that cannot fit their control, at any viewport width.
 const selectValueQuery='main .filter-bar label > select, main .scenario-form label > select, #workspace-inspector-body .filter-bar label > select';
 const selectMeasure=document.createElement('canvas').getContext('2d');
-const selectMedia=matchMedia('(max-width: 820px)');
+const selectWidths=new WeakMap();
+const selectResize=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
+ for(const entry of entries){
+  const wrapper=entry.target,width=wrapper.clientWidth;
+  if(selectWidths.get(wrapper)===width)continue;
+  selectWidths.set(wrapper,width);
+  const select=wrapper.querySelector(':scope > select');
+  if(select)syncSelectValue(select);
+ }
+}):null;
 function syncSelectValue(select){
  const wrapper=select.parentElement;
  if(!wrapper?.classList.contains('select-value-shell'))return;
  const display=wrapper.querySelector('.select-value-display');
  const value=select.selectedOptions[0]?.label||'';
  const style=getComputedStyle(select);
- if(!selectMedia.matches||!wrapper.clientWidth||!selectMeasure){
+ if(!wrapper.clientWidth||!selectMeasure){
   wrapper.removeAttribute('data-wrapped-value');return;
  }
  selectMeasure.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
- const available=wrapper.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0)-24;
+ const available=wrapper.clientWidth-parseFloat(style.paddingLeft||0)-Math.max(28,parseFloat(style.paddingRight||0))-4;
  const wrap=selectMeasure.measureText(value).width>Math.max(0,available);
  display.textContent=value;
  display.style.fontFamily=style.fontFamily;
@@ -1749,12 +1752,14 @@ function initReadableSelects(){
   const wrapper=document.createElement('span');wrapper.className='select-value-shell';
   const display=document.createElement('span');display.className='select-value-display';display.setAttribute('aria-hidden','true');
   select.before(wrapper);wrapper.append(select,display);
+  selectResize?.observe(wrapper);
   select.addEventListener('change',()=>syncSelectValue(select));
   new MutationObserver(()=>syncSelectValue(select)).observe(select,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['selected','label']});
  }
  for(const select of document.querySelectorAll('.select-value-shell > select'))syncSelectValue(select);
 }
 initReadableSelects();
+document.fonts?.ready.then(initReadableSelects);
 window.addEventListener('resize',initReadableSelects);
 window.addEventListener('pageshow',initReadableSelects);
 document.addEventListener('workspace-inspector-loaded',initReadableSelects);

@@ -103,3 +103,22 @@ First-table Y is the old metric in CSS pixels at 390 × 844; “—” means no 
 3. Prioritize the delayed result worklists, including routing/wireless, membership/groups, coverage and assignments.
 4. Address remaining setup/result task separation and report-specific controls.
 5. Repeat the full synthetic rendered audit and compare per-state metrics/screenshots; obtain owner acceptance. Keep #216 open.
+
+
+## Integrated delivery evidence (2026-12-02, #1022)
+
+Main `c23bf85eeca42dce746f025d3aeb1cb258c1c08c` was verified to have the identical Git tree `2c345535911e6ca46f225b8553b8d15041c639d7` as qualified head `0451cb19035b60b15aaeb9a85e9fb67205799775`. Source PRs #1017–#1021 were consolidated and closed, with all changes present in main.
+
+| Evidence | Result |
+|---|---|
+| [Unit and Windows](https://github.com/PintjesB/aruba-central-tool/actions/runs/46974716955) | 1,311 tests, OK; launcher passed. |
+| [Firefox and WebKit](https://github.com/PintjesB/aruba-central-tool/actions/runs/46974716951) | 438 measurements per engine. |
+| Chromium rendered states (unit artifact) | 219 measurements. |
+| [Rendered accessibility](https://github.com/PintjesB/aruba-central-tool/actions/runs/46974717029) | 332/332 scans, 0 violations/errors; 60 contrast targets independently qualified, including 16 native textareas. |
+| Large worklists | 140 comparisons, 70 filtered consolidation recommendations, 144 exact references, 120 additional failed device reads; selection, paging, exports, stale evidence and snapshot immutability tests passed. |
+
+Across 1,095 measurements of the 58 default and 15 populated states, no worklist horizontal-scroll, clipped-sticky-action, first-result-below-fold or setup-action-below-fold flags. This includes 320/390/768/1440 widths in Firefox/WebKit and 390/1440 in Chromium, not every possible viewport/theme combination. Eight distinct multi-form review flags (120 measurements) were inspected: the independent task selectors/filters are intentional. The final artifacts expose additional **element overflow candidates**, not page overflow: WebKit 47, Firefox 1 (primarily native selects after resize; scope-health paragraph and customer KPI label). These remain follow-up qualification targets, distinct from the passed worklist metrics.
+
+Synthetic browser driver timings: filter 70 recommendations 19–24 ms, next page 53–61 ms, select all 26–40 ms, CSV 27–33 ms; reference next server batch 76–135 ms and inspector 38–70 ms. Local HTTP and driver overhead included, not production timings.
+
+Integrated automated evidence is not independent operator acceptance. B7 and U11.5/U11.6 remain open for remaining visual dispositions, real Windows/assistive-technology/zoom/print review, independent engineering task testing and owner acceptance. Earlier implementation gates are recorded in #216/#990; no claim of complete WCAG compliance or live tenant validation. No new Central requests required.
