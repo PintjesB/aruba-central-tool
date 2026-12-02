@@ -41,11 +41,23 @@ def gap_summary(root, snapshot, gaps, selected):
         href = url(root, "coverage", snapshot=snapshot, **({"gap_reason": reason} if reason else {})) + "#coverage-gaps"
         current = ' aria-current="true"' if reason == selected else ""
         return f'<a class="gap-filter"{current} href="{href}"><strong>{count}</strong><span>{e(label)}</span></a>'
-    return '<div class="gap-filter-grid">' + item("", "All gap observations", sum(counts.values())) + "".join(
-        item(reason, reason, count) for reason, count in sorted(counts.items(), key=lambda x: (-x[1], x[0]))) + '</div>'
+    label=selected or "All reasons"
+    total=counts[selected] if selected else sum(counts.values())
+    return ('<details class="gap-reason-filter"><summary>Gap reason: '+e(label)+' · '+str(total)+' observations</summary>'
+            + '<div class="gap-filter-grid">' + item("", "All gap observations", sum(counts.values())) + "".join(
+        item(reason, reason, count) for reason, count in sorted(counts.items(), key=lambda x: (-x[1], x[0]))) + '</div></details>')
 
 
 COVERAGE_CSS = """
+.coverage-warning{margin:0 0 8px;font-size:13px}
+.coverage-inline-summary{font-size:13px;line-height:1.55;margin:0 0 12px}
+.coverage-inline-summary strong{font-variant-numeric:tabular-nums}
+.gap-reason-filter{margin:0 0 10px}
+.gap-reason-filter > summary{font-weight:600;overflow-wrap:anywhere}
+.gap-reason-filter .gap-filter{flex-direction:row;align-items:baseline;gap:8px;padding:6px 9px}
+.gap-reason-filter .gap-filter strong{font-size:14px}
+.gap-reason-filter .gap-filter-grid{margin:8px 0}
+
 .coverage-nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:0 0 18px; }
 .coverage-nav > div { border:1px solid var(--line); border-radius:9px; padding:12px; background:var(--surface); }
 .coverage-nav strong { display:block; margin-bottom:8px; }
