@@ -1,7 +1,7 @@
 """Hypothetical role and transport flow investigation."""
 from .policy_flow_review import flow_review
 from .workspace_views import load,url,scope_filter_form,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,badge
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,badge,persona_label,FormValidationError
 
 def policy_context_choices(bundle,persona,scope,family):
     """Positive captured selectors in exactly one context, not inferred matches."""
@@ -27,6 +27,79 @@ def captured_input(key,label,value,choices,required=True):
     return (f'<label>{e(label)}<input name="{e(key)}" list="policy-{e(key)}" value="{e(value)}" maxlength="256" {"required" if required else ""}></label>'
             +f'<datalist id="policy-{e(key)}">'+"".join(f'<option value="{e(i)}" label="{e(label)}"></option>' for i,label in choices)+'</datalist>')
 
+POLICY_FORM_CSS = """
+.policy-query{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:980px}
+.policy-query fieldset{border:0;padding:0;margin:0;min-width:0}
+.policy-query fieldset+fieldset{border-top:1px solid var(--line);padding-top:10px}
+.policy-query legend{font-weight:650;padding:0 6px 0 0;margin-bottom:6px;color:var(--text)}
+.policy-context-fields,.policy-criteria-fields{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
+.policy-query .filter-bar label{flex:1 1 165px;min-width:0}
+.policy-query .filter-bar input,.policy-query .filter-bar select{width:100%;min-width:0}
+.policy-query .policy-context-fields button{flex:none}
+.policy-query .policy-context-pending{margin:0;color:var(--muted)}
+.policy-query .policy-optional{margin:0;padding:0;flex:1 1 100%;min-width:0}
+.policy-optional .policy-criteria-fields{margin-top:8px}
+.policy-query .policy-review-action{justify-self:start}
+@media(max-width:820px){
+ .policy-query .filter-bar label{flex:1 1 calc(50% - 12px)}
+ .policy-query .policy-context-fields button{min-height:36px}
+}
+"""
+
+POLICY_FORM_SCRIPT = """<script>
+(()=>{
+ const form=document.querySelector('.policy-query');
+ if(!form)return;
+ const persona=form.elements.persona,scope=form.elements.scope;
+ const review=form.querySelector('[data-policy-review]');
+ const pending=form.querySelector('[data-context-pending]');
+ const initial=[persona.value,scope.value];
+ const dirty=()=>persona.value!==initial[0]||scope.value!==initial[1];
+ function syncContext(){
+  review.disabled=dirty();pending.hidden=!dirty();
+ }
+ persona.addEventListener('change',()=>{scope.value='';syncContext();});
+ scope.addEventListener('input',syncContext);
+ scope.addEventListener('change',syncContext);
+ form.addEventListener('submit',event=>{
+  if(event.submitter?.value==='context'&&dirty()){
+   for(const name of ['identity','source_role','destination_role','vrf']){
+    if(form.elements[name])form.elements[name].value='';
+   }
+  }else if(dirty()){
+   event.preventDefault();syncContext();
+  }
+ });
+ const protocol=form.elements.protocol,established=form.elements.established;
+ if(protocol&&established){
+  const syncProtocol=()=>{
+   const udp=protocol.value==='IP_UDP';
+   established.disabled=udp;established.closest('label').hidden=udp;
+  };
+  protocol.addEventListener('change',syncProtocol);syncProtocol();
+ }
+ syncContext();
+})();
+</script>"""
+
+def policy_context_fields(bundle,persona,scope,choices):
+    return ('<fieldset><legend>Captured context</legend><div class="filter-bar policy-context-fields">'
+            +select("persona",[("Library","Library")]+[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Function")
+            +captured_input("scope","Scope ID (if not Library)",scope,choices["scope"],False)
+            +'<button class="quiet" type="submit" name="operation" value="context" formnovalidate>Refresh context choices</button></div></fieldset>'
+            '<p class="policy-context-pending" data-context-pending role="status" hidden>Refresh context before reviewing. Context-specific identities will be cleared.</p>')
+
+def policy_form_error(workspace,name,body,title,message):
+    error='<p class="note" role="alert">'+e(message)+'</p>'
+    corrected=body.replace('<section>', '<section>'+error,1)
+    raise FormValidationError(page("Engineering review",corrected,workspace.nav(name),extra_css=POLICY_FORM_CSS,context_title=title))
+
+def port_input(key,label,value):
+    # Preserve malformed submitted input for correction. Normal input uses native bounds.
+    numeric = value.isascii() and value.isdecimal()
+    attrs = 'type="number" min="0" max="65535" step="1"' if numeric else 'type="text" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5"'
+    return f'<label>{e(label)}<input name="{e(key)}" {attrs} value="{e(value)}" required></label>'
+
 def policy_flow_view(workspace,query):
     loaded,empty=load(workspace,query,"Engineering review","advanced")
     if empty:return empty
@@ -36,24 +109,50 @@ def policy_flow_view(workspace,query):
     persona=query.get("persona","Library")
     scope=query.get("scope","")
     identity=query.get("identity","")
+    if persona=="Library" and query.get("operation")=="context":scope=""
     if persona not in ("Library",*bundle["results"]) or persona=="Library" and scope:raise ValueError("Unknown policy context")
     protocol=query.get("protocol","IP_TCP")
-    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="flow">'
-    body+=select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
     choices=policy_context_choices(bundle,persona,scope,"policies")
-    for key,label,default in (("scope","Exact scope ID",""),("identity","Policy name",""),("source_role","Source role",""),("destination_role","Destination role",""),("source_port","Source port","49152"),("destination_port","Destination port","443"),("source_ip","Source IP (optional)",""),("destination_ip","Destination IP (optional)","")):
-        if key in choices:
-            body+=captured_input(key,label,query.get(key,default),choices[key],key!="scope")
-        else:
-            body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,default))}" maxlength="256" {"required" if key not in ("source_ip","destination_ip") else ""}></label>'
-    body+=select("protocol",[("IP_TCP","TCP"),("IP_UDP","UDP")],protocol,"Protocol")+select("established",[("false","False"),("true","True")],query.get("established","false"),"TCP established")+'<button name="operation" value="context" formnovalidate>Refresh context choices</button><button name="operation" value="review">Review flow</button><p class="muted">Up to 500 observed identities per family. Other exact identities may be entered manually.</p></form></section>'
-    if query.get("operation")!="context" and identity and query.get("source_role") and query.get("destination_role"):
-        from .destination_review import DestinationEvidence
-        if persona!="Library" and not scope:raise ValueError("Choose exact captured scope")
+    body+=f'<section><form class="policy-query" method="get" action="{e(root+"advanced")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="workflow" value="flow">'
+    body+=policy_context_fields(bundle,persona,scope,choices)
+    body+='<fieldset><legend>Flow criteria</legend><div class="filter-bar policy-criteria-fields">'
+    for key,label in (("identity","Policy name"),("source_role","Source role"),("destination_role","Destination role")):
+        body+=captured_input(key,label,query.get(key,""),choices[key])
+    body+=select("protocol",[("IP_TCP","TCP"),("IP_UDP","UDP")],protocol,"Protocol")
+    body+=port_input("source_port","Source port",query.get("source_port","49152"))
+    body+=port_input("destination_port","Destination port",query.get("destination_port","443"))
+    body+=select("established",[("false","No"),("true","Yes")],query.get("established","false"),"TCP established")
+    body+='</div><details class="policy-optional"'+(' open' if query.get("source_ip") or query.get("destination_ip") else '')+'><summary>Optional IP addresses</summary><div class="filter-bar policy-criteria-fields">'
+    for key,label in (("source_ip","Source IP"),("destination_ip","Destination IP")):
+        body+=f'<label>{e(label)}<input name="{key}" value="{e(query.get(key,""))}" maxlength="256"></label>'
+    body+='</div></details></fieldset><button type="submit" class="primary policy-review-action" name="operation" value="review" data-policy-review>Review flow</button></form></section>'+POLICY_FORM_SCRIPT
+    def invalid(message):
+        policy_form_error(workspace,name,body,"Policy flow analyzer",message)
+    if query.get("operation")!="context" and (query.get("operation")=="review" or identity and query.get("source_role") and query.get("destination_role")):
+        if not identity or not query.get("source_role") or not query.get("destination_role"):
+            invalid("Enter the policy name and both role identities.")
+        if persona!="Library" and not scope:invalid("Choose the exact captured scope and refresh its context.")
+        if protocol not in ("IP_TCP","IP_UDP"):invalid("Choose TCP or UDP.")
         established=query.get("established","false")
-        if established not in ("true","false"):raise ValueError("Invalid TCP setting")
+        if established not in ("true","false"):invalid("Choose whether the TCP connection is established.")
+        try:
+            source_port=int(query.get("source_port","49152"))
+            destination_port=int(query.get("destination_port","443"))
+        except ValueError:
+            invalid("Enter whole-number source and destination ports between 0 and 65535.")
+        if not 0<=source_port<=65535 or not 0<=destination_port<=65535:
+            invalid("Enter source and destination ports between 0 and 65535.")
+        from ipaddress import ip_address
+        for key in ("source_ip","destination_ip"):
+            value=query.get(key)
+            if value:
+                try:
+                    if "%" in value:raise ValueError("Scoped address")
+                    ip_address(value)
+                except ValueError:
+                    invalid("Enter literal IPv4 or IPv6 addresses, or leave the optional IP fields empty.")
         report=flow_review(bundle,persona,scope,identity,source_role=query["source_role"],destination_role=query["destination_role"],
-                           protocol=protocol,source_port=int(query.get("source_port","49152")),destination_port=int(query.get("destination_port","443")),
+                           protocol=protocol,source_port=source_port,destination_port=destination_port,
                            established=established=="true" if protocol=="IP_TCP" else None,source_ip=query.get("source_ip") or None,destination_ip=query.get("destination_ip") or None)
         body+=metrics([("Definition",pretty(report["definition_state"]),pretty(report["schema"])),("Rule order","Observed" if report["order_verified"] else "Unqualified","Literal positions"),("Resultant action","Unverified","No first-match or role membership inference")])
         body+='<section><h2>Rule-by-rule flow evidence</h2><p>Additional action fields are retained literally. Side effects, action execution and resultant enforcement are not evaluated.</p>'+table(("Position / index","Literal predicate","Differing criteria","Captured action","Action evidence"),[
@@ -79,4 +178,4 @@ def policy_flow_view(workspace,query):
                    e(pretty(ref["destination_port_membership"])) if "destination_port_membership" in ref else
                    e(pretty(ref.get("address_axis",""))+": "+pretty(ref["membership"])) if "membership" in ref else "Not evaluated")
                 for row,ref in references],search=True)+'</section>'
-    return page("Engineering review",body,workspace.nav(name),context_title="Policy flow analyzer")
+    return page("Engineering review",body,workspace.nav(name),extra_css=POLICY_FORM_CSS,context_title="Policy flow analyzer")
