@@ -28,6 +28,9 @@ def captured_input(key,label,value,choices,required=True):
             +f'<datalist id="policy-{e(key)}">'+"".join(f'<option value="{e(i)}" label="{e(label)}"></option>' for i,label in choices)+'</datalist>')
 
 POLICY_FORM_CSS = """
+.policy-result-context{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:8px}
+.policy-selection{display:flex;flex-wrap:wrap;gap:4px 10px;overflow-wrap:anywhere;min-width:0;margin:0;font-size:13px}
+.policy-selection span{max-width:100%;overflow-wrap:anywhere}
 .policy-query{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:980px}
 .policy-query fieldset{border:0;padding:0;margin:0;min-width:0}
 .policy-query fieldset+fieldset{border-top:1px solid var(--line);padding-top:10px}
@@ -100,12 +103,23 @@ def port_input(key,label,value):
     attrs = 'type="number" min="0" max="65535" step="1"' if numeric else 'type="text" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5"'
     return f'<label>{e(label)}<input name="{e(key)}" {attrs} value="{e(value)}" required></label>'
 
+def policy_result_header(root,name,picker,query,title,workflow,criteria):
+    keys=("persona","scope","identity","source_role","destination_role","protocol","source_port",
+          "destination_port","established","source_ip","destination_ip","vrf","destination")
+    selection={key:query[key] for key in keys if key in query}
+    edit=url(root,"advanced",snapshot=name,workflow=workflow,**selection,edit="1")
+    return (intro(title,"",picker)
+            +'<div data-no-section-index class="policy-result-context"><p class="policy-selection">'
+            +" · ".join('<span>'+e(value)+'</span>' for value in criteria if value)
+            +f'</p><a class="button" href="{edit}">Edit criteria</a></div>'
+            +'<p class="filter-hint">Captured predicates only. Resultant enforcement and reachability are unverified.</p>')
+
+
 def policy_flow_view(workspace,query):
-    loaded,empty=load(workspace,query,"Engineering review","advanced")
+    loaded,empty=load(workspace,query,"Engineering review","advanced",presets=False)
     if empty:return empty
     root,name,bundle,picker=loaded
     body=intro("Policy flow analyzer","Inspect literal criteria for a hypothetical role-to-role TCP/UDP flow. This is not an enforcement or reachability simulation.",picker)
-    body+=f'<p><a class="button" href="{url(root,"advanced",snapshot=name,workflow="acl-flow")}">Review role ACL destination prefixes</a></p>'
     persona=query.get("persona","Library")
     scope=query.get("scope","")
     identity=query.get("identity","")
@@ -128,7 +142,7 @@ def policy_flow_view(workspace,query):
     body+='</div></details></fieldset><button type="submit" class="primary policy-review-action" name="operation" value="review" data-policy-review>Review flow</button></form></section>'+POLICY_FORM_SCRIPT
     def invalid(message):
         policy_form_error(workspace,name,body,"Policy flow analyzer",message)
-    if query.get("operation")!="context" and (query.get("operation")=="review" or identity and query.get("source_role") and query.get("destination_role")):
+    if query.get("edit")!="1" and query.get("operation")!="context" and (query.get("operation")=="review" or identity and query.get("source_role") and query.get("destination_role")):
         if not identity or not query.get("source_role") or not query.get("destination_role"):
             invalid("Enter the policy name and both role identities.")
         if persona!="Library" and not scope:invalid("Choose the exact captured scope and refresh its context.")
@@ -154,23 +168,28 @@ def policy_flow_view(workspace,query):
         report=flow_review(bundle,persona,scope,identity,source_role=query["source_role"],destination_role=query["destination_role"],
                            protocol=protocol,source_port=source_port,destination_port=destination_port,
                            established=established=="true" if protocol=="IP_TCP" else None,source_ip=query.get("source_ip") or None,destination_ip=query.get("destination_ip") or None)
-        body+=metrics([("Definition",pretty(report["definition_state"]),pretty(report["schema"])),("Rule order","Observed" if report["order_verified"] else "Unqualified","Literal positions"),("Resultant action","Unverified","No first-match or role membership inference")])
-        body+='<section><h2>Rule-by-rule flow evidence</h2><p>Additional action fields are retained literally. Side effects, action execution and resultant enforcement are not evaluated.</p>'+table(("Position / index","Literal predicate","Differing criteria","Captured action","Action evidence"),[
+        criteria=[persona,scope,identity,query["source_role"]+" → "+query["destination_role"],
+                  protocol.removeprefix("IP_")+" "+str(source_port)+" → "+str(destination_port)]
+        if protocol=="IP_TCP":criteria.append("Established: "+established)
+        if query.get("source_ip") or query.get("destination_ip"):
+            criteria.append((query.get("source_ip") or "Any source IP")+" → "+(query.get("destination_ip") or "Any destination IP"))
+        body=policy_result_header(root,name,picker,query,"Policy flow analyzer","flow",criteria)
+        body+='<p class="compact-review-summary">Definition: '+e(pretty(report["definition_state"]))+' · Rule order: '+("Observed" if report["order_verified"] else "Unqualified")+' · Schema: '+e(pretty(report["schema"]))+'</p>'
+        if report["schema"]=="qualified":
+            body+='<p class="compact-review-summary"><strong>'+str(report["counts"].get("literal_candidate_match",0))+'</strong> literal candidates · <strong>'+str(report["counts"].get("predicate_unqualified",0))+'</strong> unqualified predicates</p>'
+        body+='<section id="policy-flow-results"><h2>Rule-by-rule flow evidence</h2>'+table(("Position / index","Literal predicate","Differing criteria","Captured action","Action evidence"),[
             tr(e(str(r["position"])+" / "+str(r["index"])),e(pretty(r["status"])),
                ", ".join(e(pretty(k)) for k,v in r["criteria"].items() if v=="differs") or
                (badge("None observed","good") if r["criteria"] else "Not qualified"),property_table(r["action"]),e(pretty(r["action_evidence"]["state"]))+
-               ("<small>"+e(", ".join(r["action_evidence"]["additional_fields"]))+"</small>" if r["action_evidence"]["additional_fields"] else "")) for r in report["rows"]],search=True)+'</section>'
+               ("<small>"+e(", ".join(r["action_evidence"]["additional_fields"]))+"</small>" if r["action_evidence"]["additional_fields"] else "")) for r in report["rows"]],search=True,mobile_records=True)+'<p class="filter-hint">Additional action fields are retained literally; side effects and action execution are unverified.</p></section>'
         if report["schema"]=="qualified":
-            body+=metrics([("Literal rule candidates",report["counts"].get("literal_candidate_match",0),"Not a selected rule"),
-                           ("Unqualified predicates",report["counts"].get("predicate_unqualified",0),"Cannot infer absence of a match"),
-                           ("Captured inbound SVI references",len(report["configured_attachments"]["rows"]),"Not runtime enforcement")])
             roles=report["role_evidence"]
-            body+='<section><h2>Selected context evidence</h2>'+table(("Role identity","Definition evidence"),[tr(e(role),e(pretty(state))) for role,state in roles.items()])
+            body+='<details><summary>Selected context evidence</summary>'+table(("Role identity","Definition evidence"),[tr(e(role),e(pretty(state))) for role,state in roles.items()])
             attachments=report["configured_attachments"]
             body+='<h3>Captured inbound policy references</h3><p class="muted">SVI collection count: '+("Confirmed" if attachments["collection_count_confirmed"] else "Unverified")+'. Missing references are not proof of no runtime attachment.</p>'
             if attachments["rows"]:
                 body+=table(("Interface identity","Direction","Field"),[tr(e(row["identity"]),e(row["direction"]),e(row["field"])) for row in attachments["rows"]])
-            body+='</section>'
+            body+='</details>'
         references=[(row,ref) for row in report["rows"] for ref in row.get("references",[])]
         if references:
             body+='<section><h2>Referenced definitions in selected context</h2><p>Service port membership and group visibility are separate evidence, not complete rule matches.</p>'+table(("Rule","Definition","Identity","Evidence","Literal component evidence"),[
@@ -178,4 +197,5 @@ def policy_flow_view(workspace,query):
                    e(pretty(ref["destination_port_membership"])) if "destination_port_membership" in ref else
                    e(pretty(ref.get("address_axis",""))+": "+pretty(ref["membership"])) if "membership" in ref else "Not evaluated")
                 for row,ref in references],search=True)+'</section>'
+    body+=f'<p><a href="{url(root,"advanced",snapshot=name,workflow="acl-flow")}">Review role ACL destination prefixes</a></p>'
     return page("Engineering review",body,workspace.nav(name),extra_css=POLICY_FORM_CSS,context_title="Policy flow analyzer")

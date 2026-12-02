@@ -24,7 +24,21 @@ def populated_states():
     for sid, mtu in (("3",1500),("4",9000)):
         port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
         port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
+    anyrole={"type":"ADDRESS_ANY"}
+    rule={"position":1,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_ANY","source":anyrole,"destination":anyrole},"action":{"type":"ALLOW"}}
+    bundle["library"]["modules"]["policies"]={"status":"list_parsed","profiles":{"synthetic-policy":{"name":"synthetic-policy","type":"POLICY_TYPE_SECURITY","security-policy":{"type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":[rule]}}}}
+    acl_rule={"position":1,"src-role":"source","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+    bundle["library"]["modules"]["role-acls"]={"status":"list_parsed","profiles":{"synthetic-acl":{"acl-type":"ACL_IPV4","rules":[acl_rule]}}}
     scenarios=(
+        ("group-members","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7"},"#group-members"),
+        ("group-change-review","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7","group_task":"plan"},".group-task-controls"),
+        ("project-create","assessment",{"mode":"projects","project_task":"create"},"#create-project-form"),
+        ("project-import","assessment",{"mode":"projects","project_task":"import"},"#portable-template-form"),
+        ("prior-opportunity","remediation",{"task":"opportunity"},"main [name=previous]"),
+        ("saved-standards","standards",{"task":"saved"},"main h1"),
+        ("policy-flow-result","advanced",{"workflow":"flow","identity":"synthetic-policy","source_role":"source","destination_role":"destination","protocol":"IP_TCP","source_port":"49152","destination_port":"443","established":"false"},"#policy-flow-results"),
+        ("role-acl-result","advanced",{"workflow":"acl-flow","identity":"synthetic-acl","source_role":"source","vrf":"default","destination":"192.0.2.0/24"},"#acl-rule-results"),
+        ("port-selected","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","device":"3","ports":"3:1/1/1","fields":"mtu","action":"search"},".selected-port"),
         ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
         ("assessment","assessment",{},"#bulk-review-table"),
         ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
@@ -78,6 +92,12 @@ def main():
                             tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                             report=tab.evaluate("""async()=>await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']},resultTypes:['violations','incomplete','passes','inapplicable']})""")
                             if not report["passes"]:raise RuntimeError("No rules executed")
+                            if label in ("group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected"):
+                                screenshots=output.parent/"screenshots"
+                                screenshots.mkdir(exist_ok=True)
+                                tab.screenshot(path=str(screenshots/f"{label}-{width}-{theme}.png"),animations="disabled")
+                            if tab.evaluate("document.documentElement.scrollWidth")>width+2:
+                                raise RuntimeError("Page overflow at "+str(width)+" px")
                             def compact(items):
                                 return [{"id":v["id"],"impact":v["impact"],"description":v["description"],"nodes":[{"target":n["target"],"failure":n.get("failureSummary",""),"html":n["html"][:600]} for n in v["nodes"]]} for v in items]
                             results.append({"group":group,"state":label,"width":width,"theme":theme,
