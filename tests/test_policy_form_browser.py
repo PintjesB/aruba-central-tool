@@ -1,0 +1,73 @@
+"""Browser acceptance for recoverable policy context and literal flow inputs."""
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import urlencode, parse_qs, urlsplit
+
+from aruba_central.config_app import Workspace
+from test_toolbox_visual_audit import synthetic_bundle
+from test_management_workbench_browser import served, sync_playwright
+
+
+@unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+class PolicyFormBrowserTests(unittest.TestCase):
+    def test_policy_context_protocol_and_validation_recovery(self):
+        bundle=synthetic_bundle()
+        name="config-audit-example.json"
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory)/name).write_text(json.dumps(bundle))
+            with served(Workspace(directory)) as address,sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+                try:
+                    tab=browser.new_page(viewport={"width":390,"height":844})
+                    errors=[]
+                    tab.on("pageerror",lambda exc:errors.append(str(exc)))
+                    base={"snapshot":name,"workflow":"flow"}
+                    tab.goto(address+"advanced?"+urlencode(base))
+                    form=tab.locator(".policy-query")
+                    self.assertEqual(form.locator("button.primary").count(),1)
+                    self.assertFalse(form.locator("details").evaluate("el=>el.open"))
+                    form.locator('[name="protocol"]').select_option("IP_UDP")
+                    self.assertFalse(form.locator('[name="established"]').is_visible())
+                    self.assertTrue(form.locator('[name="established"]').is_disabled())
+                    form.locator('[name="protocol"]').select_option("IP_TCP")
+                    self.assertTrue(form.locator('[name="established"]').is_visible())
+                    self.assertFalse(form.locator('[name="established"]').is_disabled())
+                    self.assertEqual(form.locator('[name="destination_port"]').get_attribute("max"),"65535")
+                    form.locator('[name="identity"]').fill("synthetic-policy")
+                    form.locator('[name="source_role"]').fill("source")
+                    form.locator('[name="destination_role"]').fill("destination")
+                    function=next(iter(bundle["results"]))
+                    form.locator('[name="persona"]').select_option(function)
+                    self.assertTrue(form.locator('[data-policy-review]').is_disabled())
+                    self.assertTrue(form.locator('[data-context-pending]').is_visible())
+                    with tab.expect_navigation():
+                        form.get_by_role("button",name="Refresh context choices").click()
+                    self.assertEqual(form.locator('[name="identity"]').input_value(),"")
+                    self.assertFalse(form.locator('[data-policy-review]').is_disabled())
+                    response=tab.goto(address+"advanced?"+urlencode({**base,"operation":"review","identity":"synthetic-policy","source_role":"source","destination_role":"destination","destination_port":"70000"}))
+                    self.assertEqual(response.status,400)
+                    self.assertIn("65535",tab.get_by_role("alert").inner_text())
+                    self.assertEqual(form.locator('[name="destination_port"]').input_value(),"70000")
+                    self.assertEqual(form.locator('[name="identity"]').input_value(),"synthetic-policy")
+                    form.locator('[name="destination_port"]').fill("443")
+                    with tab.expect_navigation() as navigation:
+                        form.get_by_role("button",name="Review flow").click()
+                    self.assertEqual(navigation.value.status,200)
+                    self.assertIn("Rule-by-rule flow evidence",tab.locator("main").inner_text())
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+                    response=tab.goto(address+"advanced?"+urlencode({"snapshot":name,"workflow":"acl-flow","operation":"review","identity":"synthetic-acl","source_role":"source","vrf":"default","destination":"192.0.2.1/24"}))
+                    self.assertEqual(response.status,400)
+                    self.assertIn("exact CIDR",tab.get_by_role("alert").inner_text())
+                    self.assertEqual(form.locator('[name="destination"]').input_value(),"192.0.2.1/24")
+                    form.locator('[name="destination"]').fill("192.0.2.0/24")
+                    with tab.expect_navigation() as navigation:
+                        form.get_by_role("button",name="Review destination").click()
+                    self.assertEqual(navigation.value.status,200)
+                    self.assertIn("Captured rule occurrences",tab.locator("main").inner_text())
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+                    self.assertEqual(errors,[])
+                finally:
+                    browser.close()
