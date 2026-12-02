@@ -93,7 +93,8 @@ def matrix_view(workspace, query):
         tuple(("scope" + str(i), "Scope " + str(i), value, scope_options) for i, value in enumerate(slots, 1)) +
         (("module", "Configuration module", module, lambda entry: module_options(entry, "Select module")),),
         submit="Compare scopes", extra_fields=(("mode", "Comparison", "matrix", [("matrix", "Multi-scope")]),
-        ("view", "Configuration view", view, [("effective", "Effective"), ("local", "Saved local")])))
+        ("view", "Configuration view", view, [("effective", "Effective"), ("local", "Saved local")])),
+        secondary_fields=("scope3","scope4","scope5"), secondary_label="Add up to three more scopes")
     # Suggest only observed identities, while retaining manual entry for absence checks.
     entry = bundle["results"][persona]
     scopes = [sid for sid in slots if sid]
@@ -124,9 +125,14 @@ def matrix_view(workspace, query):
         f'<datalist id="matrix-identities">{options}</datalist><input type="hidden" name="depth" value="{e(depth)}"><button type="submit">Compare scopes</button>')
     controls = controls.replace('class="button reset-link" href="' + url(root, "compare", snapshot=name) + '"',
         'class="button reset-link" href="' + url(root, "compare", snapshot=name, mode="matrix") + '"')
-    controls += '<p class="filter-hint">Choose scopes and a module, then submit to populate the observed profile suggestions. Manual identities remain valid for absence checks.</p>'
-    body += '<section>' + controls + '<p class="note">Use the same device function and profile identity. Missing fields, confirmed profile absence and unavailable reads are distinct. This compares collection evidence and retains independent profile observations, not deployed behavior or a removal simulation.</p></section>'
+    controls += '<p class="filter-hint">Submit scopes and a module to load captured profile suggestions. Manual identities remain valid for absence checks.</p>'
     scopes = [sid for sid in slots if sid]
+    ready = bool(module and identity and 2 <= len(scopes) <= 5 and len(set(scopes)) == len(scopes))
+    if ready:
+        body += '<details id="matrix-comparison-selection"><summary>Change comparison</summary>' + controls + '</details>'
+    else:
+        body += '<section id="matrix-comparison-selection">' + controls + '</section>'
+    body += '<details class="context-help"><summary>Comparison evidence limits</summary><p>Use the same device function and profile identity. Missing fields, confirmed profile absence and unavailable reads are distinct. This compares collection evidence and retains independent profile observations, not deployed behavior or a removal simulation.</p></details>'
     if module and identity and scopes:
         if len(scopes) < 2 or len(set(scopes)) != len(scopes):
             body += '<section class="empty">Select at least two distinct scopes.</section>'
