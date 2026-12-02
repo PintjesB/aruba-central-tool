@@ -1111,9 +1111,26 @@ html { scroll-padding-top:80px; }
 @media(prefers-reduced-motion: reduce) { * { transition: none !important; } }
 """
 
+# Search and export record data, not inert markup or fallback link URLs.
+RECORD_TEXT_JS = r"""
+function recordText(element){
+ if(!element.querySelector('noscript,script,style,template'))return element.textContent;
+ const walker=document.createTreeWalker(element,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+  acceptNode(node){
+   if(node.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+   return node.matches('noscript,script,style,template')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+  }
+ });
+ let text='';
+ while(walker.nextNode())text+=walker.currentNode.nodeValue;
+ return text;
+}
+"""
+
 SCRIPT = r"""
 (()=>{
 'use strict';
+""" + RECORD_TEXT_JS + r"""
 const dialog=document.getElementById('workspace-inspector');
 const body=document.getElementById('workspace-inspector-body');
 const title=document.getElementById('workspace-inspector-title');
@@ -1490,7 +1507,7 @@ function initGrid(grid){
  }
  grid.addEventListener('workspace-grid-resize',syncScrollRegion);
  const headers=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > thead [data-sort-column]'));
- const indexed=rows.map((row,index)=>({row,index,search:row.textContent.toLowerCase(),values:Array.from(row.cells,c=>c.textContent.trim())}));
+ const indexed=rows.map((row,index)=>({row,index,search:recordText(row).toLowerCase(),values:Array.from(row.cells,c=>recordText(c).trim())}));
  const viewControl=grid.querySelector(':scope > .table-toolbar [data-table-view]');
  if(viewControl){
   const compact=viewControl.querySelector('[data-compact-table]');

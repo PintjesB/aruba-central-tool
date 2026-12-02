@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 
 from .workspace_ui import (e, page, intro, metrics, snapshot_picker, module_label,
                           persona_label, pretty, status, badge, raw, table, tr, profile_state_label,
-                          inspect, diff_table, property_table)
+                          inspect, diff_table, property_table, RECORD_TEXT_JS)
 
 
 def load(workspace, query, title, route, *, presets=True):
@@ -601,8 +601,10 @@ from .inheritance_review import ATOMIC as _ATOMIC_MODULES
 ADVISOR_JS = r"""
 (()=>{
 'use strict';
+""" + RECORD_TEXT_JS + r"""
 const $=id=>document.getElementById(id), rows=Array.from($('advisor-table').querySelectorAll(':scope > .data-grid > .table-scroll > table > tbody > tr'));
 const checks=rows.map(r=>r.querySelector('.choose'));
+const searchText=new Map(rows.map(r=>[r,(r.dataset.search+' '+recordText(r)).toLowerCase()]));
 const categories={opportunities:['remove_override','promote_local','reuse_library'],review:['conflict','default_review'],optional:['create_library','unassigned_library']};
 let page=0, filtered=[],exporting=false;const size=30;
 let ordered=rows,sortMode='',lastVisible=new Set(rows.filter(r=>!r.hidden));
@@ -621,7 +623,7 @@ function filter(reset=true){
   const tbody=rows[0]?.parentElement;
   if(tbody){const fragment=document.createDocumentFragment();for(const row of ordered)fragment.append(row);tbody.append(fragment);}
  }
- filtered=ordered.filter(r=>(!action||(categories[action]?categories[action].includes(r.dataset.action):r.dataset.action===action))&&(!module||r.dataset.module===module)&&(!persona||r.dataset.persona===persona)&&(!readiness||(readiness==='preview'?['selectable','destination'].includes(r.dataset.readiness):r.dataset.readiness===readiness))&&terms.every(term=>(r.dataset.search+' '+r.textContent).toLowerCase().includes(term)));
+ filtered=ordered.filter(r=>(!action||(categories[action]?categories[action].includes(r.dataset.action):r.dataset.action===action))&&(!module||r.dataset.module===module)&&(!persona||r.dataset.persona===persona)&&(!readiness||(readiness==='preview'?['selectable','destination'].includes(r.dataset.readiness):r.dataset.readiness===readiness))&&terms.every(term=>searchText.get(r).includes(term)));
  const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
  const visible=new Set(filtered.slice(page*size,(page+1)*size));
  for(const r of lastVisible)if(!visible.has(r))r.hidden=true;

@@ -83,6 +83,10 @@ class LargeConsolidationReferenceBrowserTests(unittest.TestCase):
                             visible = tab.locator("#advisor-table > .data-grid > .table-scroll > table > tbody > tr:visible")
                             timings = {}
                             started = perf_counter()
+                            search.fill("config-audit-scale-consolidation")
+                            self.assertTrue(tab.locator("#advisor-empty").is_visible())
+                            self.assertTrue(tab.locator("#advisor-export-csv").is_disabled())
+                            started = perf_counter()
                             search.fill("Scale VLAN")
                             timings["filter_70"] = perf_counter() - started
                             self.assertIn("70 of ", tab.locator("#visible-count").inner_text())
