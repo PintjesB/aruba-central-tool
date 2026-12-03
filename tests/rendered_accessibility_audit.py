@@ -7,59 +7,8 @@ from urllib.parse import urlencode
 
 from aruba_central.config_app import Workspace
 from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
-from test_toolbox_visual_audit import audit_browser, synthetic_bundle, task_surface_metrics, historical_states
+from test_toolbox_visual_audit import audit_browser, populated_states, task_surface_metrics, historical_states
 from test_management_workbench_browser import served, sync_playwright
-
-
-def populated_states():
-    bundle=synthetic_bundle()
-    # A targeted device handoff requires a unique captured serial, not just a scope ID.
-    for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
-        if scope["kind"]=="device":
-            scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
-    records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
-    for sid, label in (("3","Reference example"),("4","Comparison example")):
-        next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
-    # Explicit port settings exercise both distinct submitted review modes.
-    for sid, mtu in (("3",1500),("4",9000)):
-        port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
-        port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
-    anyrole={"type":"ADDRESS_ANY"}
-    rule={"position":1,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_ANY","source":anyrole,"destination":anyrole},"action":{"type":"ALLOW"}}
-    bundle["library"]["modules"]["policies"]={"status":"list_parsed","profiles":{"synthetic-policy":{"name":"synthetic-policy","type":"POLICY_TYPE_SECURITY","security-policy":{"type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":[rule]}}}}
-    acl_rule={"position":1,"src-role":"source","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
-    bundle["library"]["modules"]["role-acls"]={"status":"list_parsed","profiles":{"synthetic-acl":{"acl-type":"ACL_IPV4","rules":[acl_rule]}}}
-    scenarios=(
-        ("group-members","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7"},"#group-members"),
-        ("group-change-review","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7","group_task":"plan"},".group-task-controls"),
-        ("project-create","assessment",{"mode":"projects","project_task":"create"},"#create-project-form"),
-        ("project-import","assessment",{"mode":"projects","project_task":"import"},"#portable-template-form"),
-        ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
-        ("custom-audit-result","assessment",{"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"777","scope":"3","identity":"777"},"#custom-audit-results"),
-        ("prior-opportunity","remediation",{"task":"opportunity"},"main [name=previous]"),
-        ("saved-standards","standards",{"task":"saved"},"main h1"),
-        ("policy-flow-result","advanced",{"workflow":"flow","identity":"synthetic-policy","source_role":"source","destination_role":"destination","protocol":"IP_TCP","source_port":"49152","destination_port":"443","established":"false"},"#policy-flow-results"),
-        ("role-acl-result","advanced",{"workflow":"acl-flow","identity":"synthetic-acl","source_role":"source","vrf":"default","destination":"192.0.2.0/24"},"#acl-rule-results"),
-        ("port-selected","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","device":"3","ports":"3:1/1/1","fields":"mtu","action":"search"},".selected-port"),
-        ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
-        ("assessment","assessment",{},"#bulk-review-table"),
-        ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
-        ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
-        ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
-        ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
-        ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
-        ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
-        ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
-        ("device-investigation-result","scopes",{"mode":"practical","practical_task":"result"},"main select[name=review_report]"),
-        ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
-        ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
-        ("nac-policies","nac",{},"#nac-policies"),
-        ("port-profile-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"poe,mtu"},"main h1"),
-        ("port-template-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu","template":json.dumps({"mtu":1500})},"main h1"),
-        ("vlan-identity-review","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"20","expected_name":"Office"},"main h1"),
-    )
-
-    return bundle, scenarios
 
 
 def textarea_contrast_evidence(locator):

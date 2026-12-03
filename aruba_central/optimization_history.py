@@ -130,15 +130,24 @@ def history_view(workspace, query):
         for row in transitions["records"]:
             if row["status"]=="same_workload_descriptor":
                 continue
-            current_links=" ".join(f'<a href="{url(root,r["route"],snapshot=name,**r["params"])}">Current finding</a>' for r in row["after"])
-            before_links=" ".join(f'<a href="{url(root,r["route"],snapshot=previous,**r["params"])}">Prior finding</a>' for r in row["before"])
+            def finding_links(items,snapshot,label):
+                return "".join(f'<a href="{url(root,r["route"],snapshot=snapshot,**r["params"])}">{label}{(" "+str(i)) if len(items)>1 else ""}</a>' for i,r in enumerate(items,1))
+            current_links=finding_links(row["after"],name,"Current finding")
+            before_links=finding_links(row["before"],previous,"Prior finding")
             changes.append(tr(e(pretty(row["category"])),e(persona_label(row["persona"])),e(module_label(row["module"])),
                 e(row["profile"]),badge(pretty(row["status"])),str(len(row["before"])),str(len(row["after"])),
-                before_links+" "+current_links+" "+inspect("Workload transition",raw(row),"Evidence")))
-        body += table(("Category","Function","Module","Profile","Transition","Prior groups","Current groups",""),changes,search=True,mobile_records=True)
+                '<div class="workload-transition-actions">'+before_links+current_links+inspect("Workload transition",raw(row),"Evidence")+'</div>'))
+        body += table(("Category","Function","Module","Profile","Transition","Prior groups","Current groups",""),changes,search=True,mobile_records=True,sticky_action=False)
         body += private_export("optimization-workload-history",result)+'</section>'
         body += '<p class="note">A lower workload count does not establish successful remediation. Group boundaries, inventory, evidence availability and analysis logic can affect counts. Use Configuration drift and Remediation verification for exact changes. Same structured read states do not establish complete evidence equivalence.</p>'
         body += f'<p><a href="{url(root, "drift", snapshot=name, previous=previous, confirmed="yes")}">Review exact configuration drift</a></p>'
     else:
         body += '<section>' + selection + '</section>'
-    return page("Configuration assessment", body + related, workspace.nav(name))
+    return page("Configuration assessment", body + related, workspace.nav(name),extra_css=HISTORY_CSS)
+
+
+HISTORY_CSS = """
+.workload-transition-actions{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.workload-transition-actions > a{display:inline-flex;align-items:center;min-height:32px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.workload-transition-actions > button{min-height:32px;max-width:100%;white-space:normal}
+"""

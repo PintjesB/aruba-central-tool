@@ -66,6 +66,57 @@ def synthetic_bundle():
     return bundle
 
 
+def populated_states():
+    bundle=synthetic_bundle()
+    # A targeted device handoff requires a unique captured serial, not just a scope ID.
+    for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
+        if scope["kind"]=="device":
+            scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
+    records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+    for sid, label in (("3","Reference example"),("4","Comparison example")):
+        next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
+    # Explicit port settings exercise both distinct submitted review modes.
+    for sid, mtu in (("3",1500),("4",9000)):
+        port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
+        port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
+    anyrole={"type":"ADDRESS_ANY"}
+    rule={"position":1,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_ANY","source":anyrole,"destination":anyrole},"action":{"type":"ALLOW"}}
+    bundle["library"]["modules"]["policies"]={"status":"list_parsed","profiles":{"synthetic-policy":{"name":"synthetic-policy","type":"POLICY_TYPE_SECURITY","security-policy":{"type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":[rule]}}}}
+    acl_rule={"position":1,"src-role":"source","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+    bundle["library"]["modules"]["role-acls"]={"status":"list_parsed","profiles":{"synthetic-acl":{"acl-type":"ACL_IPV4","rules":[acl_rule]}}}
+    scenarios=(
+        ("group-members","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7"},"#group-members"),
+        ("group-change-review","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7","group_task":"plan"},".group-task-controls"),
+        ("project-create","assessment",{"mode":"projects","project_task":"create"},"#create-project-form"),
+        ("project-import","assessment",{"mode":"projects","project_task":"import"},"#portable-template-form"),
+        ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
+        ("custom-audit-result","assessment",{"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"777","scope":"3","identity":"777"},"#custom-audit-results"),
+        ("prior-opportunity","remediation",{"task":"opportunity"},"main [name=previous]"),
+        ("saved-standards","standards",{"task":"saved"},"main h1"),
+        ("policy-flow-result","advanced",{"workflow":"flow","identity":"synthetic-policy","source_role":"source","destination_role":"destination","protocol":"IP_TCP","source_port":"49152","destination_port":"443","established":"false"},"#policy-flow-results"),
+        ("role-acl-result","advanced",{"workflow":"acl-flow","identity":"synthetic-acl","source_role":"source","vrf":"default","destination":"192.0.2.0/24"},"#acl-rule-results"),
+        ("port-selected","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","device":"3","ports":"3:1/1/1","fields":"mtu","action":"search"},".selected-port"),
+        ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
+        ("assessment","assessment",{},"#bulk-review-table"),
+        ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
+        ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
+        ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
+        ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
+        ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
+        ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
+        ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
+        ("device-investigation-result","scopes",{"mode":"practical","practical_task":"result"},"main select[name=review_report]"),
+        ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
+        ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
+        ("nac-policies","nac",{},"#nac-policies"),
+        ("port-profile-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"poe,mtu"},"main h1"),
+        ("port-template-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu","template":json.dumps({"mtu":1500})},"main h1"),
+        ("vlan-identity-review","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"20","expected_name":"Office"},"main h1"),
+    )
+
+    return bundle, scenarios
+
+
 def historical_states(directory):
     """Separate same-tenant synthetic captures; do not alter the default-route fixture."""
     from test_configuration_history import snapshot
@@ -388,37 +439,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                         (output/"layout-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
 
     def test_populated_workflows_are_usable_across_viewports(self):
-        bundle=synthetic_bundle()
-        # A targeted device handoff requires a unique captured serial, not just a scope ID.
-        for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
-            if scope["kind"]=="device":
-                scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
-        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
-        for sid, label in (("3","Reference example"),("4","Comparison example")):
-            next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
-        # Explicit port settings exercise both distinct submitted review modes.
-        for sid, mtu in (("3",1500),("4",9000)):
-            port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
-            port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
-        scenarios=(
-            ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
-            ("custom-audit-result","assessment",{"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"777","scope":"3","identity":"777"},"#custom-audit-results"),
-            ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
-            ("assessment","assessment",{},"#bulk-review-table"),
-            ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
-            ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
-            ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
-            ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
-            ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
-            ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
-            ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
-            ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
-            ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
-            ("nac-policies","nac",{},"#nac-policies"),
-            ("port-profile-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"poe,mtu"},"main h1"),
-            ("port-template-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu","template":json.dumps({"mtu":1500})},"main h1"),
-            ("vlan-identity-review","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"20","expected_name":"Office"},"main h1"),
-        )
+        bundle,scenarios=populated_states()
         with tempfile.TemporaryDirectory() as directory:
             name="config-audit-example.json"
             capture=Path(directory)/name
@@ -444,7 +465,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
                             target=tab.locator(selector).first
                             self.assertTrue(target.is_visible(),slug)
-                            if slug.startswith("port-"):
+                            if slug in ("port-profile-review","port-template-review"):
                                 self.assertEqual(tab.locator("#port-design-form").count(),0)
                                 self.assertEqual(tab.get_by_role("link",name="Change selection").count(),1)
                                 self.assertEqual(tab.locator("main [data-no-section-index]").count(),1)
@@ -479,7 +500,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if width==390 and slug=="vlan-identity-review":
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"])
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
-                                if output and (width in (390,1440) or (width in (320,768,1280,1920,2560) and slug in ("assessment","consolidation","comparison","library-visibility","assignment-matrix"))):
+                                if output and (width in (390,1440) or (width in (320,768,1280,1920,2560) and slug in ("assessment","consolidation","comparison","library-visibility","assignment-matrix","policy-flow-result","role-acl-result","group-members","port-selected"))):
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
                             self.assertEqual(errors,[])
                 finally:
@@ -544,6 +565,12 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertEqual(change.locator("input[name=identity]").input_value(),"20")
                             change.locator(":scope > summary").click()
                             self.assertFalse(change.evaluate("el=>el.open"))
+                            if slug=="historical-workload":
+                                tab.set_viewport_size({"width":1440,"height":900})
+                                links=tab.locator(".workload-transition-actions > a")
+                                self.assertGreater(links.count(),0)
+                                self.assertTrue(all(height>=24 for height in links.evaluate_all("items=>items.map(el=>el.getBoundingClientRect().height)")))
+                                self.assertEqual(tab.locator(".workload-transition-actions").first.locator("xpath=ancestor::table[@data-sticky-action]").count(),0)
                             if slug=="historical-timeline":
                                 tab.set_viewport_size({"width":390,"height":844})
                                 control=target.get_by_role("button",name="Inspect observation").last
@@ -561,6 +588,22 @@ class ToolboxVisualAudit(unittest.TestCase):
 
 
 class WorkflowLauncherTests(unittest.TestCase):
+    def test_manual_acceptance_fixture_refuses_existing_destination(self):
+        from prepare_ui_acceptance import prepare
+        with tempfile.TemporaryDirectory() as directory:
+            target=Path(directory)/"operator-review"
+            prepare(target)
+            manifest=json.loads((target/"scenarios.json").read_text())
+            self.assertTrue(manifest["synthetic_only"])
+            self.assertEqual(len(manifest["current"]["scenarios"]),len(populated_states()[1]))
+            self.assertEqual(len(manifest["historical"]["scenarios"]),6)
+            snapshots={path:path.read_bytes() for path in target.rglob("config-audit-*.json")}
+            self.assertEqual(len(snapshots),4)
+            self.assertIn(b"SYNTHETIC-", (target/"current"/manifest["current"]["snapshot"]).read_bytes())
+            with self.assertRaises(FileExistsError):
+                prepare(target)
+            self.assertEqual({path:path.read_bytes() for path in snapshots},snapshots)
+
     def test_dashboard_paths_use_existing_snapshot_bound_routes(self):
         from aruba_central.workspace_ui import tool_launcher,tool_target
         from aruba_central.workspace_catalog import TOOL_GROUPS
