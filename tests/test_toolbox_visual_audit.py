@@ -66,6 +66,84 @@ def synthetic_bundle():
     return bundle
 
 
+def populated_states():
+    bundle=synthetic_bundle()
+    # A targeted device handoff requires a unique captured serial, not just a scope ID.
+    for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
+        if scope["kind"]=="device":
+            scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
+    records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+    for sid, label in (("3","Reference example"),("4","Comparison example")):
+        next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
+    # Explicit port settings exercise both distinct submitted review modes.
+    for sid, mtu in (("3",1500),("4",9000)):
+        port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
+        port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
+    anyrole={"type":"ADDRESS_ANY"}
+    rule={"position":1,"condition":{"type":"CONDITION_DEFAULT","rule-type":"RULE_ANY","source":anyrole,"destination":anyrole},"action":{"type":"ALLOW"}}
+    bundle["library"]["modules"]["policies"]={"status":"list_parsed","profiles":{"synthetic-policy":{"name":"synthetic-policy","type":"POLICY_TYPE_SECURITY","security-policy":{"type":"SECURITY_POLICY_TYPE_DEFAULT","policy-rule":[rule]}}}}
+    acl_rule={"position":1,"src-role":"source","vrf":"default","action":"PERMIT","destination":{"address-type":"ADDRESS_NETWORK","ipv4-subnet-address":"192.0.2.0","ipv4-prefix":24}}
+    bundle["library"]["modules"]["role-acls"]={"status":"list_parsed","profiles":{"synthetic-acl":{"acl-type":"ACL_IPV4","rules":[acl_rule]}}}
+    scenarios=(
+        ("group-members","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7"},"#group-members"),
+        ("group-change-review","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7","group_task":"plan"},".group-task-controls"),
+        ("project-create","assessment",{"mode":"projects","project_task":"create"},"#create-project-form"),
+        ("project-import","assessment",{"mode":"projects","project_task":"import"},"#portable-template-form"),
+        ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
+        ("custom-audit-result","assessment",{"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"777","scope":"3","identity":"777"},"#custom-audit-results"),
+        ("prior-opportunity","remediation",{"task":"opportunity"},"main [name=previous]"),
+        ("saved-standards","standards",{"task":"saved"},"main h1"),
+        ("policy-flow-result","advanced",{"workflow":"flow","identity":"synthetic-policy","source_role":"source","destination_role":"destination","protocol":"IP_TCP","source_port":"49152","destination_port":"443","established":"false"},"#policy-flow-results"),
+        ("role-acl-result","advanced",{"workflow":"acl-flow","identity":"synthetic-acl","source_role":"source","vrf":"default","destination":"192.0.2.0/24"},"#acl-rule-results"),
+        ("port-selected","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","device":"3","ports":"3:1/1/1","fields":"mtu","action":"search"},".selected-port"),
+        ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
+        ("assessment","assessment",{},"#bulk-review-table"),
+        ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
+        ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
+        ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
+        ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
+        ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
+        ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
+        ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
+        ("device-investigation-result","scopes",{"mode":"practical","practical_task":"result"},"main select[name=review_report]"),
+        ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
+        ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
+        ("nac-policies","nac",{},"#nac-policies"),
+        ("port-profile-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"poe,mtu"},"main h1"),
+        ("port-template-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu","template":json.dumps({"mtu":1500})},"main h1"),
+        ("vlan-identity-review","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"20","expected_name":"Office"},"main h1"),
+    )
+
+    return bundle, scenarios
+
+
+def historical_states(directory):
+    """Separate same-tenant synthetic captures; do not alter the default-route fixture."""
+    from test_configuration_history import snapshot
+    from aruba_central.local_standards import create_standard
+    directory=Path(directory)
+    directory.mkdir(parents=True,exist_ok=True)
+    before,current,unknown="config-audit-base.json","config-audit-current.json","config-audit-unknown.json"
+    baseline,anchor=snapshot(),snapshot("Changed")
+    baseline["captured_at"]="2026-01-01T12:00:00+00:00"
+    anchor["captured_at"]="2026-01-02T12:00:00+00:00"
+    for filename,data in ((before,baseline),(current,anchor),(unknown,snapshot())):
+        (directory/filename).write_text(json.dumps(data))
+    standard=create_standard(directory,name="Synthetic VLAN standard",snapshot=current,
+                             baseline_name=before,persona="ACCESS_SWITCH",reference="3",
+                             module="all",target="2",confirmed=True)
+    common={"previous":before,"confirmed":"yes"}
+    scenarios=(
+        ("historical-drift","drift",common,"#group-drift"),
+        ("historical-workload","assessment",{"mode":"history",**common},"#workload-history-results"),
+        ("historical-trends","trends",{"standard":standard["id"],"confirmed":"yes"},"#historical-compliance-results"),
+        ("historical-timeline","drift",{"mode":"timeline","persona":"Library","module":"layer2-vlan","identity":"20","confirmed":"yes"},"#profile-timeline-results"),
+        ("historical-standard-assessment","standards",{"task":"assess","baseline":before,"persona":"ACCESS_SWITCH","reference":"3","module":"all","target":"2","confirmed":"yes"},"#standard-results"),
+        ("historical-standard-saved","standards",{"task":"saved","standard":standard["id"],"confirmed":"yes"},"#standard-results"),
+    )
+    return current,scenarios
+
+
 def task_surface_metrics(tab):
     """Measure content inside scroll containers too; page overflow alone misses clipping."""
     return tab.evaluate("""() => {
@@ -361,37 +439,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                         (output/"layout-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
 
     def test_populated_workflows_are_usable_across_viewports(self):
-        bundle=synthetic_bundle()
-        # A targeted device handoff requires a unique captured serial, not just a scope ID.
-        for scope in bundle["results"]["ACCESS_SWITCH"]["scopes"]:
-            if scope["kind"]=="device":
-                scope["metadata"]={**(scope.get("metadata") or {}),"serial":"SYNTHETIC-"+scope["id"]}
-        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
-        for sid, label in (("3","Reference example"),("4","Comparison example")):
-            next(row for row in records if row["scope"]==sid)["effective_view"]["profiles"]["777"]={"vlan":777,"name":label}
-        # Explicit port settings exercise both distinct submitted review modes.
-        for sid, mtu in (("3",1500),("4",9000)):
-            port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
-            port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
-        scenarios=(
-            ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
-            ("custom-audit-result","assessment",{"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"777","scope":"3","identity":"777"},"#custom-audit-results"),
-            ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
-            ("assessment","assessment",{},"#bulk-review-table"),
-            ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),
-            ("vlan-lifecycle","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"},"#vlan-lifecycle-worklist"),
-            ("library-visibility","library",{"module":"layer2-vlan"},"select[name=visibility]"),
-            ("assignment-matrix","library",{"mode":"assignment-matrix","persona":"ACCESS_SWITCH","module":"layer2-vlan"},".assignment-matrix"),
-            ("assignment-preview","assignments",{"mode":"plan","persona":"ACCESS_SWITCH","module":"roles","identity":"employee","scope_ids":"3"},"[data-placement-results]"),
-            ("device-review","scopes",{"mode":"device","persona":"ACCESS_SWITCH","device":"3"},"#device-module-worklist"),
-            ("device-investigation","scopes",{"mode":"practical","persona":"ACCESS_SWITCH","scope":"3","module":"layer2-vlan"},"main pre"),
-            ("wireless-profile","scopes",{"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"},"details.fleet-variant"),
-            ("coverage-search","coverage",{"coverage_table":"library","coverage_q":"layer2-vlan"},"#coverage-library"),
-            ("nac-policies","nac",{},"#nac-policies"),
-            ("port-profile-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"poe,mtu"},"main h1"),
-            ("port-template-review","advanced",{"workflow":"port-designer","persona":"ACCESS_SWITCH","ports":"3:1/1/1\\n4:1/1/1".replace("\\n","\n"),"fields":"mtu","template":json.dumps({"mtu":1500})},"main h1"),
-            ("vlan-identity-review","scopes",{"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"20","expected_name":"Office"},"main h1"),
-        )
+        bundle,scenarios=populated_states()
         with tempfile.TemporaryDirectory() as directory:
             name="config-audit-example.json"
             capture=Path(directory)/name
@@ -417,7 +465,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
                             target=tab.locator(selector).first
                             self.assertTrue(target.is_visible(),slug)
-                            if slug.startswith("port-"):
+                            if slug in ("port-profile-review","port-template-review"):
                                 self.assertEqual(tab.locator("#port-design-form").count(),0)
                                 self.assertEqual(tab.get_by_role("link",name="Change selection").count(),1)
                                 self.assertEqual(tab.locator("main [data-no-section-index]").count(),1)
@@ -452,7 +500,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 if width==390 and slug=="vlan-identity-review":
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"])
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
-                                if output and (width in (390,1440) or (width in (320,768,1280,1920,2560) and slug in ("assessment","consolidation","comparison","library-visibility","assignment-matrix"))):
+                                if output and (width in (390,1440) or (width in (320,768,1280,1920,2560) and slug in ("assessment","consolidation","comparison","library-visibility","assignment-matrix","policy-flow-result","role-acl-result","group-members","port-selected"))):
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
                             self.assertEqual(errors,[])
                 finally:
@@ -462,7 +510,109 @@ class ToolboxVisualAudit(unittest.TestCase):
             self.assertEqual(capture.read_bytes(),original)
 
 
+    def test_submitted_history_tasks_prioritize_results_and_retain_context(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name,scenarios=historical_states(directory)
+            captures={path:path.read_bytes() for path in Path(directory).glob("config-audit-*.json")}
+            preview=os.environ.get("CENTRAL_UI_PREVIEW_DIR")
+            output=Path(preview)/"historical-workflows" if preview else None
+            if output:
+                output.mkdir(parents=True,exist_ok=True)
+            results=[]
+            with served(Workspace(directory)) as address,sync_playwright() as pw:
+                browser=audit_browser(pw)
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    errors=[]
+                    tab.on("pageerror",lambda exc:errors.append(str(exc)))
+                    for slug,route,params,selector in scenarios:
+                        with self.subTest(workflow=slug):
+                            errors.clear()
+                            tab.set_viewport_size({"width":1440,"height":900})
+                            self.assertEqual(tab.goto(address+route+"?"+urlencode({"snapshot":name,**params})).status,200)
+                            target=tab.locator(selector)
+                            self.assertTrue(target.is_visible(),slug)
+                            self.assertGreater(target.locator("table tbody tr").count(),0,slug)
+                            if slug=="historical-drift":
+                                self.assertEqual(target.locator("input[name=group_q]").count(),0)
+                            if slug=="historical-timeline":
+                                self.assertIn("Timestamp unavailable",target.inner_text())
+                            if slug=="historical-trends":
+                                self.assertEqual(target.locator("time.history-timestamp").first.text_content(),"2026-01-01T12:00:00+00:00")
+                            change=tab.locator("#history-selection")
+                            self.assertTrue(change.locator(":scope > summary").is_visible())
+                            self.assertFalse(change.evaluate("el=>el.open"))
+                            self.assertEqual(change.locator("form:visible").count(),0)
+                            entry={"workflow":slug,"viewports":[]}
+                            results.append(entry)
+                            for width,height,theme in audit_viewports():
+                                tab.set_viewport_size({"width":width,"height":height})
+                                tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
+                                tab.evaluate("window.scrollTo(0,0)")
+                                tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                                surface=task_surface_metrics(tab)
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
+                                self.assertNotIn("wrapped_selected_value_defect",surface["review_flags"],surface)
+                                if width in (320,390,768):
+                                    assert_mobile_layout(self,surface,slug)
+                                if slug=="historical-trends" and width in (1280,1440):
+                                    self.assertLessEqual(target.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
+                                    self.assertTrue(all(height>=24 for height in target.locator(".history-review-link").evaluate_all("items=>items.map(el=>el.getBoundingClientRect().height)")))
+                                self.assertLess(surface["first_result_row_y"],height,(slug,surface))
+                                entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
+                                if output and width in (390,1440,1280):
+                                    tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
+                            change.locator(":scope > summary").click()
+                            self.assertTrue(change.evaluate("el=>el.open"))
+                            self.assertGreater(change.locator("form:visible").count(),0)
+                            self.assertTrue(change.locator("form input[name=confirmed]").first.evaluate("el=>el.type==='hidden'?el.value==='yes':el.checked"))
+                            if "previous" in params:
+                                self.assertEqual(change.locator("select[name=previous]").input_value(),params["previous"])
+                            if "standard" in params:
+                                self.assertEqual(change.locator("select[name=standard]").input_value(),params["standard"])
+                            if slug=="historical-timeline":
+                                self.assertEqual(change.locator("input[name=identity]").input_value(),"20")
+                            change.locator(":scope > summary").click()
+                            self.assertFalse(change.evaluate("el=>el.open"))
+                            if slug=="historical-workload":
+                                tab.set_viewport_size({"width":1440,"height":900})
+                                links=tab.locator(".workload-transition-actions > a")
+                                self.assertGreater(links.count(),0)
+                                self.assertTrue(all(height>=24 for height in links.evaluate_all("items=>items.map(el=>el.getBoundingClientRect().height)")))
+                                self.assertEqual(tab.locator(".workload-transition-actions").first.locator("xpath=ancestor::table[@data-sticky-action]").count(),0)
+                            if slug=="historical-timeline":
+                                tab.set_viewport_size({"width":390,"height":844})
+                                control=target.get_by_role("button",name="Inspect observation").last
+                                control.click()
+                                self.assertTrue(tab.locator("#workspace-inspector").is_visible())
+                                self.assertIn("Changed",tab.locator("#workspace-inspector-body").inner_text())
+                                tab.locator("#workspace-close").click()
+                                self.assertTrue(control.evaluate("el=>document.activeElement===el"))
+                            self.assertEqual(errors,[])
+                finally:
+                    browser.close()
+                    if output:
+                        (output/"historical-task-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
+            self.assertEqual({path:path.read_bytes() for path in captures},captures)
+
+
 class WorkflowLauncherTests(unittest.TestCase):
+    def test_manual_acceptance_fixture_refuses_existing_destination(self):
+        from prepare_ui_acceptance import prepare
+        with tempfile.TemporaryDirectory() as directory:
+            target=Path(directory)/"operator-review"
+            prepare(target)
+            manifest=json.loads((target/"scenarios.json").read_text())
+            self.assertTrue(manifest["synthetic_only"])
+            self.assertEqual(len(manifest["current"]["scenarios"]),len(populated_states()[1]))
+            self.assertEqual(len(manifest["historical"]["scenarios"]),6)
+            snapshots={path:path.read_bytes() for path in target.rglob("config-audit-*.json")}
+            self.assertEqual(len(snapshots),4)
+            self.assertIn(b"SYNTHETIC-", (target/"current"/manifest["current"]["snapshot"]).read_bytes())
+            with self.assertRaises(FileExistsError):
+                prepare(target)
+            self.assertEqual({path:path.read_bytes() for path in snapshots},snapshots)
+
     def test_dashboard_paths_use_existing_snapshot_bound_routes(self):
         from aruba_central.workspace_ui import tool_launcher,tool_target
         from aruba_central.workspace_catalog import TOOL_GROUPS

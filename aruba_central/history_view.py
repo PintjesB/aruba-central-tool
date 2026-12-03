@@ -72,6 +72,10 @@ def drift_batch(records, query, prefix, fields, *, predicate=None):
 
 
 def drift_batch_controls(root, common, prefix, total, offset, keyword, *, state=None):
+    # A short, unfiltered group list needs neither search nor a second count.
+    # Record-state filtering and any active search remain available.
+    if state is None and not offset and not keyword and total <= 8:
+        return ""
     body = (f'<form class="filter-bar" method="get" action="{e(root+"drift")}#{prefix}-drift">'
             + "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">' for key,value in common.items() if key != "binding")
             + (select("record_state", list(DRIFT_STATES.items()), state, "Observation type") if state is not None else "")
@@ -100,14 +104,14 @@ def drift_view(workspace, query):
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
     body = intro("Configuration drift", "Compare configuration and assignments across snapshots.", picker)
-    body += f'<p><a class="button" href="{url(root,"drift",snapshot=name,mode="timeline")}">Profile history timeline</a></p>'
+    timeline_link = f'<p><a href="{url(root,"drift",snapshot=name,mode="timeline")}">Profile history timeline</a></p>'
     if not others:
-        return page("Configuration drift", body + "<section>Collect a second snapshot to compare historical changes.</section>", workspace.nav(name))
-    body += (f'<section><form class="filter-bar" method="get" action="{e(root + "drift")}">'
+        return page("Configuration drift", body + "<section>Collect a second snapshot to compare historical changes.</section>" + timeline_link, workspace.nav(name))
+    selection = (f'<form class="filter-bar" method="get" action="{e(root + "drift")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("previous", [("", "Select an earlier snapshot")] + others, previous, "Previous snapshot")
              + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""} required> Both snapshots are from the same tenant</span></label>'
-             + '<button type="submit">Compare snapshots</button></form></section>')
+             + '<button type="submit">Compare snapshots</button></form>')
     special = query.get("detail") or query.get("evidence") or query.get("export")
     if special and (not previous or not confirmed):
         raise ValueError("Comparison context required")
@@ -119,7 +123,7 @@ def drift_view(workspace, query):
         except ValueError as exc:
             if special:
                 raise
-            return page("Configuration drift", body + '<section><p>Cannot compare these snapshots: ' + e(str(exc)) + '</p></section>', workspace.nav(name))
+            return page("Configuration drift", body + '<section>' + selection + '</section><section><p>Cannot compare these snapshots: ' + e(str(exc)) + '</p></section>' + timeline_link, workspace.nav(name))
         common = {"snapshot":name,"previous":previous,"confirmed":"yes","binding":binding}
         groups = result["profile_change_groups"]
         if special:
@@ -146,20 +150,21 @@ def drift_view(workspace, query):
             if query.get("evidence"):
                 return page("Configuration drift",intro("Configuration drift",title,picker)+content,workspace.nav(name))
             return '<template data-advisor-evidence><div class="inspector-title"><h2>'+e(title)+'</h2></div>'+content+'</template>'
+        body += '<details id="history-selection"><summary>Change comparison · Previous: ' + e(previous.removeprefix("config-audit-").removesuffix(".json")) + '</summary>' + selection + '</details>'
         counts=result["counts"]
-        body += metrics([("Observed changes", counts.get("changed", 0) + counts.get("source_changed", 0), "Body or source differences"),
+        evidence_counts = metrics([("Observed changes", counts.get("changed", 0) + counts.get("source_changed", 0), "Body or source differences"),
                          ("Added / removed profiles", counts.get("added", 0) + counts.get("removed", 0), "Count-confirmed opposite view"),
                          ("Uncertain observations", sum(v for k, v in counts.items() if k not in ("changed", "source_changed", "added", "removed")), "Review coverage and membership"),
                          ("Common device serials", result["identity_checks"]["common_serial_count"], "Identity check, not independent tenant proof")])
         batch,total,offset,keyword=drift_batch(groups,query,"group",("module","identity","status"))
-        body += '<section id="group-drift"><h2>Profile change groups</h2><p>Identical before/after profile transitions are grouped to reduce repeated review. Effective device counts describe captured changes, not inferred deployment or causality.</p>'
+        body += '<section id="group-drift"><h2>Profile change groups</h2>'
         body += drift_batch_controls(root,common,"group",total,offset,keyword)
         body += table(("Module", "Profile", "Change", "Device/function pairs", "Saved scopes", "Higher effective scopes", "Library observations", ""),[
             tr(e(module_label(group["module"])),e(group["identity"]),
                badge(pretty(group["status"]))+('<small>Field evidence gaps</small>' if group["has_field_gaps"] else ""),
                str(group["effective_device_count"]),str(group["saved_scope_count"]),str(group["higher_effective_count"]),str(group["library_count"]),
-               drift_control(root,common,"group",index,"Review impact")) for index,group in batch])
-        body += '</section>'
+               drift_control(root,common,"group",index,"Review impact")) for index,group in batch],mobile_records=True)
+        body += '<details class="context-help"><summary>How change groups are formed</summary><p>Identical before/after profile transitions are grouped to reduce repeated review. Effective device counts describe captured changes, not inferred deployment or causality.</p></details></section>'
         state = query.get("record_state", "changes")
         if state not in DRIFT_STATES:
             raise ValueError("Invalid drift observation type")
@@ -174,11 +179,14 @@ def drift_view(workspace, query):
         body += table(("Function","Scope","Module","View","Profile","Change",""),[
             tr(e(persona_label(row["persona"])),e(row["scope_name"]),e(module_label(row["module"])),e(pretty(row["view"])),
                e(row["identity"] or "Collection"),badge(pretty(row["status"])) + (('<small>'+e(pretty(row["before_status"]))+' → '+e(pretty(row["after_status"]))+'</small>') if "before_status" in row and "after_status" in row else ""),drift_control(root,common,"record",index,"Compare"))
-            for index,row in batch])
+            for index,row in batch],mobile_records=True)
         body += '<details class="context-help"><summary>Observed changes, not deployment or attribution</summary><p>Missing fields are not explicit defaults. Captures are not atomic and coverage remains incomplete.</p></details></section>'
+        body += '<details class="context-help"><summary>Comparison evidence and counts</summary>' + evidence_counts + '</details>'
         from .additional_drift_view import additional_drift_panel
         body += additional_drift_panel(result["additional_evidence"], root, name, previous, query, binding=binding)
-    return page("Configuration drift", body, workspace.nav(name))
+    else:
+        body += '<section>' + selection + '</section>'
+    return page("Configuration drift", body + timeline_link, workspace.nav(name))
 
 
 def standards_view(workspace, query):
@@ -214,6 +222,7 @@ def standards_view(workspace, query):
         raise ValueError("Unknown standards task")
     body=intro("Standards compliance","",picker)
     body+=verification_tabs(root,name,"standards",task,(("assess","New assessment"),("saved","Saved standards")))
+    setup_start = len(body)
     if task=="saved":
         if not saved:
             body+='<p class="empty">No saved standards. Create an assessment first.</p>'
@@ -279,6 +288,13 @@ def standards_view(workspace, query):
                 result = reference_compliance(bundle, persona, module, reference, target, baseline=baseline, confirmed=confirmed)
         except ValueError as exc:
             return page("Standards compliance", body + '<section>' + e(str(exc)) + '</section>', workspace.nav(name))
+        if standard:
+            selection_label = "Change standard · " + standard["name"] + " / " + standard["id"][:8]
+        else:
+            reference_label = next((label for sid,label in references(entry) if sid==reference),reference)
+            target_label = next((s.get("name") or s["id"] for s in entry["scopes"] if s["id"]==target),target)
+            selection_label = "Change assessment · " + reference_label + " → " + target_label + " / " + module_label(module)
+        body = body[:setup_start] + '<details id="history-selection"><summary>' + e(selection_label) + '</summary>' + body[setup_start:] + '</details>'
         def post_form(route, values):
             return (f'<form method="post" action="{e(root + route)}">' +
                     "".join(f'<input type="hidden" name="{e(k)}" value="{e(v)}">' for k, v in
@@ -329,7 +345,7 @@ def standards_view(workspace, query):
                        if module_rows else "Membership unknown")
             rows.append(tr(e(row["device"]), badge(pretty(row["status"])) + ('<small>Approved exceptions: ' + str(len(row["approved_exceptions"])) + '</small>' if row["approved_exceptions"] else "") + ('<small>Evidence gaps also present</small>' if row.get("has_gaps") and row["status"] == "differences_observed" else ""), e(summary), str(len(row["differences"])),
                            inspect(row["device"], details or raw(row), "Inspect")))
-        body += '<section><div class="section-head"><h2>Reference standard results</h2>' + private_export(
+        body += '<section id="standard-results"><div class="section-head"><h2>Reference standard results</h2>' + private_export(
             "configuration-standards", {"baseline_snapshot": baseline_name, "current_snapshot": name,
                                         "persona": persona, "module": module, "target_scope": target, "standard_id": standard_id, "report": result}) + '</div>' + table(("Device", "Result", "Module results", "Differences / gaps", ""), rows, search=True)
         body += '<p class="note">The selected reference is an explicit comparison standard, not an automatically approved network policy. A match concerns captured configuration only. Record intentional exceptions before any remediation.</p></section>'
