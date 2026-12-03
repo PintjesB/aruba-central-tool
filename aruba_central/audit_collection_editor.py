@@ -140,12 +140,18 @@ EDITOR_JS = r"""<script>
   for(const row of rows)row.querySelector('[data-remove-rule]').disabled=rows.length<=1;
  }
  function syncExpected(row){
-  const presence=['present','absent'].includes(field(row,'operator').value);
-  const kind=field(row,'kind').value;
+  const operator=field(row,'operator').value;
+  const presence=['present','absent'].includes(operator);
+  const requiredKind=['less_than','at_most','greater_than','at_least'].includes(operator)?'number':
+   ['one_of','none_of','contains_all','contains_any'].includes(operator)?'json':null;
+  const type=field(row,'kind');
+  if(requiredKind&&type.value!==requiredKind){type.value=requiredKind;field(row,'value').value='';}
+  for(const option of type.options)option.disabled=!!requiredKind&&option.value!==requiredKind;
+  const kind=type.value;
   row.querySelector('.audit-expected').hidden=presence;
   row.querySelector('[data-literal-field]').hidden=presence||kind==='null'||kind==='boolean';
   row.querySelector('[data-boolean-field]').hidden=presence||kind!=='boolean';
-  row.querySelector('[data-literal-label]').textContent=kind==='json'?'Expected JSON array or object':'Expected value';
+  row.querySelector('[data-literal-label]').textContent=requiredKind==='json'?'Expected JSON array (1–50 values)':kind==='json'?'Expected JSON array or object':'Expected value';
  }
  function addRule(rule={},focus=false){
   if(container.children.length>=50)return;
@@ -212,8 +218,12 @@ EDITOR_JS = r"""<script>
      if(!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value.trim()))fail(row,'value','Enter a valid JSON number.');
      literal=value.trim();
     }else{
-     try{const parsed=JSON.parse(value);if(!parsed||typeof parsed!=='object')throw Error();}
+     let parsed;
+     try{parsed=JSON.parse(value);if(!parsed||typeof parsed!=='object')throw Error();}
      catch{fail(row,'value','Enter a valid JSON array or object.');}
+     if(['one_of','none_of','contains_all','contains_any'].includes(rule.operator)&&
+        (!Array.isArray(parsed)||parsed.length<1||parsed.length>50))
+      fail(row,'value','Enter a JSON array containing one to fifty values.');
      literal=value.trim();
     }
    }

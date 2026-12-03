@@ -46,7 +46,7 @@ def audit_rules_view(workspace,query):
            +e(value)+'</textarea></label><div id="audit-typed-value" hidden>'
            '<label>Expected type<select id="audit-value-kind"><option value="string">Text</option><option value="number">Number</option>'
            '<option value="boolean">Boolean</option><option value="null">Null</option><option value="json">JSON (advanced)</option></select></label>'
-           '<label id="audit-literal-field">Expected value<textarea id="audit-value-text" rows="2" maxlength="4096"></textarea></label>'
+           '<label id="audit-literal-field"><span id="audit-literal-label">Expected value</span><textarea id="audit-value-text" rows="2" maxlength="4096"></textarea></label>'
            '<label id="audit-boolean-field" hidden>Expected value<select id="audit-value-boolean"><option value="true">True</option><option value="false">False</option></select></label>'
            '</div></div>')
     form+=('<details class="secondary-review-filters"'+(" open" if scope or identity else "")+'>'
@@ -136,16 +136,22 @@ VALUE_JS = r"""<script>
  const originalKind=kind.value,originalText=literal.value;
  boolean.value=raw.value.trim()==='false'?'false':'true';
  rawLabel.hidden=true;raw.required=false;
+ function requiredKind(){
+  return ['less_than','at_most','greater_than','at_least'].includes(operator.value)?'number':
+   ['one_of','none_of','contains_all','contains_any'].includes(operator.value)?'json':null;
+ }
  function sync(){
   const presence=['present','absent'].includes(operator.value);
+  const desired=requiredKind();
+  for(const option of kind.options)option.disabled=!!desired&&option.value!==desired;
+  form.querySelector('#audit-literal-label').textContent=desired==='json'?'Expected JSON array (1–50 values)':'Expected value';
   typed.hidden=presence;
   form.querySelector('#audit-literal-field').hidden=presence||['null','boolean'].includes(kind.value);
   form.querySelector('#audit-boolean-field').hidden=presence||kind.value!=='boolean';
  }
  kind.addEventListener('change',()=>{literal.value='';sync();});
  operator.addEventListener('change',()=>{
-  const desired=['less_than','at_most','greater_than','at_least'].includes(operator.value)?'number':
-   ['one_of','none_of','contains_all','contains_any'].includes(operator.value)?'json':null;
+  const desired=requiredKind();
   if(desired&&desired!==kind.value){kind.value=desired;literal.value='';}
   sync();
  });
@@ -157,11 +163,19 @@ VALUE_JS = r"""<script>
    else if(kind.value==='boolean')value=boolean.value;
    else if(kind.value!=='null')value=literal.value.trim();
   }
-  if(!value){event.preventDefault();error.textContent='Enter an expected value.';error.hidden=false;literal.focus();return;}
+  function reject(message){event.preventDefault();error.textContent=message;error.hidden=false;literal.focus();}
+  if(!value){reject('Enter an expected value.');return;}
+  if(requiredKind()==='number'&&!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value)){reject('Enter a valid JSON number.');return;}
+  if(requiredKind()==='json'){
+   try{const parsed=JSON.parse(value);if(!Array.isArray(parsed)||parsed.length<1||parsed.length>50)throw Error();}
+   catch{reject('Enter a JSON array containing one to fifty values.');return;}
+  }
   if(value.length>4096){event.preventDefault();error.textContent='Expected value exceeds 4096 characters.';error.hidden=false;return;}
   raw.value=value;
   error.hidden=true;
  });
+ const desired=requiredKind();
+ if(desired&&desired!==kind.value){kind.value=desired;literal.value=originalRaw;}
  sync();
 })();
 </script>"""
