@@ -371,6 +371,7 @@ class ToolboxVisualAudit(unittest.TestCase):
             port_row=next(row for row in bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"] if row["scope"]==sid)
             port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
         scenarios=(
+            ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
             ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
             ("assessment","assessment",{},"#bulk-review-table"),
             ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),

@@ -1,49 +1,146 @@
-"""Browser coverage for local reusable audit definitions."""
-import json,shutil,tempfile,unittest
+"""Browser qualification for local reusable audit definitions."""
+import json, tempfile, unittest, os
 from copy import deepcopy
 from pathlib import Path
+from urllib.parse import urlencode
+
 from aruba_central.config_app import Workspace
-from aruba_central.local_audit_collections import save_collection
+from aruba_central.local_audit_collections import save_collection, list_collections, read_collection
 from aruba_central.audit_rule_collection_view import EXAMPLE
 from test_consolidation import fixture
-try:
-    from playwright.sync_api import sync_playwright
-except ImportError:
-    sync_playwright=None
+from test_management_workbench_browser import served, sync_playwright
+from test_toolbox_visual_audit import audit_browser
 
-@unittest.skipUnless(sync_playwright,"Browser dependency unavailable")
+
+@unittest.skipUnless(sync_playwright, "Browser dependency unavailable")
 class AuditCollectionBrowserTests(unittest.TestCase):
     def test_import_and_compose_saved_definitions(self):
         with tempfile.TemporaryDirectory() as d:
-            name="config-audit-test.json"
-            (Path(d)/name).write_text(json.dumps(fixture()))
-            a,b=deepcopy(EXAMPLE),deepcopy(EXAMPLE)
-            b["name"]="Other";b["rules"][0]["name"]="Other check"
-            b["rules"][0]["expected"]=30
-            left,right=save_collection(d,a),save_collection(d,b)
-            w=Workspace(d)
-            q={"snapshot":name,"mode":"audit-collections"}
-            html=w.assessment(q)
-            combined=w.assessment({**q,"combine":left+","+right,"combined_name":"Joined"})
-            with sync_playwright() as playwright:
-                browser=playwright.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
+            name = "config-audit-test.json"
+            capture = Path(d) / name
+            capture.write_text(json.dumps(fixture()))
+            original = capture.read_bytes()
+            a, b = deepcopy(EXAMPLE), deepcopy(EXAMPLE)
+            b["name"] = "Other"; b["rules"][0]["name"] = "Other check"
+            b["rules"][0]["expected"] = 9007199254740993
+            left, right = save_collection(d, a), save_collection(d, b)
+            w = Workspace(d)
+            q = {"snapshot": name, "mode": "audit-collections"}
+            with served(w) as address, sync_playwright() as pw:
+                browser = audit_browser(pw)
                 try:
-                    view=browser.new_page()
-                    view.set_default_timeout(5000)
-                    view.set_content(html)
-                    editor=view.locator("#audit-collection-editor textarea")
-                    for doc in (b,{"collection":b,"report":{"private":"ignored"}}):
-                        view.locator("#audit-collection-file").set_input_files({"name":"review.json","mimeType":"application/json","buffer":json.dumps(doc).encode()})
-                        view.wait_for_function("document.querySelector('#audit-import-status').textContent.startsWith('Collection loaded')")
+                    tab = browser.new_page(viewport={"width":390,"height":844}, accept_downloads=True)
+                    tab.set_default_timeout(5000)
+                    self.assertEqual(tab.goto(address+"assessment?"+urlencode(q)).status,200)
+                    self.assertEqual(tab.locator("#audit-collection-editor").count(),0)
+                    combine = tab.get_by_text("Combine saved collections",exact=True)
+                    combine.click()
+                    tab.locator("#combine-audit-form button").click()
+                    self.assertIn("Choose two to ten",tab.locator("#combine-status").inner_text())
+                    tab.get_by_role("link",name="Create or import collection").click()
+                    editor = tab.locator('textarea[name="collection"]')
+                    for doc in (b, {"report":{"collection":"decoy","private":"ignored"}, "collection":b}):
+                        tab.locator("#audit-collection-file").set_input_files({"name":"review.json","mimeType":"application/json","buffer":json.dumps(doc).encode()})
+                        tab.wait_for_function("document.querySelector('#audit-import-status').textContent.startsWith('Collection loaded')")
                         self.assertEqual(json.loads(editor.input_value()),b)
-                    view.locator("#audit-collection-file").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"not JSON"})
-                    view.wait_for_function("document.querySelector('#audit-import-status').textContent.startsWith('Invalid')")
+                    tab.locator("#audit-collection-file").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"not JSON"})
+                    tab.wait_for_function("document.querySelector('#audit-import-status').textContent.startsWith('Invalid')")
                     self.assertEqual(json.loads(editor.input_value()),b)
-                    view.locator("#combine-audit-form button").click()
-                    self.assertIn("Choose two to ten",view.locator("#combine-status").inner_text())
-                    view.set_content(combined)
+                    tab.get_by_role("button",name="Open structured editor").click()
+                    self.assertTrue(tab.locator("#audit-structured").is_visible())
+                    self.assertEqual(tab.locator('[data-key="value"]').input_value(),"9007199254740993")
+                    tab.get_by_role("button",name="Save local copy").click()
+                    tab.locator("#audit-rule-results").wait_for()
+                    saved = [record for record in list_collections(d) if record["id"] not in (left,right)]
+                    self.assertEqual(len(saved),1)
+                    self.assertEqual(read_collection(d,saved[0]["id"]),b)
+                    tab.get_by_role("link",name="Edit a copy").click()
+                    tab.get_by_role("button",name="Edit JSON",exact=True).click()
+                    self.assertEqual(json.loads(editor.input_value()),b)
+                    tab.goto(address+"assessment?"+urlencode({**q,"combine":left+","+right,"combined_name":"Joined"}))
+                    tab.get_by_text("Edit collection",exact=True).click()
+                    tab.get_by_role("button",name="Edit JSON",exact=True).click()
                     result=json.loads(editor.input_value())
                     self.assertEqual(result["name"],"Joined")
-                    self.assertEqual([r["expected"] for r in result["rules"]],[20,30])
+                    self.assertEqual([rule["expected"] for rule in result["rules"]],[20,9007199254740993])
+                    self.assertEqual(capture.read_bytes(),original)
+                finally:
+                    browser.close()
+
+    def test_structured_rules_evaluate_export_and_recover_invalid_draft(self):
+        from zipfile import ZipFile
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            capture=Path(d)/name
+            capture.write_text(json.dumps(fixture()))
+            original=capture.read_bytes()
+            q={"snapshot":name,"mode":"audit-collections","collection_task":"edit"}
+            with served(Workspace(d)) as address,sync_playwright() as pw:
+                browser=audit_browser(pw)
+                try:
+                    tab=browser.new_page(viewport={"width":390,"height":844},accept_downloads=True)
+                    tab.set_default_timeout(5000)
+                    tab.goto(address+"assessment?"+urlencode(q))
+                    self.assertTrue(tab.locator("#audit-structured").is_visible())
+                    self.assertFalse(tab.locator('textarea[name="collection"]').is_visible())
+                    tab.locator("#audit-collection-name").fill("Offline VLAN review")
+                    first=tab.locator("#audit-rules > details").first
+                    def fill_rule(row,title,field,kind,value):
+                        row.locator('[data-key="name"]').fill(title)
+                        row.locator('[data-key="persona"]').select_option("ACCESS_SWITCH")
+                        row.locator('[data-key="module"]').select_option("layer2-vlan")
+                        row.locator('[data-key="field"]').fill(field)
+                        row.locator('[data-key="kind"]').select_option(kind)
+                        row.locator('[data-key="value"]').fill(value)
+                    fill_rule(first,"VLAN identity","vlan","number","20")
+                    first.locator(".audit-selectors > summary").click()
+                    first.locator('[data-key="scope"]').fill("3")
+                    first.locator('[data-key="identity"]').fill("20")
+                    tab.get_by_role("button",name="Add rule").click()
+                    second=tab.locator("#audit-rules > details").nth(1)
+                    fill_rule(second,"Profile text","name","string","Local repeat")
+                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
+                    preview=os.environ.get("CENTRAL_UI_PREVIEW_DIR")
+                    if preview:
+                        output=Path(preview)/"audit-collection-editor"
+                        output.mkdir(parents=True,exist_ok=True)
+                        for width,theme in ((390,"light"),(1440,"light"),(390,"dark"),(1440,"dark")):
+                            tab.set_viewport_size({"width":width,"height":900})
+                            tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
+                            tab.screenshot(path=str(output/f"editor-{width}-{theme}.png"),animations="disabled",full_page=True)
+                    tab.get_by_role("button",name="Evaluate collection").click()
+                    results=tab.locator("#audit-rule-results")
+                    self.assertTrue(results.is_visible())
+                    self.assertIn("VLAN identity",results.inner_text())
+                    self.assertIn("Profile text",results.inner_text())
+                    tab.get_by_text("Edit collection",exact=True).click()
+                    self.assertEqual(tab.locator("#audit-rules > details").count(),2)
+                    with tab.expect_download() as downloaded:
+                        tab.get_by_role("button",name="Export Excel").click()
+                    with ZipFile(downloaded.value.path()) as archive:
+                        self.assertIsNone(archive.testzip())
+                    self.assertEqual(list_collections(d),[])
+                    tab.get_by_role("button",name="Edit JSON",exact=True).click()
+                    raw=tab.locator('textarea[name="collection"]')
+                    doc=json.loads(raw.input_value())
+                    self.assertEqual(doc["rules"][0]["scope"],"3")
+                    self.assertEqual(doc["rules"][0]["identity"],"20")
+                    self.assertEqual(doc["rules"][0]["expected"],20)
+                    self.assertEqual(doc["rules"][1]["expected"],"Local repeat")
+                    doc["rules"][0]["field"]="password"
+                    bad=json.dumps(doc)
+                    raw.fill(bad)
+                    with tab.expect_navigation() as rejected:
+                        tab.get_by_role("button",name="Save local copy").click()
+                    self.assertEqual(rejected.value.status,400)
+                    self.assertEqual(raw.input_value(),bad)
+                    self.assertIn("No rules were evaluated or saved",tab.get_by_role("alert").first.inner_text())
+                    self.assertEqual(list_collections(d),[])
+                    doc["rules"][0]["field"]="vlan"
+                    raw.fill(json.dumps(doc))
+                    tab.get_by_role("button",name="Open structured editor").click()
+                    self.assertTrue(tab.locator("#audit-structured").is_visible())
+                    self.assertEqual(tab.locator("#audit-rules > details").count(),2)
+                    self.assertEqual(capture.read_bytes(),original)
                 finally:
                     browser.close()
