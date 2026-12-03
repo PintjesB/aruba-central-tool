@@ -113,8 +113,8 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
     elif saved:
         body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a><a class="button" href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=saved,collection_task="edit")}">Edit a copy</a></div>'
     else:
-        body+='<details class="audit-result-editor"><summary>Edit collection</summary>'+editor_html(root,name,workspace.csrf,bundle,document)+'</details>'
-        body+=f'<p><a href="{collection_url}">Saved collections</a></p>'
+        body+='<details class="audit-result-editor"><summary>Edit collection</summary>'+editor_html(root,name,workspace.csrf,bundle,document,pending=True)+'</details>'
+        body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a><span class="muted">Not saved locally</span></div>'
     if saved and document is not None:body+=private_export("private-audit-rule-collection",document)
     if len(records)>=2:
         body+=f'<details class="context-help"><summary>Combine saved collections</summary><p>Choose collections with distinct rule names. Preview and save a new local copy; originals remain unchanged.</p><form id="combine-audit-form" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="combine"><label>Combined name<input name="combined_name" maxlength="100" value="Combined review" required></label>'

@@ -1,7 +1,7 @@
 """Inspect exact profile history from selected private captures."""
 from .profile_timeline import profile_timeline
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,diff_table
+from .workspace_ui import e,page,intro,table,tr,pretty,property_table,diff_table,inspect
 from .history_view import private_export
 
 def profile_timeline_view(workspace,query):
@@ -29,12 +29,20 @@ def profile_timeline_view(workspace,query):
                 try:yield filename,other.reviewed_snapshot(filename)
                 except (ValueError,OSError,KeyError,TypeError):yield filename,{}
         report=profile_timeline(name,bundle,captures(),persona,scope,module,identity,confirmed=True)
-        selection_label = "Change profile · " + module_label(module) + " / " + identity
+        context = persona_label(persona) if persona!="Library" else "Library"
+        if scope:
+            context += " / " + next((s.get("name") or s["id"] for s in bundle["results"][persona]["scopes"] if s["id"]==scope),scope)
+        selection_label = "Change profile · " + context + " / " + module_label(module) + " / " + identity
+        def observation_control(row):
+            content=e(row.get("reason",""))+property_table(row["observation"])
+            if row["differences"]:
+                content+=diff_table(row["differences"],"Previous","Current")
+            return (inspect("Captured profile observation",content,"Inspect observation")+
+                    '<noscript><details><summary>Inspect observation</summary>'+content+'</details></noscript>')
         body+='<details id="history-selection"><summary>'+e(selection_label)+'</summary>'+selection+'</details>'
         body+='<section id="profile-timeline-results"><h2>Captured profile timeline</h2>'+table(("Capture","Definition state","Transition","Evidence"),[
             tr(e(r["captured_at"] or r["snapshot"])+'<br><small>'+e(r["snapshot"])+'</small>'+ (f'<br><a href="{url(root,"drift",snapshot=r["snapshot"],mode="timeline",persona=persona,scope=scope,module=module,identity=identity)}">Open capture as anchor</a>' if r["observation"] is not None else ""),e(pretty(r["state"])),e(pretty(r["transition"])),
-               '<details><summary>Inspect observation</summary>'+e(r.get("reason",""))+property_table(r["observation"])+
-               (diff_table(r["differences"],"Previous","Current") if r["differences"] else "")+'</details>') for r in report["rows"]],search=True,mobile_records=True)
+               observation_control(r)) for r in report["rows"]],search=True,mobile_records=True)
         body+=private_export("private-profile-timeline",{"selection":{"persona":persona,"scope":scope,"module":module,"identity":identity},"report":report})+'</section>'
     else:
         body+='<section>'+selection+'</section>'

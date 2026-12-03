@@ -544,6 +544,14 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertEqual(change.locator("input[name=identity]").input_value(),"20")
                             change.locator(":scope > summary").click()
                             self.assertFalse(change.evaluate("el=>el.open"))
+                            if slug=="historical-timeline":
+                                tab.set_viewport_size({"width":390,"height":844})
+                                control=target.get_by_role("button",name="Inspect observation").last
+                                control.click()
+                                self.assertTrue(tab.locator("#workspace-inspector").is_visible())
+                                self.assertIn("Changed",tab.locator("#workspace-inspector-body").inner_text())
+                                tab.locator("#workspace-close").click()
+                                self.assertTrue(control.evaluate("el=>document.activeElement===el"))
                             self.assertEqual(errors,[])
                 finally:
                     browser.close()

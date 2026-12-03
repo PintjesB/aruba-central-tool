@@ -287,7 +287,9 @@ def standards_view(workspace, query):
         if standard:
             selection_label = "Change standard · " + standard["name"] + " / " + standard["id"][:8]
         else:
-            selection_label = "Change reference and scope · " + persona_label(persona) + " / " + module_label(module)
+            reference_label = next((label for sid,label in references(entry) if sid==reference),reference)
+            target_label = next((s.get("name") or s["id"] for s in entry["scopes"] if s["id"]==target),target)
+            selection_label = "Change assessment · " + reference_label + " → " + target_label + " / " + module_label(module)
         body = body[:setup_start] + '<details id="history-selection"><summary>' + e(selection_label) + '</summary>' + body[setup_start:] + '</details>'
         def post_form(route, values):
             return (f'<form method="post" action="{e(root + route)}">' +
