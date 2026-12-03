@@ -2,7 +2,7 @@
 import json
 from .audit_rule_collections import evaluate_collection,compose_collections,rebind_collection
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,metrics
+from .workspace_ui import e,page,intro,table,tr,pretty,metrics,audit_rule_criteria
 from .history_view import private_export
 from .audit_collection_editor import editor_html, EDITOR_CSS
 from .audit_collection_history import MATCH,DIFFERENCE
@@ -49,7 +49,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
     if query.get("collection_task")=="edit" or draft is not None:
         body=intro("Edit audit collection" if document else "Create audit collection","",picker)
         body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a></div>'
-        body+='<section>'+editor_html(root,name,workspace.csrf,bundle,document,draft=draft,error=error)+'</section>'
+        body+='<section>'+editor_html(root,name,workspace.csrf,bundle,document,draft=draft,error=error,pending=bool(document and not saved) or draft is not None)+'</section>'
         return page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")
     if saved and document is not None:
         from .profile_template_view import template_selector_choices
@@ -176,7 +176,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
                str(sum(r["counts"].get(k,0) for k in DIFFERENCE)),str(sum(v for k,v in r["counts"].items() if k not in MATCH|DIFFERENCE))) for r in report["rules"]],search=True)
         for rule,result in zip(document["rules"],report["rules"]):
             if "rows" not in result:continue
-            body+='<details><summary>'+e(rule["name"])+' · '+str(len(result["rows"]))+' result rows</summary>'
+            body+='<details><summary>'+e(rule["name"])+' · '+str(len(result["rows"]))+' result rows</summary>'+audit_rule_criteria(rule)
             if "device_evidence" in result:
                 counts=result["device_evidence"]
                 body+='<p>'+str(result["selected_devices"])+' selected devices; '+str(result["uncertain_membership"])+' uncertain memberships. '+str(counts["inspected_collections"])+' collection contexts inspected; '+str(counts["unparsed_collections"])+' not parsed; '+str(counts["inspected_without_result_rows"])+' inspected without result rows; '+str(counts["selected_not_inspected"])+' selected devices not inspected. A missing result is not a match.</p>'

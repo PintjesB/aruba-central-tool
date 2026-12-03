@@ -5,7 +5,7 @@ from .config_audit_rules import OPERATORS
 from .workspace_ui import e, module_label, persona_label, pretty
 
 
-def editor_html(root, snapshot, csrf, bundle, document=None, *, draft=None, error=""):
+def editor_html(root, snapshot, csrf, bundle, document=None, *, draft=None, error="", pending=False):
     context = {p: {"label": persona_label(p),
                    "modules": [[m, module_label(m)] for m in sorted(entry["modules"])],
                    "scopes": [[s["id"], (s.get("name") or s["id"]) + " / " + s["kind"]]
@@ -31,15 +31,18 @@ def editor_html(root, snapshot, csrf, bundle, document=None, *, draft=None, erro
     alert = f'<p class="note" role="alert">{e(error)}</p>' if error else ""
     return (alert + f'<form class="audit-editor" id="audit-collection-editor" method="post" action="{e(root+"audit-collection")}" '
             f'data-context="{e(json.dumps(context, ensure_ascii=True))}" data-initial="{e(json.dumps(initial, ensure_ascii=True))}"'
-            + (' data-raw-draft="true"' if draft is not None else '') + '>'
+            + (' data-raw-draft="true"' if draft is not None else '')
+            + (' data-unsaved-draft="true"' if pending else '') + '>'
             f'<input type="hidden" name="csrf" value="{e(csrf)}"><input type="hidden" name="snapshot" value="{e(snapshot)}">'
             '<div class="audit-editor-actions"><button name="operation" value="evaluate" type="submit" class="primary">Evaluate collection</button>'
             '<button name="operation" value="save" type="submit" class="quiet">Save local copy</button>'
-            '<button name="operation" value="xlsx" type="submit" class="quiet">Export Excel</button></div>'
+            '<button name="operation" value="xlsx" type="submit" class="quiet">Export Excel</button><span id="audit-draft-status" class="muted" role="status" hidden></span></div>'
             '<details id="audit-json-tools"><summary>Import or edit JSON</summary><div class="workspace-actions">'
             '<label>Import collection JSON<input type="file" id="audit-collection-file" accept=".json,application/json"></label>'
             '<button type="button" id="audit-json-mode" hidden>Edit JSON</button></div>'
-            '<p id="audit-import-status" role="status" hidden></p></details>'
+            '<p id="audit-import-status" role="status" hidden></p>'
+            '<div id="audit-import-confirm" class="workspace-actions" role="group" aria-label="Replace unsaved draft" hidden>'
+            '<button type="button" id="audit-keep-draft">Keep draft</button><button type="button" id="audit-replace-draft">Replace draft</button></div></details>'
             '<p id="audit-editor-error" role="alert" hidden></p>'
             '<fieldset id="audit-structured" hidden disabled><label>Collection name<input id="audit-collection-name" maxlength="100" required></label>'
             '<div id="audit-rules"></div><button type="button" id="audit-add-rule">Add rule</button></fieldset>'
@@ -99,7 +102,22 @@ EDITOR_JS = r"""<script>
  const error=form.querySelector('#audit-editor-error'),status=form.querySelector('#audit-import-status');
  const mode=form.querySelector('#audit-json-mode'),file=form.querySelector('#audit-collection-file'),jsonTools=form.querySelector('#audit-json-tools');
  const template=form.querySelector('#audit-rule-template');
- let serial=0,structuredMode=false,importGeneration=0;
+ let serial=0,structuredMode=false,importGeneration=0,dirty=false,pendingImport=null;
+ const draftStatus=form.querySelector('#audit-draft-status'),confirmation=form.querySelector('#audit-import-confirm');
+ function warnUnsaved(event){event.preventDefault();event.returnValue='';}
+ function markDirty(value=true){
+  if(dirty!==value){
+   dirty=value;
+   if(dirty)window.addEventListener('beforeunload',warnUnsaved);
+   else window.removeEventListener('beforeunload',warnUnsaved);
+  }
+  draftStatus.hidden=!dirty;draftStatus.textContent=dirty?'Unsaved changes':'';
+ }
+ function clearImport(){pendingImport=null;confirmation.hidden=true;}
+ function acceptImport(source){
+  payload.value=source;setMode(false);markDirty();clearImport();
+  say(status,'Collection loaded. Open the structured editor or evaluate to validate it.');
+ }
  const own=(object,key)=>Object.hasOwn(object,key);
  const field=(row,key)=>row.querySelector('[data-key="'+key+'"]');
  const options=(select,items,value,placeholder)=>{
@@ -157,13 +175,13 @@ EDITOR_JS = r"""<script>
   row.querySelector('.audit-selectors').open=!!(rule.scope||rule.identity);
   row.open=focus||container.children.length===0;syncExpected(row);
   row.querySelector('[data-remove-rule]').addEventListener('click',()=>{
-   const next=row.nextElementSibling||row.previousElementSibling;row.remove();refreshButtons();
+   const next=row.nextElementSibling||row.previousElementSibling;row.remove();refreshButtons();markDirty();
    next?.querySelector(':scope > summary').focus();
   });
   if(focus)for(const other of container.children)other.open=false;
   container.append(row);refreshButtons();
   document.dispatchEvent(new Event('workspace-controls-added'));
-  if(focus)field(row,'name').focus();
+  if(focus){markDirty();field(row,'name').focus();}
  }
  function fail(row,key,message){
   if(row){row.open=true;field(row,key).closest('.audit-selectors')?.setAttribute('open','');field(row,key).focus();}
@@ -246,6 +264,9 @@ EDITOR_JS = r"""<script>
   if(new TextEncoder().encode(source).length>16000)throw Error();
   return source;
  }
+ for(const type of ['input','change'])form.addEventListener(type,event=>{
+  if(event.target.matches('[data-key],#audit-collection-name,textarea[name=collection]'))markDirty();
+ });
  add.addEventListener('click',()=>addRule({},true));
  mode.addEventListener('click',()=>{
   try{payload.value=serialize(true);setMode(false);payload.focus();}
@@ -259,21 +280,35 @@ EDITOR_JS = r"""<script>
   try{if(structuredMode)payload.value=serialize();
    if(new TextEncoder().encode(payload.value).length>16000)throw Error('Collection exceeds 16,000 UTF-8 bytes.');
    say(error,'');
+   if(event.submitter?.value!=='xlsx')markDirty(false);
   }catch(err){event.preventDefault();say(error,err.message);}
  });
+ form.querySelector('#audit-keep-draft').addEventListener('click',()=>{
+  clearImport();say(status,'Import canceled. Existing draft retained.');file.focus();
+ });
+ form.querySelector('#audit-replace-draft').addEventListener('click',()=>{
+  if(pendingImport!==null){acceptImport(pendingImport);payload.focus();}
+ });
  file.addEventListener('change',async()=>{
-  const generation=++importGeneration;
+  const generation=++importGeneration;clearImport();
   try{
    const selected=file.files[0];if(!selected||selected.size>16*1024*1024)throw Error();
    const source=collectionText(await selected.text());if(generation!==importGeneration)return;
-   payload.value=source;setMode(false);
-   say(status,'Collection loaded. Open the structured editor or evaluate to validate it.');
+   if(!structuredMode&&source===payload.value){
+    say(status,'Collection loaded. Existing draft already contains this definition.');
+   }else if(dirty){
+    pendingImport=source;confirmation.hidden=false;
+    say(status,'Import ready. Replace unsaved changes?');
+    form.querySelector('#audit-keep-draft').focus();
+   }else acceptImport(source);
   }catch{if(generation===importGeneration)say(status,'Invalid or oversized collection file. Existing contents retained.');}
+  finally{if(generation===importGeneration)file.value='';}
  });
  collectionName.value=initial.name;
- if(form.hasAttribute('data-raw-draft')){setMode(false);return;}
+ if(form.hasAttribute('data-raw-draft')){setMode(false);markDirty();return;}
  for(const rule of initial.rules)addRule(rule);
  if(!initial.rules.length)addRule();
  setMode(true);
+ if(form.hasAttribute('data-unsaved-draft'))markDirty();
 })();
 </script>"""
