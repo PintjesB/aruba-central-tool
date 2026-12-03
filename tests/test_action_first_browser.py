@@ -38,8 +38,10 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     self.assertEqual(response.status,400)
                     self.assertIn("valid JSON",tab.get_by_role("alert").inner_text())
                     self.assertEqual(tab.locator('input[name="field"]').input_value(),"enable")
-                    self.assertEqual(tab.locator('input[name="expected"]').input_value(),"not-json")
-                    tab.locator('input[name="expected"]').fill("true")
+                    self.assertEqual(tab.locator('#audit-value-text').input_value(),"not-json")
+                    self.assertEqual(tab.locator('[name="expected"]').input_value(),"not-json")
+                    tab.locator('#audit-value-kind').select_option("boolean")
+                    tab.locator('#audit-value-boolean').select_option("true")
                     with tab.expect_navigation() as navigation:
                         tab.get_by_role("button",name="Evaluate rule").click()
                     self.assertEqual(navigation.value.status,200)
