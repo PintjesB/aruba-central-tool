@@ -699,7 +699,9 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .filter-bar button { min-height: 36px; }
 .filter-hint { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
 .collection-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; flex-wrap: wrap; }
-.collection-nav select { min-width: min(120px,100%); max-width: min(250px,100%); }
+.collection-nav > form{flex:0 1 220px;min-width:0;max-width:100%}
+.collection-nav > form > label{width:100%;min-width:0}
+.collection-nav select{width:100%;min-width:0;max-width:100%}
 .overview-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,155px),1fr)); gap: 8px; margin: 0 0 14px; }
 .metric-card { padding: 10px 12px; min-width:0; overflow-wrap:anywhere; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); display: grid; grid-template-rows:auto minmax(22px,1fr) auto; gap: 3px; box-shadow: none; }
@@ -1716,7 +1718,7 @@ syncStaticMatrixRegions();
 window.addEventListener('resize',syncWorklistRegions);
 // Keep real native select controls (including their keyboard and touch pickers).
 // Mirror only values that cannot fit their control, at any viewport width.
-const selectValueQuery='main .filter-bar label > select, main .scenario-form label > select, #workspace-inspector-body .filter-bar label > select';
+const selectValueQuery='main .filter-bar label > select, main .scenario-form label > select, main .collection-nav label > select, main .audit-editor label > select, #workspace-inspector-body .filter-bar label > select';
 const selectMeasure=document.createElement('canvas').getContext('2d');
 const selectWidths=new WeakMap();
 const selectResize=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
@@ -1763,6 +1765,7 @@ document.fonts?.ready.then(initReadableSelects);
 window.addEventListener('resize',initReadableSelects);
 window.addEventListener('pageshow',initReadableSelects);
 document.addEventListener('workspace-inspector-loaded',initReadableSelects);
+document.addEventListener('workspace-controls-added',initReadableSelects);
 document.addEventListener('reset',()=>requestAnimationFrame(initReadableSelects));
 document.addEventListener('toggle',event=>{if(event.target instanceof HTMLDetailsElement)initReadableSelects();},true);
 document.addEventListener('workspace-inspector-loaded',syncWorklistRegions);
