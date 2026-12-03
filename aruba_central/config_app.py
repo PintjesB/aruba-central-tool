@@ -1637,7 +1637,10 @@ def handler_for(workspace):
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 24576 or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                # The audit definition remains bounded to 16,000 decoded bytes.
+                # URL-encoding can expand each byte to three ASCII characters.
+                body_limit = 49152 if self.path == root + "audit-collection" else 24576
+                if not 0 < length <= body_limit or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                     raise ValueError("Invalid form")
                 self.connection.settimeout(10)
                 values = parse_qs(self.rfile.read(length).decode("utf-8"),
@@ -1710,9 +1713,20 @@ def handler_for(workspace):
                         delete_collection(workspace.directory,form["collection_id"])
                         query={"snapshot":form["snapshot"],"mode":"audit-collections"}
                     else:
-                        if operation not in ("evaluate","save","xlsx") or set(form)!={"snapshot","collection"} or len(form["collection"].encode("utf-8"))>16000:
+                        if operation not in ("prepare","evaluate","save","xlsx") or set(form)!={"snapshot","collection"} or len(form["collection"].encode("utf-8"))>16000:
                             raise ValueError("Invalid audit collection form")
-                        document=json.loads(form["collection"])
+                        workspace.reviewed_snapshot(form["snapshot"])
+                        from .audit_rule_collections import validate_collection
+                        task={"snapshot":form["snapshot"],"mode":"audit-collections","collection_task":"edit"}
+                        try:
+                            document=validate_collection(json.loads(form["collection"]))
+                        except (ValueError,TypeError,KeyError,RecursionError):
+                            self.reply(collection_view(workspace,task,draft=form["collection"],
+                                error="Invalid rule collection. Correct the JSON, then open the structured editor. No rules were evaluated or saved."),400)
+                            return
+                        if operation=="prepare":
+                            self.reply(collection_view(workspace,task,document))
+                            return
                         if operation=="xlsx":
                             from .audit_rule_collections import evaluate_collection
                             from .private_xlsx import audit_collection_xlsx
