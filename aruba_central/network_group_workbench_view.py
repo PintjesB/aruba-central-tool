@@ -1,6 +1,7 @@
 """Read-only network group definition comparisons."""
+import json
 from .network_group_workbench import network_group_workbench
-from .workspace_ui import e, page, intro, metrics, table, tr, pretty, property_table, empty_collection_evidence
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, persona_label, property_table, empty_collection_evidence
 from .workspace_views import load, select, url
 
 def network_group_workbench_view(workspace,query):
@@ -12,15 +13,18 @@ def network_group_workbench_view(workspace,query):
     if persona not in ("Library",*bundle["results"]):
         raise ValueError("Unknown network group function")
     scopes=[] if persona=="Library" else bundle["results"][persona]["scopes"]
+    scope_options={"Library":{"scope":[("","Library")]}}
+    scope_options.update({p:{"scope":[("","Choose a captured scope")]+[(s["id"],s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in entry["scopes"]]} for p,entry in bundle["results"].items()})
     body=intro("Network group definitions","Review literal address components independently of observed policy references.",picker)
     body+=f'<p><a href="{url(root,"library",snapshot=name,module="net-groups")}">Return to Library network groups</a></p>'
-    body+=(f'<form class="filter-bar" method="get" action="{e(root+"library")}">'
+    body+=(f'<form class="filter-bar" data-scope-filters="{e(json.dumps(scope_options,ensure_ascii=False))}" method="get" action="{e(root+"library")}">'
            f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="network-groups">'
-           +select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
-           +select("scope",[("","Select scope")]+[(s["id"],s.get("name") or s["id"]) for s in scopes],scope,"Scope")
+           +select("persona",[("Library","Library")]+[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Function")
+           +select("scope",scope_options[persona]["scope"],scope,"Scope")
            +'<button type="submit">Review groups</button></form>'
            +'<script>document.getElementById("persona").addEventListener("change",()=>{document.getElementById("scope").value="";});</script>')
     if persona!="Library" and not scope:
+        body+='<p class="filter-hint">Choose a captured scope to review groups.</p>'
         return page("Library",body,workspace.nav(name))
     result=network_group_workbench(bundle,persona,scope)
     if not result["definitions"]:

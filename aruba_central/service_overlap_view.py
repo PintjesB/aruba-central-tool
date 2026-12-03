@@ -1,4 +1,5 @@
 """Read-only service definition workbench."""
+import json
 from collections import Counter
 from .service_overlap_review import service_overlap_review
 from .workspace_ui import e, page, intro, metrics, table, tr, pretty, persona_label, property_table, empty_collection_evidence
@@ -17,18 +18,19 @@ def service_overlap_view(workspace, query):
     scopes = [] if persona == "Library" else bundle["results"][persona]["scopes"]
     if persona == "Library" and scope or scope and scope not in {s["id"] for s in scopes}:
         raise ValueError("Unknown service review scope")
+    scope_options={"Library":{"scope":[("","Library")]}}
+    scope_options.update({p:{"scope":[("","Choose a captured scope")]+[(s["id"],s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in entry["scopes"]]} for p,entry in bundle["results"].items()})
     body = intro("Service definition review", "Compare explicitly captured TCP/UDP port sets within a single configuration context.", picker)
     body += f'<p><a href="{url(root, "library", snapshot=name, module="net-services")}">Return to Library services</a></p>'
-    body += (f'<section><form class="filter-bar" method="get" action="{e(root+"library")}">'
+    body += (f'<section><form class="filter-bar" data-scope-filters="{e(json.dumps(scope_options,ensure_ascii=False))}" method="get" action="{e(root+"library")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="services">'
              + select("persona", [("Library", "Library")] + [(p, persona_label(p)) for p in functions], persona, "Context")
-             + select("scope", [("", "Select a scope" if persona != "Library" else "Library")] +
-                      [(s["id"], s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in scopes], scope, "Scope")
+             + select("scope", scope_options[persona]["scope"], scope, "Scope")
              + '<button type="submit">Review services</button></form>'
              + '<script>document.getElementById("persona").addEventListener("change",()=>{document.getElementById("scope").value="";});</script>'
              + '</section>')
     if persona != "Library" and not scope:
-        body += '<p class="filter-hint">Review the selected function to load its captured scopes.</p>'
+        body += '<p class="filter-hint">Choose a captured scope to review services.</p>'
         return page("Library", body, workspace.nav(name), context_title="Service definition review")
     result = service_overlap_review(bundle, persona, scope)
     if not result["definitions"]:

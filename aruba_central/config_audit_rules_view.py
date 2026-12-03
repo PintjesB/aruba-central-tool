@@ -33,7 +33,7 @@ def audit_rules_view(workspace,query):
     except (ValueError,TypeError,RecursionError):
         initial=None
         kind="json"
-    typed_value=initial if kind=="string" else value
+    typed_value=json.dumps(initial if kind=="string" else value,ensure_ascii=True)
     form=(f'<form id="custom-audit-form" class="filter-bar custom-audit-form" method="get" data-scope-filters="{e(json.dumps(options,ensure_ascii=False))}" '
           f'data-value-kind="{kind}" data-typed-value="{e(typed_value)}" action="{e(root+"assessment")}">'
           f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">'
@@ -42,10 +42,10 @@ def audit_rules_view(workspace,query):
     form+=select("module",[(m,module_label(m)) for m in modules],module,"Profile family")
     form+=f'<label>Exact field path<input name="field" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
     form+=select("operator",[(o,pretty(o)) for o in OPERATORS],operator,"Check")
-    form+=('<div class="audit-literal-controls"><label id="audit-raw-value">Expected JSON value<textarea name="expected" rows="2" maxlength="4096">'
+    form+=('<div class="audit-literal-controls"><label id="audit-raw-value">Expected JSON value<textarea name="expected" rows="2" maxlength="4096" required>'
            +e(value)+'</textarea></label><div id="audit-typed-value" hidden>'
            '<label>Expected type<select id="audit-value-kind"><option value="string">Text</option><option value="number">Number</option>'
-           '<option value="boolean">Boolean</option><option value="null">Null</option><option value="json">Array / object (JSON)</option></select></label>'
+           '<option value="boolean">Boolean</option><option value="null">Null</option><option value="json">JSON (advanced)</option></select></label>'
            '<label id="audit-literal-field">Expected value<textarea id="audit-value-text" rows="2" maxlength="4096"></textarea></label>'
            '<label id="audit-boolean-field" hidden>Expected value<select id="audit-value-boolean"><option value="true">True</option><option value="false">False</option></select></label>'
            '</div></div>')
@@ -56,7 +56,7 @@ def audit_rules_view(workspace,query):
            '<p id="audit-value-error" role="alert" hidden></p></form>'+VALUE_JS)
     help_text='<details class="context-help"><summary>Field paths and evidence limits</summary><p>Use / to select nested fields or a numeric array index. Arrays and objects use JSON. Missing fields are not defaults or proof of insecure behavior. No scripts or regex are evaluated.</p></details>'
     body+= '<section>'+form+'</section>'+help_text
-    if path and module:
+    if path and module and query.get("audit_task")!="edit":
         def invalid(message):
             error = '<p class="note" role="alert">' + e(message) + '</p>'
             corrected = body.replace('<section>', '<section>' + error, 1)
@@ -77,14 +77,20 @@ def audit_rules_view(workspace,query):
         document={"schema":1,"kind":"configuration_audit_rules","name":"Audit: "+module[:80],"rules":[rule]}
         from .audit_rule_collections import validate_collection
         body=heading
-        body+='<section id="custom-audit-results"><h2>Audit rule results</h2>'
+        edit_url=url(root,"assessment",snapshot=name,mode="audit-rules",audit_task="edit",persona=persona,module=module,scope=scope,identity=identity,field=path,operator=operator,expected=value)
+        body+='<section id="custom-audit-results"><div class="section-head"><h2>Audit rule results</h2>'+f'<a href="{edit_url}">Change rule</a></div>'
+        body+='<p class="compact-review-summary">'+e(module_label(module))+' · '+e(path)+' · '+e(pretty(operator))+'</p>'
+        counts=result["device_evidence"]
+        body+='<p class="compact-review-summary">'+str(result["selected_devices"])+' selected devices · '+str(result["uncertain_membership"])+' uncertain memberships · '+str(counts["unparsed_collections"])+' collections not parsed</p>'
+        if result["truncated"]:
+            body+='<p class="note">Audit result limit reached. More observations may exist.</p>'
         if result["rows"]:
             body+=table(("Device scope","Profile","Result","Literal value","Review"),[
                 tr(e(r["scope"]),e(r["identity"]),e(pretty(r["status"])),e(json.dumps(r["value"],ensure_ascii=False)) if "value" in r else "Unavailable",
                    f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module=module,identity=r["identity"],view="all")}">Inspect profile</a>') for r in result["rows"]],search=True,mobile_records=True)
         else:
             body+='<p>No literal result was returned for the selected context. A missing result is not a match.</p>'
-        body+='</section><details class="context-help"><summary>Change rule</summary>'+form+'</details>'+help_text
+        body+='</section>'+help_text
         try:
             validate_collection(document)
         except ValueError:
@@ -102,7 +108,6 @@ def audit_rules_view(workspace,query):
                +str(counts["selected_not_inspected"])+' selected devices not inspected. '
                'A missing result is not a match. Parsed collections do not imply count completeness.</p>')
         body+=table(("State","Device scopes"),[tr(e(pretty(k)),str(v)) for k,v in sorted(result["coverage"].items())])+'</details>'
-        if result["truncated"]:body+='<p class="note">Audit result limit reached.</p>'
     return page("Configuration assessment",body,workspace.nav(name),extra_css=VALUE_CSS,context_title="Custom configuration audit")
 
 
@@ -123,10 +128,10 @@ VALUE_JS = r"""<script>
  const literal=form.querySelector('#audit-value-text'),boolean=form.querySelector('#audit-value-boolean');
  const operator=form.elements.operator,error=form.querySelector('#audit-value-error');
  const originalRaw=raw.value;
- kind.value=form.dataset.valueKind;literal.value=form.dataset.typedValue;
+ kind.value=form.dataset.valueKind;literal.value=JSON.parse(form.dataset.typedValue);
  const originalKind=kind.value,originalText=literal.value;
  boolean.value=raw.value.trim()==='false'?'false':'true';
- rawLabel.hidden=true;
+ rawLabel.hidden=true;raw.required=false;
  function sync(){
   const presence=['present','absent'].includes(operator.value);
   typed.hidden=presence;
@@ -148,6 +153,7 @@ VALUE_JS = r"""<script>
    else if(kind.value==='boolean')value=boolean.value;
    else if(kind.value!=='null')value=literal.value.trim();
   }
+  if(!value){event.preventDefault();error.textContent='Enter an expected value.';error.hidden=false;literal.focus();return;}
   if(value.length>4096){event.preventDefault();error.textContent='Expected value exceeds 4096 characters.';error.hidden=false;return;}
   raw.value=value;
   error.hidden=true;
