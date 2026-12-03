@@ -237,6 +237,13 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertEqual(tab.locator("main input[name=assignment_q]").count(),1)
                                 worklist=tab.locator("section").filter(has=tab.get_by_role("heading",name="Assignment worklist",exact=True))
                                 self.assertEqual(worklist.locator("[data-table-search]").count(),0)
+                            elif label == "Configuration":
+                                self.assertTrue(tab.get_by_role("heading",name="Captured profiles").is_visible())
+                                self.assertFalse(tab.get_by_role("link",name="Search all captured configuration").is_visible())
+                            elif label == "Multi-scope comparison":
+                                self.assertTrue(tab.locator("select[name=scope1]").is_visible())
+                                self.assertTrue(tab.locator("select[name=scope2]").is_visible())
+                                self.assertFalse(tab.locator("select[name=scope3]").is_visible())
                             elif label == "Individual profile evidence":
                                 self.assertEqual(tab.locator("main input[name=q]").count(),1)
                                 self.assertEqual(tab.locator("main [data-table-search]").count(),0)
@@ -296,7 +303,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 }""")
                                 task_surface=task_surface_metrics(tab)
                                 self.assertNotIn("wrapped_selected_value_defect",task_surface["review_flags"],(label,task_surface["selected_value_review"]))
-                                if width==1440 and label in ("Library assignments","Routing configuration","Scope health"):
+                                if width in (1280,1440) and label in ("Library assignments","Routing configuration","Scope health"):
                                     self.assertNotIn("sticky_action_clips_columns",task_surface["review_flags"],(label,task_surface["worklists"]))
                                     self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
                                 if width==768:
@@ -306,6 +313,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     assert_mobile_layout(self,task_surface,label)
                                 if width==390:
                                     assert_mobile_layout(self,task_surface,label)
+                                    if label=="Library":
+                                        self.assertTrue(tab.locator("main [data-mobile-records]").first.is_visible())
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
                                     self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references"):
@@ -324,7 +333,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     self.assertTrue(compare.evaluate("el=>document.activeElement===el"))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
                                                            "task_surface":task_surface})
-                                if output and (width in (390,1440) or (width==320 and label in ("Coverage","Device overrides","Remediation verification","Switch security","Customer assessment report")) or (width==768 and label in ("Configuration assessment","Consolidation","Device overrides","Inventory","Library assignments","Routing configuration","Scope health","Scope membership")) or (width in (1280,1920,2560) and label in ("Overview","Configuration","Coverage","Consolidation","Configuration assessment","Compare","Customer assessment report")) or metrics["width"]>width+2):
+                                if output and (width in (390,1440) or (width==320 and label in ("Coverage","Device overrides","Remediation verification","Switch security","Customer assessment report")) or (width==768 and label in ("Configuration assessment","Consolidation","Device overrides","Inventory","Library assignments","Routing configuration","Scope health","Scope membership")) or (width in (1280,1920,2560) and label in ("Overview","Configuration","Coverage","Consolidation","Configuration assessment","Compare","Customer assessment report","Library assignments","Scope health")) or metrics["width"]>width+2):
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
                                 for grid in metrics["worklists"]:

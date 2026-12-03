@@ -27,7 +27,45 @@ class EntitySearchTests(unittest.TestCase):
             self.assertIn("scope=3", html)
             detail = workspace.report({"snapshot": name, "persona": "ACCESS_SWITCH", "scope": "3",
                                         "module": "layer2-vlan", "identity": "20", "view": "all"})
-            self.assertIn("1 records", detail)
+            self.assertIn('id="configuration-profile-worklist"', detail)
+            worklist = detail.split('<section id="configuration-profile-worklist">', 1)[1]
+            # Embedded inspector tables may contain additional rows. Count only
+            # direct rows of the outer captured-profile table.
+            from html.parser import HTMLParser
+
+            class WorklistRows(HTMLParser):
+                def __init__(self):
+                    super().__init__()
+                    self.depth = 0
+                    self.started = False
+                    self.finished = False
+                    self.body = False
+                    self.count = 0
+
+                def handle_starttag(self, tag, attrs):
+                    if self.finished:
+                        return
+                    if tag == "table":
+                        self.depth += 1
+                        self.started = True
+                    elif tag == "tbody" and self.depth == 1:
+                        self.body = True
+                    elif tag == "tr" and self.depth == 1 and self.body:
+                        self.count += 1
+
+                def handle_endtag(self, tag):
+                    if not self.started or self.finished:
+                        return
+                    if tag == "tbody" and self.depth == 1:
+                        self.body = False
+                    elif tag == "table":
+                        self.depth -= 1
+                        self.finished = self.depth == 0
+
+            parser = WorklistRows()
+            parser.feed(worklist)
+            self.assertTrue(parser.finished)
+            self.assertEqual(parser.count, 1)
             self.assertIn("Exact profile:", detail)
             self.assertIn("20 · Local repeat", detail)
             self.assertNotIn("40 · Exception", detail)

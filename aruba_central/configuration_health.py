@@ -143,7 +143,7 @@ def health_view(workspace, query):
                        str(count.get("source_disagreements", 0)), str(count.get("global_matches", 0)),
                        str(count.get("local_definitions", 0)),
                        links))
-    body += '<section id="scope-health-worklist"><h2>Scope review</h2>' + table(("Scope", "Function", "Devices", "Qualified modules", "Unparsed views", "Unconfirmed counts", "Ambiguous views", "Source disagreements", "Global matches", "Local definitions", ""), rows, search=True) + '</section>'
+    body += '<section id="scope-health-worklist"><h2>Scope review</h2>' + table(("Scope", "Function", "Devices", "Qualified modules", "Unparsed views", "Unconfirmed counts", "Ambiguous views", "Source disagreements", "Global matches", "Local definitions", ""), rows, search=True, default_hidden=("Global matches", "Local definitions")) + '</section>'
     if grouping != "device":
         body += '<p class="note">Open a scope to review its exact observed member devices. Unresolved membership is kept separate.</p>'
     body += actions + '<details><summary>Scope counts and evidence</summary>' + summary + '<p>Counts are observations within captured modules, not a health score or proof of compliance. A local copy matching Global is not a safe removal. Missing reads and unknown memberships are not defects. Device/function pairs remain separate.</p></details>'

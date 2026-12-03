@@ -149,3 +149,46 @@ class ComparisonMatrixTests(unittest.TestCase):
         self.assertEqual(result["columns"][0]["state"], "ambiguous_collection")
         self.assertEqual(result["columns"][0]["collection_records"], 2)
         self.assertTrue(all(row["state"] == "unqualified" for row in result["rows"]))
+
+
+    def test_optional_scope_controls_and_submitted_result_preserve_selection(self):
+        from test_management_workbench_browser import served, sync_playwright
+        from test_toolbox_visual_audit import audit_browser
+        from urllib.parse import urlencode
+        if not sync_playwright:
+            self.skipTest("Browser test dependency unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            capture = Path(directory) / name
+            capture.write_text(json.dumps(fixture()))
+            original = capture.read_bytes()
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width":1280,"height":720})
+                    query = {"snapshot":name,"mode":"matrix","persona":"ACCESS_SWITCH",
+                             "module":"layer2-vlan","scope1":"1","scope2":"2"}
+                    self.assertEqual(tab.goto(address+"compare?"+urlencode(query)).status,200)
+                    extra = tab.locator("details.secondary-review-filters")
+                    self.assertTrue(extra.is_visible())
+                    self.assertFalse(tab.locator("select[name=scope3]").is_visible())
+                    extra.locator("summary").click()
+                    tab.locator("select[name=scope3]").select_option("3")
+                    tab.locator("input[name=identity]").fill("10")
+                    tab.get_by_role("button",name="Compare scopes",exact=True).click()
+                    tab.get_by_role("heading",name="Profile comparison: 10").wait_for()
+                    editor = tab.locator("details#matrix-comparison-selection")
+                    self.assertFalse(editor.locator("form").is_visible())
+                    editor.locator(":scope > summary").click()
+                    self.assertTrue(editor.locator("form").is_visible())
+                    self.assertTrue(extra.evaluate("el=>el.open"))
+                    for slot,value in ((1,"1"),(2,"2"),(3,"3"),(4,""),(5,"")):
+                        self.assertEqual(tab.locator(f"select[name=scope{slot}]").input_value(),value)
+                    self.assertEqual(tab.locator("input[name=identity]").input_value(),"10")
+                    self.assertEqual(tab.evaluate("new FormData(document.querySelector('#matrix-comparison-selection form')).get('scope3')"),"3")
+                    tab.get_by_role("link",name="Hide matching fields").click()
+                    self.assertTrue(tab.get_by_role("link",name="Show all fields").is_visible())
+                    self.assertEqual(tab.locator("select[name=scope3]").input_value(),"3")
+                    self.assertEqual(capture.read_bytes(),original)
+                finally:
+                    browser.close()

@@ -45,14 +45,21 @@ def select(name, values, selected="", label=None):
         for key, value in values) + '</select></label>'
 
 
-def scope_filter_form(root, route, snapshot, bundle, persona, fields, submit="Apply filters", extra_fields=()):
+def scope_filter_form(root, route, snapshot, bundle, persona, fields, submit="Apply filters", extra_fields=(), *, secondary_fields=(), secondary_label="Additional filters"):
     """Single GET form; dependent selectors change locally with device function."""
     options_by_persona = {}
     for function, entry in sorted(bundle["results"].items()):
         options_by_persona[function] = {name: choices(entry) for name, _, _, choices in fields}
     controls = select("persona", [(p, persona_label(p)) for p in options_by_persona], persona, "Device function")
+    secondary = []
+    secondary_open = False
     for name, label, selected, _ in fields:
-        controls += select(name, options_by_persona[persona][name], selected, label)
+        field = select(name, options_by_persona[persona][name], selected, label)
+        if name in secondary_fields:
+            secondary.append(field)
+            secondary_open = secondary_open or bool(selected)
+        else:
+            controls += field
     fixed = {}
     for name, label, selected, choices in extra_fields:
         # A workbench's fixed mode is navigation context, not an editable filter.
@@ -61,6 +68,10 @@ def scope_filter_form(root, route, snapshot, bundle, persona, fields, submit="Ap
             controls += f'<input type="hidden" name="{e(name)}" value="{e(selected)}">'
         else:
             controls += select(name, choices, selected, label)
+    if secondary:
+        controls += ('<details class="secondary-review-filters"' + (" open" if secondary_open else "")
+                     + '><summary>' + e(secondary_label) + '</summary><div class="filter-bar">'
+                     + "".join(secondary) + '</div></details>')
     return (f'<form class="filter-bar" method="get" action="{e(root + route)}" data-scope-filters="{e(json.dumps(options_by_persona))}">'
             f'<input type="hidden" name="snapshot" value="{e(snapshot)}">' + controls
             + f'<button type="submit">{e(submit)}</button>'
@@ -2109,7 +2120,7 @@ def library_view(workspace, query):
             link = url(root, "unadapted", snapshot=name, module=key)
             rows.append(tr(f'<a href="{link}">{e(module_label(key))}</a><small>Additional collection</small>',
                            "Unavailable", status(read.get("status", "not_collected"))))
-        body += '<section><h2>Profile collections</h2>' + table(("Module", "Parsed profiles", "State"), rows, search=True) + '</section>'
+        body += '<section><h2>Profile collections</h2>' + table(("Module", "Parsed profiles", "State"), rows, search=True, mobile_records=True) + '</section>'
     else:
         body += (f'<div class="collection-nav"><a href="{url(root, "library", snapshot=name)}">← All collections</a>'
                  + f'<form class="auto-select" method="get" action="{root}library"><input type="hidden" name="snapshot" value="{e(name)}">'
@@ -2908,12 +2919,13 @@ def explorer_view(workspace, query):
         raise ValueError("Profile evidence no longer available; reopen the configuration explorer")
     q = sum(v["review"]["qualified"] for _, _, _, v in records)
     body = intro("Configuration", "Inspect captured profiles at a selected scope or module.", picker) + '<section class="filter-section">' + controls + '</section>'
-    body += f'<p><a class="button" href="{url(root, "report", snapshot=name, mode="search")}">Search all captured configuration</a></p>'
-    body += f'<p><a class="button" href="{url(root, "report", snapshot=name, mode="entities")}">Find devices and profiles</a></p>'
+    related_searches = (f'<div class="workspace-actions"><a class="button" href="{url(root, "report", snapshot=name, mode="search")}">Search all captured configuration</a>'
+                        f'<a class="button" href="{url(root, "report", snapshot=name, mode="entities")}">Find devices and profiles</a></div>')
     if identity_filter is not None:
         body += '<p>Exact profile: <strong>' + e(identity_filter) + '</strong> · '
         body += f'<a href="{url(root, "report", snapshot=name, persona=persona, scope=scope, module=module, view=mode)}">Show all profiles at this scope</a></p>'
-    body += f'<section><h2>{len(rows)} records</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p>' + table(("Scope", "Module", "Profile", "Source / state", ""), rows, search=True) + '</section>'
+    body += f'<section id="configuration-profile-worklist"><h2>Captured profiles</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p>' + table(("Scope", "Module", "Profile", "Source / state", ""), rows, search=True) + '</section>'
+    body += '<details class="context-help"><summary>Related search tasks</summary>' + related_searches + '</details>'
     body += f'<p class="note">For grouped consolidation recommendations, open <a href="{url(root, "advisor", snapshot=name)}">Consolidation</a>. Global comparison does not establish inheritance or safe removal.</p>'
     # Preserve the standalone report and CSV export through a separate optional route.
     body += f'<p><a href="{url(root, "legacy-report", snapshot=name)}">Open full evidence report / CSV export</a></p>'

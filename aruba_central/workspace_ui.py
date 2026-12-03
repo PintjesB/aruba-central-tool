@@ -699,7 +699,7 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .filter-bar button { min-height: 36px; }
 .filter-hint { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
 .collection-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; flex-wrap: wrap; }
-.collection-nav select { max-width: 250px; }
+.collection-nav select { min-width: min(120px,100%); max-width: min(250px,100%); }
 .overview-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,155px),1fr)); gap: 8px; margin: 0 0 14px; }
 .metric-card { padding: 10px 12px; min-width:0; overflow-wrap:anywhere; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); display: grid; grid-template-rows:auto minmax(22px,1fr) auto; gap: 3px; box-shadow: none; }
@@ -817,7 +817,7 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: l
 th { font-size: 11px; font-weight: 650; color: var(--muted); background: var(--bg); white-space: normal; }
 td,th { padding: 12px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 td { overflow-wrap: anywhere; } tbody tr:hover { background: var(--soft); }
-@media(min-width:821px){#scope-health-worklist .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}}
+@media(min-width:821px){:is(#scope-health-worklist,#assignment-worklist) .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}}
 tbody tr:last-child td { border-bottom: 0; } td strong { font-weight: 650; } td small { display: block; margin-top: 3px; }
 table[data-sticky-action] > :is(thead,tbody) > tr > :is(th,td):last-child {
   position:sticky; right:0; z-index:1; min-width:105px; max-width:170px; border-left:1px solid var(--line);

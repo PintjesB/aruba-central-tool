@@ -71,16 +71,19 @@ def report_view(workspace, query, *, standalone=False):
     body += '<section class="customer-section"><h2>Optimization opportunities</h2><p class="report-muted">Ranked by observed group count, not expected savings or change priority.</p><div class="report-opportunities">'
     largest=max((n for _,n,_ in opportunities),default=0)
     for label,n,action in sorted(opportunities,key=lambda row:-row[1]):
-        body += '<div class="report-opportunity">'+coverage_bar(label,n,largest,"opportunity",ratio=False)+'<p>'+e(action)+'</p></div>'
-    body += '</div></section>'
+        if n:
+            body += '<div class="report-opportunity">'+coverage_bar(label,n,largest,"opportunity",ratio=False)+'<p>'+e(action)+'</p></div>'
+    body += '</div>' + zero_observations([label for label,n,_ in opportunities if not n]) + '</section>'
     body += '<section class="customer-section"><h2>Evidence gaps and validation</h2><p class="report-muted">Prerequisites must be resolved when relevant to the selected change. Categories are review purposes, not assessed risk severities.</p>'
     for category in ("Prerequisite","Coverage","Review"):
         body += '<h3>'+e(category)+'</h3><div class="report-findings">'
-        for label,n,action,kind in sorted((g for g in gaps if g[3]==category),key=lambda row:-row[1]):
-            tone="gap" if n and category=="Prerequisite" else "partial" if n else "neutral"
-            body += f'<div class="report-finding {tone}"><strong class="report-finding-count">{n:,}</strong><div><strong>{e(label)}</strong><p>{e(action)}</p></div></div>'
-        body += '</div>'
-    body += '</section><section class="customer-section"><h2>Recommended execution approach</h2><div class="report-steps">'
+        category_rows = sorted((g for g in gaps if g[3]==category),key=lambda row:-row[1])
+        for label,n,action,kind in category_rows:
+            if n:
+                tone="gap" if category=="Prerequisite" else "partial"
+                body += f'<div class="report-finding {tone}"><strong class="report-finding-count">{n:,}</strong><div><strong>{e(label)}</strong><p>{e(action)}</p></div></div>'
+        body += '</div>' + zero_observations([label for label,n,_,_ in category_rows if not n])
+    body += '<p class="report-muted">Zero counts describe recorded observations, not verified absence.</p></section><section class="customer-section report-execution"><h2>Recommended execution approach</h2><div class="report-steps">'
     for number,(label,note) in enumerate((
         ("Qualify evidence","Resolve evidence gaps relevant to each proposed change."),
         ("Review dependencies","Confirm intended recipients, inherited configuration and dependencies."),
@@ -94,6 +97,12 @@ def report_view(workspace, query, *, standalone=False):
     if standalone:
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Network configuration assessment</title><style>'+REPORT_CSS+PRINT_CSS+'</style></head><body class="standalone-report"><main>'+body+'</main></body></html>'
     return page("Configuration assessment", body, workspace.nav(name), extra_css=REPORT_CSS+PRINT_CSS)
+
+
+def zero_observations(labels):
+    if not labels:
+        return ""
+    return '<p class="report-zero-summary"><strong>0 recorded for each:</strong> ' + "; ".join(e(label) for label in labels) + '.</p>'
 
 
 def percent(value,total):
@@ -122,6 +131,7 @@ REPORT_CSS = """
 .customer-report h2 { font-size:20px; color:var(--r-ink); margin:0 0 14px; letter-spacing:-.02em; }
 .customer-report h3 { font-size:15px; color:var(--r-ink); margin:12px 0 8px; }
 .customer-report .report-muted { font-size:13px; color:var(--r-muted); margin:8px 0; }
+.customer-report .report-zero-summary { font-size:13px; color:var(--r-muted); line-height:1.55; margin:10px 0; padding:8px 10px; border-left:2px solid var(--r-border); overflow-wrap:anywhere; }
 .customer-report .report-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
 .customer-report .report-kpi { display:flex; flex-direction:column; gap:5px; background:var(--r-soft); border:1px solid var(--r-border); border-top:4px solid #607c90; border-radius:8px; padding:14px; min-width:0; }
 .customer-report .report-kpi strong { font-size:clamp(21px,2.4vw,32px); line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
@@ -165,6 +175,9 @@ REPORT_CSS = """
  .standalone-report,.standalone-report main { background:white!important; margin:0!important; padding:0!important; }
  .customer-report .customer-masthead,.customer-report .report-kpi,.customer-report .report-opportunity,.customer-report .report-finding,.customer-report .report-notice,.customer-report .report-steps>div { break-inside:avoid; }
  .customer-report .customer-masthead { padding:16px; }
+ .customer-report .report-execution { break-inside:avoid; }
+ .customer-report h3 { break-after:avoid; }
+ .customer-report .report-zero-summary { break-inside:avoid; padding:5px 8px; margin:6px 0; }
  .customer-report .report-kpis,.customer-report .report-steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .customer-report .report-coverage-grid { grid-template-columns:1fr 1fr; }
  .customer-report .report-opportunities,.customer-report .report-findings { grid-template-columns:repeat(2,minmax(0,1fr)); }
