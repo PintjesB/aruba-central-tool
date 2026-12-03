@@ -2,7 +2,7 @@
 import json
 from .config_audit_rules import audit_rule,OPERATORS
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,persona_label,module_label,FormValidationError
+from .workspace_ui import e,page,intro,table,tr,pretty,persona_label,module_label,FormValidationError,audit_rule_criteria
 
 def audit_rules_view(workspace,query):
     loaded,empty=load(workspace,query,"Configuration assessment","assessment")
@@ -79,9 +79,14 @@ def audit_rules_view(workspace,query):
         body=heading
         edit_url=url(root,"assessment",snapshot=name,mode="audit-rules",audit_task="edit",persona=persona,module=module,scope=scope,identity=identity,field=path,operator=operator,expected=value)
         body+='<section id="custom-audit-results"><div class="section-head"><h2>Audit rule results</h2>'+f'<a href="{edit_url}">Change rule</a></div>'
-        body+='<p class="compact-review-summary">'+e(module_label(module))+' · '+e(path)+' · '+e(pretty(operator))+'</p>'
+        body+=audit_rule_criteria(rule)
         counts=result["device_evidence"]
-        body+='<p class="compact-review-summary">'+str(result["selected_devices"])+' selected devices · '+str(result["uncertain_membership"])+' uncertain memberships · '+str(counts["unparsed_collections"])+' collections not parsed</p>'
+        def count_label(value,singular,plural):
+            return str(value)+" "+(singular if value==1 else plural)
+        body+='<p class="compact-review-summary">'+" · ".join((
+            count_label(result["selected_devices"],"selected device","selected devices"),
+            count_label(result["uncertain_membership"],"uncertain membership","uncertain memberships"),
+            count_label(counts["unparsed_collections"],"collection not parsed","collections not parsed"))+'</p>'
         if result["truncated"]:
             body+='<p class="note">Audit result limit reached. More observations may exist.</p>'
         if result["rows"]:
@@ -90,15 +95,14 @@ def audit_rules_view(workspace,query):
                    f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module=module,identity=r["identity"],view="all")}">Inspect profile</a>') for r in result["rows"]],search=True,mobile_records=True)
         else:
             body+='<p>No literal result was returned for the selected context. A missing result is not a match.</p>'
-        body+='</section>'+help_text
         try:
             validate_collection(document)
         except ValueError:
             body+='<p class="note">This rule exceeds the reusable collection limits. Refine the selectors before saving.</p>'
         else:
-            body+=f'<section><h2>Reuse this check</h2><p>Save this exact rule as a local collection. Edit or combine it with other checks in Audit rule collections.</p><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection" value="{e(json.dumps(document,ensure_ascii=False))}"><button name="operation" value="save">Save reusable audit check</button></form></section>'
+            body+=f'<form class="workspace-actions" method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection" value="{e(json.dumps(document,ensure_ascii=False))}"><button class="quiet" name="operation" value="save">Save reusable audit check</button></form>'
+        body+='</section>'+help_text
         body+='<details class="context-help"><summary>Result counts and collection evidence</summary>'
-        body+='<p>'+str(result["selected_devices"])+' selected devices; '+str(result["uncertain_membership"])+' uncertain memberships.</p>'
         if result["counts"]:
             body+='<p>'+' · '.join(e(pretty(k))+': '+str(v) for k,v in sorted(result["counts"].items()))+'</p>'
         counts=result["device_evidence"]

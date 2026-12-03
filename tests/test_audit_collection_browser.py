@@ -193,3 +193,55 @@ class AuditCollectionBrowserTests(unittest.TestCase):
                     self.assertEqual(capture.read_bytes(),original)
                 finally:
                     browser.close()
+
+
+    def test_import_confirmation_and_unsaved_draft_guard(self):
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            capture=Path(d)/name
+            capture.write_text(json.dumps(fixture()))
+            original=capture.read_bytes()
+            definition=deepcopy(EXAMPLE)
+            definition["rules"][0]["expected"]=9007199254740993
+            q={"snapshot":name,"mode":"audit-collections","collection_task":"edit"}
+            with served(Workspace(d)) as address,sync_playwright() as pw:
+                browser=audit_browser(pw)
+                try:
+                    tab=browser.new_page(viewport={"width":390,"height":844},accept_downloads=True)
+                    tab.set_default_timeout(5000)
+                    tab.goto(address+"assessment?"+urlencode(q))
+                    guard=lambda:tab.evaluate("()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented;}")
+                    self.assertFalse(guard())
+                    tab.locator("#audit-collection-name").fill("Unsaved work")
+                    self.assertTrue(guard())
+                    tab.get_by_text("Import or edit JSON",exact=True).click()
+                    def import_file():
+                        tab.locator("#audit-collection-file").set_input_files({"name":"review.json","mimeType":"application/json","buffer":json.dumps(definition).encode()})
+                        tab.locator("#audit-import-confirm").wait_for(state="visible")
+                    import_file()
+                    self.assertEqual(tab.locator("#audit-collection-name").input_value(),"Unsaved work")
+                    tab.get_by_role("button",name="Keep draft").click()
+                    self.assertEqual(tab.locator("#audit-collection-name").input_value(),"Unsaved work")
+                    self.assertTrue(guard())
+                    import_file()
+                    tab.get_by_role("button",name="Replace draft").click()
+                    raw=tab.locator('textarea[name="collection"]')
+                    self.assertEqual(json.loads(raw.input_value()),definition)
+                    self.assertTrue(guard())
+                    tab.get_by_role("button",name="Open structured editor").click()
+                    self.assertTrue(tab.locator("#audit-structured").is_visible())
+                    self.assertTrue(guard())
+                    self.assertEqual(tab.locator('[data-key="value"]').input_value(),"9007199254740993")
+                    with tab.expect_download():
+                        tab.get_by_role("button",name="Export Excel").click()
+                    self.assertTrue(guard())
+                    self.assertEqual(list_collections(d),[])
+                    tab.get_by_role("button",name="Save local copy").click()
+                    tab.locator("#audit-rule-results").wait_for()
+                    self.assertFalse(guard())
+                    saved=list_collections(d)
+                    self.assertEqual(len(saved),1)
+                    self.assertEqual(read_collection(d,saved[0]["id"]),definition)
+                    self.assertEqual(capture.read_bytes(),original)
+                finally:
+                    browser.close()

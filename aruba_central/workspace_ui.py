@@ -41,6 +41,22 @@ def persona_label(value):
     return PERSONAS.get(value, str(value).replace("_", " ").capitalize())
 
 
+def audit_rule_criteria(rule):
+    """Show the exact evaluated predicate without rounding or hiding its type."""
+    body='<p class="compact-review-summary audit-criteria">'+e(persona_label(rule["persona"]))+' · '+e(module_label(rule["module"]))+' · '+e(rule["field"])+' · '+e(pretty(rule["operator"]))
+    literal=None if rule["operator"] in ("present","absent") else json.dumps(rule["expected"],ensure_ascii=True,allow_nan=False)
+    if literal is not None and len(literal)<=100:
+        body+=' <code data-audit-expected>'+e(literal)+'</code>'
+    body+='</p>'
+    if literal is not None and len(literal)>100:
+        body+='<details class="context-help audit-criteria"><summary>Expected JSON value</summary><pre data-audit-expected>'+e(literal)+'</pre></details>'
+    selectors=[]
+    if rule.get("scope"):selectors.append("Scope ID: "+rule["scope"])
+    if rule.get("identity"):selectors.append("Profile: "+rule["identity"])
+    if selectors:body+='<p class="compact-review-summary">'+e(" · ".join(selectors))+'</p>'
+    return body
+
+
 def empty_collection_evidence(result, noun, coverage_href):
     """Empty captured collections are not interchangeable with unavailable reads."""
     status=result["collection_status"]
@@ -666,6 +682,7 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 .secondary-review-filters > .filter-bar{gap:8px 12px}
 .compact-review-summary{margin:0 0 12px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .compact-review-summary strong{font-variant-numeric:tabular-nums}
+.audit-criteria code,.audit-criteria pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
 .worklist-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
 .worklist-summary h2,.worklist-summary .result-summary { margin: 0; }
 .worklist .filter-bar label { flex-basis: 175px; }
