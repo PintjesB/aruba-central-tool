@@ -4,6 +4,7 @@ from .audit_rule_collections import evaluate_collection,compose_collections,rebi
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,metrics
 from .history_view import private_export
+from .audit_collection_editor import editor_html, EDITOR_CSS
 from .audit_collection_history import MATCH,DIFFERENCE
 
 def review_priority(row):
@@ -12,11 +13,13 @@ def review_priority(row):
 
 EXAMPLE={"schema":1,"kind":"configuration_audit_rules","name":"Example review","rules":[{"name":"Explicit VLAN ID","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":20}]}
 
-def collection_view(workspace,query,document=None):
+def collection_view(workspace,query,document=None,*,draft=None,error=""):
     loaded,empty=load(workspace,query,"Configuration assessment","assessment")
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Audit rule collections","Reuse declarative JSON checks across captures. Missing or contradictory evidence never becomes a compliance verdict.",picker)
+    body=intro("Audit rule collections","Review reusable configuration checks against captured evidence.",picker)
+    heading=body
+    collection_url=url(root,"assessment",snapshot=name,mode="audit-collections")
     from .local_audit_collections import list_collections,read_collection
     saved=query.get("collection_id","")
     if saved and document is None:
@@ -43,6 +46,12 @@ def collection_view(workspace,query,document=None):
         document=rebind_collection(bundle,document,mappings,query.get("rebind_name","Rebound collection"))
         saved=""
         body+='<p class="note">Rebound review prepared. Evaluate the new selectors and save a separate local copy if desired. The original is unchanged.</p>'
+    if query.get("collection_task")=="edit" or draft is not None:
+        body=intro("Edit audit collection" if document else "Create or import audit collection",
+                   "Missing or contradictory evidence never becomes a compliance verdict.",picker)
+        body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a></div>'
+        body+='<section>'+editor_html(root,name,workspace.csrf,bundle,document,draft=draft,error=error)+'</section>'
+        return page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")
     if saved and document is not None:
         from .profile_template_view import template_selector_choices
         choices = {}
@@ -54,7 +63,7 @@ def collection_view(workspace,query,document=None):
                 context = template_selector_choices(bundle, "Library", "", module, persona)
                 choices[module][persona] = {"scope": [("all", "All scopes")] + context["cohort"],
                                             "identity": context["target_identity"]}
-        body+=f'<section><h2>Reuse in this customer workspace</h2><p>Explicitly select target function, scope and profile for every rule. Choose captured scope and identity suggestions or enter exact selectors. No scope names are automatically mapped.</p><form id="audit-rebind-form" data-rebind-choices="{e(json.dumps(choices, ensure_ascii=False))}" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="collection_id" value="{e(saved)}"><input type="hidden" name="rebind" value="preview">'
+        body+=f'<details class="context-help"><summary>Reuse in this customer workspace</summary><p>Explicitly select target function, scope and profile for every rule. Choose captured scope and identity suggestions or enter exact selectors. No scope names are automatically mapped.</p><form id="audit-rebind-form" data-rebind-choices="{e(json.dumps(choices, ensure_ascii=False))}" method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection_id" value="{e(saved)}"><input type="hidden" name="operation" value="rebind">'
         body+='<label>New collection name<input name="rebind_name" value="Rebound collection" maxlength="100" required></label>'
         for i,rule in enumerate(document["rules"]):
             functions=[p for p,entry in sorted(bundle["results"].items()) if rule["module"] in entry["modules"]]
@@ -63,7 +72,7 @@ def collection_view(workspace,query,document=None):
             body+=f'<label>Target scope ID or all<input name="target_scope_{i}" list="rebind-scope-{i}" maxlength="256" required></label><datalist id="rebind-scope-{i}"><option value="all" label="All scopes"></option></datalist>'
             body+=select(f"identity_mode_{i}",[("","Choose identity mode"),("exact","Exact identity"),("all","All profiles")],"","Profile selection")
             body+=f'<label>Exact profile identity<input name="target_identity_{i}" list="rebind-identity-{i}" maxlength="256"></label><datalist id="rebind-identity-{i}"></datalist></fieldset>'
-        body+='<label><span><input type="checkbox" name="rebind_confirmed" value="yes" required> Confirm every target mapping</span></label><button>Preview rebound collection</button></form></section>'
+        body+='<label><span><input type="checkbox" name="rebind_confirmed" value="yes" required> Confirm every target mapping</span></label><button>Preview rebound collection</button></form></details>'
         body+="""<script>
         (()=>{
             const form=document.getElementById('audit-rebind-form');
@@ -98,30 +107,20 @@ def collection_view(workspace,query,document=None):
             });
         })();
         </script>"""
-    payload=json.dumps(document if document is not None else EXAMPLE,ensure_ascii=False)
-    body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
-        tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True)+'</section>'
-    body+=f'<section><form method="post" id="audit-collection-editor" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><label>Import collection JSON<input type="file" id="audit-collection-file" accept=".json,application/json"></label><p id="audit-import-status" role="status"></p><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>{e(payload)}</textarea></label><button name="operation" value="evaluate">Evaluate collection</button><button name="operation" value="save">Save local copy</button><button name="operation" value="xlsx">Export Excel</button></form></section>'
-    body+="""<script>
-    (()=>{const input=document.getElementById('audit-collection-file'),form=document.getElementById('audit-collection-editor'),status=document.getElementById('audit-import-status');
-    input.addEventListener('change',async()=>{
-        try{
-            const file=input.files[0];
-            if(!file||file.size>16*1024*1024)throw Error();
-            const data=JSON.parse(await file.text());
-            const doc=data&&data.kind==='configuration_audit_rules'?data:data&&data.collection;
-            if(!doc||doc.kind!=='configuration_audit_rules'||!Array.isArray(doc.rules)||doc.rules.length<1||doc.rules.length>50)throw Error();
-            const payload=JSON.stringify(doc);
-            if(new TextEncoder().encode(payload).length>16000)throw Error();
-            form.elements.collection.value=payload;status.textContent='Collection loaded. Evaluate or save to validate the rules.';
-        }catch(error){status.textContent='Invalid or oversized collection file. Existing contents retained.';}
-    });})();
-    </script>"""
+    if document is None:
+        body+=f'<div class="workspace-actions"><a class="button primary" href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_task="edit")}">Create or import collection</a></div>'
+        body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
+            tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True)+'</section>'
+    elif saved:
+        body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a><a class="button" href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=saved,collection_task="edit")}">Edit a copy</a></div>'
+    else:
+        body+='<details class="audit-result-editor"><summary>Edit collection</summary>'+editor_html(root,name,workspace.csrf,bundle,document)+'</details>'
+        body+=f'<p><a href="{collection_url}">Saved collections</a></p>'
     if saved and document is not None:body+=private_export("private-audit-rule-collection",document)
     if len(records)>=2:
-        body+=f'<section><h2>Combine saved collections</h2><p>Choose collections with distinct rule names. Preview and save a new local copy; originals remain unchanged.</p><form id="combine-audit-form" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="combine"><label>Combined name<input name="combined_name" maxlength="100" value="Combined review" required></label>'
+        body+=f'<details class="context-help"><summary>Combine saved collections</summary><p>Choose collections with distinct rule names. Preview and save a new local copy; originals remain unchanged.</p><form id="combine-audit-form" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="combine"><label>Combined name<input name="combined_name" maxlength="100" value="Combined review" required></label>'
         body+=''.join(f'<label><span><input type="checkbox" data-collection-id="{e(row["id"])}"> {e(row["name"])}</span></label>' for row in records)
-        body+='<button>Preview combined rules</button><p role="status" id="combine-status"></p></form></section>'
+        body+='<button>Preview combined rules</button><p role="status" id="combine-status"></p></form></details>'
         body+="""<script>
         (()=>{const form=document.getElementById('combine-audit-form');form.addEventListener('submit',event=>{
           const ids=Array.from(form.querySelectorAll('[data-collection-id]:checked')).map(el=>el.dataset.collectionId);
@@ -130,8 +129,8 @@ def collection_view(workspace,query,document=None):
         });})();
         </script>"""
     if saved:
-        body+=f'<section><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="operation" value="delete"><input type="hidden" name="collection_id" value="{e(saved)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved collection</span></label><button>Delete collection</button></form></section>'
-    body+='<p class="muted">Optional rule fields: scope (exact captured scope ID) and identity (exact profile name or ID). Unmatched scopes remain unavailable; review selectors before reuse on another customer.</p>'
+        body+=f'<details class="context-help"><summary>Delete saved collection</summary><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="operation" value="delete"><input type="hidden" name="collection_id" value="{e(saved)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved collection</span></label><button>Delete collection</button></form></details>'
+    body+='<details class="context-help"><summary>Evidence limits</summary><p>Unmatched scopes remain unavailable. Missing or contradictory evidence never becomes a compliance verdict. Review exact selectors before reusing rules for another customer.</p></details>'
     if saved and document is not None:
         from .config_app import audit_files,Workspace
         previous=query.get("previous","")
@@ -170,9 +169,10 @@ def collection_view(workspace,query,document=None):
                 body+=private_export("private-audit-history",{"before":previous,"after":name,"report":report})
             body+='</section>'
     if document is not None:
+        support=body[len(heading):]
+        body=heading
         report=evaluate_collection(bundle,document)
-        body+=metrics([(pretty(k),v,"Rules") for k,v in report["rule_states"].items()])
-        body+='<section><h2>Rule results</h2>'+table(("Rule","Evaluation","Matches","Differences","Other evidence"),[
+        body+='<section id="audit-rule-results"><h2>Rule results: '+e(document["name"])+'</h2>'+table(("Rule","Evaluation","Matches","Differences","Other evidence"),[
             tr(e(r["name"]),e(pretty(r["state"])),str(sum(r["counts"].get(k,0) for k in MATCH)),
                str(sum(r["counts"].get(k,0) for k in DIFFERENCE)),str(sum(v for k,v in r["counts"].items() if k not in MATCH|DIFFERENCE))) for r in report["rules"]],search=True)
         for rule,result in zip(document["rules"],report["rules"]):
@@ -189,4 +189,5 @@ def collection_view(workspace,query,document=None):
             if len(result["rows"])>20:body+='<p>Showing up to 20 rows, prioritizing differences and unqualified evidence. Export the bounded result for remaining rows.</p>'
             body+='</details>'
         body+=private_export("private-audit-collection-result",{"snapshot":name,"collection":document,"report":report})+'</section>'
-    return page("Configuration assessment",body,workspace.nav(name),context_title="Audit rule collections")
+        body+=support
+    return page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")

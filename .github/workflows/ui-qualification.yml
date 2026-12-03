@@ -31,6 +31,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_toolbox_visual_audit.py -v
           python -m unittest discover -s tests -p test_navigation_accessibility_browser.py -v
+          python -m unittest discover -s tests -p test_audit_collection_browser.py -v
         env:
           CENTRAL_UI_BROWSER: ${{ matrix.browser }}
           CENTRAL_UI_EXTENDED: '1'

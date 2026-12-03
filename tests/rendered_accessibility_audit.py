@@ -34,6 +34,7 @@ def populated_states():
         ("group-change-review","scopes",{"mode":"groups","persona":"ACCESS_SWITCH","group":"7","group_task":"plan"},".group-task-controls"),
         ("project-create","assessment",{"mode":"projects","project_task":"create"},"#create-project-form"),
         ("project-import","assessment",{"mode":"projects","project_task":"import"},"#portable-template-form"),
+        ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
         ("prior-opportunity","remediation",{"task":"opportunity"},"main [name=previous]"),
         ("saved-standards","standards",{"task":"saved"},"main h1"),
         ("policy-flow-result","advanced",{"workflow":"flow","identity":"synthetic-policy","source_role":"source","destination_role":"destination","protocol":"IP_TCP","source_port":"49152","destination_port":"443","established":"false"},"#policy-flow-results"),
