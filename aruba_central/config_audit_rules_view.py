@@ -86,7 +86,7 @@ def audit_rules_view(workspace,query):
         body+='<p class="compact-review-summary">'+" · ".join((
             count_label(result["selected_devices"],"selected device","selected devices"),
             count_label(result["uncertain_membership"],"uncertain membership","uncertain memberships"),
-            count_label(counts["unparsed_collections"],"collection not parsed","collections not parsed"))+'</p>'
+            count_label(counts["unparsed_collections"],"collection not parsed","collections not parsed")))+'</p>'
         if result["truncated"]:
             body+='<p class="note">Audit result limit reached. More observations may exist.</p>'
         if result["rows"]:
