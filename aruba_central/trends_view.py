@@ -1,5 +1,5 @@
 """Historical configuration compliance worklist."""
-from .workspace_ui import e, page, intro, metrics, badge, table, tr, inspect, raw
+from .workspace_ui import e, page, intro, metrics, table, tr, inspect, raw
 from .workspace_views import load, select, url
 from .history_view import private_export
 from .local_standards import records, read_record
@@ -39,15 +39,34 @@ def trends_view(workspace, query):
     rows = []
     for row in entries:
         counts = row["counts"]
-        rows.append(tr(e(row["captured_at"]), str(row["known_recipients"]), str(counts.get("matches_reference", 0)),
+        stamp=row["captured_at"]
+        day,_,clock=stamp.partition("T")
+        instant,_,offset=clock.partition("+")
+        whole,decimal,fraction=instant.partition(".")
+        timestamp=('<time datetime="'+e(stamp)+'" class="history-timestamp"><span>'+e(day)+'</span><wbr><span>'
+                   +e("T"+whole)+'</span>'+('<wbr><span>'+e(decimal+fraction)+'</span>' if decimal else "")
+                   +('<wbr><span>'+e("+"+offset)+'</span>' if offset else "")+'</time>')
+        rows.append(tr(timestamp, str(row["known_recipients"]), str(counts.get("matches_reference", 0)),
                        str(counts.get("approved_exceptions", 0)), str(counts.get("differences_observed", 0)),
                        str(row["devices_with_evidence_gaps"]), str(row["unknown_membership"]),
-                       f'<a href="{url(root, "standards", snapshot=row["snapshot"], standard=standard_id, confirmed="yes")}">Current approval review</a>',
+                       f'<a class="history-review-link" href="{url(root, "standards", snapshot=row["snapshot"], standard=standard_id, confirmed="yes")}">Current approval review</a>',
                        inspect("Historical evidence", raw(row), "Inspect")))
-    body += '<section id="historical-compliance-results"><h2>Historical compliance observations</h2>' + table(("Capture (UTC)", "Known recipients", "Matches", "Approved exceptions", "Differences", "Evidence gaps", "Unknown membership", "Review now", ""), rows, search=True, mobile_records=True)
+    body += '<section id="historical-compliance-results"><h2>Historical compliance observations</h2>' + table(("Capture (UTC)", "Known recipients", "Matches", "Approved exceptions", "Differences", "Evidence gaps", "Unknown membership", "Review now", ""), rows, search=True, mobile_records=True, sticky_action=False)
     body += '<p class="note">Evidence gaps can overlap with observed differences. Device populations may change. The review link applies current approvals, while the historical counts apply approvals effective at capture time.</p></section>'
     body += '<details class="context-help"><summary>Capture and standard counts</summary>' + evidence_counts + '</details>'
     body += help_text
     body += '<section><h2>Skipped snapshots</h2>' + table(("Snapshot", "Reason"), [tr(e(row["snapshot"]), e(row["reason"])) for row in result["skipped"]]) + '</section>'
     body += '<section><h2>Export historical evidence</h2>' + private_export("compliance-trends", {"report": result}) + '</section>'
-    return page("Compliance trends", body, workspace.nav(name))
+    return page("Compliance trends", body, workspace.nav(name),extra_css=TRENDS_CSS)
+
+
+TRENDS_CSS = """
+#historical-compliance-results .history-timestamp span{white-space:nowrap}
+#historical-compliance-results .history-review-link{display:inline-flex;align-items:center;min-height:32px;max-width:100%}
+@media(min-width:821px){
+ #historical-compliance-results .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td){padding-inline:8px}
+ #historical-compliance-results .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td):first-child{min-width:112px}
+ #historical-compliance-results .data-grid > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td):last-child{min-width:94px}
+ #historical-compliance-results .inspect-trigger{white-space:nowrap;min-height:32px}
+}
+"""

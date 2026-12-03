@@ -72,6 +72,10 @@ def drift_batch(records, query, prefix, fields, *, predicate=None):
 
 
 def drift_batch_controls(root, common, prefix, total, offset, keyword, *, state=None):
+    # A short, unfiltered group list needs neither search nor a second count.
+    # Record-state filtering and any active search remain available.
+    if state is None and not offset and not keyword and total <= 8:
+        return ""
     body = (f'<form class="filter-bar" method="get" action="{e(root+"drift")}#{prefix}-drift">'
             + "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">' for key,value in common.items() if key != "binding")
             + (select("record_state", list(DRIFT_STATES.items()), state, "Observation type") if state is not None else "")

@@ -533,6 +533,12 @@ class ToolboxVisualAudit(unittest.TestCase):
                             target=tab.locator(selector)
                             self.assertTrue(target.is_visible(),slug)
                             self.assertGreater(target.locator("table tbody tr").count(),0,slug)
+                            if slug=="historical-drift":
+                                self.assertEqual(target.locator("input[name=group_q]").count(),0)
+                            if slug=="historical-timeline":
+                                self.assertIn("Timestamp unavailable",target.inner_text())
+                            if slug=="historical-trends":
+                                self.assertEqual(target.locator("time.history-timestamp").first.text_content(),"2026-01-01T12:00:00+00:00")
                             change=tab.locator("#history-selection")
                             self.assertTrue(change.locator(":scope > summary").is_visible())
                             self.assertFalse(change.evaluate("el=>el.open"))
@@ -549,6 +555,9 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertNotIn("wrapped_selected_value_defect",surface["review_flags"],surface)
                                 if width in (320,390,768):
                                     assert_mobile_layout(self,surface,slug)
+                                if slug=="historical-trends" and width in (1280,1440):
+                                    self.assertLessEqual(target.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
+                                    self.assertTrue(all(height>=24 for height in target.locator(".history-review-link").evaluate_all("items=>items.map(el=>el.getBoundingClientRect().height)")))
                                 self.assertLess(surface["first_result_row_y"],height,(slug,surface))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
                                 if output and width in (390,1440,1280):

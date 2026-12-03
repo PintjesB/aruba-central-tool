@@ -41,7 +41,7 @@ def profile_timeline_view(workspace,query):
                     '<noscript><details><summary>Inspect observation</summary>'+content+'</details></noscript>')
         body+='<details id="history-selection"><summary>'+e(selection_label)+'</summary>'+selection+'</details>'
         body+='<section id="profile-timeline-results"><h2>Captured profile timeline</h2>'+table(("Capture","Definition state","Transition","Evidence"),[
-            tr(e(r["captured_at"] or r["snapshot"])+'<br><small>'+e(r["snapshot"])+'</small>'+ (f'<br><a href="{url(root,"drift",snapshot=r["snapshot"],mode="timeline",persona=persona,scope=scope,module=module,identity=identity)}">Open capture as anchor</a>' if r["observation"] is not None else ""),e(pretty(r["state"])),e(pretty(r["transition"])),
+            tr(e(r["captured_at"] or "Timestamp unavailable")+'<br><small>'+e(r["snapshot"])+'</small>'+ (f'<br><a href="{url(root,"drift",snapshot=r["snapshot"],mode="timeline",persona=persona,scope=scope,module=module,identity=identity)}">Open capture as anchor</a>' if r["observation"] is not None else ""),e(pretty(r["state"])),e(pretty(r["transition"])),
                observation_control(r)) for r in report["rows"]],search=True,mobile_records=True)
         body+=private_export("private-profile-timeline",{"selection":{"persona":persona,"scope":scope,"module":module,"identity":identity},"report":report})+'</section>'
     else:
