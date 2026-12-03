@@ -54,7 +54,7 @@ def empty_collection_evidence(result, noun, coverage_href):
         title=f"{noun.capitalize()} unavailable"
         explanation="Collection evidence: "+pretty(status)+". Absence is not established."
     return ('<section class="evidence-empty"><h2>'+e(title)+'</h2><p>'+e(explanation)
-            +'</p><a href="'+coverage_href+'">Review capture coverage</a></section>')
+            +'</p><p><a href="'+coverage_href+'">Review capture coverage</a></p></section>')
 
 
 def pretty(value):

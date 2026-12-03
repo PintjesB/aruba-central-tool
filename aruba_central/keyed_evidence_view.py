@@ -181,10 +181,10 @@ def keyed_view(workspace, query):
         body += table(("Scope", "Function", "Module", "Profile", "View", "Evidence", "Differences", ""), rows, search=True, local_search=False, show_loaded_count=False)
     elif not observed:
         body += '<p>No individual profile observations are available in this snapshot. No exact comparison is established.</p>'
-        body += f'<a href="{url(root,"coverage",snapshot=name)}">Review capture coverage</a>'
+        body += f'<p><a href="{url(root,"coverage",snapshot=name)}">Review capture coverage</a></p>'
     elif not total:
         body += '<p>No captured observations match the selected filters. This does not establish profile absence or agreement.</p>'
-        body += f'<a href="{url(root,"assessment",snapshot=name,mode="keyed",category="all")}">Show all observations</a>'
+        body += f'<p><a href="{url(root,"assessment",snapshot=name,mode="keyed",category="all")}">Show all observations</a></p>'
     body += '<p class="filter-hint">Collection and individual reads are independent. Order differences remain significant; no migration is authorized.</p></section>'
     return page("Configuration assessment", body, workspace.nav(name))
 

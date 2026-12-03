@@ -61,9 +61,9 @@ def identity_view(workspace,query):
                f'<button class="quiet inspect-trigger" data-inspect data-inspect-url="{url(root,"assessment",**common,detail=i,binding=binding)}">Inspect</button>') for i,r in selected],search=True)
     elif rows:
         body+='<section><h2>No identity groups match these filters</h2>'
-        body+=f'<a href="{url(root,"assessment",**common)}">Show all identity groups</a></section>'
+        body+=f'<p><a href="{url(root,"assessment",**common)}">Show all identity groups</a></p></section>'
     else:
         body+='<section><h2>No identity groups identified in captured evidence</h2><p>No collision or unresolved individual name group was identified by this review. This does not establish complete identity coverage.</p>'
-        body+=f'<a href="{url(root,"coverage",snapshot=name)}">Review capture coverage</a></section>'
+        body+=f'<p><a href="{url(root,"coverage",snapshot=name)}">Review capture coverage</a></p></section>'
     body+=f'<p><a href="{url(root,"assessment",**common,export="1",binding=binding)}">Export private identity evidence</a></p>'
     return page("Profile identities",body,workspace.nav(name))
