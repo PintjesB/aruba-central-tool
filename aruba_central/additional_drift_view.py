@@ -29,7 +29,7 @@ def additional_drift_panel(report, root, name, previous, query, *, binding):
     body += table(("Evidence","Exact selectors","Exact matches","Not comparable","Changed responses","Other counts"),[
         tr(e(families.get(f,f)),str(c.get("selectors",0)),str(c.get("exact_match",0)),str(c.get("not_comparable",0)),
            str(c.get("response_changed",0)),e(", ".join(pretty(k)+": "+str(n) for k,n in sorted(c.items()) if k not in ("selectors","exact_match","not_comparable","response_changed"))))
-        for f,c in report["counts"].items()])
+        for f,c in report["counts"].items()],mobile_records=True)
     reasons = report.get("noncomparable_reasons",{})
     if reasons:
         body += '<h3>Why responses are not comparable</h3><p>Collection-only markers are not direct individual reads. Their presence does not mean configuration was lost or that an API request failed.</p>'
@@ -44,7 +44,7 @@ def additional_drift_panel(report, root, name, previous, query, *, binding):
     listing = [tr(e(families[r["family"]]),e(persona_label(r["persona"])),e(r["scope_name"]),e(module_label(r["module"])),
                   e(pretty(r["view"])),e(r["identity"] or "Response"),badge(pretty(r["status"])) + (('<small>'+e(pretty(r["before_status"]))+' → '+e(pretty(r["after_status"]))+'</small>') if "before_status" in r and "after_status" in r else ""),
                   drift_control(root,common,"additional",i,"Compare")) for i,r in records[offset:offset+50]]
-    body += table(("Evidence","Function","Scope","Module","View","Profile","Observation",""),listing)
+    body += table(("Evidence","Function","Scope","Module","View","Profile","Observation",""),listing,mobile_records=True)
     if records:
         body += '<p>Showing '+str(offset+1)+'–'+str(min(offset+50,len(records)))+' of '+str(len(records))+' observations. Complete evidence is in the private drift export.</p>'
     else:

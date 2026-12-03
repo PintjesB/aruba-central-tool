@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from aruba_central.config_app import Workspace
 from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
-from test_toolbox_visual_audit import audit_browser, synthetic_bundle, task_surface_metrics
+from test_toolbox_visual_audit import audit_browser, synthetic_bundle, task_surface_metrics, historical_states
 from test_management_workbench_browser import served, sync_playwright
 
 
@@ -205,13 +205,18 @@ def main():
         capture=Path(directory)/name
         capture.write_text(json.dumps(bundle))
         original=capture.read_bytes()
-        with served(Workspace(directory)) as address,sync_playwright() as pw:
+        history_dir=Path(directory)/"historical"
+        history_name,history_scenarios=historical_states(history_dir)
+        history_captures={path:path.read_bytes() for path in history_dir.glob("config-audit-*.json")}
+        entries.extend(("historical",slug,route,params,selector) for slug,route,params,selector in history_scenarios)
+        with served(Workspace(directory)) as address,served(Workspace(history_dir)) as history_address,sync_playwright() as pw:
             browser=audit_browser(pw)
             try:
                 tab=browser.new_page(viewport={"width":1440,"height":900})
                 for group,label,route,params,selector in entries:
                     try:
-                        response=tab.goto(address+route+"?"+urlencode({"snapshot":name,**params}))
+                        target_address,target_name=(history_address,history_name) if group=="historical" else (address,name)
+                        response=tab.goto(target_address+route+"?"+urlencode({"snapshot":target_name,**params}))
                         if response.status!=200:raise RuntimeError("HTTP "+str(response.status))
                         if label=="nac-policies":
                             tab.get_by_role("navigation",name="NAC worklists").get_by_role("link",name="Authorization policies").click()
@@ -223,13 +228,13 @@ def main():
                             tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                             report=tab.evaluate("""async()=>await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']},resultTypes:['violations','incomplete','passes','inapplicable']})""")
                             if not report["passes"]:raise RuntimeError("No rules executed")
-                            if label in ("device-investigation-result","group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected"):
+                            if group=="historical" or label in ("device-investigation-result","group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected"):
                                 screenshots=output.parent/"screenshots"
                                 screenshots.mkdir(exist_ok=True)
                                 tab.screenshot(path=str(screenshots/f"{label}-{width}-{theme}.png"),animations="disabled")
                             if tab.evaluate("document.documentElement.scrollWidth")>width+2:
                                 raise RuntimeError("Page overflow at "+str(width)+" px")
-                            if width==390 and label in ("device-investigation-result","group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected"):
+                            if width==390 and (group=="historical" or label in ("device-investigation-result","group-members","group-change-review","project-create","project-import","prior-opportunity","saved-standards","policy-flow-result","role-acl-result","port-selected")):
                                 surface=task_surface_metrics(tab)
                                 defects=set(surface["review_flags"]) & {"horizontal_scroll_required","sticky_action_clips_columns","first_result_below_fold"}
                                 if defects:raise RuntimeError("Mobile layout defects: "+json.dumps({"flags":sorted(defects),"worklists":surface["worklists"]}))
@@ -245,6 +250,8 @@ def main():
             finally:
                 browser.close()
         if capture.read_bytes()!=original:raise RuntimeError("Synthetic capture changed")
+        if any(path.read_bytes()!=original for path,original in history_captures.items()):
+            raise RuntimeError("Historical synthetic capture changed")
     expected=len(entries)*len(viewports)
     summary={"expected_checks":expected,"completed_checks":len(results),
              "violating_checks":sum(bool(r["violations"]) for r in results),

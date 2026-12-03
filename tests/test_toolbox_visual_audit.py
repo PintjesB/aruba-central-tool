@@ -66,6 +66,33 @@ def synthetic_bundle():
     return bundle
 
 
+def historical_states(directory):
+    """Separate same-tenant synthetic captures; do not alter the default-route fixture."""
+    from test_configuration_history import snapshot
+    from aruba_central.local_standards import create_standard
+    directory=Path(directory)
+    directory.mkdir(parents=True,exist_ok=True)
+    before,current,unknown="config-audit-base.json","config-audit-current.json","config-audit-unknown.json"
+    baseline,anchor=snapshot(),snapshot("Changed")
+    baseline["captured_at"]="2026-01-01T12:00:00+00:00"
+    anchor["captured_at"]="2026-01-02T12:00:00+00:00"
+    for filename,data in ((before,baseline),(current,anchor),(unknown,snapshot())):
+        (directory/filename).write_text(json.dumps(data))
+    standard=create_standard(directory,name="Synthetic VLAN standard",snapshot=current,
+                             baseline_name=before,persona="ACCESS_SWITCH",reference="3",
+                             module="all",target="2",confirmed=True)
+    common={"previous":before,"confirmed":"yes"}
+    scenarios=(
+        ("historical-drift","drift",common,"#group-drift"),
+        ("historical-workload","assessment",{"mode":"history",**common},"#workload-history-results"),
+        ("historical-trends","trends",{"standard":standard["id"],"confirmed":"yes"},"#historical-compliance-results"),
+        ("historical-timeline","drift",{"mode":"timeline","persona":"Library","module":"layer2-vlan","identity":"20","confirmed":"yes"},"#profile-timeline-results"),
+        ("historical-standard-assessment","standards",{"task":"assess","baseline":before,"persona":"ACCESS_SWITCH","reference":"3","module":"all","target":"2","confirmed":"yes"},"#standard-results"),
+        ("historical-standard-saved","standards",{"task":"saved","standard":standard["id"],"confirmed":"yes"},"#standard-results"),
+    )
+    return current,scenarios
+
+
 def task_surface_metrics(tab):
     """Measure content inside scroll containers too; page overflow alone misses clipping."""
     return tab.evaluate("""() => {
@@ -460,6 +487,69 @@ class ToolboxVisualAudit(unittest.TestCase):
                     if output:
                         (output/"task-surface-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
             self.assertEqual(capture.read_bytes(),original)
+
+
+    def test_submitted_history_tasks_prioritize_results_and_retain_context(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name,scenarios=historical_states(directory)
+            captures={path:path.read_bytes() for path in Path(directory).glob("config-audit-*.json")}
+            preview=os.environ.get("CENTRAL_UI_PREVIEW_DIR")
+            output=Path(preview)/"historical-workflows" if preview else None
+            if output:
+                output.mkdir(parents=True,exist_ok=True)
+            results=[]
+            with served(Workspace(directory)) as address,sync_playwright() as pw:
+                browser=audit_browser(pw)
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    errors=[]
+                    tab.on("pageerror",lambda exc:errors.append(str(exc)))
+                    for slug,route,params,selector in scenarios:
+                        with self.subTest(workflow=slug):
+                            errors.clear()
+                            tab.set_viewport_size({"width":1440,"height":900})
+                            self.assertEqual(tab.goto(address+route+"?"+urlencode({"snapshot":name,**params})).status,200)
+                            target=tab.locator(selector)
+                            self.assertTrue(target.is_visible(),slug)
+                            self.assertGreater(target.locator("table tbody tr").count(),0,slug)
+                            change=tab.locator("#history-selection")
+                            self.assertTrue(change.locator(":scope > summary").is_visible())
+                            self.assertFalse(change.evaluate("el=>el.open"))
+                            self.assertEqual(change.locator("form:visible").count(),0)
+                            entry={"workflow":slug,"viewports":[]}
+                            results.append(entry)
+                            for width,height,theme in audit_viewports():
+                                tab.set_viewport_size({"width":width,"height":height})
+                                tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
+                                tab.evaluate("window.scrollTo(0,0)")
+                                tab.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                                surface=task_surface_metrics(tab)
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2,slug)
+                                self.assertNotIn("wrapped_selected_value_defect",surface["review_flags"],surface)
+                                if width in (320,390,768):
+                                    assert_mobile_layout(self,surface,slug)
+                                self.assertLess(surface["first_result_row_y"],height,(slug,surface))
+                                entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
+                                if output and width in (390,1440,1280):
+                                    tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")
+                            change.locator(":scope > summary").click()
+                            self.assertTrue(change.evaluate("el=>el.open"))
+                            self.assertGreater(change.locator("form:visible").count(),0)
+                            self.assertTrue(change.locator("form input[name=confirmed]").first.evaluate("el=>el.type==='hidden'?el.value==='yes':el.checked"))
+                            if "previous" in params:
+                                self.assertEqual(change.locator("select[name=previous]").input_value(),params["previous"])
+                            if "standard" in params:
+                                self.assertEqual(change.locator("select[name=standard]").input_value(),params["standard"])
+                            if slug=="historical-timeline":
+                                self.assertEqual(change.locator("input[name=identity]").input_value(),"20")
+                            change.locator(":scope > summary").click()
+                            self.assertFalse(change.evaluate("el=>el.open"))
+                            self.assertEqual(errors,[])
+                finally:
+                    browser.close()
+                    if output:
+                        (output/"historical-task-audit.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
+            self.assertEqual({path:path.read_bytes() for path in captures},captures)
 
 
 class WorkflowLauncherTests(unittest.TestCase):

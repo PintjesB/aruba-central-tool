@@ -90,22 +90,23 @@ def history_view(workspace, query):
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
     body = intro("Optimization workload history", "Compare observed review workloads between two captures, not verified configuration removals.", picker)
-    body += f'<p><a href="{url(root, "assessment", snapshot=name)}">Return to optimization worklist</a></p>'
-    body += (f'<section><form method="get" class="filter-bar" action="{e(root + "assessment")}">'
+    related = f'<p><a href="{url(root, "assessment", snapshot=name)}">Optimization worklist</a></p>'
+    selection = (f'<form method="get" class="filter-bar" action="{e(root + "assessment")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="history">'
              + select("previous", [("", "Select baseline snapshot")] + others, previous, "Baseline")
-             + '<label><input type="checkbox" name="confirmed" value="yes" required> Confirm same tenant</label>'
-             + '<button type="submit">Compare workloads</button></form></section>')
+             + f'<label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""} required> Confirm same tenant</span></label>'
+             + '<button type="submit">Compare workloads</button></form>')
     if previous and confirmed:
         if previous not in dict(others):
             raise ValueError("Invalid baseline")
         prior = refresh_configuration_review(read_audit(workspace.directory, previous))
         result = compare_workload(prior, bundle, current_findings=workspace.consolidation_snapshot(bundle),
                                   current_engineering=workspace.advanced_snapshot(bundle))
-        body += metrics([("Baseline devices", result["before_devices"], "Device/function pairs"),
+        body += '<details id="history-selection"><summary>Change comparison · Baseline: ' + e(previous.removeprefix("config-audit-").removesuffix(".json")) + '</summary>' + selection + '</details>'
+        evidence_counts = metrics([("Baseline devices", result["before_devices"], "Device/function pairs"),
                          ("Current devices", result["after_devices"], "Device/function pairs"),
                          ("Common structured views", result["common_views"], "Same capture selectors")])
-        body += '<section><h2>Comparability checks</h2>' + table(("Check", "Result"), [
+        comparability = '<section><h2>Comparability checks</h2>' + table(("Check", "Result"), [
             tr("Device selectors", "Same" if result["same_device_selectors"] else "Changed"),
             tr("Structured view selectors and read states", "Same" if result["same_structured_read_states"] else "Changed"),
             tr("Mixed-time checkpoint evidence", "Present" if result["mixed_time"] else "Not indicated")]) + '</section>'
@@ -116,7 +117,10 @@ def history_view(workspace, query):
         for key, label in labels.items():
             old, new = result["before"][key], result["after"][key]
             rows.append(tr(e(label), str(old), str(new), f'{new-old:+d}'))
-        body += '<section><h2>Observed workload change</h2>' + table(("Review category", "Baseline", "Current", "Count change"), rows) + '</section>'
+        if not result["same_device_selectors"] or not result["same_structured_read_states"] or result["mixed_time"]:
+            body += '<p class="note">Capture selectors, read states or timing differ. Review comparability before interpreting workload counts.</p>'
+        body += '<section id="workload-history-results"><h2>Observed workload change</h2>' + table(("Review category", "Baseline", "Current", "Count change"), rows,mobile_records=True) + '</section>'
+        body += '<details class="context-help"><summary>Comparability and device counts</summary>' + comparability + evidence_counts + '</details>'
         from .workspace_ui import badge,pretty,inspect,raw,module_label,persona_label
         from .history_view import private_export
         transitions=result["transitions"]
@@ -131,8 +135,10 @@ def history_view(workspace, query):
             changes.append(tr(e(pretty(row["category"])),e(persona_label(row["persona"])),e(module_label(row["module"])),
                 e(row["profile"]),badge(pretty(row["status"])),str(len(row["before"])),str(len(row["after"])),
                 before_links+" "+current_links+" "+inspect("Workload transition",raw(row),"Evidence")))
-        body += table(("Category","Function","Module","Profile","Transition","Prior groups","Current groups",""),changes,search=True)
+        body += table(("Category","Function","Module","Profile","Transition","Prior groups","Current groups",""),changes,search=True,mobile_records=True)
         body += private_export("optimization-workload-history",result)+'</section>'
         body += '<p class="note">A lower workload count does not establish successful remediation. Group boundaries, inventory, evidence availability and analysis logic can affect counts. Use Configuration drift and Remediation verification for exact changes. Same structured read states do not establish complete evidence equivalence.</p>'
         body += f'<p><a href="{url(root, "drift", snapshot=name, previous=previous, confirmed="yes")}">Review exact configuration drift</a></p>'
-    return page("Configuration assessment", body, workspace.nav(name))
+    else:
+        body += '<section>' + selection + '</section>'
+    return page("Configuration assessment", body + related, workspace.nav(name))

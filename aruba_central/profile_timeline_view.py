@@ -13,10 +13,12 @@ def profile_timeline_view(workspace,query):
     module=query.get("module","");identity=query.get("identity","")
     modules=sorted({m for entry in bundle["results"].values() for m in entry["modules"]}|set((bundle.get("library") or {}).get("modules",{})))
     if persona not in ("Library",*bundle["results"]) or module and module not in modules:raise ValueError("Unknown timeline selection")
-    body+=f'<section><form class="filter-bar" method="get" action="{e(root+"drift")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="timeline">'
-    body+=select("persona",[("Library","Library")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")+select("module",[("", "Select family")]+[(m,m) for m in modules],module,"Profile family")
-    body+=f'<label>Scope ID<input name="scope" value="{e(scope)}" maxlength="128"></label><label>Profile identity<input name="identity" value="{e(identity)}" maxlength="512" required></label><label><span><input type="checkbox" name="confirmed" value="yes" required> Same tenant</span></label><button>Trace history</button></form></section>'
-    if module and identity and query.get("confirmed")=="yes":
+    confirmed=query.get("confirmed")=="yes"
+    selection=f'<form class="filter-bar" method="get" action="{e(root+"drift")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="timeline">'
+    from .workspace_ui import persona_label,module_label
+    selection+=select("persona",[("Library","Library")]+[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Function")+select("module",[("", "Select family")]+[(m,module_label(m)) for m in modules],module,"Profile family")
+    selection+=f'<label>Scope ID<input name="scope" value="{e(scope)}" maxlength="128"></label><label>Profile identity<input name="identity" value="{e(identity)}" maxlength="512" required></label><label><span><input type="checkbox" name="confirmed" value="yes" {"checked" if confirmed else ""} required> Same tenant</span></label><button>Trace history</button></form>'
+    if module and identity and confirmed:
         from .config_app import audit_files,Workspace
         files=[p.name for p in audit_files(workspace.directory) if p.name!=name][:9]
         def captures():
@@ -27,9 +29,13 @@ def profile_timeline_view(workspace,query):
                 try:yield filename,other.reviewed_snapshot(filename)
                 except (ValueError,OSError,KeyError,TypeError):yield filename,{}
         report=profile_timeline(name,bundle,captures(),persona,scope,module,identity,confirmed=True)
-        body+='<section><h2>Captured profile timeline</h2>'+table(("Capture","Definition state","Transition","Evidence"),[
+        selection_label = "Change profile · " + module_label(module) + " / " + identity
+        body+='<details id="history-selection"><summary>'+e(selection_label)+'</summary>'+selection+'</details>'
+        body+='<section id="profile-timeline-results"><h2>Captured profile timeline</h2>'+table(("Capture","Definition state","Transition","Evidence"),[
             tr(e(r["captured_at"] or r["snapshot"])+'<br><small>'+e(r["snapshot"])+'</small>'+ (f'<br><a href="{url(root,"drift",snapshot=r["snapshot"],mode="timeline",persona=persona,scope=scope,module=module,identity=identity)}">Open capture as anchor</a>' if r["observation"] is not None else ""),e(pretty(r["state"])),e(pretty(r["transition"])),
                '<details><summary>Inspect observation</summary>'+e(r.get("reason",""))+property_table(r["observation"])+
-               (diff_table(r["differences"],"Previous","Current") if r["differences"] else "")+'</details>') for r in report["rows"]],search=True)
+               (diff_table(r["differences"],"Previous","Current") if r["differences"] else "")+'</details>') for r in report["rows"]],search=True,mobile_records=True)
         body+=private_export("private-profile-timeline",{"selection":{"persona":persona,"scope":scope,"module":module,"identity":identity},"report":report})+'</section>'
+    else:
+        body+='<section>'+selection+'</section>'
     return page("Configuration drift",body,workspace.nav(name),context_title="Profile history timeline")
