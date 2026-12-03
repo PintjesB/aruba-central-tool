@@ -102,6 +102,8 @@ EDITOR_JS = r"""<script>
  const error=form.querySelector('#audit-editor-error'),status=form.querySelector('#audit-import-status');
  const mode=form.querySelector('#audit-json-mode'),file=form.querySelector('#audit-collection-file'),jsonTools=form.querySelector('#audit-json-tools');
  const template=form.querySelector('#audit-rule-template');
+ const typeChoices=Array.from(template.content.querySelector('[data-key="kind"]').options,
+  option=>[option.value,option.textContent]);
  let serial=0,structuredMode=false,importGeneration=0,dirty=false,pendingImport=null;
  const draftStatus=form.querySelector('#audit-draft-status'),confirmation=form.querySelector('#audit-import-confirm');
  function warnUnsaved(event){event.preventDefault();event.returnValue='';}
@@ -145,8 +147,14 @@ EDITOR_JS = r"""<script>
   const requiredKind=['less_than','at_most','greater_than','at_least'].includes(operator)?'number':
    ['one_of','none_of','contains_all','contains_any'].includes(operator)?'json':null;
   const type=field(row,'kind');
-  if(requiredKind&&type.value!==requiredKind){type.value=requiredKind;field(row,'value').value='';}
-  for(const option of type.options)option.disabled=!!requiredKind&&option.value!==requiredKind;
+  const previousKind=type.value;
+  const nextKind=requiredKind||previousKind;
+  const choices=typeChoices.filter(([value])=>!requiredKind||value===requiredKind);
+  if(Array.from(type.options,option=>option.value).join('|')!==choices.map(([value])=>value).join('|')){
+   type.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
+   type.value=nextKind;
+  }
+  if(previousKind!==nextKind)field(row,'value').value='';
   const kind=type.value;
   row.querySelector('.audit-expected').hidden=presence;
   row.querySelector('[data-literal-field]').hidden=presence||kind==='null'||kind==='boolean';
@@ -177,7 +185,7 @@ EDITOR_JS = r"""<script>
   field(row,'name').addEventListener('input',summary);summary();
   persona.addEventListener('change',()=>{updateContext('');scope.value='';field(row,'identity').value='';});
   field(row,'kind').addEventListener('change',()=>{field(row,'value').value='';syncExpected(row);});
-  field(row,'operator').addEventListener('change',()=>syncExpected(row));
+  for(const event of ['input','change'])field(row,'operator').addEventListener(event,()=>syncExpected(row));
   row.querySelector('.audit-selectors').open=!!(rule.scope||rule.identity);
   row.open=focus||container.children.length===0;syncExpected(row);
   row.querySelector('[data-remove-rule]').addEventListener('click',()=>{

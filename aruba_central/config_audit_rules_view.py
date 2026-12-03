@@ -132,6 +132,7 @@ VALUE_JS = r"""<script>
  const literal=form.querySelector('#audit-value-text'),boolean=form.querySelector('#audit-value-boolean');
  const operator=form.elements.operator,error=form.querySelector('#audit-value-error');
  const originalRaw=raw.value;
+ const typeChoices=Array.from(kind.options,option=>[option.value,option.textContent]);
  kind.value=form.dataset.valueKind;literal.value=JSON.parse(form.dataset.typedValue);
  const originalKind=kind.value,originalText=literal.value;
  boolean.value=raw.value.trim()==='false'?'false':'true';
@@ -143,14 +144,19 @@ VALUE_JS = r"""<script>
  function sync(){
   const presence=['present','absent'].includes(operator.value);
   const desired=requiredKind();
-  for(const option of kind.options)option.disabled=!!desired&&option.value!==desired;
+  const nextKind=desired||kind.value;
+  const choices=typeChoices.filter(([value])=>!desired||value===desired);
+  if(Array.from(kind.options,option=>option.value).join('|')!==choices.map(([value])=>value).join('|')){
+   kind.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
+   kind.value=nextKind;
+  }
   form.querySelector('#audit-literal-label').textContent=desired==='json'?'Expected JSON array (1–50 values)':'Expected value';
   typed.hidden=presence;
   form.querySelector('#audit-literal-field').hidden=presence||['null','boolean'].includes(kind.value);
   form.querySelector('#audit-boolean-field').hidden=presence||kind.value!=='boolean';
  }
  kind.addEventListener('change',()=>{literal.value='';sync();});
- operator.addEventListener('change',()=>{
+ for(const event of ['input','change'])operator.addEventListener(event,()=>{
   const desired=requiredKind();
   if(desired&&desired!==kind.value){kind.value=desired;literal.value='';}
   sync();
