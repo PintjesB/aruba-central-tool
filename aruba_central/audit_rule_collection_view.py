@@ -47,8 +47,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
         saved=""
         body+='<p class="note">Rebound review prepared. Evaluate the new selectors and save a separate local copy if desired. The original is unchanged.</p>'
     if query.get("collection_task")=="edit" or draft is not None:
-        body=intro("Edit audit collection" if document else "Create or import audit collection",
-                   "Missing or contradictory evidence never becomes a compliance verdict.",picker)
+        body=intro("Edit audit collection" if document else "Create audit collection","",picker)
         body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a></div>'
         body+='<section>'+editor_html(root,name,workspace.csrf,bundle,document,draft=draft,error=error)+'</section>'
         return page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")

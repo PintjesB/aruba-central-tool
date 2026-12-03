@@ -432,6 +432,11 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertTrue(target.is_visible(),slug)
                                 surface=task_surface_metrics(tab)
                                 self.assertNotIn("wrapped_selected_value_defect",surface["review_flags"],(slug,surface["selected_value_review"]))
+                                if slug=="audit-collection-editor":
+                                    self.assertNotIn("setup_action_below_fold",surface["review_flags"],surface)
+                                if slug=="library-visibility":
+                                    self.assertFalse(any(value["status"]=="native_label_review" and value["name"]=="module"
+                                                         for value in surface["selected_value_review"]),surface["selected_value_review"])
                                 if width==1440 and slug=="library-visibility":
                                     self.assertNotIn("sticky_action_clips_columns",surface["review_flags"],surface["worklists"])
                                     self.assertNotIn("horizontal_scroll_required",surface["review_flags"],surface["worklists"])

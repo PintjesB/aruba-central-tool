@@ -33,9 +33,14 @@ def editor_html(root, snapshot, csrf, bundle, document=None, *, draft=None, erro
             f'data-context="{e(json.dumps(context, ensure_ascii=True))}" data-initial="{e(json.dumps(initial, ensure_ascii=True))}"'
             + (' data-raw-draft="true"' if draft is not None else '') + '>'
             f'<input type="hidden" name="csrf" value="{e(csrf)}"><input type="hidden" name="snapshot" value="{e(snapshot)}">'
-            '<div class="workspace-actions"><label>Import collection JSON<input type="file" id="audit-collection-file" accept=".json,application/json"></label>'
+            '<div class="audit-editor-actions"><button name="operation" value="evaluate" type="submit" class="primary">Evaluate collection</button>'
+            '<button name="operation" value="save" type="submit" class="quiet">Save local copy</button>'
+            '<button name="operation" value="xlsx" type="submit" class="quiet">Export Excel</button></div>'
+            '<details id="audit-json-tools"><summary>Import or edit JSON</summary><div class="workspace-actions">'
+            '<label>Import collection JSON<input type="file" id="audit-collection-file" accept=".json,application/json"></label>'
             '<button type="button" id="audit-json-mode" hidden>Edit JSON</button></div>'
-            '<p id="audit-import-status" role="status" hidden></p>'
+            '<p id="audit-import-status" role="status" hidden></p></details>'
+            '<p id="audit-editor-error" role="alert" hidden></p>'
             '<fieldset id="audit-structured" hidden disabled><label>Collection name<input id="audit-collection-name" maxlength="100" required></label>'
             '<div id="audit-rules"></div><button type="button" id="audit-add-rule">Add rule</button></fieldset>'
             '<div id="audit-raw"><label>Rule collection JSON<textarea name="collection" rows="12" maxlength="16000" required>'
@@ -55,10 +60,7 @@ def editor_html(root, snapshot, csrf, bundle, document=None, *, draft=None, erro
             '<label>Exact scope ID<input data-key="scope" maxlength="256"></label><datalist data-scope-options></datalist>'
             '<label>Exact profile identity<input data-key="identity" maxlength="256"></label></div></details>'
             '<button type="button" data-remove-rule>Remove rule</button></div></details></template>'
-            '<p id="audit-editor-error" role="alert" hidden></p><div class="workspace-actions">'
-            '<button name="operation" value="evaluate" type="submit" class="primary">Evaluate collection</button>'
-            '<button name="operation" value="save" type="submit">Save local copy</button>'
-            '<button name="operation" value="xlsx" type="submit">Export Excel</button></div></form>' + EDITOR_JS)
+            '</form>' + EDITOR_JS)
 
 
 EDITOR_CSS = """
@@ -79,6 +81,9 @@ EDITOR_CSS = """
 .audit-editor .audit-selectors{margin:0}
 .audit-editor .audit-selectors[open]>summary{margin-bottom:10px}
 .audit-editor .workspace-actions{margin:0}
+.audit-editor .audit-editor-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.audit-editor #audit-json-tools{margin:0;padding:8px 0}
+.audit-editor #audit-json-tools[open]>summary{margin-bottom:10px}
 .audit-editor :is(#audit-editor-error,#audit-import-status){overflow-wrap:anywhere;margin:0}
 .audit-editor #audit-editor-error{color:var(--text);border-left:3px solid var(--warn);padding:8px 10px}
 @media(max-width:600px){.audit-editor .audit-rule-fields,.audit-editor .audit-expected{grid-template-columns:minmax(0,1fr)}}
@@ -92,7 +97,7 @@ EDITOR_JS = r"""<script>
  const payload=form.elements.collection,container=form.querySelector('#audit-rules');
  const collectionName=form.querySelector('#audit-collection-name'),add=form.querySelector('#audit-add-rule');
  const error=form.querySelector('#audit-editor-error'),status=form.querySelector('#audit-import-status');
- const mode=form.querySelector('#audit-json-mode'),file=form.querySelector('#audit-collection-file');
+ const mode=form.querySelector('#audit-json-mode'),file=form.querySelector('#audit-collection-file'),jsonTools=form.querySelector('#audit-json-tools');
  const template=form.querySelector('#audit-rule-template');
  let serial=0,structuredMode=false,importGeneration=0;
  const own=(object,key)=>Object.hasOwn(object,key);
@@ -109,6 +114,7 @@ EDITOR_JS = r"""<script>
   structuredMode=useStructured;structured.hidden=!useStructured;structured.disabled=!useStructured;
   raw.hidden=useStructured;payload.required=!useStructured;
   mode.hidden=!useStructured;
+  jsonTools.open=!useStructured;
   say(error,'');
  }
  function refreshButtons(){
@@ -156,6 +162,7 @@ EDITOR_JS = r"""<script>
   });
   if(focus)for(const other of container.children)other.open=false;
   container.append(row);refreshButtons();
+  document.dispatchEvent(new Event('workspace-controls-added'));
   if(focus)field(row,'name').focus();
  }
  function fail(row,key,message){
