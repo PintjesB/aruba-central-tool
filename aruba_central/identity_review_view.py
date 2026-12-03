@@ -44,18 +44,26 @@ def identity_view(workspace,query):
                or (state=="separate_context" and r["collection_collision_observed"] and not r["same_context_collisions"])
                or (state=="individual_only" and not r["collection_collision_observed"]))]
     body=intro("Profile identity review","Find distinct captured names and unresolved individual name responses. Returned names alone never establish an alias or collection collision.",picker)
-    body+='<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
-        ("collection collision groups",sum(r["collection_collision_observed"] for r in rows)),
-        ("individual-only groups",sum(not r["collection_collision_observed"] for r in rows)),
-        ("same-context groups",sum(r["same_context_collisions"]>0 for r in rows)),
-        ("unresolved individual reads",sum(len(r["unresolved_individual_responses"]) for r in rows))))+'</p>'
+    if rows:
+        body+='<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
+            ("collection collision groups",sum(r["collection_collision_observed"] for r in rows)),
+            ("individual-only groups",sum(not r["collection_collision_observed"] for r in rows)),
+            ("same-context groups",sum(r["same_context_collisions"]>0 for r in rows)),
+            ("unresolved individual reads",sum(len(r["unresolved_individual_responses"]) for r in rows))))+'</p>'
     body+=(f'<form class="filter-bar" action="{e(root+"assessment")}" method="get">'
            f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="identities">'
            +select("module",[("","All modules")]+[(m,module_label(m)) for m in sorted({r["module"] for r in rows})],module,"Module")
            +select("state",[("all","All groups"),("same_context","Same context"),("separate_context","Separate contexts only"),("individual_only","Individual response mismatch only")],state,"Context")
            +'<button type="submit">Filter</button></form>')
-    body+=table(("Module","Exact names","Relationship","Contexts","Same-context collisions","Unresolved individual reads",""),[
-        tr(e(module_label(r["module"])),e(" / ".join(r["identities"]) or "No collection names observed"),badge(pretty(r["relationship"])),str(r["context_count"]),str(r["same_context_collisions"]),str(len(r["unresolved_individual_responses"])),
-           f'<button class="quiet inspect-trigger" data-inspect data-inspect-url="{url(root,"assessment",**common,detail=i,binding=binding)}">Inspect</button>') for i,r in selected],search=True)
+    if selected:
+        body+=table(("Module","Exact names","Relationship","Contexts","Same-context collisions","Unresolved individual reads",""),[
+            tr(e(module_label(r["module"])),e(" / ".join(r["identities"]) or "No collection names observed"),badge(pretty(r["relationship"])),str(r["context_count"]),str(r["same_context_collisions"]),str(len(r["unresolved_individual_responses"])),
+               f'<button class="quiet inspect-trigger" data-inspect data-inspect-url="{url(root,"assessment",**common,detail=i,binding=binding)}">Inspect</button>') for i,r in selected],search=True)
+    elif rows:
+        body+='<section><h2>No identity groups match these filters</h2>'
+        body+=f'<a href="{url(root,"assessment",**common)}">Show all identity groups</a></section>'
+    else:
+        body+='<section><h2>No identity groups identified in captured evidence</h2><p>No collision or unresolved individual name group was identified by this review. This does not establish complete identity coverage.</p>'
+        body+=f'<a href="{url(root,"coverage",snapshot=name)}">Review capture coverage</a></section>'
     body+=f'<p><a href="{url(root,"assessment",**common,export="1",binding=binding)}">Export private identity evidence</a></p>'
     return page("Profile identities",body,workspace.nav(name))

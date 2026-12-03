@@ -1,7 +1,7 @@
 """Read-only service definition workbench."""
 from collections import Counter
 from .service_overlap_review import service_overlap_review
-from .workspace_ui import e, page, intro, metrics, table, tr, pretty, persona_label, property_table
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, persona_label, property_table, empty_collection_evidence
 from .workspace_views import load, select, url
 
 
@@ -31,6 +31,9 @@ def service_overlap_view(workspace, query):
         body += '<p class="filter-hint">Review the selected function to load its captured scopes.</p>'
         return page("Library", body, workspace.nav(name), context_title="Service definition review")
     result = service_overlap_review(bundle, persona, scope)
+    if not result["definitions"]:
+        body+=empty_collection_evidence(result,"service definitions",url(root,"coverage",snapshot=name))
+        return page("Library",body,workspace.nav(name),context_title="Service definition review")
     counts = Counter(row["status"] for row in result["definitions"])
     body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
         ("observed definitions",len(result["definitions"])),("explicit TCP/UDP",counts["literal_ports"]),
@@ -46,11 +49,14 @@ def service_overlap_view(workspace, query):
                 else url(root,"report",snapshot=name,persona=persona,scope=scope,module="net-services",identity=identity,view="all"))
     def link(identity):
         return f'<a href="{profile_link(identity)}">{e(identity)}</a>'
-    body += '<section><h2>Explicit port-set relationships</h2><p>Only qualified literal TCP or UDP definitions participate. Containment concerns configured port sets, not policy rule shadowing.</p>' + table(
-        ("Service A","Service B","Protocol","A ports","B ports","Intersection","Relationship"),[
-            tr(link(row["left"]),link(row["right"]),e(row["protocol"].upper()),e(ports(row["left_ports"])),
-               e(ports(row["right_ports"])),e(ports(row["common_ports"])),e(pretty(row["relationship"])))
-            for row in result["pairs"]],search=True,mobile_records=True)+'</section>'
+    if result["pairs"]:
+        body += '<section><h2>Explicit port-set relationships</h2><p>Only qualified literal TCP or UDP definitions participate. Containment concerns configured port sets, not policy rule shadowing.</p>' + table(
+            ("Service A","Service B","Protocol","A ports","B ports","Intersection","Relationship"),[
+                tr(link(row["left"]),link(row["right"]),e(row["protocol"].upper()),e(ports(row["left_ports"])),
+                   e(ports(row["right_ports"])),e(ports(row["common_ports"])),e(pretty(row["relationship"])))
+                for row in result["pairs"]],search=True,mobile_records=True)+'</section>'
+    else:
+        body+='<p class="note">No qualified explicit port-set relationships returned. Unqualified definitions are excluded; equivalence is not established.</p>'
     if result["protocol_pairs"] or result["protocol_truncated"]:
         body += '<section><h2>Explicit protocol-only relationships</h2><p>Equal captured numeric protocol identifiers; no port defaults or service behavior inferred.</p>'+table(
             ("Service A","Service B","IP protocol number","Relationship"),[

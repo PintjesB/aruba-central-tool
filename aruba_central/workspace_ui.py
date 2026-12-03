@@ -41,6 +41,22 @@ def persona_label(value):
     return PERSONAS.get(value, str(value).replace("_", " ").capitalize())
 
 
+def empty_collection_evidence(result, noun, coverage_href):
+    """Empty captured collections are not interchangeable with unavailable reads."""
+    status=result["collection_status"]
+    if status=="list_parsed" and result["count_confirmed"]:
+        title=f"No {noun} in the count-confirmed capture"
+        explanation="This describes only the selected captured collection, not live configuration."
+    elif status=="list_parsed":
+        title=f"No {noun} returned"
+        explanation="The collection count is unverified. Absence is not established."
+    else:
+        title=f"{noun.capitalize()} unavailable"
+        explanation="Collection evidence: "+pretty(status)+". Absence is not established."
+    return ('<section class="evidence-empty"><h2>'+e(title)+'</h2><p>'+e(explanation)
+            +'</p><a href="'+coverage_href+'">Review capture coverage</a></section>')
+
+
 def pretty(value):
     if value is None:
         return "Not available"
