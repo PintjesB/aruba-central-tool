@@ -107,9 +107,11 @@ def keyed_view(workspace, query):
     if offset < 0:
         raise ValueError("Invalid offset")
     counts, modules, personas = Counter(), set(), set()
+    observed = 0
     selected = []
     total = 0
     for row in keyed_observations(bundle):
+        observed += 1
         modules.add(row["module"])
         personas.add(row["persona"])
         if (module and row["module"] != module) or (persona and row["persona"] != persona) or (scope and row["scope"] != scope):
@@ -139,14 +141,13 @@ def keyed_view(workspace, query):
     body += f'<p><a href="{url(root, "assessment", snapshot=name)}">Back to configuration assessment</a></p>'
     if scope:
         body += '<p class="note">Exact scope filter: ' + e(scope) + '</p>'
-    body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
-        ("unqualified",counts["unqualified"]),
-        ("differing bodies",counts["different"]+counts["order_only"]+sum(counts[k] for k in SERVER_COUNT_CATEGORIES)),
-        ("order-only",counts["order_only"]),("collection-only",counts["sampled"])))+'</p>'
+    if counts:
+        body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
+            ("unqualified",counts["unqualified"]),
+            ("differing bodies",counts["different"]+counts["order_only"]+sum(counts[k] for k in SERVER_COUNT_CATEGORIES)),
+            ("order-only",counts["order_only"]),("collection-only",counts["sampled"])))+'</p>'
     if any(counts[k] for k in SERVER_COUNT_CATEGORIES):
         body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(counts[k])+'</strong> '+e(label) for k,label in SERVER_COUNT_CATEGORIES.items() if counts[k])+'</p>'
-    if not bundle.get("keyed_profile_details"):
-        body += '<p class="note">Individual profile evidence was not collected in this snapshot.</p>'
     body += (f'<section><form class="filter-bar" method="get" action="{e(root+"assessment")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="keyed">'
              + select("category", [("attention", "Requires review"), ("all", "All observations")] + list(CATEGORIES.items()), category, "Evidence")
@@ -176,7 +177,15 @@ def keyed_view(workspace, query):
         body += f'<a class="button" href="{url(root, "assessment", **params, offset=offset+200)}">Next batch</a>'
     if offset and not selected:
         body += f'<p><a href="{url(root, "assessment", **params)}">Return to first batch</a></p>'
-    body += table(("Scope", "Function", "Module", "Profile", "View", "Evidence", "Differences", ""), rows, search=True, local_search=False, show_loaded_count=False) + '<p class="filter-hint">Collection and individual reads are independent. Order differences remain significant; no migration is authorized.</p></section>'
+    if rows:
+        body += table(("Scope", "Function", "Module", "Profile", "View", "Evidence", "Differences", ""), rows, search=True, local_search=False, show_loaded_count=False)
+    elif not observed:
+        body += '<p>No individual profile observations are available in this snapshot. No exact comparison is established.</p>'
+        body += f'<p><a href="{url(root,"coverage",snapshot=name)}">Review capture coverage</a></p>'
+    elif not total:
+        body += '<p>No captured observations match the selected filters. This does not establish profile absence or agreement.</p>'
+        body += f'<p><a href="{url(root,"assessment",snapshot=name,mode="keyed",category="all")}">Show all observations</a></p>'
+    body += '<p class="filter-hint">Collection and individual reads are independent. Order differences remain significant; no migration is authorized.</p></section>'
     return page("Configuration assessment", body, workspace.nav(name))
 
 

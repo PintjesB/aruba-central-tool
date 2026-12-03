@@ -244,6 +244,9 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertTrue(tab.locator("select[name=scope1]").is_visible())
                                 self.assertTrue(tab.locator("select[name=scope2]").is_visible())
                                 self.assertFalse(tab.locator("select[name=scope3]").is_visible())
+                            elif label == "Custom configuration audit":
+                                self.assertTrue(tab.locator("#audit-typed-value").is_visible())
+                                self.assertFalse(tab.locator("#audit-raw-value").is_visible())
                             elif label == "Individual profile evidence":
                                 self.assertEqual(tab.locator("main input[name=q]").count(),1)
                                 self.assertEqual(tab.locator("main [data-table-search]").count(),0)
@@ -372,6 +375,7 @@ class ToolboxVisualAudit(unittest.TestCase):
             port_row["effective_view"]={"status":"list_parsed","profiles":{"1/1/1":{"name":"1/1/1","mtu":mtu,"poe":{"enable":True}}}}
         scenarios=(
             ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
+            ("custom-audit-result","assessment",{"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"777","scope":"3","identity":"777"},"#custom-audit-results"),
             ("consolidation","advisor",{"finding":"remove_override"},"#advisor-table"),
             ("assessment","assessment",{},"#bulk-review-table"),
             ("comparison","compare",{"persona":"ACCESS_SWITCH","left":"3","right":"4","module":"layer2-vlan"},"#comparison-findings"),

@@ -35,6 +35,7 @@ def populated_states():
         ("project-create","assessment",{"mode":"projects","project_task":"create"},"#create-project-form"),
         ("project-import","assessment",{"mode":"projects","project_task":"import"},"#portable-template-form"),
         ("audit-collection-editor","assessment",{"mode":"audit-collections","collection_task":"edit"},"#audit-structured"),
+        ("custom-audit-result","assessment",{"mode":"audit-rules","persona":"ACCESS_SWITCH","module":"layer2-vlan","field":"vlan","operator":"equals","expected":"777","scope":"3","identity":"777"},"#custom-audit-results"),
         ("prior-opportunity","remediation",{"task":"opportunity"},"main [name=previous]"),
         ("saved-standards","standards",{"task":"saved"},"main h1"),
         ("policy-flow-result","advanced",{"workflow":"flow","identity":"synthetic-policy","source_role":"source","destination_role":"destination","protocol":"IP_TCP","source_port":"49152","destination_port":"443","established":"false"},"#policy-flow-results"),

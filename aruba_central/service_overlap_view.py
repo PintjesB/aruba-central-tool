@@ -1,7 +1,8 @@
 """Read-only service definition workbench."""
+import json
 from collections import Counter
 from .service_overlap_review import service_overlap_review
-from .workspace_ui import e, page, intro, metrics, table, tr, pretty, persona_label, property_table
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, persona_label, property_table, empty_collection_evidence
 from .workspace_views import load, select, url
 
 
@@ -17,20 +18,24 @@ def service_overlap_view(workspace, query):
     scopes = [] if persona == "Library" else bundle["results"][persona]["scopes"]
     if persona == "Library" and scope or scope and scope not in {s["id"] for s in scopes}:
         raise ValueError("Unknown service review scope")
+    scope_options={"Library":{"scope":[("","Library")]}}
+    scope_options.update({p:{"scope":[("","Choose a captured scope")]+[(s["id"],s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in entry["scopes"]]} for p,entry in bundle["results"].items()})
     body = intro("Service definition review", "Compare explicitly captured TCP/UDP port sets within a single configuration context.", picker)
     body += f'<p><a href="{url(root, "library", snapshot=name, module="net-services")}">Return to Library services</a></p>'
-    body += (f'<section><form class="filter-bar" method="get" action="{e(root+"library")}">'
+    body += (f'<section><form class="filter-bar" data-scope-filters="{e(json.dumps(scope_options,ensure_ascii=False))}" method="get" action="{e(root+"library")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="services">'
              + select("persona", [("Library", "Library")] + [(p, persona_label(p)) for p in functions], persona, "Context")
-             + select("scope", [("", "Select a scope" if persona != "Library" else "Library")] +
-                      [(s["id"], s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in scopes], scope, "Scope")
+             + select("scope", scope_options[persona]["scope"], scope, "Scope")
              + '<button type="submit">Review services</button></form>'
              + '<script>document.getElementById("persona").addEventListener("change",()=>{document.getElementById("scope").value="";});</script>'
              + '</section>')
     if persona != "Library" and not scope:
-        body += '<p class="filter-hint">Review the selected function to load its captured scopes.</p>'
+        body += '<p class="filter-hint">Choose a captured scope to review services.</p>'
         return page("Library", body, workspace.nav(name), context_title="Service definition review")
     result = service_overlap_review(bundle, persona, scope)
+    if not result["definitions"]:
+        body+=empty_collection_evidence(result,"service definitions",url(root,"coverage",snapshot=name))
+        return page("Library",body,workspace.nav(name),context_title="Service definition review")
     counts = Counter(row["status"] for row in result["definitions"])
     body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
         ("observed definitions",len(result["definitions"])),("explicit TCP/UDP",counts["literal_ports"]),
@@ -46,11 +51,14 @@ def service_overlap_view(workspace, query):
                 else url(root,"report",snapshot=name,persona=persona,scope=scope,module="net-services",identity=identity,view="all"))
     def link(identity):
         return f'<a href="{profile_link(identity)}">{e(identity)}</a>'
-    body += '<section><h2>Explicit port-set relationships</h2><p>Only qualified literal TCP or UDP definitions participate. Containment concerns configured port sets, not policy rule shadowing.</p>' + table(
-        ("Service A","Service B","Protocol","A ports","B ports","Intersection","Relationship"),[
-            tr(link(row["left"]),link(row["right"]),e(row["protocol"].upper()),e(ports(row["left_ports"])),
-               e(ports(row["right_ports"])),e(ports(row["common_ports"])),e(pretty(row["relationship"])))
-            for row in result["pairs"]],search=True,mobile_records=True)+'</section>'
+    if result["pairs"]:
+        body += '<section><h2>Explicit port-set relationships</h2><p>Only qualified literal TCP or UDP definitions participate. Containment concerns configured port sets, not policy rule shadowing.</p>' + table(
+            ("Service A","Service B","Protocol","A ports","B ports","Intersection","Relationship"),[
+                tr(link(row["left"]),link(row["right"]),e(row["protocol"].upper()),e(ports(row["left_ports"])),
+                   e(ports(row["right_ports"])),e(ports(row["common_ports"])),e(pretty(row["relationship"])))
+                for row in result["pairs"]],search=True,mobile_records=True)+'</section>'
+    else:
+        body+='<p class="note">No qualified explicit port-set relationships returned. Unqualified definitions are excluded; equivalence is not established.</p>'
     if result["protocol_pairs"] or result["protocol_truncated"]:
         body += '<section><h2>Explicit protocol-only relationships</h2><p>Equal captured numeric protocol identifiers; no port defaults or service behavior inferred.</p>'+table(
             ("Service A","Service B","IP protocol number","Relationship"),[

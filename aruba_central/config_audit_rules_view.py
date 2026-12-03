@@ -1,15 +1,18 @@
 """Customer-defined literal configuration checks; no arbitrary executable rules."""
 import json
 from .config_audit_rules import audit_rule,OPERATORS
-from .workspace_views import load,url,scope_filter_form
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,property_table,FormValidationError
+from .workspace_views import load,url,select
+from .workspace_ui import e,page,intro,table,tr,pretty,persona_label,module_label,FormValidationError
 
 def audit_rules_view(workspace,query):
     loaded,empty=load(workspace,query,"Configuration assessment","assessment")
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Custom configuration audit","Define a literal expected setting for captured effective profiles. Omitted fields are not defaults or proof of insecure behavior.",picker)
-    if not bundle["results"]:return page("Configuration assessment",body,workspace.nav(name))
+    heading=intro("Custom configuration audit","Check a captured effective setting.",picker)
+    body=heading
+    if not bundle["results"]:
+        body+='<section><h2>Device configuration unavailable</h2><p>No device functions were captured. A missing result is not a match.</p></section>'
+        return page("Configuration assessment",body,workspace.nav(name))
     persona=query.get("persona") or sorted(bundle["results"])[0]
     if persona not in bundle["results"]:raise ValueError("Unknown function")
     modules=sorted(bundle["results"][persona]["modules"])
@@ -19,53 +22,142 @@ def audit_rules_view(workspace,query):
     path=query.get("field","")
     operator=query.get("operator","equals")
     value=query.get("expected","true")
-    from .workspace_views import select
-    options={p:{"module":[(m,m) for m in sorted(entry["modules"])],
+    options={p:{"module":[(m,module_label(m)) for m in sorted(entry["modules"])],
                 "scope":[("","All captured devices")]+[(s["id"],(s.get("name") or s["id"])+" / "+s["kind"]) for s in entry["scopes"]]} for p,entry in bundle["results"].items()}
     if scope and scope not in dict(options[persona]["scope"]):raise ValueError("Unknown audit cohort")
-    body+=f'<section><form method="get" class="filter-bar" data-scope-filters="{e(json.dumps(options,ensure_ascii=False))}" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">'
-    body+=select("persona",[(p,p) for p in sorted(bundle["results"])],persona,"Function")+select("module",[(m,m) for m in modules],module,"Profile family")
-    body+=select("scope",options[persona]["scope"],scope,"Scope cohort")+f'<label>Profile identity (optional)<input name="identity" value="{e(identity)}" maxlength="512"></label>'
-    body+=f'<label>Exact field path<input name="field" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
-    body+=select("operator",[(o,pretty(o)) for o in OPERATORS],operator,"Check")
-    body+=f'<label>Expected JSON value<input name="expected" value="{e(value)}" maxlength="4096"></label><button>Evaluate rule</button></form><p><small>Examples: true, 20, "Guest", [20,30] for allowed values or array membership. Use / to select nested fields or a numeric array index. No scripts or regex are evaluated.</small></p></section>'
-    if path and module:
+    try:
+        initial=json.loads(value)
+        kind=("null" if initial is None else "boolean" if isinstance(initial,bool)
+              else "string" if isinstance(initial,str) else "number" if isinstance(initial,(int,float))
+              else "json")
+    except (ValueError,TypeError,RecursionError):
+        initial=None
+        kind="json"
+    typed_value=json.dumps(initial if kind=="string" else value,ensure_ascii=True)
+    form=(f'<form id="custom-audit-form" class="filter-bar custom-audit-form" method="get" data-scope-filters="{e(json.dumps(options,ensure_ascii=False))}" '
+          f'data-value-kind="{kind}" data-typed-value="{e(typed_value)}" action="{e(root+"assessment")}">'
+          f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">'
+          '<div class="workspace-actions"><button class="primary" type="submit">Evaluate rule</button></div>')
+    form+=select("persona",[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Device function")
+    form+=select("module",[(m,module_label(m)) for m in modules],module,"Profile family")
+    form+=f'<label>Exact field path<input name="field" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
+    form+=select("operator",[(o,pretty(o)) for o in OPERATORS],operator,"Check")
+    form+=('<div class="audit-literal-controls"><label id="audit-raw-value">Expected JSON value<textarea name="expected" rows="2" maxlength="4096" required>'
+           +e(value)+'</textarea></label><div id="audit-typed-value" hidden>'
+           '<label>Expected type<select id="audit-value-kind"><option value="string">Text</option><option value="number">Number</option>'
+           '<option value="boolean">Boolean</option><option value="null">Null</option><option value="json">JSON (advanced)</option></select></label>'
+           '<label id="audit-literal-field">Expected value<textarea id="audit-value-text" rows="2" maxlength="4096"></textarea></label>'
+           '<label id="audit-boolean-field" hidden>Expected value<select id="audit-value-boolean"><option value="true">True</option><option value="false">False</option></select></label>'
+           '</div></div>')
+    form+=('<details class="secondary-review-filters"'+(" open" if scope or identity else "")+'>'
+           '<summary>Limit to a scope or profile</summary><div class="filter-bar">'
+           +select("scope",options[persona]["scope"],scope,"Scope cohort")
+           +f'<label>Exact profile identity<input name="identity" value="{e(identity)}" maxlength="512"></label></div></details>'
+           '<p id="audit-value-error" role="alert" hidden></p></form>'+VALUE_JS)
+    help_text='<details class="context-help"><summary>Field paths and evidence limits</summary><p>Use / to select nested fields or a numeric array index. Arrays and objects use JSON. Missing fields are not defaults or proof of insecure behavior. No scripts or regex are evaluated.</p></details>'
+    body+= '<section>'+form+'</section>'+help_text
+    if path and module and query.get("audit_task")!="edit":
         def invalid(message):
             error = '<p class="note" role="alert">' + e(message) + '</p>'
             corrected = body.replace('<section>', '<section>' + error, 1)
-            raise FormValidationError(page("Configuration assessment",corrected,workspace.nav(name),context_title="Custom configuration audit"))
+            raise FormValidationError(page("Configuration assessment",corrected,workspace.nav(name),extra_css=VALUE_CSS,context_title="Custom configuration audit"))
         if len(value)>4096:
             invalid("Expected value exceeds 4096 characters. Shorten it and try again.")
         try:
             expected=json.loads(value) if operator not in ("present","absent") else None
-        except ValueError:
+        except (ValueError,RecursionError):
             invalid("Expected value must be valid JSON. Correct it and evaluate the rule again.")
         try:
             result=audit_rule(bundle,persona,module,path,operator,expected,scope=scope,identity=identity)
-        except ValueError:
+        except (ValueError,RecursionError):
             invalid("Check the field path, selected operator and expected value. No rule was evaluated.")
         rule={"name":"Captured field check","persona":persona,"module":module,"field":path,"operator":operator,"expected":expected}
         if scope:rule["scope"]=scope
         if identity:rule["identity"]=identity
         document={"schema":1,"kind":"configuration_audit_rules","name":"Audit: "+module[:80],"rules":[rule]}
         from .audit_rule_collections import validate_collection
+        body=heading
+        edit_url=url(root,"assessment",snapshot=name,mode="audit-rules",audit_task="edit",persona=persona,module=module,scope=scope,identity=identity,field=path,operator=operator,expected=value)
+        body+='<section id="custom-audit-results"><div class="section-head"><h2>Audit rule results</h2>'+f'<a href="{edit_url}">Change rule</a></div>'
+        body+='<p class="compact-review-summary">'+e(module_label(module))+' · '+e(path)+' · '+e(pretty(operator))+'</p>'
+        counts=result["device_evidence"]
+        body+='<p class="compact-review-summary">'+str(result["selected_devices"])+' selected devices · '+str(result["uncertain_membership"])+' uncertain memberships · '+str(counts["unparsed_collections"])+' collections not parsed</p>'
+        if result["truncated"]:
+            body+='<p class="note">Audit result limit reached. More observations may exist.</p>'
+        if result["rows"]:
+            body+=table(("Device scope","Profile","Result","Literal value","Review"),[
+                tr(e(r["scope"]),e(r["identity"]),e(pretty(r["status"])),e(json.dumps(r["value"],ensure_ascii=False)) if "value" in r else "Unavailable",
+                   f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module=module,identity=r["identity"],view="all")}">Inspect profile</a>') for r in result["rows"]],search=True,mobile_records=True)
+        else:
+            body+='<p>No literal result was returned for the selected context. A missing result is not a match.</p>'
+        body+='</section>'+help_text
         try:
             validate_collection(document)
         except ValueError:
             body+='<p class="note">This rule exceeds the reusable collection limits. Refine the selectors before saving.</p>'
         else:
             body+=f'<section><h2>Reuse this check</h2><p>Save this exact rule as a local collection. Edit or combine it with other checks in Audit rule collections.</p><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection" value="{e(json.dumps(document,ensure_ascii=False))}"><button name="operation" value="save">Save reusable audit check</button></form></section>'
-        body+=metrics([("Selected devices",result["selected_devices"],"Observed cohort members"),("Uncertain membership",result["uncertain_membership"],"Excluded from literal checks")])
-        body+=metrics([(pretty(k),v,"Captured observations") for k,v in sorted(result["counts"].items())])
-        body+='<section><h2>Audit rule results</h2>'+table(("Device scope","Profile","Result","Literal value","Review"),[
-            tr(e(r["scope"]),e(r["identity"]),e(pretty(r["status"])),e(json.dumps(r["value"],ensure_ascii=False)) if "value" in r else "Unavailable",
-               f'<a href="{url(root,"report",snapshot=name,persona=persona,scope=r["scope"],module=module,identity=r["identity"],view="all")}">Inspect profile</a>') for r in result["rows"]],search=True)+'</section>'
+        body+='<details class="context-help"><summary>Result counts and collection evidence</summary>'
+        body+='<p>'+str(result["selected_devices"])+' selected devices; '+str(result["uncertain_membership"])+' uncertain memberships.</p>'
+        if result["counts"]:
+            body+='<p>'+' · '.join(e(pretty(k))+': '+str(v) for k,v in sorted(result["counts"].items()))+'</p>'
         counts=result["device_evidence"]
         body+=('<p class="note">'+str(counts["inspected_collections"])+' collection contexts inspected; '
                +str(counts["unparsed_collections"])+' not parsed; '
                +str(counts["inspected_without_result_rows"])+' inspected without result rows; '
                +str(counts["selected_not_inspected"])+' selected devices not inspected. '
                'A missing result is not a match. Parsed collections do not imply count completeness.</p>')
-        body+='<section><h2>Collection evidence</h2>'+table(("State","Device scopes"),[tr(e(pretty(k)),str(v)) for k,v in sorted(result["coverage"].items())])+'</section>'
-        if result["truncated"]:body+='<p class="note">Audit result limit reached.</p>'
-    return page("Configuration assessment",body,workspace.nav(name),context_title="Custom configuration audit")
+        body+=table(("State","Device scopes"),[tr(e(pretty(k)),str(v)) for k,v in sorted(result["coverage"].items())])+'</details>'
+    return page("Configuration assessment",body,workspace.nav(name),extra_css=VALUE_CSS,context_title="Custom configuration audit")
+
+
+VALUE_CSS = """
+.custom-audit-form{max-width:760px}
+.custom-audit-form .workspace-actions,.custom-audit-form .audit-literal-controls,.custom-audit-form #audit-value-error{flex:1 1 100%;min-width:0;margin:0}
+.custom-audit-form #audit-typed-value{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px 12px;align-items:start}
+.custom-audit-form [hidden]{display:none!important}
+.custom-audit-form textarea{width:100%;min-width:0}
+@media(max-width:600px){.custom-audit-form #audit-typed-value{grid-template-columns:minmax(0,1fr)}}
+"""
+
+VALUE_JS = r"""<script>
+(()=>{
+ const form=document.getElementById('custom-audit-form');
+ const raw=form.elements.expected,rawLabel=form.querySelector('#audit-raw-value');
+ const typed=form.querySelector('#audit-typed-value'),kind=form.querySelector('#audit-value-kind');
+ const literal=form.querySelector('#audit-value-text'),boolean=form.querySelector('#audit-value-boolean');
+ const operator=form.elements.operator,error=form.querySelector('#audit-value-error');
+ const originalRaw=raw.value;
+ kind.value=form.dataset.valueKind;literal.value=JSON.parse(form.dataset.typedValue);
+ const originalKind=kind.value,originalText=literal.value;
+ boolean.value=raw.value.trim()==='false'?'false':'true';
+ rawLabel.hidden=true;raw.required=false;
+ function sync(){
+  const presence=['present','absent'].includes(operator.value);
+  typed.hidden=presence;
+  form.querySelector('#audit-literal-field').hidden=presence||['null','boolean'].includes(kind.value);
+  form.querySelector('#audit-boolean-field').hidden=presence||kind.value!=='boolean';
+ }
+ kind.addEventListener('change',()=>{literal.value='';sync();});
+ operator.addEventListener('change',()=>{
+  const desired=['less_than','at_most','greater_than','at_least'].includes(operator.value)?'number':
+   ['one_of','none_of','contains_all','contains_any'].includes(operator.value)?'json':null;
+  if(desired&&desired!==kind.value){kind.value=desired;literal.value='';}
+  sync();
+ });
+ for(const key of ['persona','module'])form.elements[key].addEventListener('change',()=>{form.elements.identity.value='';});
+ form.addEventListener('submit',event=>{
+  let value='null';
+  if(!['present','absent'].includes(operator.value)){
+   if(kind.value==='string')value=originalKind==='string'&&literal.value===originalText?originalRaw:JSON.stringify(literal.value);
+   else if(kind.value==='boolean')value=boolean.value;
+   else if(kind.value!=='null')value=literal.value.trim();
+  }
+  if(!value){event.preventDefault();error.textContent='Enter an expected value.';error.hidden=false;literal.focus();return;}
+  if(value.length>4096){event.preventDefault();error.textContent='Expected value exceeds 4096 characters.';error.hidden=false;return;}
+  raw.value=value;
+  error.hidden=true;
+ });
+ sync();
+})();
+</script>"""
