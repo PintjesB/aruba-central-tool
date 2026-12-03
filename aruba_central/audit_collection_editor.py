@@ -163,19 +163,19 @@ EDITOR_JS = r"""<script>
   else collectionName.focus();
   throw Error(message);
  }
- function serialize(){
+ function serialize(allowIncomplete=false){
   const title=collectionName.value;
-  if(!title.trim())fail(null,'','Enter a collection name.');
+  if(!allowIncomplete&&!title.trim())fail(null,'','Enter a collection name.');
   const names=new Set(),parts=[];
   for(const row of container.children){
    const rule={};
    for(const key of ['name','persona','module','field','operator','scope','identity']){
     const value=field(row,key).value;
     if(['scope','identity'].includes(key)&&!value)continue;
-    if(!value.trim())fail(row,key,'Complete the required rule fields.');
+    if(!allowIncomplete&&!value.trim())fail(row,key,'Complete the required rule fields.');
     rule[key]=value;
    }
-   if(names.has(rule.name))fail(row,'name','Rule names must be distinct.');
+   if(!allowIncomplete&&names.has(rule.name))fail(row,'name','Rule names must be distinct.');
    names.add(rule.name);
    let literal='null';
    if(!['present','absent'].includes(rule.operator)){
@@ -241,7 +241,7 @@ EDITOR_JS = r"""<script>
  }
  add.addEventListener('click',()=>addRule({},true));
  mode.addEventListener('click',()=>{
-  try{payload.value=serialize();setMode(false);payload.focus();}
+  try{payload.value=serialize(true);setMode(false);payload.focus();}
   catch(err){say(error,err.message);}
  });
  form.addEventListener('invalid',event=>{

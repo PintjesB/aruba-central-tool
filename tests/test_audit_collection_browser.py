@@ -144,3 +144,45 @@ class AuditCollectionBrowserTests(unittest.TestCase):
                     self.assertEqual(capture.read_bytes(),original)
                 finally:
                     browser.close()
+
+
+    def test_multi_rule_rebind_posts_exact_targets_without_modifying_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            name="config-audit-test.json"
+            capture=Path(d)/name
+            capture.write_text(json.dumps(fixture()))
+            original=capture.read_bytes()
+            definition=deepcopy(EXAMPLE)
+            definition["rules"]=[{**definition["rules"][0],"name":f"Check {i}"} for i in range(1,5)]
+            identity=save_collection(d,definition)
+            q={"snapshot":name,"mode":"audit-collections","collection_id":identity}
+            with served(Workspace(d)) as address,sync_playwright() as pw:
+                browser=audit_browser(pw)
+                try:
+                    tab=browser.new_page(viewport={"width":1440,"height":900})
+                    tab.set_default_timeout(5000)
+                    tab.goto(address+"assessment?"+urlencode(q))
+                    tab.get_by_text("Reuse in this customer workspace",exact=True).click()
+                    form=tab.locator("#audit-rebind-form")
+                    self.assertEqual(form.get_attribute("method"),"post")
+                    form.locator('[name="rebind_name"]').fill("Mapped review")
+                    for i in range(4):
+                        form.locator(f'[name="target_persona_{i}"]').select_option("ACCESS_SWITCH")
+                        form.locator(f'[name="target_scope_{i}"]').fill("3")
+                        form.locator(f'[name="identity_mode_{i}"]').select_option("exact")
+                        form.locator(f'[name="target_identity_{i}"]').fill("20")
+                    form.locator('[name="rebind_confirmed"]').check()
+                    with tab.expect_navigation() as response:
+                        form.get_by_role("button",name="Preview rebound collection").click()
+                    self.assertEqual(response.value.status,200)
+                    self.assertIn("Mapped review",tab.locator("#audit-rule-results").inner_text())
+                    tab.get_by_text("Edit collection",exact=True).click()
+                    tab.get_by_role("button",name="Edit JSON",exact=True).click()
+                    mapped=json.loads(tab.locator('textarea[name="collection"]').input_value())
+                    self.assertEqual(len(mapped["rules"]),4)
+                    self.assertTrue(all(rule["scope"]=="3" and rule["identity"]=="20" for rule in mapped["rules"]))
+                    self.assertEqual(read_collection(d,identity),definition)
+                    self.assertEqual(len(list_collections(d)),1)
+                    self.assertEqual(capture.read_bytes(),original)
+                finally:
+                    browser.close()

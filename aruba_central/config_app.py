@@ -1645,7 +1645,7 @@ def handler_for(workspace):
                 self.connection.settimeout(10)
                 values = parse_qs(self.rfile.read(length).decode("utf-8"),
                                   keep_blank_values=True, strict_parsing=True,
-                                  max_num_fields=36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
+                                  max_num_fields=206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
                 fields = values.pop("field_selection", []) if self.path == root + "save-standard" else []
                 if any(len(v) != 1 for v in values.values()):
                     raise ValueError("Invalid form")
@@ -1705,7 +1705,19 @@ def handler_for(workspace):
                     form={key:value[0] for key,value in values.items()}
                     operation=form.pop("operation","evaluate")
                     from .audit_rule_collection_view import collection_view
-                    from .local_audit_collections import save_collection,delete_collection
+                    from .local_audit_collections import save_collection,delete_collection,read_collection
+                    if operation=="rebind":
+                        required={"snapshot","collection_id","rebind_name","rebind_confirmed"}
+                        if not required<=set(form) or form["rebind_confirmed"]!="yes":
+                            raise ValueError("Confirm explicit target mapping")
+                        workspace.reviewed_snapshot(form["snapshot"])
+                        document=read_collection(workspace.directory,form["collection_id"])
+                        expected=required|{f"{key}_{i}" for i in range(len(document["rules"]))
+                                           for key in ("target_persona","target_scope","identity_mode","target_identity")}
+                        if set(form)!=expected:
+                            raise ValueError("Invalid audit collection target mapping")
+                        self.reply(collection_view(workspace,{**form,"mode":"audit-collections","rebind":"preview"}))
+                        return
                     if operation=="delete":
                         if set(form)!={"snapshot","collection_id","confirmed"} or form["confirmed"]!="yes":
                             raise ValueError("Invalid audit collection deletion")
