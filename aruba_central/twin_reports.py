@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean
 
+from .network_checks import incomplete
 from .network_twin import incidents, summary
 from .operations_review import capture_time
 from .private_xlsx import workbook
@@ -196,7 +197,7 @@ def integration(model, kind, project=""):
             else 2
             if any(n["score"] is not None and n["score"] < 65 for n in model["nodes"].values())
             else 1
-            if stats["issues"] or stats["scored"] < stats["devices"]
+            if stats["issues"] or stats["scored"] < stats["devices"] or incomplete(model)
             else 0
         )
         return f'{state} "Aruba network" issues={stats["issues"]}|scored={stats["scored"]} {title}\n'

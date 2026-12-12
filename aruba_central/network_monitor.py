@@ -7,6 +7,7 @@ import getpass
 import json
 import re
 import sys
+import tempfile
 import time
 import warnings
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
+from . import network_checks
 from . import twin_history as history
 from .central_tool import (
     Central,
@@ -25,7 +27,7 @@ from .central_tool import (
 from .config_app import snapshot_filename, verify_workspace_identity
 from .local_network import collect, targets, validate_form
 from .network_twin import build, digest
-from .private_files import workspace_collection_lock
+from .private_files import publish_text, workspace_collection_lock
 from .twin_reports import integration, monthly
 
 BACKENDS = {
@@ -96,7 +98,7 @@ def configuration(path):
         if (
             method not in fields
             or set(cfg) != fields[method] | {"method"}
-            or not all(isinstance(s, str) and s.isprintable() for s in cfg.values())
+            or not all(isinstance(s, str) and s.strip() and s.isprintable() for s in cfg.values())
         ):
             raise ValueError("Invalid profile")
         if method in ("ssh", "snmp"):
@@ -159,6 +161,83 @@ def send(cfg, auth, payload):
             raise RuntimeError("Delivery unconfirmed")
 
 
+def local_form(cfg, auth):
+    method = cfg["method"]
+    form = {k: v for k, v in cfg.items() if k != "method"}
+    form.update(auth, authorized="yes", action="ssh" if method == "ssh" else "collect")
+    return validate_form(form), form
+
+
+def preflight(directory, profile):
+    """Check the current scheduler account locally without authenticating to any endpoint."""
+    try:
+        credentials = vault(directory, profile, "read")
+    except Exception:  # noqa: BLE001 - never emit keyring diagnostics or credentials
+        return ["Native credential store unavailable or no matching workspace and profile"]
+    failures = []
+    try:
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            probe = Path(tmp) / "write-check"
+            publish_text(probe, "test")
+            if probe.read_text() != "test":
+                failures.append("Workspace file verification failed")
+        for idx, cfg in enumerate(profile):
+            method = cfg["method"]
+            label = f"Profile entry {idx + 1} ({method})"
+            try:
+                auth = credentials[str(idx)]
+                if method in ("ssh", "snmp"):
+                    ips, _ = local_form(cfg, auth)
+                    if method == "ssh":
+                        import asyncssh
+
+                        from .local_ssh import known_hosts
+
+                        hosts = asyncssh.read_known_hosts(str(known_hosts()))
+                        for ip in ips:
+                            keys, cas, revoked, *_ = hosts.match(ip, ip, None)
+                            if not any(k not in revoked for k in (*keys, *cas)):
+                                failures.append(label + " missing trusted host key")
+                                break
+                    else:
+                        from pysnmp.hlapi.v3arch import asyncio as snmp
+
+                        from .local_snmp import available
+
+                        if not available() or not snmp.UsmUserData:
+                            failures.append(label + " missing SNMP dependencies")
+                elif method == "teams":
+                    workflow_host(auth["webhook"])
+                elif not auth["secret" if method == "central" else "token"].strip():
+                    failures.append(label + " empty credential")
+                if method == "jira" and not re.fullmatch("[A-Z][A-Z0-9_]{1,39}", cfg["project"]):
+                    failures.append(label + " invalid project")
+            except (ImportError, OSError, KeyError, TypeError, ValueError, AttributeError):
+                failures.append(label + " check credentials, dependencies and SSH trust settings")
+    finally:
+        credentials.clear()
+    return failures
+
+
+def deliver_once(directory, model, config, auth, payload):
+    # Reserve before opening the connection. A timeout may happen after a ticket was created.
+    target = auth["webhook"] if config["method"] == "teams" else [config["host"], config.get("project")]
+    key = digest([config["method"], target, model])
+    base = directory / ("network-delivery-" + key)
+    started = base.with_suffix(".started")
+    accepted = base.with_suffix(".accepted")
+    if accepted.exists():
+        raise SystemExit("Service already accepted this sample for this destination. Nothing sent.")
+    try:
+        publish_text(started, datetime.now(UTC).isoformat())
+    except FileExistsError:
+        raise SystemExit(
+            "Delivery in progress or outcome unknown. Check the destination. Nothing resent."
+        ) from None
+    send(config, auth, payload)
+    publish_text(accepted, datetime.now(UTC).isoformat())
+
+
 def collect_once(directory, profile, secrets, observations=None):
     devices = []
     bundle = None
@@ -182,9 +261,7 @@ def collect_once(directory, profile, secrets, observations=None):
             stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
             write_private(directory / snapshot_filename(stamp, label or ""), bundle, compact=True)
             continue
-        form = {k: v for k, v in cfg.items() if k != "method"}
-        form.update(auth, authorized="yes", action="ssh" if method == "ssh" else "collect")
-        addresses = validate_form(form)
+        addresses, form = local_form(cfg, auth)
         credentials = {k: v for k, v in form.items() if k not in ("addresses", "authorized", "action")}
         try:
             for d in asyncio.run(collect(addresses, credentials, lambda: None)):
@@ -209,6 +286,7 @@ def collect_once(directory, profile, secrets, observations=None):
             raise ValueError("Only fresh instrument readings are accepted")
         extras = extra["measurements"]
     model = build(bundle, report, measurements=extras)
+    model.update(monitor=digest(profile), monitor_started=started.isoformat())
     if extras:
         model["external_at"] = when.isoformat()
     return history.save(directory, model)
@@ -216,10 +294,14 @@ def collect_once(directory, profile, secrets, observations=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("store", "forget", "collect", "monthly", "checkmk", "preview", "send"))
+    parser.add_argument(
+        "action",
+        choices=("store", "forget", "preflight", "collect", "verify", "monthly", "checkmk", "preview", "send"),
+    )
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--observations", type=Path)
+    parser.add_argument("--expectations", type=Path, help="Private expected device and link JSON for verify")
     parser.add_argument(
         "--authorized", action="store_true", help="I have permission to read these configured systems"
     )
@@ -231,6 +313,10 @@ def main(argv=None):
     parser.add_argument("--sample")
     parser.add_argument("--confirm-send", help="Exact preview digest for a single delivery")
     args = parser.parse_args(argv)
+    if args.max_age_minutes < 1:
+        parser.error("Use a positive sample age")
+    if args.action == "verify" and not args.expectations:
+        parser.error("verify requires --expectations")
     if args.every_minutes is not None and (args.action != "collect" or not 5 <= args.every_minutes <= 43200):
         parser.error("Choose a collection interval from 5 to 43200 minutes")
     try:
@@ -245,18 +331,32 @@ def main(argv=None):
             if not names:
                 print('3 "Aruba network" - No saved samples')
                 return
-            model = history.load(directory, names[0])
-            from .operations_review import capture_time
-
-            at = capture_time(model.get("captured"))
-            if not at or not timedelta(0) <= datetime.now(UTC) - at <= timedelta(minutes=args.max_age_minutes):
-                print('3 "Aruba network" - Sample stale or timestamp unverified')
-                return
-            print(integration(model, "checkmk"), end="")
+            try:
+                model = history.load(directory, names[0])
+                if not network_checks.current(model, timedelta(minutes=args.max_age_minutes), datetime.now(UTC)):
+                    print('3 "Aruba network" - Sample stale or timestamp unverified')
+                    return
+                print(integration(model, "checkmk"), end="")
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):
+                print('3 "Aruba network" - Latest sample unreadable')
             return
         if not args.profile:
             parser.error("--profile is required")
         profile = configuration(args.profile)
+        if args.action in ("preflight", "verify"):
+            if args.action == "preflight":
+                failures = preflight(directory, profile)
+                success = "Local profile, credential store and workspace checks passed. No endpoint contacted."
+            else:
+                reference = network_checks.read_reference(args.expectations)
+                failures = network_checks.verify(directory, profile, reference, args.max_age_minutes)
+                success = f"Two monitor samples matched {len(reference[0])} expected devices and {len(reference[1])} links. No endpoint contacted."
+            if failures:
+                for failure in failures[:100]:
+                    print(failure, file=sys.stderr)
+                parser.exit(1, f"{len(failures)} checks need review.\n")
+            print(success)
+            return
         if args.action in ("store", "forget"):
             vault(directory, profile, args.action)
             return
@@ -283,7 +383,7 @@ def main(argv=None):
                 parser.error("Preview and confirm this exact destination and sample before sending")
             if auth is None:
                 auth = vault(directory, profile, "read")[str(profile.index(config))]
-            send(config, auth, payload)
+            deliver_once(directory, model, config, auth, payload)
             print("Service accepted the request")
             return
         if not args.authorized:

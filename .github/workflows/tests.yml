@@ -69,4 +69,4 @@ jobs:
           test_configuration_search test_entity_search test_local_benchmark test_operations.OperationsTests
           test_local_network.LocalNetworkTests test_local_network.ProtocolTests
           test_log_tasks.LogTests test_log_tasks.EncryptedSessionTests
-          test_network_twin.GraphTests test_network_twin.PersistenceTests
+          test_network_twin.GraphTests test_network_twin.PersistenceTests test_monitor_commissioning

@@ -341,7 +341,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
                                 tab.evaluate("window.scrollTo(0,0)")
                                 tab.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
-                                metrics = tab.evaluate("""() => {
+                                metrics = tab.evaluate(r"""() => {
                                     const main=document.querySelector('main');
                                     // Chromium can retain layout boxes inside closed details.
                                     // Exclude collapsed content explicitly, but retain its summary.

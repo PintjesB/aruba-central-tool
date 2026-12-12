@@ -101,6 +101,8 @@ def capture(client, records, progress=None, persona=None):
                 if val is not None:
                     metrics[dst] = val
             result["devices"][serial] = {"metrics": metrics}
+        if state == "Observed" and any(not result["devices"].get(key, {}).get("metrics") for key in selected):
+            result["coverage"][group] = "Partial"
     aps = sorted(s for s, p in candidates.items() if p in AP_PERSONAS)
     if aps:
         result["coverage"]["radios_omitted"] = max(0, len(aps) - RADIO_LIMIT)
@@ -131,7 +133,7 @@ def capture(client, records, progress=None, persona=None):
                 if type(row.get(key)) in (int, str):
                     radio[key] = str(row[key])[:32]
             radios.append(radio)
-        device["radio_status"] = state
+        device["radio_status"] = "Partial" if not radios and state == "Observed" else state
         loads = [r["usage"] for r in radios if r["usage"] is not None]
         if loads:
             device["metrics"]["channel_pct"] = max(loads)

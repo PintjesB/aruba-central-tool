@@ -462,7 +462,7 @@ class PersistenceTests(unittest.TestCase):
             model["captured"] = "2000-01-01T00:00:00Z"
             history.save(self.path, model)
             monitor.main(args)
-            model["captured"] = datetime.now(UTC).isoformat()
+            model["captured"] = model["local_at"] = datetime.now(UTC).isoformat()
             history.save(self.path, model)
             monitor.main(args)
         self.assertEqual([line[0] for line in buf.getvalue().splitlines()], ["3", "3", "2"])
