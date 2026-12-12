@@ -268,12 +268,16 @@ def grouped_search(bundle, query, *, module="", persona="", scope=None, offset=0
     if type(offset) is not int or offset < 0 or not 1 <= limit <= 1000:
         raise ValueError("Invalid search bounds")
     device_scopes = {(p, str(s["id"])) for p, entry in bundle["results"].items() for s in entry["scopes"] if s["kind"] == "device"}
+    scope_ids = {}
     groups = {}
     @lru_cache(maxsize=8192, typed=True)
     def scalar_group_key(persona, module, view, source, path, value_type, value):
         return canonical([persona, module, view, source, list(path), value])
     total = 0
     for record, matches in matching_fields(bundle, query, module=module, persona=persona, scope=scope, index=index):
+        context = (record["persona"], record["scope"])
+        scope_id = scope_ids.setdefault(context, len(scope_ids))
+        is_device = context in device_scopes
         for path, value in matches:
             total += 1
             if type(value) in (str, int, bool, type(None)):
@@ -281,19 +285,19 @@ def grouped_search(bundle, query, *, module="", persona="", scope=None, offset=0
             else:
                 key = canonical(field_group(record, path, value))
             if key not in groups:
-                groups[key] = {"selector": field_group(record, path, value), "observations": 0, "scopes": set(), "devices": set()}
+                groups[key] = {"selector": field_group(record, path, value), "observations": 0,
+                               "scope_ids": set(), "scopes": 0, "devices": 0}
             group = groups[key]
             group["observations"] += 1
-            scope = (record["persona"], record["scope"])
-            if record["scope"]:
-                group["scopes"].add(scope)
-            if scope in device_scopes:
-                group["devices"].add(scope)
-    ordered = sorted(groups.items(), key=lambda item: (-len(item[1]["devices"]), -item[1]["observations"], item[0]))
+            if scope_id not in group["scope_ids"]:
+                group["scope_ids"].add(scope_id)
+                group["scopes"] += bool(record["scope"])
+                group["devices"] += is_device
+    ordered = sorted(groups.items(), key=lambda item: (-item[1]["devices"], -item[1]["observations"], item[0]))
     rows = []
     for key, group in ordered[offset:offset + limit]:
         rows.append({"selector": group["selector"], "id": hashlib.sha256(key.encode()).hexdigest(),
-                     "observations": group["observations"], "scopes": len(group["scopes"]), "devices": len(group["devices"])})
+                     "observations": group["observations"], "scopes": group["scopes"], "devices": group["devices"]})
     return {"groups": rows, "total_groups": len(groups), "total": total, "truncated": len(groups) > offset + len(rows)}
 
 

@@ -89,6 +89,29 @@ class CoverageNavigationTests(unittest.TestCase):
             self.assertIn("Authoritative tenant identity", html)
             self.assertIn("qualification backlog, separate from this snapshot", html)
 
+    def test_complete_catalog_renders_with_removed_and_unqualified_paths(self):
+        from aruba_central.api_coverage import INVENTORY_PATH, ReadCoverage
+        bundle = fixture()
+        bundle["api_read_coverage"] = ReadCoverage(None).report()
+        bundle["api_read_coverage"]["operations"] += [
+            {"path": INVENTORY_PATH, "attempted": 1, "received": 1},
+            {"path": "/PRIVATE-UNREGISTERED-PATH", "attempted": 1, "received": 1},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(bundle), encoding="utf-8")
+            workspace = Workspace(directory)
+            html = workspace.coverage({"snapshot": name, "coverage_table": "operations",
+                                       "coverage_q": "disposition:vendor_removed"})
+            self.assertIn("of 4 matching rows", html)
+            self.assertIn("/network-config/v1alpha1/device-certificates", html)
+            self.assertIn("Vendor removal documented", html)
+            self.assertNotIn("PRIVATE-UNREGISTERED-PATH", html)
+            html = workspace.coverage({"snapshot": name, "coverage_table": "operations",
+                                       "coverage_q": "disposition:ledger_unqualified"})
+            self.assertIn(INVENTORY_PATH, html)
+            self.assertIn("Unqualified read ledger", html)
+
 
     def test_module_contract_register_is_searchable(self):
         with tempfile.TemporaryDirectory() as directory:

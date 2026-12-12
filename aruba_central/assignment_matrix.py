@@ -23,7 +23,8 @@ def assignment_matrix(bundle,persona,module,*,offset=0,limit=20,device_offset=0,
     matching_devices=sorted(sid for sid,label in devices.items() if device_filter.casefold() in sid.casefold() or device_filter.casefold() in label.casefold())
     ids=profile_ids[offset:offset+limit]
     device_ids=matching_devices[device_offset:device_offset+device_limit]
-    assignments=assignment_review(bundle,module,persona)["rows"]
+    assignments=assignment_review(bundle,module,persona,
+                                  profile_window=set(ids),device_window=set(device_ids))["rows"]
     by_pair=defaultdict(list)
     for a in assignments:
         for recipient in a["recipients"]:

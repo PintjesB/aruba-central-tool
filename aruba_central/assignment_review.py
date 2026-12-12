@@ -6,7 +6,9 @@ from .inheritance_review import ATOMIC
 from .scope_evidence import assignment_identity
 
 
-def assignment_review(bundle, module_filter="", persona_filter="", identity_filter=""):
+def assignment_review(bundle, module_filter="", persona_filter="", identity_filter="", *,
+                      profile_window=None, device_window=None):
+    """Review assignments with optional profile and recipient windows for the matrix."""
     library = bundle.get("library") or {}
     collections = library.get("modules", {})
     assignment_view = library.get("assignments") or {}
@@ -94,6 +96,8 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
         module, identity, persona, sid = (str(a[k]) for k in keys)
         if module_filter and module != module_filter or persona_filter and persona != persona_filter or identity_filter and identity != identity_filter:
             continue
+        if profile_window is not None and identity not in profile_window:
+            continue
         key = (module, identity, persona, sid)
         if key in seen:
             continue
@@ -145,7 +149,10 @@ def assignment_review(bundle, module_filter="", persona_filter="", identity_filt
         library_conflict = contradiction(lib, expected_body, "Library", "", module, identity, "library")
         known_set, unknown_set = set(known), set(unknown)
         recipients = []
-        for device in known + unknown:
+        devices = known + unknown
+        if device_window is not None:
+            devices = [device for device in devices if device in device_window]
+        for device in devices:
             records = views[view_key].get(device, [])
             view = records[0] if len(records) == 1 else {}
             actual = view.get("profiles", {}).get(identity) if view.get("status") == "list_parsed" else None

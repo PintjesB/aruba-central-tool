@@ -1,7 +1,8 @@
 """Private snapshot-bound engineering project records, never deployment jobs."""
-import json,os,re,uuid
+import json,re,uuid
 from pathlib import Path
 from .review_manifest import validate_selection
+from .private_files import publish_text
 
 ID=re.compile(r"[0-9a-f]{32}")
 def project_path(directory,identity):
@@ -32,13 +33,7 @@ def create_project(workspace,name,note,manifest,*,parent=""):
     record={"schema":1,"id":identity,"name":name.strip(),"note":note,"manifest":manifest,"safe_to_apply":False}
     if parent:record["parent"]=parent
     path=project_path(workspace.directory,identity)
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-    try:
-        with os.fdopen(fd,"w",encoding="utf-8") as stream:
-            json.dump(record,stream,ensure_ascii=False,allow_nan=False)
-            stream.flush();os.fsync(stream.fileno())
-    except BaseException:
-        path.unlink(missing_ok=True);raise
+    publish_text(path, json.dumps(record, ensure_ascii=False, allow_nan=False))
     return record
 
 def list_projects(directory):

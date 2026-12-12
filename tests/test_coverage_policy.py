@@ -7,6 +7,24 @@ from aruba_central.nac_service_probe import ENDPOINTS
 
 
 class CoveragePolicyTests(unittest.TestCase):
+    def test_pinned_paths_map_to_capture_or_explicit_handling(self):
+        from aruba_central.api_coverage import ADDITIONAL_AUDIT_PATHS, bundled_catalog
+        from aruba_central.coverage_policy import CAPTURE_MAPPINGS, operation_coverage
+        catalog = bundled_catalog()
+        requests = [row for row in catalog["get_requests"] if row["method"] == "GET"]
+        expected = ({row["path"] for row in requests}
+                    | {row["path"] for row in catalog["release_note_collections"]}
+                    | ADDITIONAL_AUDIT_PATHS.keys())
+        rows = operation_coverage({})["operations"]
+        by_path = {row["path"]: row for row in rows}
+        self.assertEqual(len(by_path), len(rows))
+        self.assertEqual(set(by_path), expected)
+        self.assertEqual(sum(row["definitions"] for row in rows), len(requests))
+        self.assertTrue(all(row["status"] == "not_recorded" and row["attempted"] is None for row in rows))
+        self.assertTrue({row["capture_mapping"] for row in rows} <= CAPTURE_MAPPINGS.keys() - {"unmapped"})
+        self.assertEqual(by_path[ALPHA + "/auth-profiles/:auth-profile-id"]["capture_mapping"], "keyed_profile")
+        self.assertEqual(by_path[ALPHA + "/cnac-certificate"]["capture_mapping"], "principal_required")
+
     def test_all_documented_nac_operations_classified(self):
         import aruba_central.coverage_policy as policy
         catalog = json.loads(Path(policy.__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))

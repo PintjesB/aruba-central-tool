@@ -303,6 +303,53 @@ class WorkspaceTests(unittest.TestCase):
             from aruba_central.coverage_diagnostics import diagnostics
             self.assertNotIn("Example & Customer", json.dumps(diagnostics(data)))
 
+    def test_published_snapshot_remains_available_if_checkpoint_sealing_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory, lambda progress=None: self.fixture())
+            with patch("aruba_central.collection_checkpoint.mark_complete", side_effect=ValueError("private")):
+                self.assertTrue(workspace.start_refresh(checkpoint_path=Path(directory) / "checkpoint.db"))
+                deadline = time.monotonic() + 3
+                while workspace.state == "running" and time.monotonic() < deadline:
+                    time.sleep(.01)
+            status = workspace.status()
+            self.assertEqual(status["state"], "complete")
+            self.assertIn("checkpoint could not be sealed", status["detail"])
+            self.assertNotIn("private", status["detail"])
+            self.assertEqual(read_audit(Path(directory), status["snapshot"])["kind"], "configuration_audit")
+
+    def test_second_workspace_instance_cannot_collect_in_the_same_directory(self):
+        from aruba_central.private_files import workspace_collection_lock
+        with tempfile.TemporaryDirectory() as directory:
+            refresh = unittest.mock.Mock(return_value=self.fixture())
+            workspace = Workspace(directory, refresh)
+            with workspace_collection_lock(Path(directory)):
+                self.assertTrue(workspace.start_refresh())
+                deadline = time.monotonic() + 3
+                while workspace.state == "running" and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertIn("another collection", workspace.status()["detail"])
+                refresh.assert_not_called()
+            self.assertTrue(workspace.start_refresh())
+            deadline = time.monotonic() + 3
+            while workspace.state == "running" and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertEqual(workspace.state, "complete")
+            refresh.assert_called_once()
+
+    def test_private_output_is_exclusive_and_cleans_up_on_io_failure(self):
+        from aruba_central.central_tool import write_private
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "output.json"
+            with patch("aruba_central.private_files.os.fsync", side_effect=OSError("disk")):
+                with self.assertRaises(OSError):
+                    write_private(path, {"complete": False})
+            self.assertEqual(list(path.parent.iterdir()), [])
+            write_private(path, {"complete": True})
+            with self.assertRaises(FileExistsError):
+                write_private(path, {"complete": False})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"complete": True})
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
     def test_one_shot_credentials_are_not_saved_or_retained(self):
         from unittest.mock import patch
         from aruba_central.config_app import credential_refresh

@@ -1,4 +1,6 @@
 import json
+import csv
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,40 @@ from test_consolidation import fixture
 
 
 class EntitySearchTests(unittest.TestCase):
+    def test_explorer_search_pages_all_matches_and_exports_the_complete_selection(self):
+        from aruba_central.workspace_views import explorer_view
+        bundle = fixture()
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        next(scope for scope in entry["scopes"] if scope["id"] == "3")["name"] = "=Audit scope"
+        row = next(view for view in entry["modules"]["layer2-vlan"]["scope_results"] if view["scope"] == "3")
+        row["effective_view"]["profiles"] = {
+            str(vlan): {"vlan": vlan, "name": f"{'Selected batch' if vlan >= 120 else 'Other profile'} {vlan}"}
+            for vlan in range(100, 260)
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(bundle), encoding="utf-8")
+            workspace = Workspace(directory)
+            query = {"snapshot": name, "persona": "ACCESS_SWITCH", "module": "layer2-vlan",
+                     "scope": "3", "view": "all", "q": "selected batch"}
+            first = workspace.report(query)
+            self.assertIn("Showing 1–100 of 140 matching rows.", first)
+            self.assertIn("Selected batch 120", first)
+            self.assertNotIn("Selected batch 259", first)
+            self.assertNotIn("Other profile 100", first)
+            self.assertIn("offset=100", first)
+            second = workspace.report({**query, "offset": "100"})
+            self.assertIn("Showing 101–140 of 140 matching rows.", second)
+            self.assertIn("Selected batch 259", second)
+            self.assertNotIn("Selected batch 120", second)
+            self.assertIn("identity=259", second)
+            content = explorer_view(workspace, {**query, "offset": "100"}, export_csv=True)
+            rows = list(csv.reader(io.StringIO(content.removeprefix("\ufeff"))))
+            self.assertEqual(rows[0], ["Scope", "Module", "Profile", "Source / state"])
+            self.assertEqual(len(rows), 141)
+            self.assertTrue(all(row[0] == "'=Audit scope Device" for row in rows[1:]))
+            self.assertEqual(rows[-1][2], "259 · Selected batch 259")
+
     def test_entity_search_deduplicates_saved_and_effective_and_links_exact_identity(self):
         bundle = fixture()
         result = find_entities(bundle, '"Switch A" "Local repeat"', category="profile")

@@ -128,3 +128,32 @@ class CoverageTests(unittest.TestCase):
         row = next(r for r in tracked.report()["operations"] if r["path"] == "/api/profiles/:id")
         self.assertEqual(row["attempted"], 100)
         self.assertEqual(row["received"], 100)
+
+    def test_inventory_monitoring_and_troubleshooting_gets_use_public_templates(self):
+        from io import BytesIO
+        from unittest.mock import Mock, patch
+        from aruba_central.api_coverage import (INVENTORY_PATH, SCOPE_MAPS_PATH, SHOW_COMMANDS_PATH,
+                                               SHOW_RESULT_PATH, SWITCH_VLANS_PATH)
+        from aruba_central.central_tool import Central, EU_REGIONS
+        client = Central(EU_REGIONS[0], token="PRIVATE-TOKEN")
+        tracked = ReadCoverage(client)
+        serial, task = "PRIVATE-SERIAL", "12345678-9abc-4def-8123-456789abcdef"
+        response = BytesIO()
+        response.status = 202
+        response.headers = {"Location": f"/async-operations/{task}"}
+        client._http.opener = Mock()
+        client._http.opener.open.return_value = response
+        with patch.object(client, "_wait_rate_limit"), patch.object(client, "get", return_value={"status": "COMPLETED"}) as get:
+            tracked.get(INVENTORY_PATH)
+            tracked.get(SCOPE_MAPS_PATH)
+            tracked.get(SWITCH_VLANS_PATH.replace(":serial", serial))
+            tracked.list_show_commands(serial)
+            self.assertEqual(tracked.show_vlans(serial)["status"], "completed")
+        self.assertEqual(get.call_count, 5)
+        report = tracked.report()
+        rows = {row["path"]: row for row in report["operations"]}
+        for path in (INVENTORY_PATH, SCOPE_MAPS_PATH, SWITCH_VLANS_PATH, SHOW_COMMANDS_PATH, SHOW_RESULT_PATH):
+            self.assertEqual((rows[path]["attempted"], rows[path]["received"]), (1, 1))
+        self.assertEqual(report["unmatched_get_outcomes"], {})
+        self.assertNotIn(serial, json.dumps(report))
+        self.assertNotIn(task, json.dumps(report))

@@ -11,6 +11,7 @@ from .standard_evidence import collection_count_qualified
 
 
 NAC_TENANT_MODULES = {"authz-policies": "policy-id", "identity-stores": "id", "static-tag": "tag-id"}
+NAC_KEYED_PROFILE_MODULES = {**NAC_TENANT_MODULES, "auth-profiles": "auth-profile-id"}
 
 
 def capture_nac_configuration(client, progress=None, *, checkpoint=None):

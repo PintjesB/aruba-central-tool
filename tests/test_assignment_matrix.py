@@ -56,3 +56,18 @@ class AssignmentMatrixTests(unittest.TestCase):
         self.assertEqual(report["device_total"],3)
         report=assignment_matrix(fixture(),"ACCESS_SWITCH","layer2-vlan",profile_filter="30",device_offset=2)
         self.assertEqual(report["rows"][0]["states"],{"unqualified":1})
+
+    def test_assignment_review_only_expands_the_visible_matrix_window(self):
+        from unittest.mock import patch
+        from aruba_central.vlan_operational_review import vlan_operational_review
+        data = fixture()
+        data["library"]["assignments"]["rows"] = [
+            {"profile-type": "layer2-vlan", "profile-instance": identity, "device-function": "ACCESS_SWITCH",
+             "scope-id": "1"} for identity in ("30", "40")
+        ]
+        with patch("aruba_central.vlan_operational_review.vlan_operational_review",
+                   wraps=vlan_operational_review) as review:
+            report = assignment_matrix(data, "ACCESS_SWITCH", "layer2-vlan", profile_filter="30", device_limit=1)
+        review.assert_called_once_with(data, "ACCESS_SWITCH", "3", "30")
+        self.assertEqual(report["rows"][0]["cells"][0]["assignments"],
+                         [{"scope": "1", "state": "matching_source_unverified"}])

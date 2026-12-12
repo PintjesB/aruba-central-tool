@@ -8,6 +8,7 @@ import time
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from collections import Counter, defaultdict, deque
+from contextlib import ExitStack
 import math
 from functools import lru_cache
 from datetime import datetime, timezone
@@ -19,19 +20,27 @@ import socket
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
+from .api_coverage import (INVENTORY_PATH, SCOPE_MAPS_PATH, SHOW_COMMANDS_PATH, SHOW_RESULT_PATH,
+                           SWITCH_VLANS_PATH, bundled_catalog)
+
 CONFIG = "/network-config/v1"
 ALPHA = CONFIG + "alpha1"
 VLAN = ALPHA + "/layer2-vlan"
-INVENTORY = "/network-monitoring/v1/device-inventory"
+INVENTORY = INVENTORY_PATH
 TOKEN_URL = "https://sso.common.cloud.hpe.com/as/token.oauth2"
 EU_REGIONS = tuple(f"https://de{i}.api.central.arubanetworks.com" for i in (1, 2, 3))
 PERSONAS = {"ACCESS_SWITCH", "AGG_SWITCH", "CORE_SWITCH"}
+MAX_RETRY_DELAY = 60
 
 
 class APIError(RuntimeError):
     def __init__(self, label, status):
         super().__init__(f"{label}: HTTP {status}")
         self.status = status
+
+
+class RegionDetectionError(RuntimeError):
+    """Region discovery failed with a fixed, operator-facing message."""
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -114,15 +123,9 @@ def scope_id(row):
 
 class Central:
     def __init__(self, base, token=None, client_id=None, client_secret=None):
-        parsed = urlsplit(base)
-        if (parsed.scheme != "https" or not parsed.hostname
-                or not re.fullmatch(r"[a-z0-9-]+\.api\.central\.arubanetworks\.com", parsed.hostname)
-                or parsed.netloc != parsed.hostname or parsed.path not in ("", "/")
-                or parsed.query or parsed.fragment):
-            raise ValueError("Use the official regional New Central HTTPS API base URL")
+        self.base = regional_base(base)
         if not token and not (client_id and client_secret):
             raise ValueError("Set CENTRAL_ACCESS_TOKEN or both CENTRAL_CLIENT_ID and CENTRAL_CLIENT_SECRET")
-        self.base = base.rstrip("/")
         self.token = token
         self.client_id = client_id
         self.client_secret = client_secret
@@ -207,6 +210,8 @@ class Central:
                                        if len(self._recent_admissions) == 9 else 0.0)
                     deadline = max(self._retry_at, self._next_request_at, window_deadline)
                     delay = deadline - now
+                    if delay > MAX_RETRY_DELAY:
+                        raise APIError("Central API cooldown exceeds retry budget", 429)
                     if delay <= 0:
                         if self._request_interval > 1 / 9 and now >= self._rate_recover_at:
                             rate = min(9, 1 / self._request_interval + 0.5)
@@ -240,8 +245,10 @@ class Central:
 
     @staticmethod
     def _retry_delay(hint, attempt):
-        if hint.isdigit():
-            return int(hint)
+        hint = hint.strip()
+        if hint.isascii() and hint.isdecimal():
+            digits = hint.lstrip("0")
+            return float("inf") if len(digits) > 12 else int(digits or "0")
         if hint:
             try:
                 target = parsedate_to_datetime(hint)
@@ -268,10 +275,14 @@ class Central:
         return (isinstance(cause, (TimeoutError, ConnectionError, IncompleteRead, RemoteDisconnected))
                 or isinstance(cause, socket.gaierror) and cause.errno == socket.EAI_AGAIN)
 
-    def _request(self, request, label, *, response_headers=None):
+    def _opener(self):
         if not hasattr(self._http, "opener"):
             self._http.persistent = PersistentCentralHTTPS()
             self._http.opener = build_opener(NoRedirect(), self._http.persistent)
+        return self._http.opener
+
+    def _request(self, request, label, *, response_headers=None):
+        opener = self._opener()
         # This optional endpoint returned HTTP 500 at every observed scope
         # in the first exhaustive audit. Keep every logical GET, but avoid
         # repeated backoff on a persistently failing endpoint. Success or
@@ -290,7 +301,7 @@ class Central:
                     if attempt:
                         self._get_metrics["http_get_retries"] += 1
             try:
-                with self._http.opener.open(request, timeout=30) as response:
+                with opener.open(request, timeout=30) as response:
                     try:
                         payload = json.load(response)
                     except BaseException:
@@ -312,6 +323,7 @@ class Central:
                         self._custom_api_terminal_500s = 0
                 return payload
             except HTTPError as exc:
+                exc.close()
                 if is_get:
                     with self._get_metrics_lock:
                         if exc.code == 429:
@@ -321,17 +333,19 @@ class Central:
                 with self._rate_lock:
                     repeated_custom_500 = (custom_get and exc.code == 500
                                            and self._custom_api_terminal_500s >= 3)
-                retry_hint = exc.headers.get("Retry-After", "") or ""
+                retry_hint = (exc.headers.get("Retry-After", "") or "") if exc.headers is not None else ""
+                seconds = self._retry_delay(retry_hint, attempt)
                 if is_get and exc.code == 429:
-                    self._rate_limit_response(self._retry_delay(retry_hint, attempt))
+                    self._rate_limit_response(seconds)
                 if repeated_custom_500 and not retry_hint and attempt < 3:
                     with self._get_metrics_lock:
                         self._get_metrics["custom_500_retry_sequences_suppressed"] += 1
                 if (is_get and exc.code in (429, 500, 502, 503, 504)
                         and attempt < 3 and (not repeated_custom_500 or bool(retry_hint))):
-                    seconds = self._retry_delay(retry_hint, attempt)
-                    if seconds > 60:
-                        raise RuntimeError(f"{label}: rate-limit delay exceeds retry budget") from None
+                    if seconds > MAX_RETRY_DELAY:
+                        if exc.code == 429:
+                            raise APIError("Central API cooldown exceeds retry budget", 429) from None
+                        raise RuntimeError(f"{label}: server retry delay exceeds retry budget") from None
                     if exc.code != 429:
                         time.sleep(seconds)
                     continue
@@ -356,19 +370,28 @@ class Central:
                                   "client_secret": self.client_secret}).encode()
                 result = self._request(Request(TOKEN_URL, data=body, headers={
                     "Content-Type": "application/x-www-form-urlencoded"}), "OAuth")
-                self.token = result["access_token"]
-                self.expires = time.monotonic() + max(0, int(result["expires_in"]) - 60)
+                if not isinstance(result, dict):
+                    raise ValueError("Invalid OAuth response")
+                token, lifetime = result.get("access_token"), result.get("expires_in")
+                if isinstance(lifetime, str) and re.fullmatch(r"[0-9]{1,10}", lifetime):
+                    lifetime = int(lifetime)
+                if (not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token)
+                        or type(lifetime) is not int or not 0 < lifetime <= 10**10):
+                    raise ValueError("Invalid OAuth token or expiry")
+                self.token = token
+                self.expires = time.monotonic() + lifetime - min(60, lifetime * .1)
             return self.token
 
     def show_vlans(self, serial):
         return self.show_vlan_command(serial, "show vlan")
 
-    def list_show_commands(self, serial):
+    def list_show_commands(self, serial, *, _get=None):
         if not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", serial):
             raise ValueError("Invalid switch serial")
-        return self.get("/network-troubleshooting/v1/cx/" + quote(serial, safe="") + "/show-commands")
+        get = self.get if _get is None else _get
+        return get(SHOW_COMMANDS_PATH.replace(":serial", quote(serial, safe="")))
 
-    def show_vlan_command(self, serial, command, *, diagnostic=False):
+    def show_vlan_command(self, serial, command, *, diagnostic=False, _get=None):
         """Only fixed read-only inspection commands; never retry submission."""
         if command not in {"show vlan", "show port-access role local", "show dhcp-snooping", "show running-config all", "show running-config", *VLAN_FEATURE_COMMANDS.values(), *VLAN_FEATURE_ALTERNATIVES.values()}:
             raise ValueError("Unsupported VLAN inspection command")
@@ -379,10 +402,8 @@ class Central:
                           headers={"Accept": "application/json", "Content-Type": "application/json",
                                    "Authorization": "Bearer " + self._token()}, method="POST")
         self._wait_rate_limit()
-        if not hasattr(self._http, "opener"):
-            self._http.opener = build_opener(NoRedirect())
         try:
-            with self._http.opener.open(request, timeout=30) as response:
+            with self._opener().open(request, timeout=30) as response:
                 if response.status != 202:
                     raise APIError("Show VLAN submission", response.status)
                 location = response.headers.get("Location")
@@ -391,13 +412,16 @@ class Central:
                     data = json.loads(payload)
                     location = data.get("location") if isinstance(data, dict) else None
         except HTTPError as exc:
+            exc.close()
             raise APIError("Show VLAN submission", exc.code) from None
         # Never send credentials to a location supplied by an untrusted response.
         task = location.rsplit("/", 1)[-1] if isinstance(location, str) else ""
         if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", task):
             raise ValueError("Invalid troubleshooting task ID")
+        get = self.get if _get is None else _get
+        result_path = SHOW_RESULT_PATH.replace(":serial", quote(serial, safe="")).replace(":task-id", task)
         for attempt in range(12):
-            result = self.get(path + "/async-operations/" + task)
+            result = get(result_path)
             if not isinstance(result, dict):
                 return {"status": "schema_unresolved", **({"result": result} if diagnostic else {})}
             if result.get("status") == "COMPLETED":
@@ -426,14 +450,13 @@ class Central:
         self._wait_rate_limit()
         # Write success may have an empty response body. HTTP errors propagate
         # without a retry because the outcome may be uncertain.
-        if not hasattr(self._http, "opener"):
-            self._http.opener = build_opener(NoRedirect())
         try:
-            with self._http.opener.open(request, timeout=30) as response:
+            with self._opener().open(request, timeout=30) as response:
                 if response.status != 200:
                     raise APIError("Configuration write", response.status)
                 response.read()
         except HTTPError as exc:
+            exc.close()
             raise APIError("Configuration write", exc.code) from None
 
     def probe_config_validator(self, path, params):
@@ -494,6 +517,13 @@ class Central:
         return self._request(request, path)
 
 
+def regional_base(base):
+    if not isinstance(base, str) or not re.fullmatch(
+            r"https://[a-z0-9-]+\.api\.central\.arubanetworks\.com/?", base):
+        raise ValueError("Use the official regional New Central HTTPS API base URL")
+    return base.rstrip("/")
+
+
 def detect_region(client, preferred=None):
     """Probe only official EU endpoints; never fall back after permission or transport failures."""
     def probe(base):
@@ -507,15 +537,15 @@ def detect_region(client, preferred=None):
             return False
 
     if preferred:
-        preferred = preferred.rstrip("/")
+        preferred = regional_base(preferred)
         if probe(preferred):
             return preferred
         if preferred not in EU_REGIONS:
-            raise RuntimeError("Configured non-EU region rejected credentials; select the correct region explicitly.")
+            raise RegionDetectionError("Configured non-EU region rejected credentials; select the correct region explicitly.")
     matches = [region for region in EU_REGIONS if region != preferred and probe(region)]
     if len(matches) != 1:
-        raise RuntimeError("Region detection found no authorized EU region." if not matches
-                           else "Multiple EU regions accepted credentials; explicitly configure the intended region.")
+        raise RegionDetectionError("Region detection found no authorized EU region." if not matches
+                                   else "Multiple EU regions accepted credentials; explicitly configure the intended region.")
     client.base = matches[0]
     return client.base
 
@@ -1087,7 +1117,7 @@ def probe_operational_vlans(client, metadata):
         return {"status": "identity_unresolved"}
     attempts = []
     for key, serial in candidates:
-        path = "/network-monitoring/v1/switches/" + quote(serial, safe="") + "/vlans"
+        path = SWITCH_VLANS_PATH.replace(":serial", quote(serial, safe=""))
         try:
             payload = client.get(path, limit=1000, offset=0)
         except APIError as exc:
@@ -1571,12 +1601,9 @@ def report(snapshot):
 
 
 def write_private(path, data, *, compact=False):
-    # Exclusive creation prevents accidental replacement; restrictive mode on POSIX.
     payload = (json.dumps(data, separators=(",", ":"), allow_nan=False) if compact else
                json.dumps(data, indent=2, allow_nan=False)) + "\n"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as file:
-        file.write(payload)
+    write_private_text(path, payload)
 
 
 def audit(client):
@@ -1803,7 +1830,7 @@ def annotated_committed_local(payload, identity):
 @lru_cache(maxsize=1)
 def documented_offset_collections():
     """Only paginate collection paths with explicit vendor limit/offset parameters."""
-    catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
+    catalog = bundled_catalog()
     return frozenset(m.group(1) for request in catalog["get_requests"]
                      if request["method"] == "GET"
                      and (m := re.fullmatch(r"/network-config/v1alpha1/([a-z][a-z0-9-]*)", request["path"]))
@@ -2337,7 +2364,7 @@ def documented_profile_catalog():
     Other request definitions remain inventory for dedicated future adapters.
     No vendor script, authorization setting or example payload is executed.
     """
-    catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
+    catalog = bundled_catalog()
     if not isinstance(catalog.get("get_requests"), list):
         raise ValueError("Invalid bundled Central API catalog")
     modules = {}
@@ -2917,7 +2944,7 @@ def interpret_vlan_instance(raw, vid, effective):
 
 def keyed_profile_contracts(*, include_raw=False):
     """Exact documented single-key GET paths; raw modules need a unique key."""
-    catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
+    catalog = bundled_catalog()
     required = {"view-type", "object-type", "scope-id", "device-function", "effective", "detailed"}
     candidates = defaultdict(set)
     for request in catalog["get_requests"]:
@@ -3050,8 +3077,8 @@ def capture_keyed_profile_details(client, results, library, workers=AUDIT_WORKER
     raw_contracts = keyed_profile_contracts(include_raw=True)
     if raw_contracts.get("layer2-vlan") == "vlan":
         contracts["layer2-vlan"] = "vlan"
-    from .nac_authorization import NAC_TENANT_MODULES
-    tenant_contracts = {**NAC_TENANT_MODULES, "auth-profiles": "auth-profile-id"}
+    from .nac_authorization import NAC_KEYED_PROFILE_MODULES
+    tenant_contracts = NAC_KEYED_PROFILE_MODULES
     tasks = []
     for module, view in sorted(library.get("modules", {}).items()):
         if module in contracts:
@@ -4033,7 +4060,7 @@ def collect_monitoring_voice_filter(client, metadata, evidence):
     serial = metadata.get(evidence.get("identity_field"))
     if not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", serial):
         return {"status": "identity_unresolved", "values": {}}
-    path = "/network-monitoring/v1/switches/" + quote(serial, safe="") + "/vlans"
+    path = SWITCH_VLANS_PATH.replace(":serial", quote(serial, safe=""))
     observations = {}
     counts = {}
     for label, enabled in (("Enabled", True), ("Disabled", False)):
@@ -4104,7 +4131,7 @@ def configuration_audit(client, selected_persona=None, *, workers=AUDIT_WORKERS,
     assignments = profile_inventory_view(client, "config-assignments", "config-assignment", paginate_uncounted=deep_catalog)
     # The vendor SDK still uses deprecated scope-maps as read-only evidence
     # for local profiles. Its absence never means there are no local profiles.
-    scope_maps = profile_inventory_view(client, "scope-maps", "scope-map")
+    scope_maps = profile_inventory_view(client, SCOPE_MAPS_PATH.rsplit("/", 1)[-1], "scope-map")
     # Enumerate scopes once, then supplement the assignment inventory before
     # choosing the module catalog so newly discovered types are included.
     scopes_by_persona = {}
@@ -4423,9 +4450,8 @@ def configuration_html(bundle):
 
 
 def write_private_text(path, payload):
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as file:
-        file.write(payload)
+    from .private_files import publish_text
+    publish_text(path, payload)
 
 
 def audit_snapshots(bundle):
@@ -4638,6 +4664,7 @@ def select_snapshot(data, persona=None):
 
 
 def main():
+    from .private_files import CheckpointBusyError, checkpoint_collection_lock
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     discovery = commands.add_parser("scan")
@@ -4689,6 +4716,7 @@ def main():
     analysis.add_argument("--dependencies", type=Path, help="Existing read-only dependency snapshot")
     analysis.add_argument("--persona", choices=sorted(PERSONAS), help="Select a persona from a scan-all snapshot")
     args = parser.parse_args()
+    locks = ExitStack()
     try:
         if args.command == "app":
             from .config_app import serve, verify_workspace_identity
@@ -4714,6 +4742,10 @@ def main():
             return 0
         if args.output.exists():
             raise ValueError("Output already exists")
+        if args.command == "config-audit":
+            if args.resume and args.checkpoint is None:
+                raise ValueError("Resume requires an explicit checkpoint path")
+            locks.enter_context(checkpoint_collection_lock(args.checkpoint))
         if args.command == "review-config":
             bundle = json.loads(args.audit.read_text(encoding="utf-8"))
             bundle = refresh_configuration_review(bundle)
@@ -4766,7 +4798,10 @@ def main():
         write_private(args.output, data)
         if args.command == "config-audit" and args.checkpoint:
             from .collection_checkpoint import mark_complete
-            mark_complete(args.checkpoint)
+            try:
+                mark_complete(args.checkpoint)
+            except (OSError, ValueError, RuntimeError):
+                print("Output saved. The collection checkpoint could not be sealed.", file=sys.stderr)
         if args.command == "report":
             print_review_summary(data)
             if "dependency_review" in data:
@@ -4775,9 +4810,15 @@ def main():
     except (ValueError, OSError, KeyError, RuntimeError) as exc:
         # Do not log API payloads, URLs containing query data, or secrets.
         print(f"Operation failed: {type(exc).__name__}. Check local settings, API access and response schema.", file=sys.stderr)
-        if isinstance(exc, RuntimeError):
+        if isinstance(exc, APIError):
+            print(f"Central or OAuth returned HTTP {exc.status}.", file=sys.stderr)
+        elif isinstance(exc, RegionDetectionError):
+            print(str(exc), file=sys.stderr)
+        elif isinstance(exc, CheckpointBusyError):
             print(str(exc), file=sys.stderr)
         return 1
+    finally:
+        locks.close()
     return 0
 
 

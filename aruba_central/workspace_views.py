@@ -2677,49 +2677,50 @@ def coverage_view(workspace, query):
         body += '<p>' + e(", ".join(f"{pretty(k)}: {v}" for k, v in sorted(outcomes.items())) or "No observed profile identities") + '</p></section>'
     else:
         body += '<section id="coverage-keyed"><h2>Individual profile evidence</h2><p class="muted">Not collected. Select Deep catalog collection to retrieve additional individual profile settings.</p></section>'
-    ledger = bundle.get("api_read_coverage")
-    if ledger:
-        operations = ledger.get("operations", [])
-        received = sum(bool(r["received"]) for r in operations)
-        attempted = sum(bool(r["attempted"]) for r in operations)
-        body += '<section id="coverage-operations"><h2>Documented API operation coverage</h2>' + metrics([
-            ("Documented GET paths", len(operations), "Includes supplemental release notes"),
-            ("Paths attempted", f"{attempted}/{len(operations)}", "Logical GET calls, not retries"),
-            ("Paths with responses", f"{received}/{len(operations)}", "Not proof of complete data"),
-            ("Paths not attempted", len(operations) - attempted, "Includes intentionally excluded endpoints"),
-        ])
-        body += '<p class="note">Search by endpoint or category to identify collection gaps. Path parameters and query values are not recorded. A received response may still be empty, partial or uninterpretable. Not attempted includes endpoints outside the collection scope.</p>'
-        labels = {"not_attempted": "Not attempted", "no_response": "No successful response",
-                  "mixed_outcomes": "Mixed outcomes", "response_received": "Response received"}
-        from .coverage_policy import keyed_gap_context, gap_handling, endpoint_disposition, DISPOSITIONS
-        from .coverage_navigation import endpoint_disposition_summary
-        gap_context = keyed_gap_context(bundle)
-        operations = [{**r, "disposition": endpoint_disposition(r, gap_context)} for r in operations]
-        body += endpoint_disposition_summary(root, name, operations, query, DISPOSITIONS)
-        priority = ("planned_not_read", "failed_read", "mixed_read", "adapter_available",
-                    "plan_unqualified", "contract_review", "selector_review", "observed_id_required",
-                    "alternate_unqualified", "no_candidates", "principal_required", "privacy_excluded",
-                    "alternate_observed", "response_observed")
-        ordered_operations = sorted(operations, key=lambda r: (priority.index(r["disposition"]), r["path"]))
-        operation_batch, operation_controls = coverage_batch(root, name, query, "operations", ordered_operations,
-            lambda r: " ".join((*r["groups"], r["path"], labels.get(r["status"], r["status"]),
-                str(r["attempted"]), str(r["received"]), " ".join(f"{pretty(k)}: {v}" for k, v in r["outcomes"].items()),
-                "disposition:" + r["disposition"], DISPOSITIONS[r["disposition"]],
-                gap_handling(r, gap_context))))
-        body += operation_controls
-        operation_rows = []
-        for row in operation_batch:
-            outcomes = ", ".join(f"{pretty(k)}: {v}" for k, v in sorted(row["outcomes"].items()))
-            operation_rows.append(tr(e(", ".join(row["groups"])), e(row["path"]),
-                                     e(labels.get(row["status"], row["status"])),
-                                     str(row["attempted"]), str(row["received"]), e(outcomes or "None"),
-                                     e(DISPOSITIONS[row["disposition"]]) + "<small>" +
-                                     e(gap_handling(row, gap_context)) + "</small>"))
-        body += table(("Category", "GET path", "Read result", "Attempts", "Responses", "Outcomes", "Current handling / next step"), operation_rows, search=True, local_search=False, show_loaded_count=False)
-        body += '<p class="note">Current handling describes tool policy, not whether the saved capture attempted or qualified the endpoint. A path selector is not the only possible required parameter.</p>'
-        body += '<p>Other or ambiguous GET paths: ' + str(sum(ledger.get("unmatched_get_outcomes", {}).values())) + ' calls. These are not attributed to a documented path.</p></section>'
-    else:
-        body += '<section id="coverage-operations"><h2>Documented API operation coverage</h2><p class="muted">Not recorded in this snapshot. Collect a fresh audit.</p></section>'
+    from .coverage_policy import CAPTURE_MAPPINGS, DISPOSITIONS, operation_coverage
+    from .coverage_navigation import endpoint_disposition_summary
+    evidence = operation_coverage(bundle)
+    operations = evidence["operations"]
+    received = sum(bool(row["received"]) for row in operations)
+    attempted = sum(bool(row["attempted"]) for row in operations)
+    read_states = Counter(row["status"] for row in operations)
+    body += '<section id="coverage-operations"><h2>Documented API operation coverage</h2>' + metrics([
+        ("GET paths reviewed", len(operations), "Pinned catalog and additional audit sources"),
+        ("Paths attempted", attempted, "Logical GET calls"),
+        ("Paths with responses", received, "Payload qualification is separate"),
+        ("Paths with zero attempts", read_states["not_attempted"], ""),
+        ("Paths with missing ledger", read_states["not_recorded"], ""),
+        ("Paths with unqualified ledger", read_states["unqualified"], ""),
+    ])
+    body += '<p class="note">Search by path, capture adapter, or read outcome. A received response can still be empty, partial, or unqualified.</p>'
+    labels = {"not_attempted": "Not attempted", "no_response": "No successful response",
+              "mixed_outcomes": "Mixed outcomes", "response_received": "Response received",
+              "not_recorded": "Not recorded in this snapshot", "unqualified": "Unqualified read ledger"}
+    body += endpoint_disposition_summary(root, name, operations, query, DISPOSITIONS)
+    priority = {state: index for index, state in enumerate((
+        "ledger_unqualified", "planned_not_read", "failed_read", "mixed_read", "adapter_available",
+        "plan_unqualified", "contract_review", "selector_review", "observed_id_required",
+        "alternate_unqualified", "no_candidates", "principal_required", "privacy_excluded",
+        "vendor_removed", "alternate_observed", "response_observed", "ledger_not_recorded",
+    ))}
+    ordered_operations = sorted(operations, key=lambda r: (priority.get(r["disposition"], len(priority)), r["path"]))
+    operation_batch, operation_controls = coverage_batch(root, name, query, "operations", ordered_operations,
+        lambda r: " ".join((*r["groups"], r["path"], labels[r["status"]], CAPTURE_MAPPINGS[r["capture_mapping"]],
+            str(r["attempted"]), str(r["received"]), " ".join(f"{pretty(k)}: {v}" for k, v in r["outcomes"].items()),
+            "disposition:" + r["disposition"], DISPOSITIONS[r["disposition"]], r["handling"])))
+    body += operation_controls
+    operation_rows = []
+    for row in operation_batch:
+        outcomes = ", ".join(f"{pretty(k)}: {v}" for k, v in sorted(row["outcomes"].items()))
+        operation_rows.append(tr(e(", ".join(row["groups"])), e(row["path"]), e(CAPTURE_MAPPINGS[row["capture_mapping"]]),
+                                 e(labels[row["status"]]),
+                                 str(row["attempted"]) if row["attempted"] is not None else "—",
+                                 str(row["received"]) if row["received"] is not None else "—",
+                                 e(outcomes or "—"), e(DISPOSITIONS[row["disposition"]]) +
+                                 "<small>" + e(row["handling"]) + "</small>"))
+    body += table(("Category", "GET path", "Capture adapter", "Read result", "Attempts", "Responses", "Outcomes", "Current handling / next step"),
+                  operation_rows, search=True, local_search=False, show_loaded_count=False)
+    body += f'<p>Other or ambiguous GET paths: {sum(evidence["unmatched_get_outcomes"].values())} calls.</p></section>'
     api_evidence = body
     body = ""
     structured_records = sorted(records, key=lambda r: ({"unqualified": 0, "partial": 1, "qualified": 2}[r["status"]], r["persona"], r["module"]))
@@ -2795,7 +2796,9 @@ def coverage_view(workspace, query):
     return page("Module coverage", body, workspace.nav(name), extra_css=COVERAGE_CSS)
 
 
-def explorer_view(workspace, query):
+def explorer_view(workspace, query, *, export_csv=False):
+    if export_csv and query.get("mode"):
+        raise ValueError("Select a captured profile view to export")
     if query.get("mode") == "entities":
         from .entity_search import entity_search_view
         return entity_search_view(workspace, query)
@@ -2806,12 +2809,16 @@ def explorer_view(workspace, query):
         from .configuration_search import search_view
         return search_view(workspace, query)
     from .central_tool import config_review_rows, configuration_view_shape
-    loaded, empty = load(workspace, query, "Configuration explorer", "report")
+    loaded, empty = load(workspace, query, "Configuration explorer", "report", presets=not export_csv)
     if empty:
+        if export_csv:
+            raise ValueError("Select a saved snapshot to export")
         return empty
     root, name, bundle, picker = loaded
     personas = sorted(bundle["results"])
     if not personas:
+        if export_csv:
+            raise ValueError("No configuration captured")
         return page("Configuration explorer", intro("Configuration", "No configuration captured.", picker), workspace.nav(name))
     persona = query.get("persona", personas[0])
     if persona not in personas:
@@ -2830,13 +2837,46 @@ def explorer_view(workspace, query):
     identity_filter = query.get("identity")
     if identity_filter is not None and (not module or not scope or mode == "diagnostics"):
         raise ValueError("An exact profile filter requires a scope and module")
+    keyword = query.get("q", "")
+    offset = int(query.get("offset", "0")) if not export_csv else 0
+    if offset < 0 or len(keyword) > 200:
+        raise ValueError("Invalid configuration explorer search")
+    terms = keyword.casefold().split()
+    page_size = 100
+    headers = ("Scope", "Module", "Profile", "Source / state")
     from .review_dispositions import snapshot_binding
     binding = snapshot_binding(workspace, name, bundle)
     detail_only = query.get("detail") == "1"
-    if detail_only and (not module or not scope or query.get("binding") != binding
+    if detail_only and (export_csv or not module or not scope or query.get("binding") != binding
                         or (mode != "diagnostics" and identity_filter is None)):
         raise ValueError("Profile or snapshot changed; reopen the configuration explorer")
-    render_details = detail_only or identity_filter is not None or (mode == "diagnostics" and bool(scope and module))
+    render_details = not export_csv and (detail_only or identity_filter is not None
+                                         or (mode == "diagnostics" and bool(scope and module)))
+    writer = None
+    if export_csv:
+        import csv
+        import io
+        import re
+        output = io.StringIO(newline="")
+        output.write("\ufeff")
+        writer = csv.writer(output, quoting=csv.QUOTE_ALL)
+        writer.writerow(headers)
+        formula = re.compile(r"^[\s\ufeff\x00-\x1f]*[=+\-@]|^[\t\r\n]")
+    matched = 0
+
+    def include(scope_label, module_name, title, state):
+        nonlocal matched
+        values = (str(scope_label), module_name, title, state)
+        if terms and not detail_only:
+            searchable = " ".join(values).casefold()
+            if not all(term in searchable for term in terms):
+                return False
+        matched += 1
+        if writer is not None:
+            writer.writerow("'" + value if formula.match(value) else value for value in values)
+            return False
+        return detail_only or offset < matched <= offset + page_size
+
     def control(mod, view, title, identity=None):
         params = dict(snapshot=name, persona=persona, module=mod, scope=view["scope"], view=mode)
         if identity is not None:
@@ -2847,19 +2887,15 @@ def explorer_view(workspace, query):
                 f'<noscript><a href="{href}">Inspect {e(title)}</a></noscript>')
     def detail_template(title, content):
         return '<template data-advisor-evidence><div class="inspector-title"><h2>' + e(title) + '</h2></div>' + content + '</template>'
-    controls = scope_filter_form(root, "report", name, bundle, persona, (
-        ("module", "Module", module, module_options),
-        ("scope", "Scope", scope, lambda entry: [("", "All scopes")] + sorted(
-            [(s["id"], f'{pretty(s["kind"])} / {s.get("name") or s["id"]}') for s in entry["scopes"]],
-            key=lambda pair: pair[1].casefold()))),
-        submit="Show", extra_fields=(("view", "View", mode, [("local", "Local profiles"), ("all", "All captured profiles"),
-                                  ("diagnostics", "Incomplete API results")]),))
     rows = []
     records = [r for r in config_review_rows(bundle) if r[0] == persona and (not module or r[1] == module) and (not scope or r[3]["scope"] == scope)]
     for _, mod, scope_name, view in records:
+        module_name = module_label(mod)
         review = view["review"]
         if not review["qualified"]:
             if mode == "diagnostics":
+                if not include(scope_name, module_name, "—", "Not qualified"):
+                    continue
                 if render_details:
                     content = raw({"local": configuration_view_shape(view["local_view"]),
                                    "effective": configuration_view_shape(view["effective_view"]), "review": review})
@@ -2868,7 +2904,7 @@ def explorer_view(workspace, query):
                     action = inspect(scope_name, content)
                 else:
                     action = control(mod, view, scope_name)
-                rows.append(tr(e(scope_name), e(module_label(mod)), "—", badge("Not qualified"), action))
+                rows.append(tr(e(scope_name), e(module_name), "—", badge("Not qualified"), action))
             elif mode == "all":
                 # Show independently parsed bodies even if the other read failed.
                 # Do not feed these incomplete views into consolidation.
@@ -2882,6 +2918,8 @@ def explorer_view(workspace, query):
                     saved = available.get("local", {}).get(identity)
                     effective = available.get("effective", {}).get(identity)
                     title = title_profile(identity, saved or effective)
+                    if not include(scope_name, module_name, title, "Partial evidence. Source and comparison are not verified."):
+                        continue
                     if render_details:
                         detail = '<p class="note">Only independently retrieved settings are shown. Source and comparison are not verified.</p>'
                         if saved is not None:
@@ -2894,17 +2932,21 @@ def explorer_view(workspace, query):
                         action = inspect(title, detail)
                     else:
                         action = control(mod, view, title, identity)
-                    rows.append(tr(e(scope_name), e(module_label(mod)), e(title),
+                    rows.append(tr(e(scope_name), e(module_name), e(title),
                                    badge("Partial evidence", "warn") + '<small>Source and comparison are not verified.</small>', action))
             continue
         if mode == "diagnostics":
             continue
+        scope_kind = pretty(view["scope_kind"])
         for r in review["profiles"]:
             if identity_filter is not None and r["identity"] != identity_filter:
                 continue
             if mode == "local" and (r["local"] is None or r["status"] == "default_profile"):
                 continue
             title = title_profile(r["identity"], r["local"] or r["effective"])
+            state = profile_state_label(r["status"])
+            if not include(f"{scope_name} {scope_kind}", module_name, title, state):
+                continue
             if render_details:
                 detail = '<h3>Global comparison</h3>' + diff_table(r["global_differences"], "Local", "Global") + '<h3>Effective settings</h3>' + property_table(r["effective"]) + raw(r)
                 detail += keyed_profile_evidence(bundle, persona, view["scope"], mod, r["identity"])
@@ -2913,10 +2955,40 @@ def explorer_view(workspace, query):
                 action = inspect(title, detail)
             else:
                 action = control(mod, view, title, r["identity"])
-            rows.append(tr(f'<strong>{e(scope_name)}</strong><small>{e(pretty(view["scope_kind"]))}</small>', e(module_label(mod)), e(title),
-                           badge(profile_state_label(r["status"]), "good" if r["status"] in ("inherited", "shared", "local_matches_global") else "warn" if r["status"] in ("source_conflict", "local_differs_from_global", "local_effective_mismatch") else "neutral"), action))
+            rows.append(tr(f'<strong>{e(scope_name)}</strong><small>{e(scope_kind)}</small>', e(module_name), e(title),
+                           badge(state, "good" if r["status"] in ("inherited", "shared", "local_matches_global") else "warn" if r["status"] in ("source_conflict", "local_differs_from_global", "local_effective_mismatch") else "neutral"), action))
+    if export_csv:
+        if snapshot_binding(workspace, name, bundle) != binding:
+            raise ValueError("Snapshot changed while exporting; reopen the configuration explorer")
+        return output.getvalue()
     if detail_only:
         raise ValueError("Profile evidence no longer available; reopen the configuration explorer")
+    controls = scope_filter_form(root, "report", name, bundle, persona, (
+        ("module", "Module", module, module_options),
+        ("scope", "Scope", scope, lambda entry: [("", "All scopes")] + sorted(
+            [(s["id"], f'{pretty(s["kind"])} / {s.get("name") or s["id"]}') for s in entry["scopes"]],
+            key=lambda pair: pair[1].casefold()))),
+        submit="Show", extra_fields=(("view", "View", mode, [("local", "Local profiles"), ("all", "All captured profiles"),
+                                  ("diagnostics", "Incomplete API results")]),))
+    selectors = dict(snapshot=name, persona=persona, module=module, scope=scope, view=mode)
+    if identity_filter is not None:
+        selectors["identity"] = identity_filter
+    hidden = "".join(f'<input type="hidden" name="{key}" value="{e(value)}">' for key, value in selectors.items())
+    search = (f'<form class="filter-bar" method="get" action="{root}report">' + hidden
+              + f'<label>Search profiles<input type="search" name="q" value="{e(keyword)}" maxlength="200"></label>'
+              + '<button type="submit">Search</button></form>')
+    if keyword:
+        selectors["q"] = keyword
+    if matched:
+        search += f'<a class="button" href="{url(root, "report", **selectors, export="csv")}">Export filtered CSV</a>'
+    summary = f"Showing {offset + 1}–{offset + len(rows)} of {matched} matching rows." if rows else (
+        f"No rows on this page. {matched} matching rows." if matched else "No matching rows.")
+    paging = f'<p class="filter-hint">{e(summary)}</p>'
+    if offset:
+        previous = max(0, offset - page_size) if rows else 0
+        paging += f'<a class="button" href="{url(root, "report", **selectors, offset=previous)}">{"Previous batch" if rows else "First batch"}</a> '
+    if offset + len(rows) < matched:
+        paging += f'<a class="button" href="{url(root, "report", **selectors, offset=offset + page_size)}">Next batch</a>'
     q = sum(v["review"]["qualified"] for _, _, _, v in records)
     body = intro("Configuration", "Inspect captured profiles at a selected scope or module.", picker) + '<section class="filter-section">' + controls + '</section>'
     related_searches = (f'<div class="workspace-actions"><a class="button" href="{url(root, "report", snapshot=name, mode="search")}">Search all captured configuration</a>'
@@ -2924,7 +2996,9 @@ def explorer_view(workspace, query):
     if identity_filter is not None:
         body += '<p>Exact profile: <strong>' + e(identity_filter) + '</strong> · '
         body += f'<a href="{url(root, "report", snapshot=name, persona=persona, scope=scope, module=module, view=mode)}">Show all profiles at this scope</a></p>'
-    body += f'<section id="configuration-profile-worklist"><h2>Captured profiles</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p>' + table(("Scope", "Module", "Profile", "Source / state", ""), rows, search=True) + '</section>'
+    body += (f'<section id="configuration-profile-worklist"><h2>Captured profiles</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p>'
+             + search + paging + table((*headers, ""), rows, search=True, local_search=False,
+                                       export_csv=False, show_loaded_count=False) + '</section>')
     body += '<details class="context-help"><summary>Related search tasks</summary>' + related_searches + '</details>'
     body += f'<p class="note">For grouped consolidation recommendations, open <a href="{url(root, "advisor", snapshot=name)}">Consolidation</a>. Global comparison does not establish inheritance or safe removal.</p>'
     # Preserve the standalone report and CSV export through a separate optional route.

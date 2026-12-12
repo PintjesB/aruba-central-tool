@@ -358,41 +358,25 @@ def specialized_response_shapes(entry, name):
     return [{"shape": json.loads(key), "responses": n} for key, n in sorted(counts.items())]
 
 
-def endpoint_review_diagnostics(bundle, groups):
-    """Allowlisted endpoint dispositions, separating missing ledger from zero calls."""
-    from .coverage_policy import endpoint_disposition, keyed_gap_context
-    ledger = {}
-    duplicates = set()
-    for row in (bundle.get("api_read_coverage") or {}).get("operations", []):
-        if not isinstance(row, dict) or not isinstance(row.get("path"), str) or row["path"] not in groups:
-            continue
-        path = row["path"]
-        if path in ledger:
-            duplicates.add(path)
-        ledger[path] = row
-    context = keyed_gap_context(bundle)
+def endpoint_review_diagnostics(evidence):
+    """Summarize the same public path and evidence mapping shown in the workspace."""
     counts = Counter()
+    mappings = Counter()
     category_counts = {}
     records = []
-    for path, categories in sorted(groups.items()):
-        row = ledger.get(path)
-        if row is None:
-            state, disposition = "not_recorded", "ledger_not_recorded"
-        elif (path in duplicates or type(row.get("attempted")) is not int
-                or type(row.get("received")) is not int
-                or not 0 <= row["received"] <= row["attempted"]):
-            state, disposition = "unqualified", "ledger_unqualified"
-        else:
-            attempted, received = row["attempted"], row["received"]
-            state = ("not_attempted" if not attempted else "no_response" if not received
-                     else "mixed_outcomes" if attempted != received else "response_received")
-            disposition = endpoint_disposition({**row, "status": state}, context)
-        group = " / ".join(sorted(categories))
+    for row in evidence["operations"]:
+        disposition = row["disposition"]
+        mapping = row["capture_mapping"]
+        group = " / ".join(row["groups"])
         counts[disposition] += 1
+        mappings[mapping] += 1
         category_counts.setdefault(group, Counter())[disposition] += 1
-        records.append({"path": path, "group": group, "read_state": state, "disposition": disposition})
-    return {"catalog_paths": len(groups), "paths_in_saved_ledger": len(ledger),
-            "duplicate_ledger_paths": len(duplicates), "dispositions": dict(sorted(counts.items())),
+        records.append({"path": row["path"], "group": group, "read_state": row["status"],
+                        "disposition": disposition, "capture_mapping": mapping})
+    return {"catalog_paths": len(records), "paths_in_saved_ledger": evidence["paths_in_saved_ledger"],
+            "duplicate_ledger_paths": evidence["duplicate_ledger_paths"],
+            "unmatched_get_outcomes": evidence["unmatched_get_outcomes"],
+            "dispositions": dict(sorted(counts.items())), "capture_mappings": dict(sorted(mappings.items())),
             "groups": {group: dict(sorted(values.items())) for group, values in sorted(category_counts.items())},
             "paths": records, "complete": False, "safe_to_apply": False}
 
@@ -573,9 +557,11 @@ def diagnostics(bundle):
     from .qualification_gaps import unavailable_evidence_register
     from .module_contract_register import module_contract_register
     matrix = structured_qualification_matrix(bundle)
-    catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
-    paths = {r["path"] for r in catalog["get_requests"] if r["method"] == "GET"}
-    paths.update(r["path"] for r in catalog.get("release_note_collections", []))
+    from .api_coverage import bundled_catalog
+    from .coverage_policy import operation_coverage
+    catalog = bundled_catalog()
+    operation_evidence = operation_coverage(bundle)
+    paths = {row["path"] for row in operation_evidence["operations"]}
     modules = set(CONFIG_MODULES) | {"auth-profiles", "authz-policies", "identity-stores", "static-tag"}
     modules.update(path.rsplit("/", 1)[-1] for path in paths
                    if re.fullmatch(r"/network-config/v1alpha1/[a-z][a-z0-9-]*", path))
@@ -592,36 +578,21 @@ def diagnostics(bundle):
                            summary["status"], summary["count_confirmed"], summary["http_error"])
                     scoped[key] += 1
     operations = []
-    for row in bundle.get("api_read_coverage", {}).get("operations", []):
-        if row.get("path") not in paths or not count(row.get("attempted")):
-            continue
-        outcomes = {k: count(v) for k, v in row.get("outcomes", {}).items()
-                    if k in ("response_received", "read_failed") or re.fullmatch(r"http_[45][0-9]{2}", k)}
-        operations.append({"path": row["path"], "attempted": count(row["attempted"]),
-                           "received": count(row.get("received")), "outcomes": outcomes,
-                           **({"elapsed_ms_sum": count(row.get("elapsed_ms_sum")),
-                               "elapsed_ms_max": count(row.get("elapsed_ms_max"))}
-                              if type(row.get("elapsed_ms_sum")) is int and type(row.get("elapsed_ms_max")) is int else {})})
-    # Only use pinned vendor templates. Never export observed URL selectors.
-    # A missing operation is not necessarily applicable to this tenant.
-    groups = {}
-    for request in catalog["get_requests"]:
-        if request["method"] == "GET":
-            groups.setdefault(request["path"], set()).add(request["group"])
-    for request in catalog.get("release_note_collections", []):
-        groups.setdefault(request["path"], set()).add("Additional documented profiles")
-    attempted = {row["path"] for row in operations}
     gaps = []
     operation_groups = {}
-    for path in sorted(paths):
-        group = " / ".join(sorted(groups.get(path, {"Other"})))
+    for row in operation_evidence["operations"]:
+        path = row["path"]
+        group = " / ".join(row["groups"])
         totals = operation_groups.setdefault(group, {"documented": 0, "attempted": 0, "not_attempted": 0})
         totals["documented"] += 1
-        if path in attempted:
+        if row["attempted"]:
             totals["attempted"] += 1
+            operations.append({key: row[key] for key in ("path", "attempted", "received", "outcomes",
+                                                        "elapsed_ms_sum", "elapsed_ms_max") if key in row})
             continue
+        # Preserve the original aggregate while exposing the actual ledger state.
         totals["not_attempted"] += 1
-        gaps.append({"path": path, "group": group,
+        gaps.append({"path": path, "group": group, "read_state": row["status"],
                      "selector_required": any(part.startswith((":", "{")) for part in path.split("/"))})
     from .nac_authorization import nac_collection
     nac = {module: view_summary(nac_collection(bundle, module))
@@ -838,7 +809,7 @@ def diagnostics(bundle):
                                for (m, s), n in sorted(raw.items())],
         "nac": nac, "attempted_operations": sorted(operations, key=lambda row: row["path"]),
         "catalog_operations": len(paths), "operation_groups": operation_groups,
-        "unattempted_operations": gaps, "endpoint_review": endpoint_review_diagnostics(bundle, groups),
+        "unattempted_operations": gaps, "endpoint_review": endpoint_review_diagnostics(operation_evidence),
         "membership_review": anonymous_membership_review(bundle),
         "complete": False,
     }

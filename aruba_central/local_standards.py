@@ -2,13 +2,13 @@
 from datetime import date, datetime, timezone
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import uuid
 
 from .central_tool import canonical, health_serial, refresh_configuration_review
 from .configuration_history import reference_compliance
+from .private_files import publish_text
 
 ID = re.compile(r"[a-f0-9]{32}")
 KINDS = {"standard", "exception", "exception-revocation"}
@@ -49,15 +49,7 @@ def save_record(directory, kind, payload):
     record = {**payload, "schema": 1, "kind": kind, "id": identity,
               "created_at": datetime.now(timezone.utc).isoformat()}
     path = Path(directory) / f"{kind}-{identity}.json"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(record, stream, ensure_ascii=False, indent=2)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
+    publish_text(path, json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False))
     return record
 
 

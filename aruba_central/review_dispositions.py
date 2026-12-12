@@ -4,15 +4,25 @@ import json
 import os
 from pathlib import Path
 import re
-import secrets
+import sqlite3
+import stat
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from .central_tool import canonical
-from .config_app import audit_files
+from .config_app import snapshot_fingerprint
 
 STATES = {"open": "Open", "reviewed": "Reviewed", "intentional": "Intentional",
           "deferred": "Deferred", "investigate": "Investigate"}
 ID = re.compile(r"[0-9a-f]{64}")
+DATABASE = "review-dispositions.db"
+
+
+class DispositionStoreError(OSError):
+    """Local review storage is unavailable or invalid."""
+
+    def __init__(self):
+        super().__init__("Local review records could not be accessed. Check the workspace and retry.")
 
 
 def digest(value):
@@ -20,16 +30,8 @@ def digest(value):
 
 
 def snapshot_binding(workspace, name, bundle):
-    path = next((p for p in audit_files(workspace.directory) if p.name == name), None)
-    if path is None:
-        raise ValueError("Unknown snapshot")
-    def fingerprint():
-        if path.is_symlink():
-            raise ValueError("Unknown snapshot")
-        stat = path.stat()
-        return [name, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
-    before = fingerprint()
-    if workspace.reviewed_snapshot(name) is not bundle or fingerprint() != before:
+    before = snapshot_fingerprint(workspace.directory, name)
+    if workspace.reviewed_snapshot(name) is not bundle or snapshot_fingerprint(workspace.directory, name) != before:
         raise ValueError("Snapshot changed; reopen the worklist")
     return digest(before)
 
@@ -39,39 +41,100 @@ def finding_key(binding, row):
 
 
 def record_path(directory, key):
-    if not ID.fullmatch(key):
+    if not isinstance(key, str) or not ID.fullmatch(key):
         raise ValueError("Invalid review identity")
     return Path(directory) / f"review-disposition-{key}.json"
 
 
-def read_disposition(directory, key):
-    path = record_path(directory, key)
-    if not path.is_file() or path.is_symlink():
-        return {"state": "open", "note": ""}
-    record = json.loads(path.read_text(encoding="utf-8"))
-    if (record.get("schema") != 1 or record.get("key") != key or record.get("state") not in STATES
+@contextmanager
+def disposition_database(directory, *, write=False):
+    path = Path(directory).absolute() / DATABASE
+    if write:
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            pass
+        except OSError:
+            raise DispositionStoreError() from None
+        else:
+            os.close(fd)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if write:
+            raise DispositionStoreError() from None
+        yield None
+        return
+    except OSError:
+        raise DispositionStoreError() from None
+    if not stat.S_ISREG(info.st_mode):
+        raise DispositionStoreError()
+    uri = path.as_uri() + ("?mode=rw" if write else "?mode=ro")
+    try:
+        db = sqlite3.connect(uri, uri=True)
+        try:
+            with db:
+                # Serialize note reads and updates with other writers.
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                if write:
+                    db.execute("CREATE TABLE IF NOT EXISTS dispositions (key TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL)")
+                elif not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dispositions' AND type = 'table'").fetchone():
+                    # A first write may have created the file and still be committing the schema.
+                    yield None
+                    return
+                yield db
+        finally:
+            db.close()
+    except sqlite3.Error:
+        raise DispositionStoreError() from None
+
+
+def _validated_record(key, record):
+    if (not isinstance(record, dict) or record.get("schema") != 1
+            or record.get("key") != key or record.get("state") not in STATES
             or not isinstance(record.get("note"), str)):
         raise ValueError("Invalid review disposition")
     return record
 
 
-def save_disposition(directory, key, state, note):
+def _read_record(db, directory, key):
     path = record_path(directory, key)
+    if db is not None:
+        row = db.execute("SELECT payload FROM dispositions WHERE key = ?", (key,)).fetchone()
+        if row is not None:
+            return _validated_record(key, json.loads(row[0]))
+    if not path.is_file() or path.is_symlink():
+        return {"state": "open", "note": ""}
+    return _validated_record(key, json.loads(path.read_text(encoding="utf-8")))
+
+
+def read_dispositions(directory, keys):
+    with disposition_database(directory) as db:
+        return {key: _read_record(db, directory, key) for key in keys}
+
+
+def read_disposition(directory, key):
+    return read_dispositions(directory, [key])[key]
+
+
+def _validate_update(state, note):
     if state not in STATES or not isinstance(note, str) or len(note) > 500 or any(ord(c) < 32 for c in note):
         raise ValueError("Invalid review disposition")
-    payload = {"schema": 1, "key": key, "state": state, "note": note,
-               "updated_at": datetime.now(timezone.utc).isoformat(), "safe_to_apply": False}
-    temp = path.with_name(path.name + "." + secrets.token_hex(8) + ".partial")
-    try:
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(payload, stream, ensure_ascii=False)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
-    return payload
+
+
+def _write_record(db, key, state, note):
+    record = {"schema": 1, "key": key, "state": state, "note": note,
+              "updated_at": datetime.now(timezone.utc).isoformat(), "safe_to_apply": False}
+    db.execute("INSERT OR REPLACE INTO dispositions (key, payload) VALUES (?, ?)",
+               (key, json.dumps(record, ensure_ascii=False)))
+    return record
+
+
+def save_disposition(directory, key, state, note):
+    record_path(directory, key)
+    _validate_update(state, note)
+    with disposition_database(directory, write=True) as db:
+        return _write_record(db, key, state, note)
 
 
 def update_dispositions(workspace, snapshot, keys, state, note, *, replace_notes=False):
@@ -80,18 +143,18 @@ def update_dispositions(workspace, snapshot, keys, state, note, *, replace_notes
             or any(not isinstance(key, str) or not ID.fullmatch(key) for key in keys)
             or len(set(keys)) != len(keys)):
         raise ValueError("Select one to 200 distinct current findings")
-    if state not in STATES or not isinstance(note, str) or len(note) > 500 or any(ord(c) < 32 for c in note):
-        raise ValueError("Invalid review disposition")
+    _validate_update(state, note)
     bundle = workspace.reviewed_snapshot(snapshot)
     binding = snapshot_binding(workspace, snapshot, bundle)
     rows = workspace.optimization_worklist(bundle)
     if not set(keys) <= {finding_key(binding, row) for row in rows}:
         raise ValueError("Finding changed or unavailable")
-    # Read existing notes before making any changes.
-    updates = [(key, note if replace_notes else read_disposition(workspace.directory, key)["note"]) for key in keys]
-    if snapshot_binding(workspace, snapshot, bundle) != binding:
-        raise ValueError("Snapshot changed")
-    return [save_disposition(workspace.directory, key, state, value) for key, value in updates]
+    with disposition_database(workspace.directory, write=True) as db:
+        updates = [(key, note if replace_notes else _read_record(db, workspace.directory, key)["note"])
+                   for key in keys]
+        if snapshot_binding(workspace, snapshot, bundle) != binding:
+            raise ValueError("Snapshot changed")
+        return [_write_record(db, key, state, value) for key, value in updates]
 
 
 def update_disposition(workspace, snapshot, key, state, note):

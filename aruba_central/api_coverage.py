@@ -1,12 +1,51 @@
 """Observe read coverage without retaining request identifiers or values."""
 from collections import Counter, defaultdict, OrderedDict
 from concurrent.futures import Future
+from functools import lru_cache
 import json
 import hashlib
 from pathlib import Path
 import re
 import threading
 import time
+
+
+# Reads used by the audit that are outside the pinned configuration collection.
+INVENTORY_PATH = "/network-monitoring/v1/device-inventory"
+SWITCH_VLANS_PATH = "/network-monitoring/v1/switches/:serial/vlans"
+SHOW_COMMANDS_PATH = "/network-troubleshooting/v1/cx/:serial/show-commands"
+SHOW_RESULT_PATH = "/network-troubleshooting/v1/cx/:serial/showCommands/async-operations/:task-id"
+SCOPE_MAPS_PATH = "/network-config/v1alpha1/scope-maps"
+ADDITIONAL_AUDIT_PATHS = {
+    INVENTORY_PATH: "Device inventory",
+    SWITCH_VLANS_PATH: "VLAN monitoring",
+    SHOW_COMMANDS_PATH: "Switch diagnostics",
+    SHOW_RESULT_PATH: "Switch diagnostics",
+    SCOPE_MAPS_PATH: "Scope discovery",
+}
+
+
+@lru_cache(maxsize=1)
+def bundled_catalog():
+    return json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
+
+
+def operation_catalog(catalog=None):
+    """Return canonical audit GET templates and their public source groups."""
+    inventory = {}
+    source = bundled_catalog() if catalog is None else catalog
+    for row in source["get_requests"]:
+        if row["method"] != "GET":
+            continue
+        entry = inventory.setdefault(row["path"], {"groups": set(), "definitions": 0})
+        entry["groups"].add(row["group"])
+        entry["definitions"] += 1
+    for row in source.get("release_note_collections", []):
+        inventory.setdefault(row["path"], {"groups": {"Release notes"}, "definitions": 0})
+    if catalog is None:
+        for path, group in ADDITIONAL_AUDIT_PATHS.items():
+            inventory.setdefault(path, {"groups": {group}, "definitions": 0})
+    return inventory
 
 
 class ReadCoverage:
@@ -19,18 +58,8 @@ class ReadCoverage:
 
     def __init__(self, client, catalog=None):
         self.client = client
-        if catalog is None:
-            catalog = json.loads(Path(__file__).with_name("central_api_catalog.json").read_text(encoding="utf-8"))
-        self.revision = catalog["source_updated_at"]
-        self.operations = {}
-        for row in catalog["get_requests"]:
-            if row["method"] != "GET":
-                continue
-            entry = self.operations.setdefault(row["path"], {"groups": set(), "definitions": 0})
-            entry["groups"].add(row["group"])
-            entry["definitions"] += 1
-        for row in catalog.get("release_note_collections", []):
-            self.operations.setdefault(row["path"], {"groups": {"Release notes"}, "definitions": 0})
+        self.revision = (bundled_catalog() if catalog is None else catalog)["source_updated_at"]
+        self.operations = operation_catalog(catalog)
         self.exact = {path for path in self.operations if ":" not in path}
         self.templates = defaultdict(list)
         self.prefix_lengths = defaultdict(set)
@@ -57,6 +86,24 @@ class ReadCoverage:
 
     def __getattr__(self, name):
         return getattr(self.client, name)
+
+    def list_show_commands(self, serial):
+        from .central_tool import Central
+        if isinstance(self.client, Central):
+            return self.client.list_show_commands(serial, _get=self.get)
+        return self.client.list_show_commands(serial)
+
+    def show_vlans(self, serial):
+        from .central_tool import Central
+        if isinstance(self.client, Central):
+            return self.show_vlan_command(serial, "show vlan")
+        return self.client.show_vlans(serial)
+
+    def show_vlan_command(self, serial, command, **options):
+        from .central_tool import Central
+        if isinstance(self.client, Central):
+            return self.client.show_vlan_command(serial, command, _get=self.get, **options)
+        return self.client.show_vlan_command(serial, command, **options)
 
     def resolve(self, path):
         if path in self.exact:

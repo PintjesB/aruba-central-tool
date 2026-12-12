@@ -53,3 +53,7 @@ jobs:
         run: |
           cd /d "%RUNNER_TEMP%"
           call "%GITHUB_WORKSPACE%\launch.cmd" --help
+      - name: Verify native workspace storage and recovery
+        env:
+          PYTHONPATH: tests
+        run: python -m unittest -v test_private_files test_review_dispositions test_collection_checkpoint

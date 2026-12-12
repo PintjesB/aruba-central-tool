@@ -13,6 +13,18 @@ def fingerprint(value):
     return hashlib.sha256(canonical(value).encode("utf-8")).hexdigest()
 
 
+def checkpoint_manifest(db):
+    rows = db.execute("SELECT payload FROM manifest LIMIT 2").fetchall()
+    if len(rows) != 1 or not isinstance(rows[0][0], str):
+        raise ValueError("Invalid collection checkpoint manifest")
+    data = json.loads(rows[0][0])
+    if (not isinstance(data, dict) or data.get("schema") != 1
+            or not isinstance(data.get("created_at"), str)
+            or type(data.get("complete")) is not bool):
+        raise ValueError("Invalid collection checkpoint manifest")
+    return data
+
+
 def qualification_manifest(region, plans, inventory, revision, *, legacy=False):
     from .central_tool import health_serial, device_identity
     serials = sorted({s for record in inventory if (s := health_serial(record.get("inventory")))})
@@ -47,7 +59,8 @@ class ScopeCheckpoint:
     reread. Discovery and other collection phases always run live.
     """
     def __init__(self, path, manifest, *, resume=False, now=None, compatible_manifests=()):
-        self.path = Path(path)
+        self.path = Path(path).absolute()
+        self._uri = self.path.as_uri() + "?mode=rw"
         self.lock = threading.Lock()
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.created = self.now().isoformat()
@@ -78,8 +91,8 @@ class ScopeCheckpoint:
                 db.execute("INSERT INTO manifest VALUES (?)", (json.dumps({"schema": 1, "manifest": manifest,
                            "created_at": self.created, "complete": False}),))
             else:
-                data = json.loads(db.execute("SELECT payload FROM manifest").fetchone()[0])
-                if data.get("schema") != 1 or data.get("manifest") not in (manifest, *compatible_manifests) or data.get("complete") is not False:
+                data = checkpoint_manifest(db)
+                if data.get("manifest") not in (manifest, *compatible_manifests) or data["complete"]:
                     raise ValueError("Checkpoint does not match current discovered inventory or is complete")
                 created = datetime.fromisoformat(data["created_at"])
                 if created.tzinfo is None or not timedelta(0) <= self.now() - created <= timedelta(hours=24):
@@ -96,12 +109,15 @@ class ScopeCheckpoint:
         def connection():
             if self.path.is_symlink():
                 raise ValueError("Checkpoint changed to a symlink")
-            db = sqlite3.connect(self.path)
             try:
-                with db:
-                    yield db
-            finally:
-                db.close()
+                db = sqlite3.connect(self._uri, uri=True)
+                try:
+                    with db:
+                        yield db
+                finally:
+                    db.close()
+            except sqlite3.Error:
+                raise ValueError("Collection checkpoint unavailable or invalid") from None
         return connection()
 
     @staticmethod
@@ -176,14 +192,17 @@ def mark_complete(path):
     path = Path(path)
     if path.is_symlink() or not path.is_file():
         raise ValueError("Checkpoint unavailable")
-    db = sqlite3.connect(path)
     try:
-        with db:
-            data = json.loads(db.execute("SELECT payload FROM manifest").fetchone()[0])
-            data["complete"] = True
-            db.execute("UPDATE manifest SET payload = ?", (json.dumps(data),))
-    finally:
-        db.close()
+        db = sqlite3.connect(path.absolute().as_uri() + "?mode=rw", uri=True)
+        try:
+            with db:
+                data = checkpoint_manifest(db)
+                data["complete"] = True
+                db.execute("UPDATE manifest SET payload = ?", (json.dumps(data),))
+        finally:
+            db.close()
+    except sqlite3.Error:
+        raise ValueError("Collection checkpoint could not be sealed") from None
 
 def available_checkpoints(directory, now=None):
     """List only locally created, unsealed, nonexpired checkpoint filenames."""
@@ -194,11 +213,11 @@ def available_checkpoints(directory, now=None):
         if path.is_symlink() or not path.is_file() or not re.fullmatch(r"collection-[a-f0-9]{32}\.db", path.name):
             continue
         try:
-            db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+            db = sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
             try:
-                manifest = json.loads(db.execute("SELECT payload FROM manifest").fetchone()[0])
+                manifest = checkpoint_manifest(db)
                 created = datetime.fromisoformat(manifest["created_at"])
-                if (manifest.get("schema") == 1 and manifest.get("complete") is False
+                if (not manifest["complete"]
                         and created.tzinfo is not None and timedelta(0) <= now - created <= timedelta(hours=24)):
                     result.append({"name": path.name, "created_at": created.isoformat(),
                                    "pairs": db.execute("SELECT COUNT(*) FROM pairs").fetchone()[0]})

@@ -7,6 +7,15 @@ from aruba_central.collection_checkpoint import ScopeCheckpoint, mark_complete, 
 
 
 class CheckpointTests(unittest.TestCase):
+    def test_corrupt_checkpoint_fails_as_a_validation_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "checkpoint.db"
+            path.write_text("invalid database", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "checkpoint unavailable or invalid"):
+                ScopeCheckpoint(path, "manifest", resume=True)
+            with self.assertRaisesRegex(ValueError, "checkpoint could not be sealed"):
+                mark_complete(path)
+
     def test_resume_only_qualified_pairs_and_seal(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "checkpoint.db"

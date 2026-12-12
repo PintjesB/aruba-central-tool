@@ -37,7 +37,11 @@ def customer_handler(root, workspaces):
     base = next(iter(handlers.values()))
     class Handler(base):
         def do_GET(self):
-            path = urlsplit(self.path).path
+            try:
+                path = urlsplit(self.path).path
+            except ValueError:
+                self.reply("Invalid request", 400)
+                return
             if not self.valid_host():
                 self.reply("Not found", 404)
                 return
@@ -59,12 +63,17 @@ def customer_handler(root, workspaces):
         def do_POST(self):
             for prefix, handler in handlers.items():
                 if self.path.startswith(prefix):
-                    if self.path in (prefix + "credentials", prefix + "refresh"):
-                        with admission:
+                    if self.path in (prefix + "credentials", prefix + "refresh", prefix + "test-connection"):
+                        if not admission.acquire(blocking=False):
+                            self.reply("A customer collection or connection test is already running.", 409)
+                            return
+                        try:
                             if any(w.status()["state"] == "running" for w in workspaces):
                                 self.reply("A customer collection is already running in this application.", 409)
                                 return
                             handler.do_POST(self)
+                        finally:
+                            admission.release()
                     else:
                         handler.do_POST(self)
                     return

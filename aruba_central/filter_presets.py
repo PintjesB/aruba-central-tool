@@ -1,9 +1,9 @@
 """Private local presets for server-side workspace filters."""
 import json
-import os
 import re
 import uuid
 from pathlib import Path
+from .private_files import publish_text
 from .workspace_ui import e, page, intro, table, tr, badge
 
 ROUTES = {
@@ -70,15 +70,7 @@ def save_preset(workspace, snapshot, route, params, name, expected_binding):
     record = {"schema": 1, "id": identity, "name": name, "route": route, "params": params,
               "snapshot": snapshot if scoped else None, "binding": binding if scoped else None}
     path = preset_path(workspace.directory, identity)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(record, stream, ensure_ascii=False)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
+    publish_text(path, json.dumps(record, ensure_ascii=False))
     return record
 
 

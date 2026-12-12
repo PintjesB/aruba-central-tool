@@ -82,14 +82,20 @@ class ConfigurationSearchTests(unittest.TestCase):
         for scope in entry["modules"]["layer2-vlan"]["scope_results"]:
             if scope["scope"] in ("3", "4"):
                 scope["effective_view"] = {"status": "list_parsed", "profiles": {"10": {"test-needle": False}}}
+            if scope["scope"] == "3":
+                scope["effective_view"]["profiles"]["20"] = {"test-needle": False}
         entry["modules"]["layer2-vlan"]["scope_results"][0]["effective_view"]["profiles"]["10"]["test-needle"] = 0
+        bundle["library"]["modules"]["layer2-vlan"]["profiles"]["30"]["test-needle"] = False
         groups = grouped_search(bundle, "test-needle", module="layer2-vlan")
-        false_group = next(g for g in groups["groups"] if g["selector"][-1] is False)
+        false_group = next(g for g in groups["groups"] if g["selector"][0] == "ACCESS_SWITCH" and g["selector"][-1] is False)
         self.assertEqual(false_group["devices"], 2)
-        self.assertEqual(false_group["observations"], 2)
+        self.assertEqual(false_group["scopes"], 2)
+        self.assertEqual(false_group["observations"], 3)
+        library_group = next(g for g in groups["groups"] if g["selector"][0] == "Library")
+        self.assertEqual((library_group["scopes"], library_group["devices"], library_group["observations"]), (0, 0, 1))
         self.assertTrue(any(type(g["selector"][-1]) is int for g in groups["groups"]))
         rows = search_configuration(bundle, "test-needle", module="layer2-vlan", group=false_group["id"])
-        self.assertEqual(rows["total"], 2)
+        self.assertEqual(rows["total"], 3)
         self.assertTrue(all(r["value"] is False for r in rows["matches"]))
         with tempfile.TemporaryDirectory() as directory:
             name = "config-audit-example.json"

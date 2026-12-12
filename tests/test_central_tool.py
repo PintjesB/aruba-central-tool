@@ -62,6 +62,25 @@ class Tests(unittest.TestCase):
             detect_region(client, EU_REGIONS[0])
         self.assertEqual(client.calls, [EU_REGIONS[0]])
 
+    def test_region_discovery_validates_configured_origin_before_probing(self):
+        client = RegionFake({})
+        with self.assertRaises(ValueError):
+            detect_region(client, "https://example.invalid")
+        self.assertEqual(client.calls, [])
+
+    def test_short_lived_oauth_token_is_reused_and_malformed_response_is_rejected(self):
+        from unittest.mock import patch
+        client = Central(EU_REGIONS[0], client_id="id", client_secret="secret")
+        with patch.object(client, "_request", return_value={"access_token": "test", "expires_in": "20"}) as request:
+            self.assertEqual(client._token(), "test")
+            self.assertEqual(client._token(), "test")
+            request.assert_called_once()
+        client.expires = 0
+        with patch.object(client, "_request", return_value={"access_token": "replacement", "expires_in": False}):
+            with self.assertRaises(ValueError):
+                client._token()
+        self.assertEqual(client.token, "test")
+
     def test_cursor_pagination(self):
         client = Fake([{"items": [{"id": "1"}], "next": "2", "total": 2},
                        {"items": [{"id": "2"}], "total": 2}])
@@ -2312,6 +2331,26 @@ if __name__ == "__main__":
 
 
 class PacingDeadlineTests(unittest.TestCase):
+    def test_long_throttle_is_retained_and_admissions_fail_without_sleeping(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from unittest.mock import Mock, patch
+        client = Central(EU_REGIONS[0], token="test")
+        response = BytesIO()
+        error = HTTPError(client.base, 429, "Too Many Requests", {"Retry-After": "3600"}, response)
+        client._http.opener = Mock()
+        client._http.opener.open.side_effect = error
+        with patch("aruba_central.central_tool.time.monotonic", return_value=100), patch(
+                "aruba_central.central_tool.time.sleep") as sleep:
+            for _ in range(2):
+                with self.assertRaises(APIError) as raised:
+                    client.get("/example")
+                self.assertEqual(raised.exception.status, 429)
+            sleep.assert_not_called()
+        client._http.opener.open.assert_called_once()
+        self.assertTrue(response.closed)
+        self.assertEqual(client._retry_at, 3700)
+
     def test_timer_overshoot_compensation_stays_inside_rolling_cap(self):
         from unittest.mock import patch
         client = Central(EU_REGIONS[0], token="test")

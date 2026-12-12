@@ -139,7 +139,7 @@ def assessment_view(workspace, query):
         raise ValueError("Unknown optimization category")
     from .workspace_views import select
     from .workspace_ui import inspect
-    from .review_dispositions import STATES, snapshot_binding, finding_key, read_disposition
+    from .review_dispositions import STATES, snapshot_binding, finding_key, read_dispositions
     from .assessment_overview import review_overview, overview_panel, prioritized_reviews
     binding = snapshot_binding(workspace, name, bundle)
     state_filter = query.get("state", "")
@@ -148,7 +148,8 @@ def assessment_view(workspace, query):
     return_fields = (f'<input type="hidden" name="return_category" value="{e(category)}">'
                      f'<input type="hidden" name="return_state" value="{e(state_filter)}">')
     records = [(row, finding_key(binding, row)) for row in worklist]
-    records = [(row, key, read_disposition(workspace.directory, key)) for row, key in records]
+    dispositions = read_dispositions(workspace.directory, (key for _, key in records))
+    records = [(row, key, dispositions[key]) for row, key in records]
     overview = review_overview(records)
     records = prioritized_reviews(records)
     def review_row(row, key, disposition):

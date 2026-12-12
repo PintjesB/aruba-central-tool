@@ -1,7 +1,8 @@
 """Private reusable literal port field templates; never deployment objects."""
-import json,os,re,uuid
+import json,re,uuid
 from pathlib import Path
 from .advanced_review import PORT_FIELDS
+from .private_files import publish_text
 
 def validate_template(document):
     if not isinstance(document,dict) or set(document)!={"schema","kind","name","fields"} or type(document["schema"]) is not int or document["schema"]!=1 or document["kind"]!="literal_port_template":
@@ -25,13 +26,7 @@ def save_template(directory,document):
     validate_template(document)
     identity=uuid.uuid4().hex
     path=path_for(directory,identity)
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-    try:
-        with os.fdopen(fd,"w",encoding="utf-8") as stream:
-            json.dump(document,stream,ensure_ascii=False,allow_nan=False)
-            stream.flush();os.fsync(stream.fileno())
-    except BaseException:
-        path.unlink(missing_ok=True);raise
+    publish_text(path, json.dumps(document, ensure_ascii=False, allow_nan=False))
     return identity
 
 def read_template(directory,identity):

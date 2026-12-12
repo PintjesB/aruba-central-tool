@@ -330,6 +330,7 @@ class DiagnosticsTests(unittest.TestCase):
                       {"path": prefix + "dns", "attempted": 1, "received": 1},
                       {"path": prefix + "dns", "attempted": 1, "received": 1},
                       {"path": prefix + "ntp", "attempted": True, "received": 1},
+                      {"path": prefix + "logging", "attempted": 1, "received": 1, "outcomes": {"http_403": 1}},
                       {"path": "/" + private, "attempted": 0, "received": 0}]},
                   "keyed_profile_details": {"supported_modules": ["roles"], "candidate_reads_by_module": {"roles": 3, private: 2}}}
         report = diagnostics(bundle)["endpoint_review"]
@@ -340,9 +341,11 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(rows[prefix + "custom-get-api"]["disposition"], "failed_read")
         self.assertEqual(rows[prefix + "dns"]["disposition"], "ledger_unqualified")
         self.assertEqual(rows[prefix + "ntp"]["disposition"], "ledger_unqualified")
+        self.assertEqual(rows[prefix + "logging"]["disposition"], "ledger_unqualified")
         self.assertEqual(rows[prefix + "roles"]["disposition"], "ledger_not_recorded")
         self.assertEqual(report["duplicate_ledger_paths"], 1)
-        self.assertEqual(report["paths_in_saved_ledger"], 6)
+        self.assertEqual(report["paths_in_saved_ledger"], 7)
+        self.assertEqual(sum(report["capture_mappings"].values()), report["catalog_paths"])
         self.assertEqual(sum(report["dispositions"].values()), report["catalog_paths"])
         self.assertEqual(sum(sum(g.values()) for g in report["groups"].values()), report["catalog_paths"])
         self.assertNotIn(private, json.dumps(report))

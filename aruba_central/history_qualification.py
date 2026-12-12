@@ -42,7 +42,8 @@ def history_qualification(directory, snapshot, previous, *, repeat=3):
         final,final_binding=workspace.drift_snapshot(snapshot,bundle,previous)
         if final is not report or final_binding != binding:
             raise ValueError("History captures changed during qualification")
-        del workspace,bundle,report,cached,final,overview
+        workspace = bundle = None
+        del report,cached,final,overview
     return {"schema":1,"kind":"anonymous_history_qualification","repeat":repeat,"counts":counts,
             "stages":{key:{"samples_seconds":values,"median_seconds":median(values)} for key,values in stages.items()},
             "central_api_requests":0,"complete":False,"safe_to_apply":False}

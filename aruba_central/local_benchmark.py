@@ -47,7 +47,7 @@ def benchmark(directory, snapshot, *, repeat=3, ui=False):
         dashboard_workspace = Workspace(directory)
         dashboard_first = measure("dashboard_cold_summary", lambda: dashboard_workspace.snapshot_overview(snapshot))
         measure("dashboard_to_review", lambda: dashboard_workspace.reviewed_snapshot(snapshot))
-        del dashboard_workspace
+        dashboard_workspace = None
         bundle = measure("load_and_refresh_review", lambda: workspace.reviewed_snapshot(snapshot))
         measure("review_cache_hit", lambda: workspace.reviewed_snapshot(snapshot))
         overview = measure("dashboard_summary", lambda: workspace.snapshot_overview(snapshot))
@@ -195,7 +195,8 @@ def benchmark(directory, snapshot, *, repeat=3, ui=False):
         if fingerprint() != initial or workspace.reviewed_snapshot(snapshot) is not bundle:
             raise ValueError("Snapshot changed during benchmark")
         # Drop references before the next trial loads another large snapshot.
-        del workspace, bundle, overview, findings, engineering, assignments
+        workspace = bundle = findings = engineering = None
+        del overview, assignments
     return {"schema": 1, "repeat": repeat, "counts": counts,
             "stages": {label: {"samples": values,
                                "median_wall_seconds": median(v["wall_seconds"] for v in values),

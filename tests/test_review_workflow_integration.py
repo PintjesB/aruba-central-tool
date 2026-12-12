@@ -1,12 +1,14 @@
 """Exercise local engineering review through the real loopback application."""
 import json
 import shutil
+import sqlite3
 import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode
+from unittest.mock import patch
 
 from aruba_central.config_app import Workspace, handler_for
 from aruba_central.review_dispositions import read_disposition
@@ -87,6 +89,12 @@ class ReviewWorkflowIntegrationTests(unittest.TestCase):
                         self.assertEqual(tab.request.post(root + "bulk-review-disposition", data=urlencode(form_data), headers={**headers, "Origin": "https://example.invalid"}).status, 403)
                         self.assertEqual(tab.request.post(root + "bulk-review-disposition", data=urlencode({**form_data, "keys": json.dumps([keys[0], "0" * 64])}), headers=headers).status, 400)
                         self.assertEqual(tab.request.post(root + "bulk-review-disposition", data=urlencode({**form_data, "return_state": "https://example.invalid"}), headers=headers).status, 400)
+                        with patch("aruba_central.review_dispositions._write_record",
+                                   side_effect=sqlite3.OperationalError("private storage details")):
+                            failed = tab.request.post(root + "bulk-review-disposition", data=urlencode(form_data), headers=headers)
+                        self.assertEqual(failed.status, 503)
+                        self.assertIn("Local review storage unavailable", failed.text())
+                        self.assertNotIn("private storage details", failed.text())
                         self.assertTrue(all(read_disposition(directory, key)["state"] == "deferred" for key in keys))
                     finally:
                         browser.close()

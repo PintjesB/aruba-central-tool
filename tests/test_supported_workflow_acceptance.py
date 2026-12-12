@@ -28,6 +28,8 @@ class SupportedWorkflowAcceptanceTests(unittest.TestCase):
                 if record["scope"] == "5":
                     record["effective_view"] = {"status": "request_rejected", "http_error": 403,
                                                 "profiles": {}, "count_confirmed": False}
+        from aruba_central.api_coverage import ReadCoverage
+        bundle["api_read_coverage"] = ReadCoverage(None).report()
         with tempfile.TemporaryDirectory() as directory:
             name = "config-audit-example.json"
             snapshot = Path(directory) / name

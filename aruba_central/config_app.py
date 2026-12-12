@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import secrets
+import stat
 import threading
 import time
 import unicodedata
@@ -14,9 +15,34 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .private_files import CheckpointBusyError, WorkspaceBusyError, checkpoint_collection_lock, workspace_collection_lock
+
 
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'")
+
+
+class WorkspaceHTTPServer(ThreadingHTTPServer):
+    """Keep local connection handling within a fixed thread budget."""
+    def __init__(self, address, handler):
+        self.request_slots = threading.BoundedSemaphore(32)
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        if not self.request_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.request_slots.release()
 
 
 def e(value):
@@ -44,10 +70,14 @@ def snapshot_filename(stamp, name):
 
 def audit_files(directory):
     """Use only direct, non-symlink audit files in the selected workspace."""
-    return sorted((p for p in directory.glob("config-audit-*.json")
-                   if p.is_file() and not p.is_symlink()
-                   and re.fullmatch(r"config-audit-[A-Za-z0-9-]+\.json", p.name)),
-                  key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+    entries = []
+    for path in directory.glob("config-audit-*.json"):
+        try:
+            fingerprint = snapshot_fingerprint(directory, path.name)
+        except SnapshotReadError:
+            continue
+        entries.append((fingerprint[-2], path.name, path))
+    return [path for _, _, path in sorted(entries, reverse=True)]
 
 
 class SnapshotReadError(ValueError):
@@ -59,13 +89,40 @@ class SnapshotReadError(ValueError):
         self.reason = reason
 
 
-def read_audit(directory, name):
-    path = next((p for p in audit_files(directory) if p.name == name), None)
-    if path is None:
+def audit_path(directory, name):
+    if not isinstance(name, str) or not re.fullmatch(r"config-audit-[A-Za-z0-9-]+\.json", name):
         raise SnapshotReadError(name, "The selected snapshot is no longer available.")
+    return directory / name
+
+
+def _snapshot_fingerprint(name, info):
+    if not stat.S_ISREG(info.st_mode):
+        raise SnapshotReadError(name, "The selected snapshot is no longer available.")
+    return (name, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def snapshot_fingerprint(directory, name):
+    path = audit_path(directory, name)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, UnicodeError, OSError) as exc:
+        return _snapshot_fingerprint(name, path.lstat())
+    except OSError as exc:
+        raise SnapshotReadError(name, "The selected snapshot is no longer available.") from exc
+
+
+def read_audit(directory, name):
+    path = audit_path(directory, name)
+    before = snapshot_fingerprint(directory, name)
+    try:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), encoding="utf-8") as file:
+            if before != _snapshot_fingerprint(name, os.fstat(file.fileno())):
+                raise SnapshotReadError(name, "The selected snapshot changed while opening.")
+            data = json.load(file)
+        if before != snapshot_fingerprint(directory, name):
+            raise SnapshotReadError(name, "The selected snapshot changed while loading.")
+    except SnapshotReadError:
+        raise
+    except (ValueError, OSError, RecursionError) as exc:
         raise SnapshotReadError(name, "The selected snapshot could not be read as valid JSON.") from exc
     if not isinstance(data, dict) or data.get("schema") != 1 or data.get("kind") != "configuration_audit":
         raise SnapshotReadError(name, "The selected file is not a supported configuration audit.")
@@ -561,52 +618,59 @@ class Workspace:
             self.collection_strategy = getattr(refresh, "collection_strategy", None)
             self.historical_times = {}
             self.live_modules = {}
-        def run():
+        def capture_and_publish():
+            warning = ""
+            from .central_tool import write_private
+            if not getattr(refresh, "resumed", False):
+                times = historical_phase_times(self.directory, self.collection_strategy,
+                                               getattr(refresh, "exhaustive_details", False))
+                with self.lock:
+                    self.historical_times = times
+            kwargs = {"progress": self.update_progress}
+            if getattr(refresh, "supports_module_preview", False):
+                kwargs["module_completed"] = self.publish_module_preview
+            bundle = refresh(**kwargs)
+            verified_label = verify_workspace_identity(self.directory, bundle)
+            # Use the same verified capture for continuity and its operator label.
+            saved_label = tenant_label(verified_label) if tenant_name is None else label
+            if saved_label:
+                bundle["tenant_name"] = saved_label
+                bundle["tenant_name_source"] = "operator_label"
+            self.update_progress("Saving snapshot", 0, 0, "Publishing the completed audit")
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+            target = self.directory / snapshot_filename(stamp, saved_label)
+            with self.lock:
+                bundle["collection_timing"] = {
+                    "elapsed_before_save_seconds": round(time.monotonic() - self.started, 1),
+                    "phases": list(self.phase_history)}
+            write_private(target, bundle, compact=True)
             try:
-                from .central_tool import write_private
-                if not getattr(refresh, "resumed", False):
-                    times = historical_phase_times(self.directory, self.collection_strategy,
-                                                   getattr(refresh, "exhaustive_details", False))
-                    with self.lock:
-                        self.historical_times = times
-                kwargs = {"progress": self.update_progress}
-                if getattr(refresh, "supports_module_preview", False):
-                    kwargs["module_completed"] = self.publish_module_preview
-                bundle = refresh(**kwargs)
-                verified_label = verify_workspace_identity(self.directory, bundle)
-                # Use the same verified capture, not a second filesystem
-                # lookup that might resolve a different snapshot.
-                saved_label = tenant_label(verified_label) if tenant_name is None else label
-                if saved_label:
-                    bundle["tenant_name"] = saved_label
-                    bundle["tenant_name_source"] = "operator_label"
-                self.update_progress("Saving snapshot", 0, 0, "Publishing the completed audit")
-                stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-                target = self.directory / snapshot_filename(stamp, saved_label)
-                temporary = target.with_suffix(".partial")
+                cache_performance(target, performance_record(bundle))
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                pass  # Optional index must not invalidate the capture.
+            if checkpoint_path is not None:
+                from .collection_checkpoint import mark_complete
                 try:
-                    with self.lock:
-                        bundle["collection_timing"] = {
-                            "elapsed_before_save_seconds": round(time.monotonic() - self.started, 1),
-                            "phases": list(self.phase_history)}
-                    write_private(temporary, bundle, compact=True)
-                    os.replace(temporary, target)
-                    try:
-                        cache_performance(target, performance_record(bundle))
-                    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-                        pass  # Optional index must not invalidate the capture.
-                finally:
-                    temporary.unlink(missing_ok=True)
-                if checkpoint_path is not None:
-                    from .collection_checkpoint import mark_complete
                     mark_complete(checkpoint_path)
+                except (OSError, ValueError, RuntimeError):
+                    warning = "The collection checkpoint could not be sealed."
+            return target.name, warning
+
+        def run():
+            warning = ""
+            try:
+                with workspace_collection_lock(self.directory), checkpoint_collection_lock(checkpoint_path):
+                    snapshot, warning = capture_and_publish()
                 state = "complete"
-                snapshot = target.name
             except Exception as exc:
                 snapshot = None
                 # Expose only a known HTTP status, never arbitrary exception data.
                 from .central_tool import APIError
-                if isinstance(exc, WorkspaceIdentityError):
+                if isinstance(exc, WorkspaceBusyError):
+                    state = "failed; another collection is already running in this workspace"
+                elif isinstance(exc, CheckpointBusyError):
+                    state = "failed; another collection is already using this checkpoint"
+                elif isinstance(exc, WorkspaceIdentityError):
                     state = "failed; workspace identity not established; use a separate customer directory"
                 elif isinstance(exc, APIError):
                     stage = "OAuth" if str(exc).startswith("OAuth:") else "Central API"
@@ -625,8 +689,18 @@ class Workspace:
                 self.snapshot = snapshot
                 self.phase = "Complete" if state == "complete" else "Failed"
                 self.detail = "Snapshot saved" if state == "complete" else state
+                if warning:
+                    self.detail += ". " + warning
                 self.done = self.total = 0
-        threading.Thread(target=run, daemon=True).start()
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except RuntimeError:
+            with self.lock:
+                self.state = "failed; collection worker could not start"
+                self.phase = "Failed"
+                self.detail = self.state
+                self.finished = self.phase_started = time.monotonic()
+            return False
         return True
 
     def reviewed_snapshot(self, name):
@@ -637,18 +711,7 @@ class Workspace:
         """
         from .central_tool import refresh_configuration_review
         with self.snapshot_lock:
-            path = next((p for p in audit_files(self.directory) if p.name == name), None)
-            if path is None:
-                raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-
-            def fingerprint():
-                if path.is_symlink():
-                    raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-                stat = path.stat()
-                return (path.name, stat.st_dev, stat.st_ino, stat.st_size,
-                        stat.st_mtime_ns, stat.st_ctime_ns)
-
-            before = fingerprint()
+            before = snapshot_fingerprint(self.directory, name)
             if self._reviewed_snapshot is not None and self._reviewed_snapshot[0] == before:
                 return self._reviewed_snapshot[1]
             self._clear_reviewed_snapshot()
@@ -656,10 +719,10 @@ class Workspace:
             try:
                 summary = self._saved_snapshot_summary(saved)
                 bundle = refresh_configuration_review(saved)
-            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            except (KeyError, TypeError, ValueError, AttributeError, RecursionError) as exc:
                 raise SnapshotReadError(name, "The snapshot has missing or invalid configuration evidence.") from exc
-            if before != fingerprint():
-                raise ValueError("Snapshot changed while loading; open it again")
+            if before != snapshot_fingerprint(self.directory, name):
+                raise SnapshotReadError(name, "The selected snapshot changed while loading.")
             self._reviewed_snapshot = (before, bundle)
             self._reviewed_saved_summary = summary
             return bundle
@@ -894,16 +957,7 @@ class Workspace:
         from collections import Counter
         from .central_tool import refresh_configuration_review
         with self.snapshot_lock:
-            path = next((p for p in audit_files(self.directory) if p.name == name), None)
-            if path is None:
-                raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-            def fingerprint():
-                if path.is_symlink():
-                    raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-                stat = path.stat()
-                return (path.name, stat.st_dev, stat.st_ino, stat.st_size,
-                        stat.st_mtime_ns, stat.st_ctime_ns)
-            before = fingerprint()
+            before = snapshot_fingerprint(self.directory, name)
             if self._overview_snapshot is not None and self._overview_snapshot[0] == before:
                 return self._overview_snapshot[1]
             self._overview_snapshot = None
@@ -919,14 +973,14 @@ class Workspace:
                 try:
                     summary = self._saved_snapshot_summary(saved)
                     reviewed = refresh_configuration_review(saved) if summary["findings_available"] else None
-                except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                except (KeyError, TypeError, ValueError, AttributeError, RecursionError) as exc:
                     raise SnapshotReadError(name, "The snapshot has missing or invalid configuration evidence.") from exc
             if summary["findings_available"]:
                 findings = (self._consolidation_snapshot if active and self._consolidation_snapshot is not None
                             else profile_recommendations(reviewed))
                 summary["counts"] = dict(Counter(f["action"] for f in findings))
-            if before != fingerprint():
-                raise ValueError("Snapshot changed while loading; open it again")
+            if before != snapshot_fingerprint(self.directory, name):
+                raise SnapshotReadError(name, "The selected snapshot changed while loading.")
             if summary["findings_available"]:
                 self._reviewed_snapshot = (before, reviewed)
                 self._reviewed_saved_summary = {**summary, "counts": {}}
@@ -1388,18 +1442,24 @@ if(panel.dataset.state==='running')poll();
 
 
 def handler_for(workspace):
+    from .review_dispositions import DispositionStoreError
+
     root = "/" + workspace.token + "/"
     class Handler(BaseHTTPRequestHandler):
+        timeout = 10
+
         def log_message(self, format, *args):
             pass
 
         def valid_host(self):
-            return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+            return self.headers.get_all("Host") == [f"127.0.0.1:{self.server.server_port}"]
 
-        def reply(self, body, status=200, content_type="text/html; charset=utf-8"):
+        def reply(self, body, status=200, content_type="text/html; charset=utf-8", *, filename=None):
             data = body.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", content_type)
+            if filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -1410,6 +1470,11 @@ def handler_for(workspace):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+
+        def review_storage_error(self):
+            title = "Local review storage unavailable"
+            body = intro(title, "Check the workspace directory, then reopen the assessment to verify the saved status before retrying.")
+            self.reply(page(title, body, workspace.nav()), 503)
 
         def snapshot_recovery(self, error, route, query):
             from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
@@ -1433,7 +1498,11 @@ def handler_for(workspace):
             self.reply(page("Snapshot unavailable", body, workspace.nav()), 400)
 
         def do_GET(self):
-            parsed = urlsplit(self.path)
+            try:
+                parsed = urlsplit(self.path)
+            except ValueError:
+                self.reply("Invalid request", 400)
+                return
             if not self.valid_host() or not parsed.path.startswith(root):
                 self.reply("Not found", 404)
                 return
@@ -1558,6 +1627,11 @@ def handler_for(workspace):
                 elif parsed.path == root + "live":
                     body = workspace.live_preview(query)
                 elif parsed.path == root + "report":
+                    if query.get("export") == "csv":
+                        from .workspace_views import explorer_view
+                        csv_data = explorer_view(workspace, query, export_csv=True)
+                        self.reply(csv_data, content_type="text/csv; charset=utf-8", filename="private-configuration-explorer.csv")
+                        return
                     body = workspace.report(query)
                 elif parsed.path == root + "legacy-report":
                     from .central_tool import configuration_html
@@ -1612,7 +1686,9 @@ def handler_for(workspace):
                 self.reply(exc.body, 400)
             except SnapshotReadError as exc:
                 self.snapshot_recovery(exc, parsed.path[len(root):], query)
-            except (ValueError, KeyError, OSError, TypeError):
+            except DispositionStoreError:
+                self.review_storage_error()
+            except (ValueError, KeyError, OSError, TypeError, RecursionError):
                 body = intro("Invalid request", "Invalid snapshot or selection.")
                 body += ('<section><p role="alert">Check the submitted values or reopen the task.</p>'
                          '<button type="button" id="return-to-task" hidden>Return to previous page</button>'
@@ -1636,15 +1712,21 @@ def handler_for(workspace):
                 self.reply("Forbidden: local session or origin check failed. Reopen the application.", 403)
                 return
             try:
-                length = int(self.headers.get("Content-Length", "0"))
+                lengths = self.headers.get_all("Content-Length", [])
+                if (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0])
+                        or "Transfer-Encoding" in self.headers):
+                    raise ValueError("Invalid form length")
+                length = int(lengths[0])
                 # The audit definition remains bounded to 16,000 decoded bytes.
                 # URL-encoding can expand each byte to three ASCII characters.
                 body_limit = 49152 if self.path == root + "audit-collection" else 24576
                 if not 0 < length <= body_limit or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                     raise ValueError("Invalid form")
-                self.connection.settimeout(10)
-                values = parse_qs(self.rfile.read(length).decode("utf-8"),
-                                  keep_blank_values=True, strict_parsing=True,
+                body = self.rfile.read(length)
+                if len(body) != length:
+                    raise ValueError("Incomplete form")
+                values = parse_qs(body.decode("utf-8"),
+                                  keep_blank_values=True, strict_parsing=True, errors="strict",
                                   max_num_fields=206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
                 fields = values.pop("field_selection", []) if self.path == root + "save-standard" else []
                 if any(len(v) != 1 for v in values.values()):
@@ -1912,7 +1994,10 @@ def handler_for(workspace):
                     if values:
                         raise ValueError("Invalid refresh form")
                     started = workspace.start_refresh()
-            except (ValueError, OSError, UnicodeError, KeyError, TypeError):
+            except DispositionStoreError:
+                self.review_storage_error()
+                return
+            except (ValueError, OSError, KeyError, TypeError, RecursionError):
                 self.reply("Invalid form or unavailable evidence", 400)
                 return
             if not started:
@@ -1938,7 +2023,7 @@ def serve(directory, refresh=None, port=0, open_browser=True, *, customer_direct
         workspace = Workspace(directory, refresh)
         root = "/" + workspace.token + "/"
         handler = handler_for(workspace)
-    with ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
+    with WorkspaceHTTPServer(("127.0.0.1", port), handler) as server:
         url = f"http://127.0.0.1:{server.server_port}{root}"
         print("Local configuration workspace started on loopback. Press Ctrl+C to stop.", flush=True)
         if open_browser:
