@@ -115,7 +115,14 @@ def read_audit(directory, name):
     try:
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         with os.fdopen(os.open(path, flags), encoding="utf-8") as file:
-            if before != _snapshot_fingerprint(name, os.fstat(file.fileno())):
+            opened = _snapshot_fingerprint(name, os.fstat(file.fileno()))
+            current = before
+            if os.name == "nt":
+                # Windows can report different metadata for a path and an open
+                # handle. Compare open handles and validate the path separately.
+                with path.open("rb") as check:
+                    current = _snapshot_fingerprint(name, os.fstat(check.fileno()))
+            if opened != current or before != snapshot_fingerprint(directory, name):
                 raise SnapshotReadError(name, "The selected snapshot changed while opening.")
             data = json.load(file)
         if before != snapshot_fingerprint(directory, name):
