@@ -87,6 +87,21 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(inventory(client)), 2)
         self.assertEqual(client.calls[1][1]["next"], "2")
 
+    def test_inventory_preserves_documented_unspecified_device_function(self):
+        from aruba_central.central_tool import inventory_capabilities
+        unspecified = {"scopeId": "10", "serialNumber": "EXAMPLE-01",
+                       "deviceType": "SWITCH", "deviceFunction": "-"}
+        access = {"scopeId": "11", "serialNumber": "EXAMPLE-02",
+                  "deviceType": "SWITCH", "deviceFunction": "ACCESS_SWITCH"}
+        client = Fake([{"items": [unspecified], "count": 1, "total": 2, "next": "2"},
+                       {"items": [access], "count": 1, "total": 2, "next": None}])
+        first, second = inventory_capabilities(inventory(client, require_total=True))
+        self.assertEqual(first["inventory"]["deviceFunction"], "-")
+        self.assertEqual(first["identity"]["persona"], "UNKNOWN")
+        self.assertFalse(first["vlan_scan_supported_persona"])
+        self.assertEqual(second["identity"]["persona"], "ACCESS_SWITCH")
+        self.assertTrue(second["vlan_scan_supported_persona"])
+
     def test_vlan_library_full_read_validated_against_total(self):
         full = [{"vlan": n} for n in range(1, 30)]
         client = Fake([{"l2-vlan": full[:10], "metadata":

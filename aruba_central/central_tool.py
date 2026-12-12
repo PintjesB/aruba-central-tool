@@ -1049,7 +1049,8 @@ def device_identity(item):
     firmware = first("firmwareVersion", "softwareVersion", "firmware")
     match = re.fullmatch(r"(?:[A-Z]+\.)?(\d+)\.(\d+)(?:\.\d+)*(?:[-+][A-Za-z0-9.]+)?", firmware, re.IGNORECASE)
     release = tuple(map(int, match.groups())) if match else None
-    return {"persona": persona or "UNKNOWN", "model": model or "UNKNOWN",
+    # The published device inventory response uses "-" for an unspecified function.
+    return {"persona": "UNKNOWN" if persona in ("", "-") else persona, "model": model or "UNKNOWN",
             "firmware": firmware or "UNKNOWN", "release": release}
 
 
