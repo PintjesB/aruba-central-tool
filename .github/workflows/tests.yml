@@ -47,13 +47,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'
       - name: Smoke test the launcher outside the checkout
         shell: cmd
         run: |
           cd /d "%RUNNER_TEMP%"
           call "%GITHUB_WORKSPACE%\launch.cmd" --help
-      - name: Verify native workspace storage and recovery
+      - name: Verify core backend on Windows
         env:
           PYTHONPATH: tests
-        run: python -m unittest -v test_private_files test_review_dispositions test_collection_checkpoint
+        run: >-
+          python -m unittest -v test_private_files test_review_dispositions test_collection_checkpoint
+          test_config_app test_customer_workspaces test_central_tool test_api_coverage
+          test_coverage_policy test_coverage_diagnostics test_assignment_matrix
+          test_configuration_search test_entity_search test_local_benchmark
