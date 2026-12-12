@@ -245,6 +245,7 @@ class LocalNetworkBrowserTests(unittest.TestCase):
                 href = link.get_attribute("href")
                 with tab.expect_download() as downloaded:
                     link.click()
+                self.assertEqual(downloaded.value.suggested_filename, "private-local-network.json")
                 body = Path(downloaded.value.path()).read_text()
                 self.assertNotIn(profile["auth"], body)
                 self.assertEqual(len(json.loads(body)["observations"]), 4)

@@ -323,7 +323,11 @@ class WorkflowTests(unittest.TestCase):
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), 390)
                 export = tab.get_by_role("link", name="Download all tasks as JSON").get_attribute("href")
 
-                data = tab.request.get(urljoin(root, export)).json()
+                with tab.expect_download() as downloaded:
+                    tab.get_by_role("link", name="Download all tasks as JSON").click()
+                self.assertEqual(downloaded.value.suggested_filename, "private-log-tasks.json")
+                data = json.loads(Path(downloaded.value.path()).read_bytes())
+                self.assertEqual(data, tab.request.get(urljoin(root, export)).json())
                 self.assertEqual(data["tasks"][0]["state"], "open")
                 self.assertEqual(data["tasks"][0]["note"], "Recheck fan")
                 self.assertNotIn(form["password"], json.dumps(data))

@@ -3,7 +3,7 @@ import json
 
 from . import local_snmp, local_ssh
 from .local_network import MAX_DEVICES, topology
-from .operations_view import Download, Redirect, hidden
+from .operations_view import EXPORT_SCRIPT, Download, Redirect, hidden
 from .workspace_ui import badge, e, icon, intro, metrics, page, table, tr
 from .workspace_views import url
 
@@ -132,7 +132,7 @@ def render_report(workspace, root, report, query, sample):
         body = f'<p class="note">Sample data · No devices contacted. <a href="{root}local-network">Back to Local network</a></p>'
     else:
         body = (f'<div class="section-head"><span>Collected {e(report["finished"])}</span><div class="net-controls">'
-                f'<a class="button" href="{url(root, "local-network", download=report["id"])}">Download private JSON</a>'
+                f'<a data-private-export download="private-local-network.json" class="button" href="{url(root, "local-network", download=report["id"])}">Download private JSON</a>'
                 f'<form action="{root}local-network" method="post">'
                 + hidden(csrf=workspace.csrf, action="clear", capture=report["id"])
                 + '<button type="submit" class="quiet">Clear results</button></form></div></div>')
@@ -246,7 +246,7 @@ def render_network(workspace, query, *, message="", addresses=""):
             if report and not message and "method" not in query:
                 form = '<details><summary>Start another collection</summary>' + form + '</details>'
             body += form
-    return page(TITLE, body + "</div>", workspace.nav(query.get("snapshot")), CSS)
+    return page(TITLE, body + "</div>" + EXPORT_SCRIPT, workspace.nav(query.get("snapshot")), CSS)
 
 
 def post_network(workspace, form):

@@ -62,7 +62,7 @@ def hidden(**values):
     return "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">' for key, value in values.items())
 
 
-# A native POST navigation to an attachment can lose its download in WebKit.
+# A native navigation to an attachment can lose its download in WebKit.
 # Keep the server's preview and scope checks, and save only the expected attachment.
 EXPORT_SCRIPT = """
 <script>
@@ -72,7 +72,14 @@ EXPORT_SCRIPT = """
     ['download-private', 'private-change-ticket.txt'],
     ['download-redacted', 'redacted-change-ticket.txt']
   ]);
-  document.addEventListener('submit', async event => {
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[data-private-export][download]');
+    if (!link || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    saveAttachment(link, link.download, link.href, {}, 'Download unavailable. Reopen the current results.');
+  });
+  document.addEventListener('submit', event => {
     const form = event.target, button = event.submitter;
     if (!['asset-inventory', 'change-ticket'].includes(form.id) ||
         button?.name !== 'action' || !exports.has(button.value)) return;
@@ -80,6 +87,14 @@ EXPORT_SCRIPT = """
     const filename = exports.get(button.value);
     const data = new URLSearchParams(new FormData(form));
     data.set('action', button.value);
+    const retry = form.id === 'change-ticket'
+      ? 'Download unavailable. Preview the current ticket again.'
+      : 'Download unavailable. Reconcile the current inventory again.';
+    saveAttachment(button, filename, form.getAttribute('action'), {method: 'POST', body: data}, retry);
+  });
+  async function saveAttachment(button, filename, target, settings, retry) {
+    if (button.hasAttribute('aria-busy')) return;
+    button.setAttribute('aria-busy', 'true');
     let status = button.nextElementSibling;
     if (!status?.hasAttribute('data-export-status')) {
       status = document.createElement('span');
@@ -88,10 +103,9 @@ EXPORT_SCRIPT = """
       button.after(status);
     }
     status.textContent = 'Preparing download…';
-    button.disabled = true;
     try {
-      const response = await fetch(form.getAttribute('action'), {
-        method: 'POST', body: data, mode: 'same-origin', redirect: 'error', cache: 'no-store'
+      const response = await fetch(target, {
+        ...settings, mode: 'same-origin', redirect: 'error', cache: 'no-store'
       });
       if (!response.ok || response.headers.get('Content-Disposition') !== 'attachment; filename="' + filename + '"') {
         throw new Error('Export unavailable');
@@ -106,13 +120,11 @@ EXPORT_SCRIPT = """
       setTimeout(() => URL.revokeObjectURL(link.href), 10000);
       status.textContent = '';
     } catch {
-      status.textContent = form.id === 'change-ticket'
-        ? 'Download unavailable. Preview the current ticket again.'
-        : 'Download unavailable. Reconcile the current inventory again.';
+      status.textContent = retry;
     } finally {
-      button.disabled = false;
+      button.removeAttribute('aria-busy');
     }
-  });
+  }
 })();
 </script>"""
 

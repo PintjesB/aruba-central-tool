@@ -555,7 +555,35 @@ class TwinBrowserTests(unittest.TestCase):
                     self.assertEqual(response.status, 200)
                     self.assertEqual(response.headers["cache-control"], "no-store")
                     self.assertIn("attachment", response.headers["content-disposition"])
+                downloads = {
+                    "SVG": "private-topology.svg",
+                    "draw.io": "private-topology.drawio",
+                    "Download XLSX": "private-network-health.xlsx",
+                }
+                if find_spec("reportlab"):
+                    downloads["Download PDF"] = "private-network-health.pdf"
+                for label, filename in downloads.items():
+                    with view.expect_download() as downloaded:
+                        view.get_by_role("link", name=label, exact=True).click()
+                    self.assertEqual(downloaded.value.suggested_filename, filename)
+                    data = Path(downloaded.value.path()).read_bytes()
+                    if filename.endswith(".xlsx"):
+                        with zipfile.ZipFile(io.BytesIO(data)) as book:
+                            self.assertIsNone(book.testzip())
+                    elif filename.endswith(".pdf"):
+                        self.assertTrue(data.startswith(b"%PDF-"))
+                    else:
+                        ElementTree.fromstring(data)
                 view.get_by_role("link", name="Wireless", exact=True).click()
                 view.get_by_role("heading", name="Observed AP connections").wait_for()
+                for name, capture in zip((BASELINE, LATER), snapshots()):
+                    Path(d, name).write_text(json.dumps(capture), encoding="utf-8")
+                view.goto(
+                    root + "network-twin?tab=change&confirmed=yes&snapshot=" + LATER + "&previous=" + BASELINE
+                )
+                with view.expect_download() as recovery:
+                    view.get_by_role("link", name="Download private recovery plan").click()
+                self.assertEqual(recovery.value.suggested_filename, "private-rollback-review.json")
+                self.assertFalse(json.loads(Path(recovery.value.path()).read_bytes())["safe_to_apply"])
             finally:
                 browser.close()

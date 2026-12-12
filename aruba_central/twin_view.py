@@ -9,7 +9,7 @@ from . import twin_history as history
 from .central_tool import Central, regional_base
 from .config_app import audit_files
 from .network_telemetry import COUNTERS
-from .operations_view import Download, Redirect, hidden
+from .operations_view import EXPORT_SCRIPT, Download, Redirect, hidden
 from .twin_analysis import rollback, sample_model, trace, wireless
 from .twin_maps import export_map, layout
 from .twin_reports import render, settings, site_scores
@@ -137,7 +137,7 @@ def mapping(root, source, model, q):
     body = (
         '<section data-no-section-index><div class="section-head"><h2>Topology</h2><div class="tw-controls">'
         + "".join(
-            f'<a href="{url(root, ROUTE, **source, **filters, export=k)}">{label}</a>'
+            f'<a data-private-export download="private-topology.{k}" href="{url(root, ROUTE, **source, **filters, export=k)}">{label}</a>'
             for k, label in (("svg", "SVG"), ("drawio", "draw.io"))
         )
         + '</div></div><form class="tw-controls" method="get">'
@@ -422,7 +422,7 @@ def changes(workspace, root, source, bundle, q):
     if q.get("export") == "rollback":
         return Download(json.dumps(plan, indent=2), "private-rollback-review.json", "application/json")
     body += (
-        f'<a class="button" href="{url(root, ROUTE, **source, previous=prior, confirmed="yes", tab="change", export="rollback")}">Download private recovery plan</a>'
+        f'<a data-private-export download="private-rollback-review.json" class="button" href="{url(root, ROUTE, **source, previous=prior, confirmed="yes", tab="change", export="rollback")}">Download private recovery plan</a>'
         "<p>These differences occurred between captures. Exact change times and incident causation remain unknown.</p>"
     )
 
@@ -636,7 +636,7 @@ def screen(workspace, q, *, extra=""):
         if fmt == "pdf" and not find_spec("reportlab"):
             body += "<small>Install requirements-monitor.txt for PDF</small>"
         else:
-            body += f'<a href="{url(root, ROUTE, **source, export=fmt)}">Download {fmt.upper()}</a>'
+            body += f'<a data-private-export download="private-network-health.{fmt}" href="{url(root, ROUTE, **source, export=fmt)}">Download {fmt.upper()}</a>'
     if "sample" in source and tab in ("map", "health", "wifi", "incident"):
         if q.get("follow") == "1":
             body += f'<a href="{url(root, ROUTE, **source, tab=tab)}">Pause updates</a><script>window.setTimeout(()=>location.reload(),60000)</script>'
@@ -674,7 +674,7 @@ def screen(workspace, q, *, extra=""):
         section
         + "<details><summary>How to read these results</summary><p>Scores start at 100 for devices with evidence. Each critical, high or review log group subtracts 35, 20 or 5 points. Each telemetry flag subtracts 10. Scores stop at zero. Site and overall values average scored devices only. Missing checks never establish health. Central and local timestamps can differ.</p></details></div>"
     )
-    return page(TITLE, body, workspace.nav(name), CSS)
+    return page(TITLE, body + EXPORT_SCRIPT, workspace.nav(name), CSS)
 
 
 def post(workspace, form):

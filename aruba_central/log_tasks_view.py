@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from .central_tool import health_serial
 from .config_app import audit_files
 from .log_review import PRIORITIES, RULES, health_tasks
-from .operations_view import Download, Redirect, hidden
+from .operations_view import EXPORT_SCRIPT, Download, Redirect, hidden
 from .review_dispositions import (
     digest,
     read_database_dispositions,
@@ -220,7 +220,7 @@ def render_tasks(workspace, query):
     )
     body += (
         f'<section id="tasks"><div class="section-head"><h2>Tasks ({len(visible)})</h2>'
-        f'<a href="{url(root, "log-tasks", **source, download="1")}">Download all tasks as JSON</a></div>'
+        f'<a data-private-export download="private-log-tasks.json" href="{url(root, "log-tasks", **source, download="1")}">Download all tasks as JSON</a></div>'
         f"<p>{message} Confirm recovery with a fresh read. Marking a task done makes no device changes.</p>"
         f'<form class="log-filter" action="{root}log-tasks" method="get">{hidden(**source)}'
         f'<label>Search tasks<input type="search" name="q" maxlength="100" placeholder="Device, issue or port" value="{e(search)}"></label>'
@@ -268,7 +268,7 @@ def render_tasks(workspace, query):
     for offset, label in ((start - 50, "Previous 50"), (start + 50, "Next 50")):
         if 0 <= offset < len(visible):
             body += f'<a class="button quiet" href="{url(root, "log-tasks", **source, state=state, q=search, offset=offset)}#tasks">{label}</a>'
-    return page(TITLE, body + "</section></div>", workspace.nav(name), CSS)
+    return page(TITLE, body + "</section></div>" + EXPORT_SCRIPT, workspace.nav(name), CSS)
 
 
 def post_task(workspace, form):
