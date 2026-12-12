@@ -102,6 +102,8 @@ def device_view(workspace, query):
     if persona in AP_PERSONAS:
         actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="wireless", device=device)}">Review wireless access configuration</a>'
     if persona in PERSONAS:
+        from .operations_view import device_key
+        actions_html += f'<a class="button" href="{url(root, "operations", snapshot=name, mode="replace", source=device_key(persona, device))}">Replace this switch</a>'
         actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="security", device=device)}">Review switch security settings</a>'
     actions_html += '</div></details></section><details><summary>Review counts and qualifications</summary>' + table(("Evidence","Observed"),[
         tr("Count-qualified saved/effective read pairs",f"{count_qualified}/{len(modules)}"),

@@ -521,7 +521,11 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIsNone(overall_audit_progress("Additional profile types", "deep", {},
                                                 250, 150, 50, 100, 100)["overall_percent"])
         self.assertEqual(overall_audit_progress("Saving snapshot", "standard", {},
-                                                250, 0, 0, 0, None)["stages"], 14)
+                                                250, 0, 0, 0, None)["stages"], 16)
+        self.assertEqual(overall_audit_progress("Device telemetry", "standard", {},
+                                                250, 0, 0, 0, None)["stage"], 11)
+        self.assertEqual(overall_audit_progress("Device events", "standard", {},
+                                                250, 0, 0, 0, None)["stage"], 10)
 
     def test_live_module_preview_is_read_only_and_cleared_on_completion(self):
         with tempfile.TemporaryDirectory() as directory:

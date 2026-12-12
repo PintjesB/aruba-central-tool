@@ -83,6 +83,10 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
             and (not tier or row["subscription_tier"]==tier)]
     counts = Counter(row["kind"] for row in rows)
     body = intro("Inventory", "Explore captured scopes, device membership and configuration read coverage.", picker)
+    body += '<div class="workspace-actions">' + "".join(
+        f'<a class="button" href="{url(root, "operations", snapshot=name, mode=mode)}">{label}</a>'
+        for mode, label in (("reconcile", "Reconcile inventory"), ("rollout", "Check site rollout readiness"))
+    ) + "</div>"
     review_count = sum(row["evidence"]!="complete_observed_pairs" for row in rows)
     body += '<div class="assignment-summary">' + f'<strong>{len(rows)}</strong> scope/function pairs · <strong>{counts["device"]}</strong> devices' + (f' · <strong>{review_count}</strong> need evidence review' if review_count else "") + '</div>'
     body += (f'<section><h2>Captured inventory</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}">'

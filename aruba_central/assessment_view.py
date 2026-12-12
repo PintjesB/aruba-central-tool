@@ -220,6 +220,12 @@ def assessment_view(workspace, query):
     selection_panel = ('<div id="bulk-review-controls" class="bulk-review-controls" hidden>'
                        '<div class="bulk-review-summary"><span id="bulk-selection" aria-live="polite"></span>'
                        '<button type="button" id="bulk-clear" class="quiet">Clear selection</button></div>'
+                       f'<form id="assessment-ticket-form" method="post" action="{e(root + "operations")}">'
+                       f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
+                       f'<input type="hidden" name="binding" value="{e(binding)}"><input type="hidden" name="mode" value="ticket">'
+                       '<input type="hidden" name="action" value="choose">'
+                       '<span id="assessment-ticket-findings" hidden></span>'
+                       '<button type="submit" class="quiet" id="assessment-ticket" title="Build from up to 30 findings">Build change ticket</button></form>'
                        '<details id="bulk-review-details"><summary>Review selected findings</summary>'
                        f'<form id="bulk-review-form" method="post" action="{e(root + "bulk-review-disposition")}">'
                        f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}">'
@@ -288,6 +294,8 @@ BULK_REVIEW_JS = r"""
  const count = document.querySelector('#bulk-selection');
  const confirmed = form.elements.confirmed;
  const panel = document.querySelector('#bulk-review-controls');
+ const ticket = document.querySelector('#assessment-ticket');
+ const ticketFindings = document.querySelector('#assessment-ticket-findings');
  const detail = document.querySelector('#bulk-review-details');
  const visible = box => !box.closest('tr').hidden;
  function update() {
@@ -299,6 +307,11 @@ BULK_REVIEW_JS = r"""
    count.textContent = selected.length + ' selected · ' + (selected.length-hidden) + ' on visible page' + (hidden ? ' (' + hidden + ' outside visible page)' : '') + (selected.length > 200 ? ' · maximum 200' : '');
    form.elements.keys.value = JSON.stringify(selected.map(box => box.dataset.bulkKey));
    submit.disabled = !selected.length || selected.length > 200 || !confirmed.checked;
+   ticket.disabled = !selected.length || selected.length > 30;
+   ticketFindings.replaceChildren(...selected.slice(0,30).map(box=>{
+     const input=document.createElement('input');input.type='hidden';input.name='findings';input.value=box.dataset.bulkKey;
+     return input;
+   }));
  }
  for (const box of boxes) box.addEventListener('change', () => { confirmed.checked = false; update(); });
  document.querySelector('#bulk-select-page').addEventListener('click', () => {

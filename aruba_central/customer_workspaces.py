@@ -25,6 +25,18 @@ def customer_workspaces(directories):
     return root, workspaces
 
 
+def customer_metrics(workspace):
+    from .twin_history import timeline
+    latest = next(timeline(workspace.directory, 1), None)
+    if not latest:
+        return ("No samples", "—", "—")
+    item = latest[1]
+    if item is None:
+        return ("Unreadable", "—", "—")
+    score = item["score"] if item["score"] is not None else "Unknown"
+    return (e(item["captured"]), e(f'{score} · {item["scored"]}/{item["devices"]} scored'), e(item["issues"]))
+
+
 def customer_handler(root, workspaces):
     """Route each token to its own unchanged Workspace and CSRF validator.
 
@@ -48,10 +60,10 @@ def customer_handler(root, workspaces):
             if path == root:
                 content = intro("Customer workspaces", "Open an explicitly configured private directory. Directory labels are not verified Central tenant identities.")
                 content += '<p class="note">Every workspace has separate captures, standards, credentials entry, local review records and session tokens. Only one Central collection may run at a time in this process.</p>'
-                content += table(("Directory", "Saved snapshots", "Collection state", "Open"), [
-                    tr(e(w.directory.name), str(len(audit_files(w.directory))), e(w.status()["state"]),
-                       f'<a href="/{w.token}/">Open {e(w.directory.name)}</a>')
-                    for w in workspaces])
+                content += table(("Directory", "Saved snapshots", "Collection state", "Latest network sample", "Health", "Issues", "Open"), [
+                    tr(e(w.directory.name), str(len(audit_files(w.directory))), e(w.status()["state"]), *customer_metrics(w),
+                       f'<a href="/{w.token}/">Open {e(w.directory.name)}</a> · <a href="/{w.token}/network-twin">Network twin</a>')
+                    for w in workspaces], mobile_records=True)
                 self.reply(page("Customer workspaces", content))
                 return
             for prefix, handler in handlers.items():

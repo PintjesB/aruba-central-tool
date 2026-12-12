@@ -2,10 +2,20 @@
 
 No customer configuration, session preferences or identifiers are stored here.
 """
+OPERATION_TOOLS = {
+    "replace": ("Replace a switch", "scopes", "Prepare a cutover checklist and verify the replacement against a later snapshot.", "switch replacement rma cutover migrate"),
+    "reconcile": ("Reconcile inventory", "compare", "Compare an asset CSV with captured Central inventory by serial number.", "asset cmdb serial inventory mismatches"),
+    "rollout": ("Site rollout readiness", "assignments", "Compare selected site requirements against a reference site.", "staging baseline site rollout readiness"),
+    "inbox": ("Drift inbox", "drift", "Review grouped changes against a maintenance window and track decisions.", "drift review change window triage"),
+    "ticket": ("Change ticket builder", "report", "Build a private draft and preview a redacted copy for sharing.", "change ticket cab rollback redaction"),
+}
+
 # Each entry: route, display label, icon, purpose, search aliases, fixed query.
 NAVIGATION = (
     ("Workspace", (
         ("", "Overview", "overview", "Capture readiness and engineering opportunities", "dashboard home", {}),
+        ("network-twin", "Network twin", "scopes", "Trace links, investigate incidents and simulate outages", "digital twin health telemetry monitoring topology VLAN wireless map outage rollback client MAC trace reports", {}),
+        ("local-network", "Local network", "scopes", "Read device inventory and map LLDP neighbors", "SNMPv3 SSH local switches WLC wireless controllers topology network map neighbours", {}),
         ("find", "Find devices and profiles", "search", "Find captured objects by name or identity", "search inventory object finder", {"mode":"entities"}),
     )),
     ("Explore configuration", (
@@ -22,11 +32,13 @@ NAVIGATION = (
         ("impact", "Dependency impact", "impact", "Trace observed consumers and prerequisites", "reference graph impact", {}),
     )),
     ("Change planning", (
+        ("operations", "Operations", "remediation", "Run cutover, inventory, rollout, drift and ticket workflows", "site change operations", {}),
         ("advisor", "Consolidation", "advisor", "Prepare review-only profile consolidation", "migration promotion remove override", {}),
         ("assignments", "Library assignments", "assignments", "Review shared profile placement and recipients", "assignment planning migration", {}),
         ("remediation", "Remediation verification", "remediation", "Revalidate and compare manual change outcomes", "preflight rollback verification", {}),
     )),
     ("Assurance", (
+        ("log-tasks", "Log tasks", "assessment", "Investigate log errors and track fixes", "syslog events failures warnings local central tasks", {}),
         ("assessment", "Configuration assessment", "assessment", "Review engineering findings and dispositions", "health worklist risk", {}),
         ("standards", "Standards compliance", "standards", "Compare captured settings against a chosen baseline", "reference baseline", {}),
         ("drift", "Configuration drift", "drift", "Investigate differences between saved captures", "history changes", {}),
@@ -79,7 +91,8 @@ QUICK_WORKBENCHES = (
     ("assessment", "Scope health", "assessment", "Inspect captured configuration consistency and evidence gaps.", "health deployment issue scope", {"mode":"health"}),
     ("assessment", "Optimization workload history", "drift", "Compare review workload across saved captures.", "historical optimization workload", {"mode":"history"}),
     ("assessment", "Customer assessment report", "report", "Open the private printable customer assessment.", "print customer report assessment", {"mode":"customer-report"}),
-)
+) + tuple(("operations", title, glyph, description, aliases, {"mode": mode})
+          for mode, (title, glyph, description, aliases) in OPERATION_TOOLS.items())
 
 # Task-oriented entry points reuse existing routes and preserve snapshot context.
 ENGINEERING_WORKFLOWS = (
@@ -93,6 +106,7 @@ ENGINEERING_WORKFLOWS = (
 # Each focused workbench appears once in the task launcher.
 TOOL_GROUPS = (
     ("Inventory and troubleshooting", ("Guided practical review", "Scope membership", "Device groups", "Configuration topology", "Scope health")),
+    ("Operations", tuple(tool[0] for tool in OPERATION_TOOLS.values())),
     ("Switching and routing", ("Repeated port settings", "Port profile designer", "VLAN lifecycle review", "Routing configuration", "Switch security")),
     ("Wireless and access policy", ("Wireless access", "Policy variants", "Policy rule review", "Policy flow analyzer", "Role ACL destination analyzer", "Network group definitions", "Service overlap")),
     ("Configuration analysis", ("Configuration field search", "Multi-scope comparison", "Unresolved references", "Observed references", "Scope precedence review", "Prospective inheritance review", "Profile identity review", "Individual profile evidence")),

@@ -244,7 +244,7 @@ def credential_refresh(client_id, client_secret, region, *, deep_catalog=False, 
 AUDIT_PHASES = (
     "Connection", "Discovery", "Assignment coverage", "Configuration scopes",
     "Library", "Additional profile types", "NAC configuration", "NAC registrations",
-    "NAC portal assets", "NAC service inventory", "Configuration health", "Profile details",
+    "NAC portal assets", "NAC service inventory", "Configuration health", "Device events", "Device telemetry", "Profile details",
     "Profile detail expansion", "Scope hierarchy", "Individual assignments",
     "VLAN details", "Operational VLANs", "Switch VLAN verification",
     "Switch VLAN features", "Saving snapshot",
@@ -513,6 +513,8 @@ def compare_devices(bundle, persona, left, right, module=None):
 
 class Workspace:
     def __init__(self, directory, refresh=None):
+        from .local_network import LocalNetwork
+        self.local_network = LocalNetwork()
         self.directory = Path(directory).resolve(strict=True)
         if not self.directory.is_dir():
             raise ValueError("Workspace must be a directory")
@@ -871,6 +873,9 @@ class Workspace:
             before = refresh_configuration_review(read_audit(self.directory, previous))
             result = configuration_drift(before, bundle, confirmed=True)
             result["profile_change_groups"] = drift_groups(result["records"], bundle)
+            from .operations_review import mixed_capture
+            result["capture_interval"] = (before.get("captured_at"), bundle.get("captured_at"),
+                                          mixed_capture(before) or mixed_capture(bundle))
             if (fingerprint(name), fingerprint(previous)) != key:
                 raise ValueError("Snapshot changed during comparison")
             binding = hashlib.sha256(canonical(key).encode()).hexdigest()
@@ -1009,22 +1014,25 @@ class Workspace:
         from .collection_checkpoint import available_checkpoints
         checkpoints = available_checkpoints(self.directory) if state != "running" else []
         checkpoint_options = options([("", "New collection (resumable)") , ("fresh", "New collection without checkpoint")] + [(v["name"], "Resume " + v["created_at"] + " (" + str(v["pairs"]) + " saved scope pairs)") for v in checkpoints])
+        options_label = "Collection options"
+        if checkpoints:
+            options_label += f" · {len(checkpoints)} interrupted"
         refresh = (f'<form class="connection-form" method="post" action="{root}credentials" autocomplete="off">' + hidden +
-                   '<label>API region<select name="region">'
+                   '<div class="connection-fields"><label>Client ID<input name="client_id" type="text" required maxlength="1024" autocomplete="off"></label>'
+                   '<label>Client secret<input name="client_secret" type="password" required maxlength="4096" autocomplete="new-password"></label></div>'
+                   f'<div class="connection-actions"><button type="submit"{disabled}>Connect and refresh</button>'
+                   f'<button type="submit" class="quiet" formaction="{root}test-connection"{disabled}>Test connection only</button></div>'
+                   f'<details class="connection-options"{" open" if checkpoints else ""}><summary>{e(options_label)}</summary>'
+                   '<div class="connection-fields"><label>API region<select name="region">'
                    + options([("", "Detect EU region")] + [(r, urlsplit(r).hostname.split(".")[0].upper()) for r in EU_REGIONS])
-                   + '</select></label><label>Client ID<input name="client_id" type="text" required maxlength="1024" autocomplete="off"></label>'
-                   '<label>Client secret<input name="client_secret" type="password" required maxlength="4096" autocomplete="new-password"></label>'
+                   + '</select></label>'
                    f'<label>Tenant name (optional)<input name="tenant_name" type="text" maxlength="100" value="{e(name_label)}" placeholder="Customer or tenant name"></label>'
                    '<label>Collection depth<select name="depth"><option value="deep">Deep catalog (optimized individual verification)</option><option value="fast">Fast catalog (observed modules; limited discovery)</option><option value="exhaustive">Deep catalog (exhaustive individual verification)</option><option value="standard">Standard (observed functions and Global)</option></select></label>'
-                   '<label>Collection recovery<select name="checkpoint">' + checkpoint_options + '</select></label>'
-                   f'<button type="submit"{disabled}>Connect and refresh</button> '
-                   f'<button type="submit" class="quiet" formaction="{root}test-connection"{disabled}>Test connection only</button></form>'
-                   '<p><small>Connection test uses the same regional inventory probe without collecting or saving a configuration snapshot.</small></p>'
-                   '<p><small>Deep collection can take substantially longer on large tenants. API coverage gaps and rejected reads remain visible.</small></p>'
-                   '<p><small>Resume only an interrupted collection with the same tenant, depth and inventory. Resumed evidence has mixed capture times; use a fresh collection for change verification.</small></p>'
-                   '<p><small>Use a separate directory per customer. Existing captures require matching region, Global scope and overlapping device serial evidence before collecting configuration.</small></p>'
-                   '<p><small>Credentials are used only for this audit, in process memory. '
-                   'They are not saved or returned by the application. Decline browser password-saving prompts.</small></p>')
+                   '<label>Collection recovery<select name="checkpoint">' + checkpoint_options + '</select></label></div>'
+                   '<p class="muted">Deep collection can take longer on large tenants. Resume only with the same tenant, depth and inventory. '
+                   'Use a fresh collection for change verification because resumed evidence has mixed capture times.</p>'
+                   '<p class="muted">Use one workspace directory per customer. For existing captures, the workspace checks for a matching API region, Global scope and overlapping device serials.</p></details></form>'
+                   '<p class="connection-note muted">The app uses credentials in memory for this request. Decline browser password-saving prompts.</p>')
         if self.refresh is not None:
             refresh += (f'<form method="post" action="{root}refresh">' + hidden + '<button type="submit"'
                        + (" disabled" if state == "running" else "")
@@ -1036,21 +1044,29 @@ class Workspace:
             href = root + "report?" + urlencode({"snapshot": status["snapshot"]})
             advisor = root + "advisor?" + urlencode({"snapshot": status["snapshot"]})
             snapshot_link = f'<p><a href="{e(advisor)}">Review consolidation recommendations</a> · <a href="{e(href)}">Open new configuration snapshot</a></p>'
+        phases = "".join(
+            f'<li>{e(phase["phase"])} · {phase["seconds"]:g}s'
+            + (f' · {phase["done"]}/{phase["total"]}' if phase["total"] else "")
+            + '</li>' for phase in status["phase_history"]
+        )
         progress_html = (
             f'<div class="audit-state" id="audit-state" data-state="{e(state)}" data-status-url="{root}status">'
             f'<h3 id="audit-title" role="status">{e(title)}</h3>'
             '<div id="audit-overall" hidden><h4>Overall audit progress</h4>'
-            '<progress id="audit-overall-progress" max="100"></progress>'
+            '<progress id="audit-overall-progress" aria-label="Overall audit progress" max="100"></progress>'
             '<p id="audit-overall-count"></p><p id="audit-overall-estimate" class="muted"></p></div>'
             '<h4>Current phase</h4>'
             f'<p id="audit-detail">{e(status["phase"])} {e(status["detail"])}</p>'
-            f'<progress id="audit-progress" max="{max(1, status["total"])}"'
+            f'<progress id="audit-progress" aria-label="Current phase progress" max="{max(1, status["total"])}"'
             + (f' value="{status["done"]}"' if status["total"] else "")
             + ("" if state == "running" else " hidden")
-            + f'></progress><p id="audit-count">{status["done"]}/{status["total"]} · {status["elapsed"]}s total elapsed</p>'
+            + f'></progress><p id="audit-count">'
+            + (f'{status["done"]}/{status["total"]} · ' if status["total"] else "")
+            + f'{status["elapsed"]}s total elapsed</p>'
             + f'<p id="audit-live-preview"{" hidden" if not status["live_module_count"] else ""}><a href="{root}live">Browse collected modules</a> <span id="audit-live-count">{status["live_module_count"]} ready</span></p>'
-            + '<p id="audit-rate" class="muted"></p><details id="audit-history"><summary>Completed phases</summary><ul id="audit-phases"></ul></details>'
-            + snapshot_link + f'<p><a href="{root}performance">Collection performance history</a></p></div>')
+            + f'<p id="audit-rate" class="muted"></p><details id="audit-history"{"" if phases else " hidden"}>'
+            + f'<summary>Completed phases</summary><ul id="audit-phases">{phases}</ul></details>'
+            + snapshot_link + '</div>')
         script = """
 <script>
 const panel=document.getElementById('audit-state');
@@ -1070,15 +1086,21 @@ function duration(seconds){
   const s=Math.max(0,Math.round(seconds));
   return (s>=3600?Math.floor(s/3600)+'h ':'')+(s>=60?Math.floor((s%3600)/60)+'m ':'')+(s%60)+'s';
 }
-for(const form of document.querySelectorAll('form[method=post]')){
-  form.addEventListener('submit',()=>{
-    title.textContent='Connecting to Central…';
-    detail.textContent='Starting audit. Please keep the local application open.';
-    panel.dataset.state='running';
+const collectionForms=[...document.querySelectorAll('.connection-setup form')];
+let submitting=false;
+for(const form of collectionForms){
+  form.addEventListener('submit',(event)=>{
+    if(submitting){event.preventDefault();return;}
+    submitting=true;
+    const testing=event.submitter?.hasAttribute('formaction');
+    title.textContent=testing?'Testing connection…':'Connecting to Central…';
+    detail.textContent=testing?'Checking access to Central inventory.':'Starting audit. Keep the local application open.';
+    panel.dataset.state='submitting';
+    count.textContent='';
     bar.hidden=false;bar.removeAttribute('value');
-    for(const button of document.querySelectorAll('form[method=post] button'))button.disabled=true;
   });
 }
+addEventListener('pageshow',event=>{if(event.persisted&&submitting)location.reload();});
 async function poll(){
   try {
     const response=await fetch(panel.dataset.statusUrl,{cache:'no-store',credentials:'same-origin'});
@@ -1110,6 +1132,7 @@ async function poll(){
     history.replaceChildren(...state.phase_history.map(p=>{
       const li=document.createElement('li');li.textContent=p.phase+' · '+duration(p.seconds)+(p.total?' · '+p.done+'/'+p.total:'');return li;
     }));
+    history.parentElement.hidden=state.phase_history.length===0;
   } catch(error) {
     detail.textContent='Unable to reach the local status endpoint. Retrying…';
   }
@@ -1145,29 +1168,44 @@ if(panel.dataset.state==='running')poll();
                     for key, label, description in categories)
                 gap = coverage_count - qualified
                 summary += (f'<div class="overview-layout"><section class="overview-focus"><div class="focus-lead">'
-                           '<div class="focus-kicker">' + icon("advisor") + ' Consolidation opportunities</div>'
-                           f'<div class="focus-number">{opportunities}</div>'
-                           '<h2>Review consolidation</h2>'
-                           '<p>Captured opportunities for review, not approved changes.</p>'
+                           '<h2>Consolidation</h2>'
+                           f'<p class="focus-stat"><strong>{opportunities}</strong> {"opportunity" if opportunities == 1 else "opportunities"} to review</p>'
                            f'<a class="button primary" href="{e(advisor_href)}">Review opportunities {icon("arrow")}</a></div>'
-                           '<div class="overview-breakdown"><h3>Review by recommendation</h3>' + breakdown + '</div></section>'
-                           '<section class="coverage-focus"><div class="focus-kicker">' + icon("coverage") + ' Data readiness</div>'
+                           '<div class="overview-breakdown">' + breakdown + '</div></section>'
+                           '<section class="coverage-focus"><h2>Data coverage</h2>'
                            f'<div class="coverage-number">{qualified}<small> / {coverage_count}</small></div>'
-                           '<h3>Fully qualified module reads</h3>'
+                           '<p class="coverage-label">Fully qualified module reads</p>'
                            f'<div class="coverage-meter" role="img" aria-label="{qualified} of {coverage_count} module reads fully qualified">'
                            f'<span style="width:{100 * qualified / max(1, coverage_count):.2f}%"></span></div>'
                            f'<p>{gap} incomplete or unavailable module reads.</p><a href="{e(coverage_href)}">Inspect coverage {icon("arrow")}</a></section></div>'
 )
-        else:
-            summary = '<section><h2>Saved snapshots</h2><p>No snapshots yet. Connect to Central to start a read-only configuration audit.</p></section>'
         picker = snapshot_picker(root, "", files, name) if files else ""
-        capture_note = (f'<p class="muted">Captured: {e(bundle.get("captured_at", "unknown"))} · Saved snapshots: {len(files)}</p>' if bundle else "")
+        capture_note = ""
+        if bundle:
+            captured_at = bundle.get("captured_at")
+            try:
+                date = datetime.fromisoformat(captured_at)
+            except (TypeError, ValueError):
+                capture_date = "Capture date unavailable"
+            else:
+                label = f"{date:%d %b %Y, %H:%M} {date.tzname() or ''}".rstrip()
+                capture_date = f'Captured <time datetime="{e(captured_at)}">{e(label)}</time>'
+            capture_note = f'<p class="snapshot-summary muted">{capture_date} · {len(files)} saved {"snapshot" if len(files) == 1 else "snapshots"}</p>'
         # The connection form is secondary once an audit is available. Keep
         # active/failed progress visible and never store credentials.
-        connection = (f'<section><details class="connection-details"{" open" if not bundle or state in ("running", "failed", "complete") else ""}>'
-                      f'<summary>Collect a new snapshot</summary>{progress_html}{refresh}'
-                      '<p class="note">Use a separate workspace directory for each customer. Tenant identity is not independently verified.</p></details></section>')
-        return page("Snapshots", intro("Overview", "Review captured configuration and plan improvements.", picker)
+        connection_content = (f'{progress_html}<div class="connection-setup">{refresh}</div>'
+                              f'<a class="connection-history" href="{root}performance">Collection performance history</a>')
+        if bundle:
+            picker += '<a class="button collect-link" href="#snapshot-collection">Collect snapshot</a>'
+            connection = (f'<section data-no-section-index><details id="snapshot-collection" class="connection-details"{" open" if state != "idle" else ""}>'
+                          f'<summary>Collect a new snapshot</summary>{connection_content}</details></section>')
+        else:
+            connection = ('<section class="first-collection"><h2>Collect your first snapshot</h2>'
+                          '<p class="muted">Connect to HPE Aruba Networking Central to capture configuration in read-only mode.</p>'
+                          + connection_content + '</section>'
+                          '<p class="muted"><strong>Saved snapshots</strong> · No snapshots yet</p>'
+                          f'<p><a href="{root}local-network">Read local switches and controllers without Central</a></p>')
+        return page("Snapshots", intro("Overview", action=picker)
                     + capture_note + summary + (tool_launcher(root,name) if bundle else "") + connection + script, self.nav(name))
 
     def overrides(self, query):
@@ -1462,7 +1500,7 @@ def handler_for(workspace):
             return self.headers.get_all("Host") == [f"127.0.0.1:{self.server.server_port}"]
 
         def reply(self, body, status=200, content_type="text/html; charset=utf-8", *, filename=None):
-            data = body.encode("utf-8")
+            data = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             if filename:
@@ -1629,8 +1667,30 @@ def handler_for(workspace):
                     return
                 if parsed.path == root:
                     body = workspace.home(query)
+                elif parsed.path == root + "network-twin":
+                    from .twin_view import screen, Download
+                    body = screen(workspace, query)
+                    if isinstance(body, Download):
+                        self.reply(body.body, content_type=body.content_type, filename=body.filename)
+                        return
+                elif parsed.path == root + "local-network-status":
+                    state = workspace.local_network.state()
+                    self.reply(json.dumps({key: state[key] for key in ("running", "done", "total")}),
+                               content_type="application/json; charset=utf-8")
+                    return
+                elif parsed.path in (root + "local-network", root + "log-tasks"):
+                    from .local_network_view import render_network, Download
+                    from .log_tasks_view import render_tasks
+                    render = render_tasks if parsed.path == root + "log-tasks" else render_network
+                    body = render(workspace, query)
+                    if isinstance(body, Download):
+                        self.reply(body.body, content_type=body.content_type, filename=body.filename)
+                        return
                 elif parsed.path == root + "performance":
                     body = workspace.performance_history()
+                elif parsed.path == root + "operations":
+                    from .operations_view import render_operation
+                    body = render_operation(workspace, query)
                 elif parsed.path == root + "live":
                     body = workspace.live_preview(query)
                 elif parsed.path == root + "report":
@@ -1714,7 +1774,11 @@ def handler_for(workspace):
             # form pages or privacy settings may send an opaque/null Origin;
             # permit that only with same-origin fetch metadata and a CSRF token.
             origin_ok = origin == expected or (origin in (None, "null") and fetch_site == "same-origin")
-            if (not self.valid_host() or self.path not in (root + "refresh", root + "credentials", root + "test-connection", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection", root + "save-project", root + "delete-project", root + "port-template", root + "project-template")
+            operations_form = self.path == root + "operations"
+            twin_form = self.path == root + "network-twin"
+            tasks_form = self.path == root + "log-tasks"
+            network_form = self.path == root + "local-network"
+            if (not self.valid_host() or (not operations_form and not network_form and not tasks_form and not twin_form and self.path not in (root + "refresh", root + "credentials", root + "test-connection", root + "save-standard", root + "approve-exception", root + "revoke-exception", root + "review-disposition", root + "bulk-review-disposition", root + "save-filter", root + "delete-filter", root + "verify-plan", root + "audit-collection", root + "save-project", root + "delete-project", root + "port-template", root + "project-template"))
                     or not origin_ok or fetch_site not in (None, "same-origin")):
                 self.reply("Forbidden: local session or origin check failed. Reopen the application.", 403)
                 return
@@ -1727,6 +1791,13 @@ def handler_for(workspace):
                 # The audit definition remains bounded to 16,000 decoded bytes.
                 # URL-encoding can expand each byte to three ASCII characters.
                 body_limit = 49152 if self.path == root + "audit-collection" else 24576
+                if network_form or tasks_form:
+                    body_limit = 8192
+                elif operations_form:
+                    from .operations_review import CSV_BYTES
+                    # A textarea LF can expand to %0D%0A on the wire. The
+                    # reconciliation form checks the normalized UTF-8 bytes.
+                    body_limit = 6 * CSV_BYTES + 8192
                 if not 0 < length <= body_limit or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                     raise ValueError("Invalid form")
                 body = self.rfile.read(length)
@@ -1734,13 +1805,39 @@ def handler_for(workspace):
                     raise ValueError("Incomplete form")
                 values = parse_qs(body.decode("utf-8"),
                                   keep_blank_values=True, strict_parsing=True, errors="strict",
-                                  max_num_fields=206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
+                                  max_num_fields=8 if network_form or tasks_form else 64 if operations_form else 206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
                 fields = values.pop("field_selection", []) if self.path == root + "save-standard" else []
+                multi = {key: values.pop(key) for key in ("targets", "findings") if key in values} if operations_form else {}
                 if any(len(v) != 1 for v in values.values()):
                     raise ValueError("Invalid form")
                 token = values.pop("csrf", [""])[0]
                 if not secrets.compare_digest(token.encode("utf-8"), workspace.csrf.encode("utf-8")):
                     self.reply("Forbidden: stale or invalid form token. Reopen the application.", 403)
+                    return
+                if operations_form or network_form or tasks_form or twin_form:
+                    from .operations_view import Download, Redirect, post_operation
+                    form = {key: value[0] for key, value in values.items()}
+                    if twin_form:
+                        from .twin_view import post
+                        result = post(workspace, form)
+                    elif tasks_form:
+                        from .log_tasks_view import post_task
+                        result = post_task(workspace, form)
+                    elif network_form:
+                        from .local_network_view import post_network
+                        result = post_network(workspace, form)
+                    else:
+                        result = post_operation(workspace, {**form, **multi})
+                    if isinstance(result, Download):
+                        self.reply(result.body, content_type=result.content_type, filename=result.filename)
+                    elif isinstance(result, Redirect):
+                        self.send_response(303)
+                        self.send_header("Location", result.location)
+                        self.send_header("Cache-Control", "no-store")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                    else:
+                        self.reply(result)
                     return
                 if self.path == root+"project-template":
                     from .engineering_projects_view import portable_template_view

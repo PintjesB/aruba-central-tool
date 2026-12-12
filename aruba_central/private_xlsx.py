@@ -113,7 +113,7 @@ def workbook(sheets, *, customer=False):
                     literal=text_value(value)
                     if not customer:widths[j-1]=max(widths[j-1],min(60,max((len(line) for line in literal.splitlines()),default=0)+3))
                     style={"s":"1"} if number==1 else ({"s":str(customer_cell_style(name,number,j,value,row))} if customer else {})
-                    if type(value) is int and abs(value)<10**15:
+                    if type(value) in (int, float) and abs(value)<10**15:
                         SubElement(SubElement(r,"c",r=addr,t="n",**style),"v").text=str(value)
                     else:
                         c=SubElement(r,"c",r=addr,t="inlineStr",**style)

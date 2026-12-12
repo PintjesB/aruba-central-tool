@@ -4290,6 +4290,11 @@ def configuration_audit(client, selected_persona=None, *, workers=AUDIT_WORKERS,
         audit_progress(progress, "NAC service inventory", 0, 0, "Reading bounded NAC service inventories")
         nac_services = capture_service_inventory(client)
     health = capture_configuration_health(client, records, worker_budget("health"), progress)
+    from .central_telemetry import capture as capture_device_telemetry
+    from .network_events import capture_events
+    network_events = capture_events(client, records, progress, persona=selected_persona)
+    audit_progress(progress, "Device telemetry", 0, 0, "Reading device measurements")
+    device_telemetry = capture_device_telemetry(client, records, progress, selected_persona)
     keyed_details = capture_keyed_profile_details(client, results, library, worker_budget("keyed_details"), progress, checkpoint=checkpoint, nac_configuration=nac_configuration, unadapted=unadapted, adaptive=not exhaustive_details) if deep_catalog else None
     from .scope_evidence import hierarchy_capture, keyed_assignment_capture
     hierarchy_evidence = hierarchy_capture(client, scopes_by_persona, worker_budget("hierarchy"), progress) if deep_catalog else None
@@ -4304,6 +4309,7 @@ def configuration_audit(client, selected_persona=None, *, workers=AUDIT_WORKERS,
             "results": results, "unqualified_personas": unqualified, "library": library,
             "profile_type_discovery": profile_types, "unadapted_profiles": unadapted,
             "operational_vlans": operational, "vlan_instance_details": details, "switch_vlan_cli": cli,
+            "network_events": network_events, "device_telemetry": device_telemetry,
             "configuration_health": health, "nac_registrations": nac_registrations, "nac_configuration": nac_configuration,
             "nac_portal_assets": nac_assets,
             "nac_service_inventory": nac_services,

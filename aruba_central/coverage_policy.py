@@ -1,6 +1,6 @@
 """Separate observed API coverage from current endpoint handling policy."""
 from collections import defaultdict
-from .api_coverage import (INVENTORY_PATH, SCOPE_MAPS_PATH, SHOW_COMMANDS_PATH, SHOW_RESULT_PATH,
+from .api_coverage import (TELEMETRY_PATHS, EVENTS_PATH, INVENTORY_PATH, SCOPE_MAPS_PATH, SHOW_COMMANDS_PATH, SHOW_RESULT_PATH,
                            SWITCH_VLANS_PATH, operation_catalog)
 from .nac_service_probe import ENDPOINTS
 from .central_tool import (ALPHA, CONFIG, CONFIG_MODULES, DOCUMENTED_RAW_COLLECTIONS,
@@ -165,6 +165,8 @@ DISPOSITIONS = {
 }
 
 CAPTURE_MAPPINGS = {
+    "device_telemetry": "Device resource and radio readings",
+    "events": "Device event review",
     "inventory": "Device inventory",
     "scopes": "Scope discovery and hierarchy",
     "structured_profile": "Structured profile review",
@@ -183,6 +185,8 @@ CAPTURE_MAPPINGS = {
 }
 
 SPECIAL_CAPTURE = {
+    **{path: "device_telemetry" for path in TELEMETRY_PATHS.values()},
+    EVENTS_PATH: "events",
     INVENTORY_PATH: "inventory",
     SCOPE_MAPS_PATH: "scopes",
     SWITCH_VLANS_PATH: "vlan_monitoring",

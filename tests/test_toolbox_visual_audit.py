@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from aruba_central.config_app import Workspace
-from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
+from aruba_central.workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES, TOOL_GROUPS
 from test_group_review import group_fixture
 from test_wireless_review import fixture as wireless_fixture
 from test_routing_review import fixture as routing_fixture
@@ -615,7 +615,6 @@ class WorkflowLauncherTests(unittest.TestCase):
 
     def test_dashboard_paths_use_existing_snapshot_bound_routes(self):
         from aruba_central.workspace_ui import tool_launcher,tool_target
-        from aruba_central.workspace_catalog import TOOL_GROUPS
         from html import escape
         entries={entry[1]:entry for entry in (*WORKBENCHES,*QUICK_WORKBENCHES)}
         html=tool_launcher("/local/","config-audit-example.json")
@@ -656,7 +655,7 @@ class ToolboxSearchTests(unittest.TestCase):
                 self.assertTrue(tab.locator("[data-tool-empty]").is_visible())
                 field.fill("")
                 self.assertFalse(card.is_visible())
-                self.assertEqual(tab.locator("[data-tool-category]:visible").count(),6)
+                self.assertEqual(tab.locator("[data-tool-category]:visible").count(), len(TOOL_GROUPS))
                 self.assertEqual(tab.locator(".tool-card:visible").count(),0)
                 tab.locator("[data-tool-category]").first.locator("summary").click()
                 self.assertTrue(card.is_visible())

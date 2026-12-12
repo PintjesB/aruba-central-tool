@@ -4,10 +4,13 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
+from unittest.mock import patch
 from urllib.parse import urlencode, parse_qs, urlsplit
 
-from aruba_central.config_app import Workspace
-from test_toolbox_visual_audit import synthetic_bundle
+from aruba_central.config_app import Workspace, audit_files
+from aruba_central.central_tool import EU_REGIONS
+from test_toolbox_visual_audit import audit_browser, synthetic_bundle
 from test_management_workbench_browser import served, sync_playwright
 from test_consolidation import fixture
 import test_switch_security_review
@@ -15,6 +18,97 @@ import test_switch_security_review
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class ActionFirstBrowserTests(unittest.TestCase):
+    def test_mobile_collection_keeps_optional_defaults_and_separates_test_from_capture(self):
+        release_capture = Event()
+
+        def capture(progress):
+            progress("Reading inventory", 1, 2, "Fixture collection")
+            if not release_capture.wait(15):
+                raise RuntimeError("Fixture capture timed out")
+            return synthetic_bundle()
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory)
+            with (served(workspace) as address, sync_playwright() as pw,
+                  patch("aruba_central.config_app.credential_connection_test", return_value={"status": "connected"}) as probe,
+                  patch("aruba_central.config_app.credential_refresh", return_value=capture) as collector):
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width":390,"height":844})
+                    tab.set_default_timeout(5000)
+                    tab.goto(address)
+                    collect = tab.get_by_role("button", name="Connect and refresh")
+                    form = tab.locator(".connection-form")
+                    self.assertLess(collect.bounding_box()["y"], 420)
+                    self.assertFalse(form.locator("select[name=region]").is_visible())
+                    self.assertEqual(form.evaluate("(el)=>new FormData(el).get('depth')"), "deep")
+                    self.assertEqual(form.evaluate("(el)=>new FormData(el).get('checkpoint')"), "")
+                    form.get_by_label("Client ID").fill("fixture-id")
+                    form.get_by_label("Client secret").fill("fixture-secret")
+                    form.get_by_text("Collection options", exact=True).click()
+                    form.get_by_label("API region").select_option(EU_REGIONS[0])
+                    form.get_by_role("button", name="Test connection only").click()
+                    self.assertTrue(tab.get_by_role("heading", name="Connection test").is_visible())
+                    self.assertNotIn("fixture-secret", tab.locator("main").inner_text())
+                    probe.assert_called_once_with("fixture-id", "fixture-secret", EU_REGIONS[0])
+                    collector.assert_not_called()
+                    self.assertEqual(audit_files(workspace.directory), [])
+
+                    tab.get_by_role("link", name="Return to workspace").click()
+                    form.get_by_label("Client ID").fill("fixture-id")
+                    form.get_by_label("Client secret").fill("fixture-secret")
+                    form.get_by_text("Collection options", exact=True).click()
+                    form.get_by_label("Collection depth").select_option("standard")
+                    form.get_by_label("Collection recovery").select_option("fresh")
+                    collect.click()
+                    tab.get_by_role("status").filter(has_text="Audit in progress").wait_for()
+                    self.assertTrue(tab.get_by_role("progressbar", name="Current phase progress").is_visible())
+                    self.assertFalse(form.is_visible())
+                    collector.assert_called_once_with("fixture-id", "fixture-secret", "", deep_catalog=False)
+                    release_capture.set()
+                    tab.get_by_role("link", name="Open new configuration snapshot").wait_for()
+                    self.assertEqual(len(audit_files(workspace.directory)), 1)
+
+                    tab.goto(address)
+                    tab.get_by_text("Collect a new snapshot", exact=True).click()
+                    self.assertFalse(form.is_visible())
+                    tab.get_by_role("link", name="Collect snapshot", exact=True).click()
+                    form.wait_for()
+                finally:
+                    release_capture.set()
+                    browser.close()
+
+    def test_mobile_profile_search_clears_and_exports_the_filtered_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            (Path(directory) / name).write_text(json.dumps(fixture()))
+            query = {"snapshot": name, "persona": "ACCESS_SWITCH", "scope": "3",
+                     "module": "layer2-vlan", "view": "all"}
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width":390,"height":844}, accept_downloads=True)
+                    tab.set_default_timeout(5000)
+                    tab.goto(address + "report?" + urlencode(query))
+                    worklist = tab.locator("#configuration-profile-worklist")
+                    search = worklist.get_by_role("search", name="Captured profiles")
+                    search.get_by_label("Search profiles").fill("Local repeat")
+                    search.get_by_role("button", name="Search", exact=True).click()
+                    self.assertIn("Showing 1–1 of 1 matching rows.", worklist.inner_text())
+                    with tab.expect_download() as downloaded:
+                        worklist.get_by_role("link", name="Export filtered CSV").click()
+                    csv_text = Path(downloaded.value.path()).read_text(encoding="utf-8-sig")
+                    self.assertIn("20 · Local repeat", csv_text)
+                    self.assertNotIn("40 · Exception", csv_text)
+                    worklist.get_by_role("button", name="Inspect", exact=True).click()
+                    tab.get_by_role("dialog").get_by_role("heading", name="20 · Local repeat").wait_for()
+                    tab.get_by_role("button", name="Close inspector").click()
+                    worklist.get_by_role("link", name="Clear search").click()
+                    self.assertEqual(parse_qs(urlsplit(tab.url).query), {key:[value] for key,value in query.items()})
+                    self.assertEqual(search.get_by_label("Search profiles").input_value(), "")
+                finally:
+                    browser.close()
+
     def test_snapshot_recovery_form_correction_and_worklist_refresh(self):
         bundle=synthetic_bundle()
         with tempfile.TemporaryDirectory() as directory:

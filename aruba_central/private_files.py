@@ -58,10 +58,15 @@ def _collection_lock(path, busy_error):
 
 def publish_text(path, payload):
     """Write privately and publish atomically with exclusive destination creation."""
+    publish_bytes(path, payload.encode("utf-8"))
+
+
+def publish_bytes(path, payload):
+    """Publish a complete binary report with the same private file guarantees."""
     path = Path(path)
     fd, temporary = tempfile.mkstemp(prefix=".central-", suffix=".partial", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as file:
+        with os.fdopen(fd, "wb") as file:
             file.write(payload)
             file.flush()
             os.fsync(file.fileno())

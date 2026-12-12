@@ -117,6 +117,22 @@ def read_disposition(directory, key):
     return read_dispositions(directory, [key])[key]
 
 
+def read_database_dispositions(directory, keys):
+    """Batch-read keys for workflows that have never used legacy JSON records."""
+    records = {key: {"state": "open", "note": ""} for key in keys}
+    if not records:
+        return records
+    with disposition_database(directory) as db:
+        if db is not None:
+            ordered = list(records)
+            for start in range(0, len(ordered), 300):
+                batch = ordered[start:start + 300]
+                placeholders = ",".join("?" for _ in batch)
+                for key, payload in db.execute(f"SELECT key, payload FROM dispositions WHERE key IN ({placeholders})", batch):
+                    records[key] = _validated_record(key, json.loads(payload))
+    return records
+
+
 def _validate_update(state, note):
     if state not in STATES or not isinstance(note, str) or len(note) > 500 or any(ord(c) < 32 for c in note):
         raise ValueError("Invalid review disposition")

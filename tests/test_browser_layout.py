@@ -3,6 +3,7 @@ import unittest
 import shutil
 import importlib.util
 
+from aruba_central.workspace_catalog import TOOL_GROUPS
 from aruba_central.workspace_ui import page, table, tr, inspect, raw, setting_value, diff_table
 from aruba_central.workspace_views import vlan_explanation
 
@@ -221,8 +222,8 @@ class BrowserLayoutTests(unittest.TestCase):
                             view.keyboard.press("Escape")
                             self.assertFalse(view.locator("#workspace-palette").is_visible())
                             launcher=view.locator("[data-tool-launcher]")
-                            self.assertEqual(launcher.locator("[data-tool-category]").count(),6)
-                            self.assertEqual(launcher.locator(".tool-card").count(),38)
+                            self.assertEqual(launcher.locator("[data-tool-category]").count(), len(TOOL_GROUPS))
+                            self.assertEqual(launcher.locator(".tool-card").count(), sum(len(labels) for _, labels in TOOL_GROUPS))
                             self.assertEqual(launcher.locator(".tool-card:visible").count(),0)
                             category=launcher.locator("[data-tool-category]").first
                             category.locator("summary").click()

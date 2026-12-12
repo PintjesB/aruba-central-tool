@@ -584,8 +584,11 @@ ADVISOR_CSS = """
 #advisor-filter-toggle[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
 #advisor-filter-count{font-size:11px;border-radius:12px;background:var(--soft);padding:1px 6px;color:var(--accent)}
 .advisor-list-actions{display:flex;gap:8px;flex-wrap:wrap}
-@media(max-width:760px){.filter-bar.advisor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.advisor-filters .searchbox{grid-column:auto}}
-@media(max-width:440px){.filter-bar.advisor-filters{grid-template-columns:1fr 1fr}.advisor-filters label{grid-column:span 2}.advisor-list-actions{gap:6px}}
+@media(max-width:760px){
+  .filter-bar.advisor-filters{grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+  .advisor-filters label:first-child{grid-column:1/-1}
+  .advisor-list-actions{gap:6px}
+}
 .advisor-inspector-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:8px 0 16px}
 .evidence-disclosure{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:10px 14px;background:var(--surface)}
 .evidence-disclosure>summary{font-weight:650;cursor:pointer;color:var(--text);padding:4px 0;margin:0}
@@ -2974,21 +2977,22 @@ def explorer_view(workspace, query, *, export_csv=False):
     if identity_filter is not None:
         selectors["identity"] = identity_filter
     hidden = "".join(f'<input type="hidden" name="{key}" value="{e(value)}">' for key, value in selectors.items())
-    search = (f'<form class="filter-bar" method="get" action="{root}report">' + hidden
-              + f'<label>Search profiles<input type="search" name="q" value="{e(keyword)}" maxlength="200"></label>'
+    search = (f'<form class="filter-bar profile-search" role="search" aria-label="Captured profiles" method="get" action="{root}report">' + hidden
+              + f'<label>Search profiles<input type="search" name="q" value="{e(keyword)}" maxlength="200" placeholder="Scope, module, profile, or state"></label>'
               + '<button type="submit">Search</button></form>')
+    clear_search = (f'<a href="{url(root, "report", **selectors)}">Clear search</a>' if keyword else "")
     if keyword:
         selectors["q"] = keyword
-    if matched:
-        search += f'<a class="button" href="{url(root, "report", **selectors, export="csv")}">Export filtered CSV</a>'
+    export = (f'<a class="button" href="{url(root, "report", **selectors, export="csv")}">Export filtered CSV</a>' if matched else "")
     summary = f"Showing {offset + 1}–{offset + len(rows)} of {matched} matching rows." if rows else (
         f"No rows on this page. {matched} matching rows." if matched else "No matching rows.")
-    paging = f'<p class="filter-hint">{e(summary)}</p>'
+    batch_links = []
     if offset:
         previous = max(0, offset - page_size) if rows else 0
-        paging += f'<a class="button" href="{url(root, "report", **selectors, offset=previous)}">{"Previous batch" if rows else "First batch"}</a> '
-    if offset + len(rows) < matched:
-        paging += f'<a class="button" href="{url(root, "report", **selectors, offset=offset + page_size)}">Next batch</a>'
+        batch_links.append(f'<a class="button" href="{url(root, "report", **selectors, offset=previous)}">{"Previous batch" if rows else "First batch"}</a>')
+    if rows and offset + len(rows) < matched:
+        batch_links.append(f'<a class="button" href="{url(root, "report", **selectors, offset=offset + page_size)}">Next batch</a>')
+    paging = f'<nav class="profile-batches" aria-label="Profile batches">{"".join(batch_links)}</nav>' if batch_links else ""
     q = sum(v["review"]["qualified"] for _, _, _, v in records)
     body = intro("Configuration", "Inspect captured profiles at a selected scope or module.", picker) + '<section class="filter-section">' + controls + '</section>'
     related_searches = (f'<div class="workspace-actions"><a class="button" href="{url(root, "report", snapshot=name, mode="search")}">Search all captured configuration</a>'
@@ -2996,8 +3000,10 @@ def explorer_view(workspace, query, *, export_csv=False):
     if identity_filter is not None:
         body += '<p>Exact profile: <strong>' + e(identity_filter) + '</strong> · '
         body += f'<a href="{url(root, "report", snapshot=name, persona=persona, scope=scope, module=module, view=mode)}">Show all profiles at this scope</a></p>'
-    body += (f'<section id="configuration-profile-worklist"><h2>Captured profiles</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p>'
-             + search + paging + table((*headers, ""), rows, search=True, local_search=False,
+    body += (f'<section id="configuration-profile-worklist"><div class="section-head profile-heading"><div>'
+             f'<h2>Captured profiles</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p></div>{export}</div>'
+             + search + f'<div class="profile-results"><p>{e(summary)} {clear_search}</p>{paging}</div>'
+             + table((*headers, ""), rows, search=True, local_search=False,
                                        export_csv=False, show_loaded_count=False) + '</section>')
     body += '<details class="context-help"><summary>Related search tasks</summary>' + related_searches + '</details>'
     body += f'<p class="note">For grouped consolidation recommendations, open <a href="{url(root, "advisor", snapshot=name)}">Consolidation</a>. Global comparison does not establish inheritance or safe removal.</p>'

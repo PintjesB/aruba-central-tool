@@ -16,7 +16,12 @@ SWITCH_VLANS_PATH = "/network-monitoring/v1/switches/:serial/vlans"
 SHOW_COMMANDS_PATH = "/network-troubleshooting/v1/cx/:serial/show-commands"
 SHOW_RESULT_PATH = "/network-troubleshooting/v1/cx/:serial/showCommands/async-operations/:task-id"
 SCOPE_MAPS_PATH = "/network-config/v1alpha1/scope-maps"
+EVENTS_PATH = "/network-troubleshooting/v1/events"
+TELEMETRY_PATHS = {name: "/network-monitoring/v1/" + path for name, path in (
+    ("switches","switches"), ("gateways","gateways"), ("aps","aps"), ("radios","aps/:serial/radios"), ("topology","topology/:site-id"))}
 ADDITIONAL_AUDIT_PATHS = {
+    **{path: "Device telemetry" for path in TELEMETRY_PATHS.values()},
+    EVENTS_PATH: "Device events",
     INVENTORY_PATH: "Device inventory",
     SWITCH_VLANS_PATH: "VLAN monitoring",
     SHOW_COMMANDS_PATH: "Switch diagnostics",
