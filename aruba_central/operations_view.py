@@ -62,8 +62,65 @@ def hidden(**values):
     return "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">' for key, value in values.items())
 
 
+# A native POST navigation to an attachment can lose its download in WebKit.
+# Keep the server's preview and scope checks, and save only the expected attachment.
+EXPORT_SCRIPT = """
+<script>
+(() => {
+  const exports = new Map([
+    ['export', 'private-inventory-reconciliation.csv'],
+    ['download-private', 'private-change-ticket.txt'],
+    ['download-redacted', 'redacted-change-ticket.txt']
+  ]);
+  document.addEventListener('submit', async event => {
+    const form = event.target, button = event.submitter;
+    if (!['asset-inventory', 'change-ticket'].includes(form.id) ||
+        button?.name !== 'action' || !exports.has(button.value)) return;
+    event.preventDefault();
+    const filename = exports.get(button.value);
+    const data = new URLSearchParams(new FormData(form));
+    data.set('action', button.value);
+    let status = button.nextElementSibling;
+    if (!status?.hasAttribute('data-export-status')) {
+      status = document.createElement('span');
+      status.setAttribute('role', 'status');
+      status.setAttribute('data-export-status', '');
+      button.after(status);
+    }
+    status.textContent = 'Preparing download…';
+    button.disabled = true;
+    try {
+      const response = await fetch(form.getAttribute('action'), {
+        method: 'POST', body: data, mode: 'same-origin', redirect: 'error', cache: 'no-store'
+      });
+      if (!response.ok || response.headers.get('Content-Disposition') !== 'attachment; filename="' + filename + '"') {
+        throw new Error('Export unavailable');
+      }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = filename;
+      link.hidden = true;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      status.textContent = '';
+    } catch {
+      status.textContent = form.id === 'change-ticket'
+        ? 'Download unavailable. Preview the current ticket again.'
+        : 'Download unavailable. Reconcile the current inventory again.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>"""
+
+
 def view_page(body, workspace, name, mode):
     title = TOOLS[mode][0] if mode else "Operations"
+    if mode in ("reconcile", "ticket"):
+        body += EXPORT_SCRIPT
     return page("Operations", body, workspace.nav(name), OPERATIONS_CSS, context_title=title)
 
 

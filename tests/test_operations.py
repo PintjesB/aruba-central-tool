@@ -234,8 +234,10 @@ class OperationsBrowserTests(unittest.TestCase):
                     self.assertTrue(tab.get_by_text("Only in asset CSV", exact=True).last.is_visible())
                     tab.get_by_role("combobox", name="Result", exact=True).select_option("asset_only")
                     tab.get_by_role("button", name="Filter results").click()
+                    tab.get_by_text("Showing 1–1 of 1", exact=True).wait_for()
                     with tab.expect_download() as downloaded:
                         tab.get_by_role("button", name="Export filtered CSV").click()
+                    self.assertEqual(downloaded.value.suggested_filename, "private-inventory-reconciliation.csv")
                     report = Path(downloaded.value.path()).read_text(encoding="utf-8-sig")
                     self.assertIn("S9", report)
                     self.assertNotIn("Switch A", report)
@@ -303,8 +305,13 @@ class OperationsBrowserTests(unittest.TestCase):
                     tab.get_by_label("Ticket title").fill("Private maintenance reference")
                     tab.get_by_role("button", name="Preview change ticket").click()
                     self.assertTrue(tab.get_by_role("heading", name="Redacted sharing preview").is_visible())
+                    tab.get_by_label("Ticket title").fill("Changed after preview")
+                    tab.get_by_role("button", name="Download redacted draft").click()
+                    tab.get_by_role("status").filter(has_text="Preview the current ticket again").wait_for()
+                    tab.get_by_label("Ticket title").fill("Private maintenance reference")
                     with tab.expect_download() as redacted:
                         tab.get_by_role("button", name="Download redacted draft").click()
+                    self.assertEqual(redacted.value.suggested_filename, "redacted-change-ticket.txt")
                     sharing = Path(redacted.value.path()).read_text()
                     self.assertNotIn("Private maintenance reference", sharing)
                     self.assertNotIn(BASELINE, sharing)
@@ -312,6 +319,7 @@ class OperationsBrowserTests(unittest.TestCase):
                     tab.get_by_text("Private ticket preview", exact=True).click()
                     with tab.expect_download() as private:
                         tab.get_by_role("button", name="Download private draft").click()
+                    self.assertEqual(private.value.suggested_filename, "private-change-ticket.txt")
                     self.assertIn("Private maintenance reference", Path(private.value.path()).read_text())
                     self.assertNotIn(address.rsplit("/", 2)[1], sharing)
                     no_overflow()
