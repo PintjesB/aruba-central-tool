@@ -74,7 +74,7 @@ def topology(devices):
 
 async def collect(addresses, credentials, progress):
     if "platform" in credentials:
-        from .local_ssh import read_device
+        from .local_ssh import planned_checks, read_device
     else:
         from .local_snmp import read_device
     slots = asyncio.Semaphore(4)
@@ -83,14 +83,18 @@ async def collect(addresses, credentials, progress):
         async with slots:
             try:
                 result = await read_device(address, credentials)
-                if "platform" in credentials:
-                    result["role"] = "Controller" if credentials["platform"] == "wlc" else "Switch"
-                return result
             except Exception:  # noqa: BLE001 - sanitize third-party transport failures per device
                 # Raw protocol exceptions can include identifiers or credentials.
-                return {"ip": address, "neighbors": [], "error": "Device read failed"}
+                result = {"ip": address, "neighbors": [], "error": "Device read failed"}
             finally:
                 progress()
+            if "platform" in credentials:
+                result["role"] = "Controller" if credentials["platform"] == "wlc" else "Switch"
+                if not result.get("checks"):
+                    # The transport may have run before an unexpected error.
+                    # Preserve this device without implying commands were sent.
+                    result["checks"] = planned_checks(credentials["platform"], "Unknown")
+            return result
 
     return await asyncio.gather(*(one(ip) for ip in addresses))
 
@@ -144,6 +148,8 @@ class LocalNetwork:
                           "finished": datetime.now(UTC).isoformat(timespec="seconds"),
                           "method": "SSH" if ssh else "SNMPv3",
                           "devices": devices, "observations": topology(devices)}
+                if ssh:
+                    report["platform"] = credentials["platform"]
             except Exception:  # noqa: BLE001 - never include private input in thread tracebacks
                 # Preserve the last completed result when the collector itself fails.
                 report = None
