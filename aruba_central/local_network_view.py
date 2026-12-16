@@ -2,6 +2,7 @@
 import json
 
 from . import local_snmp, local_ssh
+from .audit_workspace import SOURCE_CSS, audit_sources
 from .local_network import MAX_DEVICES, topology
 from .operations_view import EXPORT_SCRIPT, Download, Redirect, hidden
 from .workspace_ui import badge, e, icon, intro, metrics, page, table, tr
@@ -20,12 +21,69 @@ CHECK_NOTES = {
     "Unknown": "The collection failed. No command outcome could be verified.",
     "No rows returned": "The device reported zero LLDP rows. This does not rule out links.",
 }
-CSS = """
-.net-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:880px}
+CSS = SOURCE_CSS + """
+#main-content:has(.net-map){max-width:1440px}
+.net-map .net-start{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(238px,1fr);
+  column-gap:clamp(16px,2.4vw,36px);align-items:start}
+.net-start>.section-head,.net-start>.net-controls,.net-start>.net-tail{grid-column:1/-1}
+.net-start>.net-controls{justify-self:start;gap:4px;padding:4px;border-radius:10px;background:var(--bg)}
+.net-start>.net-controls strong,.net-start>.net-controls .button{display:inline-flex;align-items:center;
+  padding:7px 14px;font-size:13px;border:1px solid transparent;border-radius:7px;min-height:36px}
+.net-start>.net-controls strong{color:var(--accent);border-color:var(--line);background:var(--surface)}
+.net-start>.net-controls .button{background:none;color:var(--text)}
+.net-start>.net-controls .button:hover{border-color:var(--control-line)}
+.net-start>.net-controls a:not(.button){padding:6px 10px;font-size:13px}
+.net-start .net-scope{grid-column:2;grid-row:4;padding:18px;border:1px solid var(--line);border-radius:11px;
+  background:var(--bg);overflow-wrap:anywhere;line-height:1.55;font-size:13px}
+.net-scope .net-preview{margin:0}
+.net-scope .net-preview :is(strong,code){display:block}
+.net-scope .net-preview code{font-size:12px;padding:3px 0}
+.net-scope .net-preview strong{margin-bottom:10px}
+.net-scope p:last-child{margin-bottom:0}
+.net-scope .net-trust{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.net-scope .net-trust strong{display:block;color:var(--accent);margin-bottom:4px}
+.net-map .net-form{grid-column:1;grid-row:4;display:grid;gap:16px;align-items:start}
+.net-form .net-tail{margin:0}
+.net-credentials label:first-child:has([name=platform]){grid-column:1/-1}
+.net-form .net-credentials label,.net-form>label{font-size:12px;color:var(--text)}
+.net-form .net-credentials :is(input,select){min-height:40px}
+.net-start .net-install{grid-column:1;grid-row:4;min-width:0;overflow-wrap:anywhere}
+.net-map .net-start .net-form textarea{height:auto;min-height:92px}
+.net-map .net-audit details>p{padding-inline:14px}
+.net-map .net-audit details>p.note{margin:10px 12px}
+.net-map .net-audit .net-checks{padding:14px}
+.net-map .net-checks .net-ok{border-color:var(--green)}
+.net-map .net-audit .net-checks code{font-size:13px}
+.net-map .net-audit>p strong{color:var(--text)}
+.net-map .net-result-head{display:flex;align-items:center;justify-content:space-between;gap:10px 20px;
+ flex-wrap:wrap;margin-bottom:16px}
+.net-result-head small{display:block;font-variant-numeric:tabular-nums}
+.net-result-head .net-controls{gap:10px}
+.net-map .net-result-head .net-controls .button{white-space:normal}
+.net-map .net-control-title{font-size:15px;line-height:1.5}
+.net-map .net-review-links{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;
+  margin-bottom:16px;font-size:13px}
+.net-review-links>span{margin-right:auto;overflow-wrap:anywhere}
+.net-review-links .button{white-space:normal}
+.net-map .net-start .net-controls{max-width:100%}
+@media(max-width:1030px){
+  .net-map .net-start{display:block}
+  .net-start .net-scope{padding:14px;margin-bottom:16px}
+  .net-scope .net-preview code{display:inline-block;margin:0 12px 0 0}
+  .net-scope .net-preview p{margin-bottom:8px}
+  .net-scope .net-trust{margin-top:10px;padding-top:10px}
+}
+@media(max-width:540px){
+  .net-start .net-controls :is(strong,.button){min-height:40px}
+  .net-map .net-result-head .net-controls{align-items:stretch}
+  .net-map .net-review-links{gap:8px 14px}
+  .net-review-links>span{width:100%}
+  .net-map .net-audit .net-checks{padding:12px}
+}
 .net-form label,.net-credentials{display:grid;gap:6px;min-width:0}
 .net-credentials{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .net-form :is(textarea,input,select){min-width:0;width:100%}
-.net-form textarea{height:100%;min-height:120px;font:14px/1.6 monospace}
+.net-form textarea{font:14px/1.6 var(--font-mono)}
 .net-form .net-confirm{display:flex;align-items:center;gap:8px;grid-column:1/-1}
 .net-form input[type=checkbox]{flex-shrink:0}
 .net-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -61,7 +119,7 @@ list-style:none;padding:12px;margin:0}
 .net-map .net-start{scroll-margin-top:96px}
 @media(max-width:680px){.net-map .net-checks{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:850px){
-.net-form,.net-graph{grid-template-columns:minmax(0,1fr)}
+.net-graph{grid-template-columns:minmax(0,1fr)}
 .net-graph{gap:0;padding:12px}.net-node:after{display:none}
 .net-peers{margin-left:10px;padding:12px 0 0 14px}.net-link:before{left:-16px;width:16px}
 }
@@ -98,40 +156,48 @@ def example():
     return {"id": "sample", "devices": devices, "observations": topology(devices)}
 
 
-def setup(workspace, root, addresses, ssh, platform="cx"):
-    sample = url(root, "local-network", example="1")
+def setup(workspace, root, addresses, ssh, platform="cx", *, snapshot=None):
+    context = {"snapshot": snapshot} if snapshot else {}
+    sample = url(root, "local-network", example="1", **context)
     platform = platform if platform in PLATFORMS else "cx"
     body = ('<section class="net-start" id="local-start"><div class="section-head"><h2>Read local devices</h2>'
             f'<a href="{sample}">Explore a sample map</a></div>'
-            '<div class="net-controls">Connection ' +
+            '<div class="net-controls" role="group" aria-label="Connection method">' +
             "".join(f'<strong>{label}</strong>' if active else
-                    f'<a class="button quiet" href="{url(root, "local-network", method=method)}#local-start">{label}</a>'
+                    f'<a class="button quiet" href="{url(root, "local-network", method=method, **context)}#local-start">{label}</a>'
                     for active, label, method in ((not ssh, "SNMPv3", "snmp"), (ssh, "SSH", "ssh"))) +
-            (f'<a href="{url(root, "local-network", method="ssh", platform="wlc")}#local-start">Audit a controller</a>'
+            (f'<a href="{url(root, "local-network", method="ssh", platform="wlc", **context)}#local-start">Audit a controller</a>'
              if not ssh else "") +
             '</div><p class="muted net-tail">Use a read-only account on your management network. '
-            'Only listed addresses are contacted. Each run also checks available logs.</p>')
+            'Only listed addresses are contacted. Each run also checks available logs.</p>'
+            '<div class="net-scope">')
     if ssh:
         body += ('<div class="net-preview" aria-live="polite">' +
                  "".join(f'<div data-net-platform="{key}"{"" if key == platform else " hidden"}>'
                          f'<strong>{label} · Read-only checks</strong><p>'
-                         + " · ".join(f'<code>{e(cmd)}</code>' for cmd in local_ssh.COMMANDS[key]) + '</p>'
+                         + " ".join(f'<code>{e(cmd)}</code>' for cmd in local_ssh.COMMANDS[key]) + '</p>'
                          + ('<p>Checks identity, LLDP neighbors and a log sample. AP counts, client sessions '
                             'and configuration compliance are not measured.</p>' if key == "wlc" else "")
                          + '</div>' for key, label in PLATFORMS.items()) + '</div>')
+        body += ('<p class="net-trust"><strong>Before connecting</strong>Verify each IP’s SSH host key '
+                 'independently and add it to <code>~/.ssh/known_hosts</code> on this computer first. '
+                 'Use one platform per run.</p>')
+    else:
+        body += ('<h3>SNMPv3 privacy</h3><p>Use AES-128 privacy. For devices without the syslog MIB, '
+                 'choose SSH to read logs.</p>')
+    body += '</div>'
     if not (local_ssh if ssh else local_snmp).available():
-        return (body + '<p class="note">Install the optional local packages with the Python interpreter '
-                'that launches this app, then restart it.</p><code>python -m pip install -r requirements-local.txt</code></section>')
+        return (body + '<div class="net-install"><h3>Local packages required</h3>'
+                '<p class="note">Install the optional local packages with the Python interpreter '
+                'that launches this app, then restart it.</p><code>python -m pip install -r requirements-local.txt</code>'
+                '</div></section>')
     if ssh:
-        body += ('<p class="note">Verify each IP’s SSH host key independently and add it to '
-                 '<code>~/.ssh/known_hosts</code> on this computer first. Use one platform per run.</p>')
         fields = ('<label>Platform<select name="platform">'
                   + "".join(f'<option value="{key}"{" selected" if key == platform else ""}>{label}</option>'
                             for key, label in PLATFORMS.items()) + '</select></label>'
                   '<label>SSH username<input name="username" required maxlength="64" autocomplete="off"></label>'
                   '<label>SSH password<input type="password" name="password" required maxlength="256" autocomplete="new-password"></label>')
     else:
-        body += '<p class="muted">Use AES-128 privacy. For devices without the syslog MIB, choose SSH to read logs.</p>'
         fields = ('<label>SNMPv3 username<input name="username" maxlength="32" required autocomplete="off"></label>'
                   '<label>Authentication<select name="algorithm"><option value="sha256">SHA-256</option>'
                   '<option value="sha1">SHA-1 (legacy)</option></select></label>'
@@ -139,19 +205,24 @@ def setup(workspace, root, addresses, ssh, platform="cx"):
                   '<label>Privacy passphrase<input type="password" name="privacy" required minlength="8" maxlength="128" autocomplete="new-password"></label>')
     return (body + f'<form class="net-form" action="{root}local-network" method="post" autocomplete="off">'
             + hidden(csrf=workspace.csrf, action="ssh" if ssh else "collect")
-            + f'<label>Management IPs<textarea name="addresses" rows="5" spellcheck="false" required maxlength="2048" '
+            + f'<label>Management IPs<textarea name="addresses" rows="3" spellcheck="false" required maxlength="2048" '
               f'placeholder="10.10.0.1&#10;10.10.0.2">{e(addresses)}</textarea>'
               f'<small>Up to {MAX_DEVICES} private IPv4 addresses, separated by lines or commas.</small></label>'
               f'<div class="net-credentials">{fields}</div>'
               '<label class="net-confirm"><input type="checkbox" name="authorized" value="yes" required>'
               'I have permission to read these devices.</label>'
-              '<div><button type="submit">Collect inventory and LLDP</button></div></form>'
+              '<div><button type="submit">Collect inventory and LLDP</button></div>'
               '<p class="muted net-tail">Credentials are used in memory for this run. Decline browser password-saving prompts. '
-              'A new result replaces the previous local map.</p>'
+              'A new result replaces the previous local map.</p></form>'
               + ("""<script>
 (() => {
   const choice = document.querySelector('.net-form select[name=platform]');
   function preview() {
+    const source = document.querySelector('.audit-sources [data-controller]');
+    if (source && !choice.closest('details')) {
+      if (choice.value === 'wlc') source.setAttribute('aria-current', 'location');
+      else source.removeAttribute('aria-current');
+    }
     document.querySelectorAll('[data-net-platform]').forEach(box => {
       box.hidden = box.dataset.netPlatform !== choice.value;
     });
@@ -208,9 +279,10 @@ def ssh_evidence(devices, focus, platform):
 def render_report(workspace, root, report, query, sample):
     devices, observations = report["devices"], report["observations"]
     indexes = {device["ip"]: i for i, device in enumerate(devices)}
+    context = {"snapshot": query["snapshot"]} if query.get("snapshot") else {}
     def focus(i):
         params = {"example": "1"} if sample else {"capture": report["id"]}
-        return url(root, "local-network", **params, focus=i) + "#network-map"
+        return url(root, "local-network", **params, focus=i, **context) + "#network-map"
 
     selected = max(range(len(devices)), key=lambda i: len(devices[i]["neighbors"]))
     if sample or query.get("capture") == report["id"]:
@@ -220,23 +292,26 @@ def render_report(workspace, root, report, query, sample):
     current = devices[selected]
     links = [peer for peer in observations if peer["source"] == current["ip"]]
     if sample:
-        body = f'<p class="note">Sample data · No devices contacted. <a href="{root}local-network">Back to Local network</a></p>'
+        back = url(root, "local-network", **context) if context else root + "local-network"
+        body = f'<p class="note">Sample data · No devices contacted. <a href="{back}">Back to Local network</a></p>'
     else:
-        body = (f'<div class="section-head"><span>Collected {e(report["finished"])}</span><div class="net-controls">'
+        heading = "Previous local result" if "method" in query or "platform" in query else "Local collection"
+        body = (f'<div class="net-result-head"><div><strong class="net-control-title">{heading}</strong>'
+                f'<small>Collected {e(report["finished"])}</small></div><div class="net-controls">'
                 f'<a data-private-export download="private-local-network.json" class="button" href="{url(root, "local-network", download=report["id"])}">Download private JSON</a>'
                 f'<form action="{root}local-network" method="post">'
                 + hidden(csrf=workspace.csrf, action="clear", capture=report["id"])
                 + '<button type="submit" class="quiet">Clear results</button></form></div></div>')
-    body += metrics([("Identified", f'{sum("error" not in d for d in devices)}/{len(devices)}', "Listed management IPs"),
+    inventory = metrics([("Identified", f'{sum("error" not in d for d in devices)}/{len(devices)}', "Listed management IPs"),
                      ("LLDP rows", len(observations), "Each direction counted separately"),
                      ("Matched rows", sum(bool(p["target"]) for p in observations), "Unique chassis IDs")])
     task_count = sum(len(d.get("logs", {}).get("tasks", [])) for d in devices)
     checked = sum(d.get("logs", {}).get("status") == "Sampled" for d in devices)
     tasks_url = url(root, "log-tasks", local=report["id"])
     twin_url = url(root, "network-twin", **({"example": "1"} if sample else {"local": report["id"]}))
-    body += (f'<div class="section-head"><span>{e(report.get("method", "Example"))} · Logs sampled on {checked}/{len(devices)} devices</span>'
-             f'<a href="{twin_url}">Open network twin</a><a class="button" href="{tasks_url}">Review log tasks ({task_count})</a></div>')
-    body += ssh_evidence(devices, focus, report.get("platform"))
+    body += (f'<div class="net-review-links"><span>{e(report.get("method", "Example"))} · Logs sampled on {checked}/{len(devices)} devices</span>'
+             f'<a href="{twin_url}">Open network twin</a><a class="button primary" href="{tasks_url}">Review log tasks ({task_count})</a></div>')
+    body += ssh_evidence(devices, focus, report.get("platform")) + inventory
     body += ('<section id="network-map"><div class="section-head"><h2>Network map</h2>'
              '<a href="#local-inventory">Choose a device</a></div>'
              '<p class="muted">One hop from the selected device. Follow a linked neighbor to change focus.</p>')
@@ -305,7 +380,12 @@ def render_network(workspace, query, *, message="", addresses=""):
         if sample or not report or query["download"] != report["id"]:
             raise ValueError("Unknown local result.")
         return Download(json.dumps(report, indent=2), "private-local-network.json", "application/json; charset=utf-8")
-    body = intro(TITLE, "Read inventory, LLDP neighbors and logs directly from switches and wireless controllers.")
+    previous = report or {}
+    ssh = query.get("method", "ssh" if previous.get("method") == "SSH" else "") == "ssh"
+    platform = query.get("platform", previous.get("platform", "cx"))
+    controller = ssh and platform == "wlc" and not sample and not state["running"]
+    body = intro(TITLE)
+    body += audit_sources(root, query.get("snapshot"), active="local" if controller else "", local_page=True)
     body += '<div class="net-map">'
     if query.get("capture") and (not report or query["capture"] != report["id"]):
         message = "That map is no longer available. Only the latest local collection is kept."
@@ -332,19 +412,20 @@ def render_network(workspace, query, *, message="", addresses=""):
 })();
 </script>""")
     else:
+        # Explicit source changes start clean. Only the same-result retry
+        # may prefill addresses; never point a controller read at old switches.
+        if not sample:
+            retry = bool(report and not message and "method" not in query and "platform" not in query)
+            if retry and not addresses:
+                addresses = "\n".join(d["ip"] for d in report["devices"])
+            form = setup(workspace, root, addresses, ssh, platform, snapshot=query.get("snapshot"))
+            if not retry:
+                body += form
         if report:
             body += render_report(workspace, root, report, query, sample)
-        if not sample:
-            if report and not addresses:
-                addresses = "\n".join(d["ip"] for d in report["devices"])
-            previous = report or {}
-            form = setup(workspace, root, addresses,
-                         query.get("method", "ssh" if previous.get("method") == "SSH" else "") == "ssh",
-                         query.get("platform", previous.get("platform", "cx")))
-            if report and not message and "method" not in query:
-                form = '<details><summary>Start another collection</summary>' + form + '</details>'
-            body += form
-    return page(TITLE, body + "</div>" + EXPORT_SCRIPT, workspace.nav(query.get("snapshot")), CSS)
+            if not sample and retry:
+                body += '<details><summary>Start another collection</summary>' + form + '</details>'
+    return page(TITLE, body + "</div>" + EXPORT_SCRIPT, workspace.nav(query.get("snapshot"), local_context=True), CSS)
 
 
 def post_network(workspace, form):

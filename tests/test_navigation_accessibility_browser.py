@@ -125,3 +125,91 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 self.assertEqual(result()["status"],"native_fit_estimate")
             finally:
                 browser.close()
+
+
+@unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+class AuditSourceNavigationTests(unittest.TestCase):
+    def test_source_links_review_and_private_report_keep_selected_capture(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from urllib.parse import parse_qs, urlsplit
+
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import synthetic_bundle
+
+        with (tempfile.TemporaryDirectory() as directory, served(Workspace(directory)) as root,
+              patch("aruba_central.local_ssh.available", return_value=True),
+              patch("aruba_central.local_ssh.read_device") as read,
+              patch("aruba_central.config_app.credential_refresh") as capture,
+              sync_playwright() as pw):
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page(viewport={"width": 390, "height": 844}, accept_downloads=True)
+                tab.set_default_timeout(6000)
+                posts = []
+                tab.on("request", lambda r: posts.append(r.url) if r.method != "GET" else None)
+                tab.goto(root)
+                sources = tab.get_by_role("navigation", name="Audit source")
+                self.assertEqual(sources.get_by_role("link").count(), 3)
+                # Text and fill must switch together. Interpolating only the
+                # fill briefly renders light-on-light at a theme boundary.
+                for theme in ("dark", "light"):
+                    self.assertTrue(sources.evaluate("""(nav, theme) => {
+                        const link = nav.querySelector('a:not([aria-current])');
+                        getComputedStyle(link).backgroundColor;
+                        document.documentElement.dataset.theme = theme;
+                        const surface = getComputedStyle(document.querySelector('.topbar')).backgroundColor;
+                        return getComputedStyle(link).backgroundColor === surface;
+                    }""", theme))
+                controller = sources.get_by_role("link", name="Local controller")
+                self.assertLess(controller.bounding_box()["y"], tab.get_by_label("Client ID").bounding_box()["y"])
+                controller.focus()
+                tab.keyboard.press("Enter")
+                self.assertEqual(tab.get_by_label("Platform").input_value(), "wlc")
+                self.assertFalse(tab.get_by_role("checkbox", name="I have permission").is_checked())
+                self.assertIn("known_hosts", tab.locator("main").inner_text())
+                sources.get_by_role("link", name="Saved snapshots").click()
+                self.assertIn("config-audit-*.json", tab.locator("#saved-snapshots").inner_text())
+                for name in ("config-audit-first.json", "config-audit-second.json"):
+                    (Path(directory) / name).write_text(json.dumps(synthetic_bundle()), encoding="utf-8")
+                chosen = "config-audit-first.json"
+                home = root + "?snapshot=" + chosen
+                tab.goto(home)
+                for width in (320, 390, 768, 1024, 1440):
+                    tab.set_viewport_size({"width": width, "height": 844})
+                    for theme in ("light", "dark"):
+                        tab.evaluate("m => document.documentElement.dataset.theme = m", theme)
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                sources.get_by_role("link", name="Saved snapshots").click()
+                self.assertTrue(tab.locator(".snapshot-picker select").evaluate("el => el === document.activeElement"))
+                sources.get_by_role("link", name="Local controller").click()
+                sources.get_by_role("link", name="Saved snapshots").click()
+                self.assertEqual(tab.locator(".snapshot-picker select").input_value(), chosen)
+                sources.get_by_role("link", name="Local controller").click()
+                sources.get_by_role("link", name="Collect snapshot").click()
+                self.assertEqual(tab.locator(".snapshot-picker select").input_value(), chosen)
+                self.assertTrue(tab.locator(".connection-form").is_visible())
+                tab.get_by_text("Collect a new snapshot", exact=True).click()
+                self.assertFalse(tab.locator(".connection-form").is_visible())
+                sources.get_by_role("link", name="Collect snapshot").click()
+                self.assertTrue(tab.locator(".connection-form").is_visible())
+                self.assertTrue(tab.locator("#snapshot-collection summary").first.evaluate(
+                    "el => el === document.activeElement"))
+                for label in ("Inspect coverage", "Review findings", "Open private report"):
+                    tab.goto(home)
+                    with tab.expect_navigation() as navigation:
+                        tab.get_by_role("link", name=label, exact=True).click()
+                    self.assertEqual(navigation.value.status, 200)
+                    self.assertEqual(parse_qs(urlsplit(tab.url).query)["snapshot"], [chosen])
+                self.assertTrue(tab.get_by_role("button", name="Print / save PDF").is_visible())
+                with tab.expect_download() as downloaded:
+                    tab.get_by_role("link", name="Export Excel").click()
+                self.assertTrue(downloaded.value.suggested_filename.endswith(".xlsx"))
+                self.assertFalse(posts)
+                read.assert_not_called()
+                capture.assert_not_called()
+            finally:
+                browser.close()
