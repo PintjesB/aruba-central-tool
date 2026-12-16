@@ -67,6 +67,108 @@ class AssessmentFastReviewTests(unittest.TestCase):
                 browser.close()
 
     @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+    def test_scaled_desktop_finding_actions_remain_visible_and_keyboard_operable(self):
+        from playwright.sync_api import expect
+        from test_toolbox_visual_audit import audit_browser, populated_states
+
+        audit_content = json.dumps(populated_states()[0]).encode()
+        self.path.write_bytes(audit_content)
+
+        with served(self.workspace) as root, sync_playwright() as pw:
+            browser = audit_browser(pw)
+            tab = browser.new_page(viewport={"width": 911, "height": 620}, device_scale_factor=1.5)
+            try:
+                self.assertEqual(tab.goto(root + "assessment?" + urlencode({"snapshot": self.name})).status, 200)
+                grid = tab.locator("#bulk-review-table")
+                row = grid.locator("tbody tr:visible").first
+                status = row.get_by_role("button", name="Open", exact=True)
+                action = row.get_by_role("link", name="Review finding", exact=True)
+                sorter = tab.get_by_role("combobox", name="Sort records")
+                for width, card in ((911, True), (821, True), (820, True), (1152, True), (1280, False), (1536, False), (320, True)):
+                    with self.subTest(width=width):
+                        tab.set_viewport_size({"width": width, "height": 620})
+                        self.assertEqual(row.evaluate("e => getComputedStyle(e).display === 'grid'"), card)
+                        self.assertEqual(sorter.is_visible(), card)
+                        tab.wait_for_function("""card => {
+                            const button = document.querySelector('#bulk-review-table thead button[data-sort-column]');
+                            return button.tabIndex === (card ? -1 : 0);
+                        }""", arg=card, timeout=2500)
+                        geometry = status.evaluate("""el => {
+                            const range = document.createRange();
+                            range.selectNodeContents(el.firstChild);
+                            const r = el.closest('.table-scroll').getBoundingClientRect();
+                            const n = el.getBoundingClientRect();
+                            return [new Set([...range.getClientRects()].filter(a => a.width > 0).map(a => a.y)).size,
+                                    n.right <= r.right + 1];
+                        }""")
+                        self.assertEqual(geometry, [1, True])
+                        self.assertTrue(action.evaluate("""el => el.getBoundingClientRect().right <=
+                            el.closest('.table-scroll').getBoundingClientRect().right + 1"""))
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                tab.set_viewport_size({"width": 1152, "height": 620})
+                menu = tab.get_by_role("button", name="Toggle navigation")
+                header = grid.locator("thead button[data-sort-column]").first
+                menu.click()
+                expect(row).to_have_css("display", "table-row")
+                expect(header).not_to_have_attribute("tabindex", "-1")
+                menu.click()
+                expect(row).to_have_css("display", "grid")
+                expect(header).to_have_attribute("tabindex", "-1")
+                tab.set_viewport_size({"width": 1280, "height": 620})
+                expect(header).not_to_have_attribute("tabindex", "-1")
+                header.focus()
+                expect(header).to_be_focused()
+                tab.set_viewport_size({"width": 911, "height": 620})
+                expect(sorter).to_be_focused(timeout=1800)
+                status.focus()
+                tab.keyboard.press("Enter")
+                self.assertTrue(tab.get_by_role("dialog", name="Set status").is_visible())
+                tab.keyboard.press("Escape")
+                self.assertTrue(status.evaluate("el => el === document.activeElement"))
+                self.assertEqual(audit_content, self.path.read_bytes())
+            finally:
+                browser.close()
+
+    @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+    def test_card_toolbar_order_matches_tab_order_before_and_after_selection(self):
+        from playwright.sync_api import expect
+        from test_toolbox_visual_audit import audit_browser, populated_states
+
+        audit_content = json.dumps(populated_states()[0]).encode()
+        self.path.write_bytes(audit_content)
+        with served(self.workspace) as root, sync_playwright() as pw:
+            browser = audit_browser(pw)
+            tab = browser.new_page(viewport={"width": 911, "height": 620})
+            try:
+                for width in (911, 390):
+                    with self.subTest(width=width):
+                        tab.set_viewport_size({"width": width, "height": 620})
+                        self.assertEqual(tab.goto(root + "assessment?" + urlencode({"snapshot": self.name})).status, 200)
+                        grid = tab.locator("#bulk-review-table")
+                        search = grid.get_by_role("searchbox", name="Search", exact=True)
+                        select_page = grid.get_by_role("button", name="Select visible page")
+                        csv = grid.get_by_role("button", name="Export filtered CSV")
+                        first = grid.locator("tbody tr:visible").first
+                        check = first.get_by_role("checkbox")
+                        search.focus()
+                        for control in (select_page, csv, check):
+                            tab.keyboard.press("Tab")
+                            expect(control).to_be_focused()
+                        self.assertLessEqual(csv.bounding_box()["y"], check.bounding_box()["y"])
+                        tab.keyboard.press("Space")
+                        expect(check).to_be_checked()
+                        expect(check).to_be_focused()
+                        bulk = grid.locator("#bulk-review-controls")
+                        bulk_box = bulk.bounding_box()
+                        self.assertLessEqual(csv.bounding_box()["y"], bulk_box["y"])
+                        self.assertLessEqual(bulk_box["y"] + bulk_box["height"], first.bounding_box()["y"] + 1)
+                        tab.set_viewport_size({"width": 1280, "height": 620})
+                        expect(check).to_be_checked()
+                self.assertEqual(audit_content, self.path.read_bytes())
+            finally:
+                browser.close()
+
+    @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
     def test_phone_sorts_without_hidden_focus_and_saves_exact_review(self):
         bundle = self.workspace.reviewed_snapshot(self.name)
         rows = self.workspace.optimization_worklist(bundle)

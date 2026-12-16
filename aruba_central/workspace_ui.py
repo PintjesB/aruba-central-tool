@@ -601,7 +601,7 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .topbar-left a.breadcrumb { text-decoration:none; color:var(--accent); }
 .topbar-left a.breadcrumb:hover { text-decoration:underline; }
 .breadcrumb { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.topbar-actions { justify-content: flex-end; flex: 1; }
+.topbar-actions { justify-content: flex-end; flex: 0 0 auto; }
 #snapshot-slot:empty { display: none; }
 #snapshot-slot { min-width: 0; }
 .snapshot-picker { margin: 0; }
@@ -1836,14 +1836,24 @@ function syncStaticMatrixRegions(){
  }
 }
 const recordMedia=matchMedia('screen and (max-width:820px)');
+const findingsWorklist=document.getElementById('optimization-worklist');
 function syncRecordHeaderFocus(){
+ // Findings can switch to cards when the sidebar changes width without a viewport resize.
+ const findingsHead=findingsWorklist?.querySelector('#bulk-review-table thead');
+ const findingsCards=findingsHead&&getComputedStyle(findingsHead).position==='absolute';
  for(const button of document.querySelectorAll('main :is([data-mobile-records],[data-mobile-sort]) > .table-scroll > table > thead button')){
-  if(recordMedia.matches)button.tabIndex=-1;
+  if(findingsHead?.contains(button)?findingsCards:recordMedia.matches)button.tabIndex=-1;
   else button.removeAttribute('tabindex');
+ }
+ // Do not strand an already-focused table sort button in the clipped header.
+ if(findingsCards&&findingsHead.contains(document.activeElement)){
+  const visibleSort=findingsWorklist.querySelector('.mobile-record-sort select')||findingsWorklist.querySelector('.assessment-filters select');
+  visibleSort?.focus();
  }
 }
 syncRecordHeaderFocus();
 recordMedia.addEventListener('change',syncRecordHeaderFocus);
+if(findingsWorklist&&typeof ResizeObserver==='function')new ResizeObserver(syncRecordHeaderFocus).observe(findingsWorklist);
 function syncWorklistRegions(){
  for(const grid of document.querySelectorAll('[data-paginated]'))grid.dispatchEvent(new Event('workspace-grid-resize'));
  syncStaticMatrixRegions();
