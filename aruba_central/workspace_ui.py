@@ -601,7 +601,7 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .topbar-left a.breadcrumb { text-decoration:none; color:var(--accent); }
 .topbar-left a.breadcrumb:hover { text-decoration:underline; }
 .breadcrumb { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.topbar-actions { justify-content: flex-end; flex: 1; }
+.topbar-actions { justify-content: flex-end; flex: 0 0 auto; }
 #snapshot-slot:empty { display: none; }
 #snapshot-slot { min-width: 0; }
 .snapshot-picker { margin: 0; }
@@ -1836,14 +1836,24 @@ function syncStaticMatrixRegions(){
  }
 }
 const recordMedia=matchMedia('screen and (max-width:820px)');
+const findingsWorklist=document.getElementById('optimization-worklist');
 function syncRecordHeaderFocus(){
+ // Findings can switch to cards when the sidebar changes width without a viewport resize.
+ const findingsHead=findingsWorklist?.querySelector('#bulk-review-table thead');
+ const findingsCards=findingsHead&&getComputedStyle(findingsHead).position==='absolute';
  for(const button of document.querySelectorAll('main :is([data-mobile-records],[data-mobile-sort]) > .table-scroll > table > thead button')){
-  if(recordMedia.matches)button.tabIndex=-1;
+  if(findingsHead?.contains(button)?findingsCards:recordMedia.matches)button.tabIndex=-1;
   else button.removeAttribute('tabindex');
+ }
+ // Do not strand an already-focused table sort button in the clipped header.
+ if(findingsCards&&findingsHead.contains(document.activeElement)){
+  const visibleSort=findingsWorklist.querySelector('.mobile-record-sort select')||findingsWorklist.querySelector('.assessment-filters select');
+  visibleSort?.focus();
  }
 }
 syncRecordHeaderFocus();
 recordMedia.addEventListener('change',syncRecordHeaderFocus);
+if(findingsWorklist&&typeof ResizeObserver==='function')new ResizeObserver(syncRecordHeaderFocus).observe(findingsWorklist);
 function syncWorklistRegions(){
  for(const grid of document.querySelectorAll('[data-paginated]'))grid.dispatchEvent(new Event('workspace-grid-resize'));
  syncStaticMatrixRegions();
@@ -1856,13 +1866,19 @@ const selectValueQuery='main :is(.filter-bar,.scenario-form,.collection-nav,.aud
 const selectMeasure=document.createElement('canvas').getContext('2d');
 const selectWidths=new WeakMap();
 const selectResize=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
+ const updates=[];
  for(const entry of entries){
   const wrapper=entry.target,width=wrapper.clientWidth;
   if(selectWidths.get(wrapper)===width)continue;
   selectWidths.set(wrapper,width);
   const select=wrapper.querySelector(':scope > select');
-  if(select)syncSelectValue(select);
+  if(select)updates.push(select);
  }
+ // The wrapped label can change the observed wrapper's height. Do not write
+ // layout during ResizeObserver delivery (WebKit reports an observer loop).
+ if(updates.length)requestAnimationFrame(()=>{
+  for(const select of updates)if(select.isConnected)syncSelectValue(select);
+ });
 }):null;
 function syncSelectValue(select){
  const wrapper=select.parentElement;

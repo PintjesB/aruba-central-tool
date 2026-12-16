@@ -69,6 +69,84 @@ class NavigationAccessibilityTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_snapshot_and_quick_navigation_do_not_overlap_at_toolbar_breakpoint(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "config-audit-example.json").write_text(json.dumps(populated_states()[0]), encoding="utf-8")
+            query = urlencode({"mode": "audit-rules", "persona": "ACCESS_SWITCH", "module": "layer2-vlan",
+                               "field": "vlan", "operator": "equals", "expected": "777", "scope": "3", "identity": "777"})
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                tab = browser.new_page(viewport={"width": 1101, "height": 720}, device_scale_factor=1.5)
+                try:
+                    self.assertEqual(tab.goto(root + "assessment?" + query).status, 200)
+                    pick = tab.locator("#snapshot-slot select")
+                    quick = tab.get_by_role("button", name="Quick navigation", exact=True)
+                    for width in (1101, 1100, 1102, 1120, 1280, 390):
+                        with self.subTest(width=width):
+                            tab.set_viewport_size({"width": width, "height": 720})
+                            boxes = [e.bounding_box() for e in (pick, quick)]
+                            self.assertLessEqual(boxes[0]["x"] + boxes[0]["width"], boxes[1]["x"] + 1, boxes)
+                            self.assertTrue(pick.evaluate("""el => {
+                                const r = el.getBoundingClientRect();
+                                return document.elementFromPoint(r.right - 2, r.y + r.height / 2) === el;
+                            }"""))
+                            quick.focus()
+                            tab.keyboard.press("Enter")
+                            self.assertTrue(tab.get_by_role("searchbox", name="Find a workspace page").evaluate(
+                                "el => el === document.activeElement && getComputedStyle(el).outlineWidth === '2px'"))
+                            tab.keyboard.press("Escape")
+                            self.assertTrue(quick.evaluate("el => el === document.activeElement"))
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                finally:
+                    browser.close()
+
+    def test_findings_resize_keeps_native_selects_without_browser_errors(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode, urlsplit
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            original = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                tab = browser.new_page(viewport={"width": 1440, "height": 900}, service_workers="block")
+                errors = []
+                tab.on("pageerror", lambda exc: errors.append(str(exc)))
+                tab.route("**/*", lambda route: route.continue_()
+                          if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(root).netloc
+                          else route.abort())
+                try:
+                    self.assertEqual(tab.goto(root + "assessment?" + urlencode({"snapshot": capture.name})).status, 200)
+                    status = tab.locator("#bulk-review-table .assessment-filters select[name=state]")
+                    selected = status.input_value()
+                    for width, height, theme in ((1440, 900, "light"), (390, 844, "light"),
+                                                 (1440, 900, "dark"), (320, 844, "light")):
+                        tab.set_viewport_size({"width": width, "height": height})
+                        tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme", theme)
+                        tab.evaluate("window.scrollTo(0,0)")
+                        tab.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                        self.assertTrue(status.is_visible())
+                        self.assertEqual(status.input_value(), selected)
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                    self.assertEqual(errors, [])
+                    self.assertEqual(capture.read_bytes(), original)
+                finally:
+                    browser.close()
+
     def test_fullscreen_mobile_controls_keep_viewport_unit_fallback(self):
         # Headless browsers do not model changing Safari/Chrome toolbars. Verify
         # the fallback and stable small viewport declaration, not a native pass.

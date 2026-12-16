@@ -57,7 +57,7 @@ OVERVIEW_CSS = """
 .assessment-diagnostics > section { margin-top:18px; }
 .assessment-tools { margin:16px 0; }
 .assessment-tools > nav { margin-top:12px; }
-#optimization-worklist { scroll-margin-top:80px; }
+#optimization-worklist { scroll-margin-top:80px; container:findings / inline-size; }
 /* Avoid laying out every result before the first page is initialized.
    Without JS the class is never added, so every row remains readable. */
 .assessment-first-page #optimization-worklist [data-initially-paginated] .compact-review-table > tbody > tr:nth-child(n+31) {display:none!important}
@@ -79,7 +79,7 @@ OVERVIEW_CSS = """
 .assessment-support { margin-top:var(--space-section); padding:12px 0; border-top:1px solid var(--line); }
 .assessment-support > summary { cursor:pointer; font-weight:650; }
 .assessment-support[open] > summary { margin-bottom:var(--space-content); }
-@media(max-width:820px) {
+@container findings (max-width:920px) {
   #optimization-worklist .data-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
   #optimization-worklist .data-grid > .table-toolbar:not(.paging) { display:contents; }
   #optimization-worklist .assessment-filters { grid-row:1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
@@ -88,13 +88,11 @@ OVERVIEW_CSS = """
   #optimization-worklist .assessment-filters:has(.mobile-record-sort) button { grid-column:1; align-self:end; }
   #optimization-worklist .assessment-filters .mobile-record-sort { display:grid; grid-column:2; grid-row:2; gap:4px; }
   #optimization-worklist .data-grid > .table-toolbar .table-search { grid-row:2; width:100%; margin:0; }
-  #optimization-worklist .data-grid > .table-toolbar .table-options { grid-row:5; justify-content:space-between; }
-  #optimization-worklist .data-grid:has(.bulk-review-controls:not([hidden])) > .table-toolbar .table-options { grid-row:6; }
-  #optimization-worklist .data-grid:has(.bulk-review-controls:not([hidden])) > .table-scroll { grid-row:4; }
-  #optimization-worklist .data-grid:has(.bulk-review-controls:not([hidden])) > .paging { grid-row:5; }
-  #optimization-worklist .bulk-review-controls { grid-row:3; margin:0; }
-  #optimization-worklist .data-grid > .table-scroll { grid-row:3; overflow:visible; max-height:none; border:0; border-radius:0; background:transparent; }
-  #optimization-worklist .data-grid > .paging { grid-row:4; margin:0; }
+  /* Keep select/export, bulk controls, cards and pagination in their DOM tab order. */
+  #optimization-worklist .data-grid > .table-toolbar .table-options { justify-content:space-between; }
+  #optimization-worklist .bulk-review-controls { margin:0; }
+  #optimization-worklist .data-grid > .table-scroll { overflow:visible; max-height:none; border:0; border-radius:0; background:transparent; }
+  #optimization-worklist .data-grid > .paging { margin:0; }
   #optimization-worklist .bulk-review-controls form { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; }
   #optimization-worklist .compact-review-table { display:block; min-width:0; width:100%; }
   #optimization-worklist .compact-review-table thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
@@ -128,4 +126,7 @@ OVERVIEW_CSS = """
 .compact-review-table td:nth-child(5) .tag { white-space:normal; }
 .compact-review-table td:last-child a { display:inline-block; }
 .compact-review-table td:nth-last-child(2) .inspect-trigger { padding:5px 7px; white-space:normal; text-align:left; }
+@container findings (width > 920px) {
+  .compact-review-table td:nth-last-child(2) .inspect-trigger { white-space:nowrap; }
+}
 """
