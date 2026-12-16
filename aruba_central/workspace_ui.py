@@ -1316,7 +1316,11 @@ document.addEventListener('click',event=>{
  rememberInspector(button);
  renderInspector(template,button);
 });
-closeButton.addEventListener('click',()=>dialog.close());
+function inspectorCanClose(){
+ return dialog.dispatchEvent(new Event('workspace-inspector-before-close',{bubbles:true,cancelable:true}));
+}
+closeButton.addEventListener('click',()=>{if(inspectorCanClose())dialog.close();});
+dialog.addEventListener('cancel',event=>{if(!inspectorCanClose())event.preventDefault();});
 dialog.addEventListener('close',()=>{
  inspectionRequest++;
  document.documentElement.classList.remove('inspector-open');
