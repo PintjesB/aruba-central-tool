@@ -162,8 +162,7 @@ def verify_workspace_identity(directory, incoming):
         raise WorkspaceIdentityError("Workspace identity not established; use a separate customer directory") from exc
 
 
-from .workspace_ui import (page, navigation, intro, snapshot_picker, metrics, tool_launcher,
-                           dashboard_tasks, snapshot_task_params, FormValidationError)
+from .workspace_ui import page, navigation, intro, snapshot_task_params, FormValidationError
 
 
 def options(items, selected=None):
@@ -957,8 +956,19 @@ class Workspace:
                 return self._vlan_summary
         return vlan_evidence_summary(bundle)
 
-    def nav(self, snapshot=None):
-        nav = navigation("/" + self.token + "/", snapshot)
+    def nav(self, snapshot=None, *, source_only=False, local_context=False):
+        if local_context and snapshot:
+            # Local setup must not load a potentially large or legacy capture.
+            # Only advertise review tools for the exact known-good summary.
+            # A different tab may have populated the cache in the meantime.
+            cached = self._overview_snapshot
+            source_only = True
+            if cached and cached[0][0] == snapshot and cached[1]["findings_available"]:
+                try:
+                    source_only = snapshot_fingerprint(self.directory, snapshot) != cached[0]
+                except SnapshotReadError:
+                    pass  # Reopen through Overview to resolve the selected capture.
+        nav = navigation("/" + self.token + "/", snapshot, source_only=source_only)
         if getattr(self, "customer_hub", None):
             nav = f'<div class="nav-group"><span>Customer: {e(self.directory.name)}</span><a data-nav="Customer workspaces" href="{e(self.customer_hub)}">Switch customer workspace</a></div>' + nav
         return nav
@@ -1140,73 +1150,13 @@ async function poll(){
 }
 if(panel.dataset.state==='running')poll();
 </script>"""
-        summary = ""
-        if bundle:
-            coverage_count = bundle["coverage_count"]
-            qualified = bundle["qualified_count"]
-            summary = metrics([("Devices", bundle["device_count"], "Captured inventory", root+"scopes?"+urlencode({"snapshot":name,"kind":"device"})),
-                               ("Configuration scopes", bundle["scope_count"], "Browse membership evidence", root+"scopes?"+urlencode({"snapshot":name,"mode":"membership"})),
-                               ("Library profiles", bundle["library_count"], "Observed definitions", root+"library?"+urlencode({"snapshot":name}))])
-            summary = dashboard_tasks(root,name) + summary
-            from collections import Counter
-            counts = Counter(bundle["counts"])
-            opportunities = counts["remove_override"] + counts["promote_local"] + counts["reuse_library"]
-            advisor_href = root + "advisor?" + urlencode({"snapshot": name})
-            coverage_href = root + "coverage?" + urlencode({"snapshot": name})
-            if not bundle["findings_available"]:
-                summary += '<section><h2>Consolidation analysis unavailable</h2><p>This snapshot lacks the saved configuration evidence needed for review. Collect a new snapshot to calculate recommendations.</p></section>'
-            else:
-                from .workspace_ui import icon
-                categories = (("remove_override", "Matching Global profiles", "Review lower-scope copies"),
-                              ("promote_local", "Repeated local profiles", "Consolidate repeated definitions"),
-                              ("reuse_library", "Matching Library profiles", "Reuse an existing definition"))
-                breakdown = "".join(
-                    f'<a class="opportunity-row" href="{e(advisor_href + "&finding=" + key)}">'
-                    f'<div><strong>{e(label)}</strong><small>{e(description)}</small></div>'
-                    f'<div class="opportunity-meter"><span style="width:{100 * counts[key] / max(1, opportunities):.2f}%"></span></div>'
-                    f'<b>{counts[key]}</b>{icon("chevron")}</a>'
-                    for key, label, description in categories)
-                gap = coverage_count - qualified
-                summary += (f'<div class="overview-layout"><section class="overview-focus"><div class="focus-lead">'
-                           '<h2>Consolidation</h2>'
-                           f'<p class="focus-stat"><strong>{opportunities}</strong> {"opportunity" if opportunities == 1 else "opportunities"} to review</p>'
-                           f'<a class="button primary" href="{e(advisor_href)}">Review opportunities {icon("arrow")}</a></div>'
-                           '<div class="overview-breakdown">' + breakdown + '</div></section>'
-                           '<section class="coverage-focus"><h2>Data coverage</h2>'
-                           f'<div class="coverage-number">{qualified}<small> / {coverage_count}</small></div>'
-                           '<p class="coverage-label">Fully qualified module reads</p>'
-                           f'<div class="coverage-meter" role="img" aria-label="{qualified} of {coverage_count} module reads fully qualified">'
-                           f'<span style="width:{100 * qualified / max(1, coverage_count):.2f}%"></span></div>'
-                           f'<p>{gap} incomplete or unavailable module reads.</p><a href="{e(coverage_href)}">Inspect coverage {icon("arrow")}</a></section></div>'
-)
-        picker = snapshot_picker(root, "", files, name) if files else ""
-        capture_note = ""
-        if bundle:
-            captured_at = bundle.get("captured_at")
-            try:
-                date = datetime.fromisoformat(captured_at)
-            except (TypeError, ValueError):
-                capture_date = "Capture date unavailable"
-            else:
-                label = f"{date:%d %b %Y, %H:%M} {date.tzname() or ''}".rstrip()
-                capture_date = f'Captured <time datetime="{e(captured_at)}">{e(label)}</time>'
-            capture_note = f'<p class="snapshot-summary muted">{capture_date} · {len(files)} saved {"snapshot" if len(files) == 1 else "snapshots"}</p>'
-        # The connection form is secondary once an audit is available. Keep
-        # active/failed progress visible and never store credentials.
-        connection_content = (f'{progress_html}<div class="connection-setup">{refresh}</div>'
-                              f'<a class="connection-history" href="{root}performance">Collection performance history</a>')
-        if bundle:
-            picker += '<a class="button collect-link" href="#snapshot-collection">Collect snapshot</a>'
-            connection = (f'<section data-no-section-index><details id="snapshot-collection" class="connection-details"{" open" if state != "idle" else ""}>'
-                          f'<summary>Collect a new snapshot</summary>{connection_content}</details></section>')
-        else:
-            connection = ('<section class="first-collection"><h2>Collect your first snapshot</h2>'
-                          '<p class="muted">Connect to HPE Aruba Networking Central to capture configuration in read-only mode.</p>'
-                          + connection_content + '</section>'
-                          '<p class="muted"><strong>Saved snapshots</strong> · No snapshots yet</p>'
-                          f'<p><a href="{root}local-network">Read local switches and controllers without Central</a></p>')
-        return page("Snapshots", intro("Overview", action=picker)
-                    + capture_note + summary + (tool_launcher(root,name) if bundle else "") + connection + script, self.nav(name))
+        from .audit_workspace import HOME_CSS, review_screen, start_screen
+        connection = (f'{progress_html}<div class="connection-setup">{refresh}</div>'
+                      f'<a class="connection-history" href="{root}performance">Collection performance history</a>')
+        body = (review_screen(root, files, name, bundle, name_label, state, connection)
+                if bundle else start_screen(root, connection))
+        limited = bool(bundle and not bundle["findings_available"])
+        return page("Snapshots", body + script, self.nav(name, source_only=limited), HOME_CSS)
 
     def overrides(self, query):
         from .override_view import overrides_view

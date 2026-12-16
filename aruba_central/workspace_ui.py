@@ -359,13 +359,15 @@ def snapshot_picker(root, route, files, selected, *, query=None):
                       for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
                       f'{e(p.name.removeprefix("config-audit-").removesuffix(".json"))}</option>' for p in files)
+    target = ' id="saved-snapshots"' if route == "" else ""
     return (f'<form class="snapshot-picker" method="get" action="{e(root + route)}">'
-            + context + f'<label><span class="snapshot-label">Snapshot</span><select name="snapshot">{options}</select></label>'
+            + context + f'<label><span class="snapshot-label">Snapshot</span><select name="snapshot"{target}>{options}</select></label>'
             '<noscript><button type="submit" class="quiet">Open</button></noscript></form>')
 
 
 # Inline, monochrome SVGs keep the local workspace independent of external assets.
 ICONS = {
+    "cloud": '<path d="M7 18H6a4 4 0 0 1-.7-8A6.5 6.5 0 0 1 18 9a4.5 4.5 0 0 1 0 9h-1"/><path d="M12 11v9m-3-3 3 3 3-3"/>',
     "overview": '<rect x="3" y="3" width="7" height="7" rx="1.3"/><rect x="14" y="3" width="7" height="7" rx="1.3"/><rect x="3" y="14" width="7" height="7" rx="1.3"/><rect x="14" y="14" width="7" height="7" rx="1.3"/>',
     "overrides": '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="3" fill="currentColor" stroke="none"/>',
     "advisor": '<path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
@@ -396,7 +398,7 @@ ICONS = {
     "moon": '<path d="M20.5 14.2A9 9 0 0 1 9.8 3.5 9 9 0 1 0 20.5 14.2Z"/>',
     "database": '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     "close": '<path d="m6 6 12 12M18 6 6 18"/>',
-    "brand": '<path d="M3 12 8 3h9l4 9-4 9H8L3 12Z"/><path d="m8 12 4-5 4 5-4 5-4-5Z"/>',
+    "brand": '<path d="M9 5h6M5 9v6m4 4h6m4-4V9M8 16l8-8"/><circle cx="5" cy="5" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/>',
 }
 
 
@@ -451,10 +453,14 @@ def dashboard_tasks(root, snapshot):
         f'<span>{e(label)}</span>' + icon("chevron") + '</a>' for route,label in routes) + '</nav>'
 
 
-def navigation(root, snapshot=None):
+def navigation(root, snapshot=None, *, source_only=False):
     from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
     links = []
     for group, items in NAVIGATION:
+        if source_only:
+            items = tuple(entry for entry in items if entry[0] in ("", "local-network"))
+            if not items:
+                continue
         links.append(f'<div class="nav-group" data-nav-group="{e(group)}"><button class="nav-group-toggle" type="button" aria-expanded="true" aria-label="{e(group)}">'
                      + e(group) + icon("chevron") + '</button><div class="nav-group-items">')
         for entry in items:
@@ -462,6 +468,8 @@ def navigation(root, snapshot=None):
             links.append(f'<a data-nav="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="{e(group)}" aria-label="{e(label)}" title="{e(label)}" href="{e(tool_target(root,snapshot,entry))}">'
                          f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
         links.append('</div></div>')
+    if source_only:
+        return "".join(links)
     links.append('<template id="workspace-tool-commands">')
     for entry in (*WORKBENCHES, *QUICK_WORKBENCHES):
         _, label, glyph, description, aliases, _ = entry
@@ -483,7 +491,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             f'<title>{e(context)} · Central Workspace</title><style>{extra_css}\n{CSS}</style></head>'
             '<body class="app-shell"><a class="skip-link" href="#main-content">Skip to content</a>'
             '<aside class="sidebar" id="workspace-sidebar"><div class="brand"><span class="brand-mark">' + icon("brand") + '</span>'
-            '<div><strong>Central<span class="brand-accent">.</span></strong><small>Configuration workspace</small></div>'
+            '<div><strong>Central<span class="brand-accent">.</span></strong><small>Network audits</small></div>'
             '<button class="nav-close icon-button" id="workspace-nav-close" type="button" aria-label="Close navigation">' + icon("close") + '</button></div>'
             f'<nav aria-label="Main navigation">{nav}</nav>'
             '<div class="nav-footer">' + icon("shield") + '<div><strong>Read-only workspace</strong><small>Private local data</small></div></div></aside>'
@@ -513,27 +521,27 @@ CSS = """
 :root {
   font: 14px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: light;
-  --bg: #f6f7f9; --surface: #fff; --text: #192334; --muted: #657184;
-  --line: #e3e7ed; --control-line: #7b899b; --accent: #176b5b; --primary: #147a66; --primary-hover: #0c6554;
-  --soft: #edf6f2; --green: #176c50; --green-bg: #e7f5ee;
-  --warn: #94601d; --warn-bg: #fdf3df; --nav: #142622; --nav-text: #afc2b9;
-  --nav-muted: #8aa49a; --nav-active: #26433a; --nav-line: #31453d;
+  --bg: #f4f7fa; --surface: #fff; --text: #142a3a; --muted: #536779;
+  --line: #dce5ec; --control-line: #78899a; --accent: #006963; --primary: #007167; --primary-hover: #005950;
+  --soft: #e8f6f3; --green: #176c50; --green-bg: #e7f5ee;
+  --warn: #875112; --warn-bg: #fdf3df; --nav: #102331; --nav-text: #c4d5e0;
+  --nav-muted: #91aaba; --nav-active: #1d4050; --nav-line: #314958;
   --radius: 12px; --shadow: 0 1px 2px #14262209;
   /* Shared spacing: related controls, content, and independent tasks. */
   --space-control: 8px; --space-content: 16px; --space-section: 20px; --space-panel: 20px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
-    color-scheme: dark; --bg: #111815; --surface: #1b2420; --text: #e6eee9;
-    --muted: #a0b1a8; --line: #34423b; --control-line: #71887b; --accent: #7bdfbe; --primary: #147a66;
-    --primary-hover: #0c6554; --soft: #243c32; --green: #8be0b3;
+    color-scheme: dark; --bg: #0c1924; --surface: #142734; --text: #ecf5f9;
+    --muted: #a8bfce; --line: #304956; --control-line: #748e9e; --accent: #75e2cd; --primary: #007167;
+    --primary-hover: #005950; --soft: #153c42; --green: #8be0b3;
     --green-bg: #203d30; --warn: #efc47d; --warn-bg: #403522; --shadow: none;
   }
 }
 :root[data-theme=dark] {
-  color-scheme: dark; --bg: #111815; --surface: #1b2420; --text: #e6eee9;
-  --muted: #a0b1a8; --line: #34423b; --control-line: #71887b; --accent: #7bdfbe; --primary: #147a66;
-  --primary-hover: #0c6554; --soft: #243c32; --green: #8be0b3;
+  color-scheme: dark; --bg: #0c1924; --surface: #142734; --text: #ecf5f9;
+  --muted: #a8bfce; --line: #304956; --control-line: #748e9e; --accent: #75e2cd; --primary: #007167;
+  --primary-hover: #005950; --soft: #153c42; --green: #8be0b3;
   --green-bg: #203d30; --warn: #efc47d; --warn-bg: #403522; --shadow: none;
 }
 * { box-sizing: border-box; }
@@ -543,19 +551,20 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .app-shell .sidebar { position: sticky; top: 0; height: 100vh; height: 100dvh;
   background: var(--nav); color: var(--nav-text); padding: 20px 14px 16px;
   display: flex; flex-direction: column; overflow: hidden; }
-.sidebar > nav{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#456158 transparent;padding-right:2px}
+.sidebar > nav{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#385665 transparent;padding-right:2px}
 .brand { flex:none; display: flex; gap: 11px; align-items: center; padding: 0 8px 16px; color: #f0f8f4; }
-.brand strong { font-size: 22px; line-height: 1.1; display: block; letter-spacing: -.8px; font-weight: 750; }
+.brand strong { font-size: 21px; line-height: 1.1; display: block; letter-spacing: -.8px; font-weight: 750; }
 .brand-accent { color: #7de0bb; }
-.brand small { font-size: 10px; color: var(--nav-muted); display: block; margin-top: 4px; white-space: nowrap; }
+.brand small { font-size: 11px; color: var(--nav-muted); display: block; margin-top: 4px; white-space: nowrap; }
 .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px;
-  background: #2b5346; color: #a6f3d4; flex: none; }
+  background: #194556; color: #8df9da; flex: none; }
 .brand-mark .ui-icon { width: 25px; height: 25px; }
 .nav-close { display: none !important; }
 .theme-sun { display: none; } #workspace-theme[data-mode=dark] .theme-sun { display: inline-flex; }
 #workspace-theme[data-mode=dark] .theme-moon { display: none; }
-.nav-group { margin: 0 0 10px; }
-.nav-group-toggle { display:flex; width:100%; justify-content:space-between; align-items:center; font-size:10px; letter-spacing:.07em; text-transform:uppercase; color:var(--nav-muted); background:transparent; border:0; min-height:26px; padding:3px 10px; margin:0; }
+.nav-group { margin: 0 0 12px; }
+.nav-group+.nav-group { border-top: 1px solid var(--nav-line); padding-top: 10px; }
+.nav-group-toggle { display:flex; width:100%; justify-content:space-between; align-items:center; font-size:11px; letter-spacing:.065em; text-transform:uppercase; color:var(--nav-muted); background:transparent; border:0; min-height:30px; padding:4px 10px; margin:0; }
 .nav-group-toggle:hover { background:var(--nav-active); color:var(--nav-text); }
 .nav-group-toggle .ui-icon { width:13px; height:13px; transform:rotate(90deg); }
 .nav-group-toggle[aria-expanded=false] .ui-icon { transform:none; }
@@ -566,11 +575,11 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 .nav-group > span { display: block; font-size: 10px; font-weight: 650; letter-spacing: .1em;
   text-transform: uppercase; padding: 0 12px 7px; color: var(--nav-muted); }
 .sidebar nav a { position: relative; display: flex; gap: 11px; align-items: center; color: var(--nav-text);
-  padding: 6px 10px; border-radius: 7px; text-decoration: none; margin: 1px 0; font-weight: 500; font-size:13px; }
-.sidebar nav a:hover { background: #203a31; color: #eefbf5; }
+  padding: 8px 10px; border-radius: 7px; text-decoration: none; margin: 2px 0; font-weight: 500; font-size:13px; }
+.sidebar nav a:hover { background: var(--nav-active); color: #eefbf5; }
 .sidebar nav a[aria-current=page] { background: var(--nav-active); color: #dcfaed; font-weight: 650; }
 .sidebar nav a[aria-current=page]::before { content: ""; position: absolute; left: 0; width: 3px;
-  height: 21px; border-radius: 2px; background: #81e1bf; }
+  height: 20px; border-radius: 2px; background: #76eed4; }
 .nav-footer { flex:none; margin-top: 6px; padding: 12px 8px 0; display: flex; align-items: center; gap: 10px;
   border-top: 1px solid var(--nav-line); font-size: 11px; color: var(--nav-text); }
 .nav-footer .ui-icon { color: #8bdbb6; width: 20px; height: 20px; }
@@ -1322,7 +1331,10 @@ const appBody=document.querySelector('.app-body');
 const skipLink=document.querySelector('.skip-link');
 try{if(sessionStorage.getItem('central-compact-nav')==='true')shell.classList.add('compact-nav');}catch{}
 const navGroups=[...sidebar.querySelectorAll('[data-nav-group]')];
-let collapsedGroups=new Set(['Assurance']);
+let collapsedGroups=new Set(['Engineering','Change planning','Assurance']);
+if(!document.querySelector('.snapshot-picker')&&document.querySelector('.audit-start,.net-map')){
+ collapsedGroups.add('Explore configuration');
+}
 try{const raw=sessionStorage.getItem('central-nav-groups');if(raw!==null){const stored=JSON.parse(raw);if(Array.isArray(stored))collapsedGroups=new Set(stored.filter(name=>navGroups.some(group=>group.dataset.navGroup===name)));}}catch{}
 function setGroup(group,collapsed){
  group.classList.toggle('collapsed',collapsed);
@@ -1382,6 +1394,31 @@ const parentNav=sidebar.querySelector('a[aria-current=page]');
 if(parentLabel&&parentNav){const link=document.createElement('a');link.className='breadcrumb';link.id=parentLabel.id;link.href=parentNav.getAttribute('href');link.textContent=parentLabel.textContent;link.title='Open '+parentLabel.textContent;parentLabel.replaceWith(link);}
 const picker=document.querySelector('.page-intro .snapshot-picker');
 if(picker)document.getElementById('snapshot-slot').append(picker);
+const sources=document.querySelector('.audit-sources');
+if(sources){
+ // Re-activate even an unchanged hash: a user may have closed the form
+ // since the previous click. No new request and no native form submission.
+ function revealSource(anchor){
+  if(anchor!=='#saved-snapshots'&&anchor!=='#snapshot-collection')return;
+  const target=document.getElementById(anchor.slice(1));
+  if(!target)return;
+  if(target.tagName==='DETAILS')target.open=true;
+  const control=target.querySelector('summary')||target;
+  control.focus({preventScroll:true});
+  if(!target.closest('.topbar'))target.scrollIntoView({block:'start'});
+ }
+ document.getElementById('main-content').addEventListener('click',event=>{
+  const link=event.target.closest('a[href^="#"]');
+  if(link&&!event.defaultPrevented&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){
+   if(link.hash===location.hash&&(link.hash==='#snapshot-collection'||link.hash==='#saved-snapshots')){
+    event.preventDefault();
+    revealSource(link.hash);
+   }
+  }
+ });
+ revealSource(location.hash);
+ window.addEventListener('hashchange',()=>revealSource(location.hash));
+}
 // Integrate existing exact-context return links with the task heading. Never
 // substitute browser history or infer a destination from captured data.
 const taskMain=document.getElementById('main-content');
