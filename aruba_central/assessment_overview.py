@@ -108,7 +108,7 @@ OVERVIEW_CSS = """
   #optimization-worklist .compact-review-table td:nth-child(4), #optimization-worklist .compact-review-table td:nth-child(6), #optimization-worklist .compact-review-table td:nth-child(8) { grid-column:2; }
   #optimization-worklist .compact-review-table td:nth-child(5), #optimization-worklist .compact-review-table td:last-child { grid-column:3; }
   #optimization-worklist .compact-review-table td:nth-child(7) { grid-column:2/-1; }
-  #optimization-worklist .compact-review-table td:nth-child(n+4):nth-child(-n+8)::before { display:block; color:var(--muted); font-size:11px; font-weight:600; margin-bottom:2px; }
+  #optimization-worklist .compact-review-table td:nth-child(n+4):nth-child(-n+8)::before { display:block; color:var(--muted); font-size:12px; font-weight:600; margin-bottom:2px; }
   #optimization-worklist .compact-review-table td:nth-child(4)::before { content:"Copies / records"; }
   #optimization-worklist .compact-review-table td:nth-child(5)::before { content:"Conditional reduction"; }
   #optimization-worklist .compact-review-table td:nth-child(6)::before { content:"Recipients"; }

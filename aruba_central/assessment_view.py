@@ -200,7 +200,7 @@ def assessment_view(workspace, query):
         loader = (f'<span data-single-review data-key="{e(key)}" data-state="{e(disposition["state"])}"'
                   f' data-note="{e(disposition["note"])}"></span>')
         review = inspect("Set status", guidance + loader, STATES[disposition["state"]])
-        actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a>'
+        actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}" aria-label="Review finding">Review</a>'
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
     body += '<div id="optimization-worklist" data-no-section-index>'
