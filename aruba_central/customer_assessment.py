@@ -117,7 +117,7 @@ def coverage_bar(label,n,total,tone,*,ratio=True):
 
 
 REPORT_CSS = """
-.standalone-report { margin:0; background:#edf2f6; color:#172334; font:15px/1.5 system-ui,sans-serif; }
+.standalone-report { margin:0; background:#edf2f6; color:#172334; font:15px/1.5 "Segoe UI", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif; }
 .standalone-report main { max-width:1100px; margin:auto; padding:24px; }
 .customer-report { --r-ink:#172334; --r-muted:#475569; --r-border:#dce4ec; --r-bg:#fff; --r-soft:#f1f5f9; color:var(--r-ink); line-height:1.5; min-width:0; }
 .customer-report * { box-sizing:border-box; }

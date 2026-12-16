@@ -122,7 +122,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows="", show_loaded_count=True):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows="", show_loaded_count=True, mobile_sort=False, initially_paged=False):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -163,6 +163,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
     if mobile_records is None:
         mobile_records = search and style in ("", "override-table") and len(headers) >= 4 and headers[-1].lower() in ("", "action", "actions", "review", "evidence")
     return ('<div class="data-grid"' + (' data-record-worklist' if mobile_records else '') + (' data-paginated' if search else '') + (' data-batch-grid' if search and not local_search else '') + (' data-narrow-grid' if narrow else '')
+            + (' data-mobile-sort' if mobile_sort else '') + (' data-initially-paginated' if initially_paged else '')
             + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '')
             + (f' data-default-hidden="{e(",".join(hidden_columns))}"' if hidden_columns else '') + '>' + controls + before_rows
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
@@ -521,6 +522,7 @@ CSS = """
 :root {
   font: 14px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: light;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --bg: #f4f7fa; --surface: #fff; --text: #142a3a; --muted: #536779;
   --line: #dce5ec; --control-line: #78899a; --accent: #006963; --primary: #007167; --primary-hover: #005950;
   --soft: #e8f6f3; --green: #176c50; --green-bg: #e7f5ee;
@@ -1016,7 +1018,7 @@ th[aria-sort=descending] .sort-indicator::after { content:"↓";opacity:1; }
 .raw { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
 .raw summary { font-size: 12px; color: var(--muted); }
 summary { cursor: pointer; color: var(--accent); font-weight: 600; margin: 8px 0; }
-pre,code { font: 12px/1.55 ui-monospace,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre,code { font: 12px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 pre { background: var(--bg); border: 1px solid var(--line); padding: 12px; max-height: 420px; overflow: auto; border-radius: 7px; margin: 8px 0; }
 html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open { overflow: hidden; scrollbar-gutter: stable; }
 .inspector { position: fixed; inset: 0; margin: auto; width: min(1320px,calc(100vw - 64px)); height: calc(100vh - 64px); height: calc(100dvh - 64px);
@@ -1585,6 +1587,7 @@ for(const form of document.querySelectorAll('[data-scope-filters]')){
 }
 function initGrid(grid){
  const rows=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > tbody > tr'));
+ const sortSlot=grid.querySelector('[data-mobile-sort-slot]');
  const tbody=grid.querySelector(':scope > .table-scroll > table > tbody');
  const scroll=grid.querySelector(':scope > .table-scroll');
  const paging=grid.querySelector(':scope > .paging');
@@ -1713,7 +1716,8 @@ function initGrid(grid){
  }
  for(const button of headers)button.addEventListener('click',()=>sortBy(Number(button.dataset.sortColumn)));
  let mobileSort=null;
- if(grid.hasAttribute('data-mobile-records')&&rows.length>8&&headers.length){
+ const sortOnMobile=grid.hasAttribute('data-mobile-sort')?rows.length>1:grid.hasAttribute('data-mobile-records')&&rows.length>8;
+ if(sortOnMobile&&headers.length){
   const field=document.createElement('label');
   field.className='mobile-record-sort';
   field.textContent='Sort';
@@ -1735,7 +1739,8 @@ function initGrid(grid){
    const [column,dir]=mobileSort.value.split(':').map(Number);
    sortBy(column,dir);
   });
-  field.append(mobileSort);grid.querySelector(':scope > .table-toolbar').append(field);
+  const toolbar=grid.querySelector(':scope > .table-toolbar');
+  field.append(mobileSort);(sortSlot||toolbar).append(field);
  }
  exportButton?.addEventListener('click',()=>{
   const columns=headers.map(button=>({index:Number(button.dataset.sortColumn),label:button.textContent.trim()}));
@@ -1769,6 +1774,7 @@ function initGrid(grid){
  }
  prev.addEventListener('click',()=>{page--;update();});
  next.addEventListener('click',()=>{page++;update();});update();
+ grid.removeAttribute('data-initially-paginated');
 }
 // Preserve the original table DOM for sorting, search, CSV and exact inspectors.
  // Genuine nested/matrix tables retain horizontal scrolling.
@@ -1828,7 +1834,7 @@ function syncStaticMatrixRegions(){
 }
 const recordMedia=matchMedia('screen and (max-width:820px)');
 function syncRecordHeaderFocus(){
- for(const button of document.querySelectorAll('main [data-mobile-records] > .table-scroll > table > thead button')){
+ for(const button of document.querySelectorAll('main :is([data-mobile-records],[data-mobile-sort]) > .table-scroll > table > thead button')){
   if(recordMedia.matches)button.tabIndex=-1;
   else button.removeAttribute('tabindex');
  }

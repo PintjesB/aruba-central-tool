@@ -58,6 +58,9 @@ OVERVIEW_CSS = """
 .assessment-tools { margin:16px 0; }
 .assessment-tools > nav { margin-top:12px; }
 #optimization-worklist { scroll-margin-top:80px; }
+/* Avoid laying out every result before the first page is initialized.
+   Without JS the class is never added, so every row remains readable. */
+.assessment-first-page #optimization-worklist [data-initially-paginated] .compact-review-table > tbody > tr:nth-child(n+31) {display:none!important}
 #optimization-worklist .data-grid > .table-toolbar:not(.paging) { gap:12px; align-items:end; margin-bottom:16px; }
 .assessment-filters { flex:1 1 420px; min-width:0; margin:0; }
 .assessment-filters label { flex:1 1 140px; min-width:0; }
@@ -82,6 +85,8 @@ OVERVIEW_CSS = """
   #optimization-worklist .assessment-filters { grid-row:1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   #optimization-worklist .assessment-filters label { min-width:0; }
   #optimization-worklist .assessment-filters button { grid-column:1/-1; justify-self:start; }
+  #optimization-worklist .assessment-filters:has(.mobile-record-sort) button { grid-column:1; align-self:end; }
+  #optimization-worklist .assessment-filters .mobile-record-sort { display:grid; grid-column:2; grid-row:2; gap:4px; }
   #optimization-worklist .data-grid > .table-toolbar .table-search { grid-row:2; width:100%; margin:0; }
   #optimization-worklist .data-grid > .table-toolbar .table-options { grid-row:5; justify-content:space-between; }
   #optimization-worklist .data-grid:has(.bulk-review-controls:not([hidden])) > .table-toolbar .table-options { grid-row:6; }
@@ -111,7 +116,9 @@ OVERVIEW_CSS = """
   #optimization-worklist .compact-review-table td:nth-child(8)::before { content:"Review status"; }
   #optimization-worklist .compact-review-table td:last-child { align-self:end; justify-self:end; }
   #optimization-worklist .compact-review-table .inspect-trigger { min-height:40px; }
-  #optimization-worklist .compact-review-table td:last-child a { display:inline-flex; align-items:center; min-height:40px; }
+  #optimization-worklist .compact-review-table td:last-child a { display:inline-flex; align-items:center; min-height:40px;
+    padding:5px 9px; border:1px solid var(--line); border-radius:7px; background:var(--soft); font-weight:650; }
+  #optimization-worklist .compact-review-table td:last-child a:hover { border-color:var(--accent); }
 }
 
 .compact-review-table td { vertical-align:middle; }

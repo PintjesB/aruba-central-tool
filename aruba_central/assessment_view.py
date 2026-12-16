@@ -56,7 +56,7 @@ def assessment_view(workspace, query):
     expected = coverage.get("expected", 0)
     parsed = coverage.get("parsed", 0)
     confirmed = coverage.get("count_confirmed", 0)
-    body = intro("Configuration assessment", "", picker)
+    body = '<script>document.documentElement.classList.add("assessment-first-page");</script>' + intro("Configuration assessment", "", picker)
     related_tools = '<details class="assessment-tools"><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
@@ -154,20 +154,11 @@ def assessment_view(workspace, query):
     records = prioritized_reviews(records)
     def review_row(row, key, disposition):
         reduction = reduction_scenario(row)
-        reduction_label = (str(reduction["count"]) + " " + reduction["unit"] if reduction["count"] is not None else "Not estimated")
+        unit = reduction["unit"].removesuffix("s") if reduction["count"] == 1 else reduction["unit"]
+        reduction_label = f'{reduction["count"]} {unit}' if reduction["count"] is not None else "Not estimated"
         reduction_cell = f'<span title="{e(reduction["reason"])}">{e(reduction_label)}</span>'
         if state_filter and disposition["state"] != state_filter:
             return None
-        form = (f'<form method="post" action="{e(root + "review-disposition")}">'
-                f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}">'
-                f'<input type="hidden" name="snapshot" value="{e(name)}">'
-                f'<input type="hidden" name="key" value="{e(key)}">'
-                + return_fields
-                + '<label>Review status<select name="state">' + "".join(
-                    f'<option value="{e(value)}"{" selected" if value == disposition["state"] else ""}>{e(label)}</option>' for value, label in STATES.items()) + '</select></label>'
-                + f'<label>Review note<input name="note" maxlength="500" value="{e(disposition["note"])}"></label>'
-                + '<button type="submit">Save review status</button></form>'
-                '<p class="note">Local review record only. It is not approval or change authorization. A changed snapshot requires review again.</p>')
         finding_label = f'<strong>{e(row["profile"])}</strong> · {e(categories[row["category"]])}'
         context = e(module_label(row["module"])) + " / " + e(persona_label(row["persona"]))
         workload = f'<strong>{row["instances"]}</strong> {e(row["unit"])}'
@@ -206,13 +197,15 @@ def assessment_view(workspace, query):
                        ("different_definitions","Different committed definitions"),
                        ("ambiguous_collections","Ambiguous collections")) if destination[key]]
             guidance += '<section><h3>Destination eligibility</h3><p>'+e("; ".join(labels+reasons))+'</p></section>'
-        review = inspect("Set status", guidance + form, STATES[disposition["state"]])
+        loader = (f'<span data-single-review data-key="{e(key)}" data-state="{e(disposition["state"])}"'
+                  f' data-note="{e(disposition["note"])}"></span>')
+        review = inspect("Set status", guidance + loader, STATES[disposition["state"]])
         actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a>'
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
     body += '<div id="optimization-worklist" data-no-section-index>'
     count_help = '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
-    filters = (f'<form class="filter-bar assessment-filters" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
+    filters = (f'<form class="filter-bar assessment-filters" data-mobile-sort-slot method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", f'All categories ({overview["total"]})')] + [(key, f'{label} ({overview["categories"].get(key, {}).get("total", 0)})') for key, label in categories.items()], category, "Category")
              + select("state", [("", f'All review statuses ({overview["total"]})')] + [(key, f'{label} ({overview["states"].get(key, 0)})') for key, label in STATES.items()], state_filter, "Review status")
              + '<button type="submit">Filter</button></form>')
@@ -237,9 +230,21 @@ def assessment_view(workspace, query):
                        '<label><input type="checkbox" name="confirmed" value="yes" required>Confirm local status update only</label>'
                        '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
                        '<p class="note" id="bulk-review-help">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p></details></div>')
+    # Share a single inert form template. Each inspector receives a new clone
+    # and is still validated against the exact captured finding on submission.
+    body += (f'<template id="single-review-form"><form method="post" action="{e(root + "review-disposition")}">'
+             f'<input type="hidden" name="csrf" value="{e(workspace.csrf)}">'
+             f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="key">'
+             + return_fields
+             + '<label>Review status<select name="state">' + "".join(
+                 f'<option value="{e(value)}">{e(label)}</option>' for value, label in STATES.items())
+             + '</select></label><label>Review note<input name="note" maxlength="500"></label>'
+             '<button type="submit">Save review status</button></form>'
+             '<p class="note">Local review record only. It is not approval or change authorization. '
+             'A changed snapshot requires review again.</p></template>')
     body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
                    [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True,
-                   toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel,
+                   toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel, mobile_sort=True, initially_paged=True,
                    toolbar_actions='<button type="button" id="bulk-select-page">Select visible page</button>') + '</div>'
     body += '</div><script>' + BULK_REVIEW_JS + '</script>'
     body += '<details class="assessment-support"><summary>Supporting evidence and related tools</summary>'
@@ -288,6 +293,17 @@ def assessment_view(workspace, query):
 
 BULK_REVIEW_JS = r"""
 (() => {
+ const singleReview=document.getElementById('single-review-form');
+ document.addEventListener('workspace-inspector-loaded',()=>{
+   const target=document.querySelector('#workspace-inspector-body [data-single-review]');
+   if(!target)return;
+   const content=singleReview.content.cloneNode(true);
+   const fields=content.querySelector('form').elements;
+   fields.key.value=target.dataset.key;
+   fields.state.value=target.dataset.state;
+   fields.note.value=target.dataset.note;
+   target.replaceWith(content);
+ });
  const form = document.querySelector('#bulk-review-form');
  const boxes = Array.from(document.querySelectorAll('#bulk-review-table [data-bulk-key]'));
  const submit = document.querySelector('#bulk-review-submit');

@@ -83,7 +83,7 @@ CSS = SOURCE_CSS + """
 .net-form label,.net-credentials{display:grid;gap:6px;min-width:0}
 .net-credentials{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .net-form :is(textarea,input,select){min-width:0;width:100%}
-.net-form textarea{font:14px/1.6 monospace}
+.net-form textarea{font:14px/1.6 var(--font-mono)}
 .net-form .net-confirm{display:flex;align-items:center;gap:8px;grid-column:1/-1}
 .net-form input[type=checkbox]{flex-shrink:0}
 .net-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
