@@ -16,9 +16,10 @@ COMMANDS = {
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PROMPT = re.compile(r"(?:[\w.:-]+|\([\w. :-]+\)\s*\*?\s*(?:\[[\w. /:-]+\])?)\s*[>#]")
 MORE = re.compile(r"(?i)(?:--\s*more\s*--|--\s*more\s*--[^\r\n]{1,100}quit[^\r\n]*)\s*$")
-DENIED = re.compile(
-    r"(?im)^[ \t]*(?:%[ \t]*)?(?:invalid (?:input|command)|access denied|incomplete command|"
-    r"permission denied|authorization failed|unknown command|not authorized|ambiguous command)"
+REJECTIONS = (
+    ("Denied", re.compile(r"access denied|permission denied|authorization failed|not authorized", re.I)),
+    ("Unsupported", re.compile(r"unknown command|unsupported command|command not supported", re.I)),
+    ("Rejected", re.compile(r"invalid (?:input|command)|incomplete command|ambiguous command", re.I)),
 )
 MAC = r"(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}|[a-f0-9]{6}-[a-f0-9]{6}|(?:[a-f0-9]{2} ){5}[a-f0-9]{2}|[a-f0-9]{12}"
 STAMP = re.compile(
@@ -135,13 +136,21 @@ def neighbors(row, platform, body):
                 match = re.match(r"^\s*(\S+)\s+(" + MAC + r")\s+\S+\s+(\S+)\s+\d+\b", line, re.IGNORECASE)
                 if match:
                     append(match[1], match[3], match[2])
+    # A zero summary cannot override a malformed/contradictory candidate row.
+    # Do not interpret mentions inside a banner or previous message as counts.
+    counts = re.findall(
+        r"(?im)^[ \t]*(?:no (?:lldp )?neighbors(?: found)?|"
+        r"total (?:neighbors|entries)[ \t]*:[ \t]*([0-9]+))\.?[ \t]*\r?$",
+        body,
+    )
+    agrees = all((count.lstrip("0") or "0") == str(len(peers)) for count in counts)
     if peers:
         row["lldp"] = (
             "Observed"
-            if len(peers) == expected and all(p["chassis_key"] and p["remote_port"] for p in peers)
+            if agrees and len(peers) == expected and all(p["chassis_key"] and p["remote_port"] for p in peers)
             else "Incomplete"
         )
-    elif re.search(r"(?i)no (?:lldp )?neighbors|total (?:neighbors|entries)\s*:\s*0\b", body):
+    elif not expected and counts and agrees:
         row["lldp"] = "No rows returned"
     elif body.strip():
         row["lldp"] = "Incomplete"
@@ -211,13 +220,60 @@ async def response(process, prompt=None):
     return ANSI.sub("", data).rpartition("\n")[0], None
 
 
+def command_result(row, platform, index, body, ready):
+    """Keep only recognized fields and fixed status labels, never a CLI transcript."""
+    command = COMMANDS[platform][index]
+    has_output = False
+    for raw in body.splitlines():
+        line = raw.strip()
+        if not line or line == command or (
+            line.endswith(command) and PROMPT.fullmatch(line[:-len(command)].rstrip())
+        ):
+            continue
+        has_output = True
+        for state, pattern in REJECTIONS:
+            if pattern.match(line.removeprefix("%").lstrip()):
+                return state
+    if not has_output:
+        return "No output" if ready else "Partial"
+    if index < 2:
+        # Determine recognition independently. A parsed version must not mask
+        # an unfamiliar inventory format, even when both share fields.
+        fields = {}
+        system(fields, platform, body)
+        recognized = bool(fields)
+        if platform == "wlc":
+            # A version banner is not evidence that the controller's
+            # hardware inventory (notably its serial number) was readable.
+            recognized = bool(fields.get("software" if index == 0 else "serial"))
+        if recognized:
+            system(row, platform, body)
+        state = "Read" if recognized else "Not recognized"
+    elif index == 2:
+        neighbors(row, platform, body)
+        state = {"Observed": "Read", "No rows returned": "No rows returned"}.get(
+            row["lldp"], "Partial" if row["neighbors"] else "Not recognized"
+        )
+        if not ready:
+            row["lldp"] = "Incomplete"
+    else:
+        row["logs"] = logs(row["ip"], command, body, not ready)
+        state = {"Sampled": "Read", "Partial": "Partial"}.get(row["logs"]["status"], "Not recognized")
+    return state if ready else "Partial"
+
+
+def planned_checks(platform, state="Not run"):
+    return [{"command": command, "state": state} for command in COMMANDS[platform]]
+
+
 async def read_device(address, credentials):
     import asyncssh
 
     commands = COMMANDS[credentials["platform"]]
     if targets(address) != [address]:
         raise ValueError("Expected one private IPv4 address.")
-    row = {"ip": address, "neighbors": [], "lldp": "Unavailable", "logs": sample()}
+    checks = planned_checks(credentials["platform"])
+    row = {"ip": address, "neighbors": [], "lldp": "Unavailable", "logs": sample(), "checks": checks}
     path = known_hosts()
     if not path.is_file():
         return dict(row, error="Missing SSH known_hosts")
@@ -249,20 +305,16 @@ async def read_device(address, credentials):
             if not prompt:
                 return dict(row, error="Unsupported SSH prompt")
             for index, command in enumerate(commands):
+                # If the session is interrupted, distinguish this command from
+                # later commands we never attempted.
+                checks[index]["state"] = "Partial"
                 process.stdin.write(command.encode("ascii") + b"\n")
                 async with asyncio.timeout(8):
                     body, ready = await response(process, prompt)
                 body = body.replace(credentials["password"], "[hidden]")
-                if not DENIED.search(body):
-                    if index < 2:
-                        system(row, credentials["platform"], body)
-                    elif index == 2:
-                        neighbors(row, credentials["platform"], body)
-                        if not ready:
-                            row["lldp"] = "Incomplete"
-                    else:
-                        row["logs"] = logs(address, command, body, not ready)
+                checks[index]["state"] = command_result(row, credentials["platform"], index, body, ready)
                 if not ready:
+                    row["warning"] = "SSH session interrupted"
                     break
     except asyncssh.HostKeyNotVerifiable:
         return dict(row, error="Unknown or changed SSH host key")
