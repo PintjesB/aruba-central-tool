@@ -108,6 +108,45 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_findings_resize_keeps_native_selects_without_browser_errors(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode, urlsplit
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            original = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                tab = browser.new_page(viewport={"width": 1440, "height": 900}, service_workers="block")
+                errors = []
+                tab.on("pageerror", lambda exc: errors.append(str(exc)))
+                tab.route("**/*", lambda route: route.continue_()
+                          if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(root).netloc
+                          else route.abort())
+                try:
+                    self.assertEqual(tab.goto(root + "assessment?" + urlencode({"snapshot": capture.name})).status, 200)
+                    status = tab.locator("#bulk-review-table .assessment-filters select[name=state]")
+                    selected = status.input_value()
+                    for width, height, theme in ((1440, 900, "light"), (390, 844, "light"),
+                                                 (1440, 900, "dark"), (320, 844, "light")):
+                        tab.set_viewport_size({"width": width, "height": height})
+                        tab.evaluate("(theme)=>document.documentElement.dataset.theme=theme", theme)
+                        tab.evaluate("window.scrollTo(0,0)")
+                        tab.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                        self.assertTrue(status.is_visible())
+                        self.assertEqual(status.input_value(), selected)
+                        self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                    self.assertEqual(errors, [])
+                    self.assertEqual(capture.read_bytes(), original)
+                finally:
+                    browser.close()
+
     def test_fullscreen_mobile_controls_keep_viewport_unit_fallback(self):
         # Headless browsers do not model changing Safari/Chrome toolbars. Verify
         # the fallback and stable small viewport declaration, not a native pass.

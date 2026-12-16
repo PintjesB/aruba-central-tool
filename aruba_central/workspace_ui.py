@@ -1866,13 +1866,19 @@ const selectValueQuery='main :is(.filter-bar,.scenario-form,.collection-nav,.aud
 const selectMeasure=document.createElement('canvas').getContext('2d');
 const selectWidths=new WeakMap();
 const selectResize=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
+ const updates=[];
  for(const entry of entries){
   const wrapper=entry.target,width=wrapper.clientWidth;
   if(selectWidths.get(wrapper)===width)continue;
   selectWidths.set(wrapper,width);
   const select=wrapper.querySelector(':scope > select');
-  if(select)syncSelectValue(select);
+  if(select)updates.push(select);
  }
+ // The wrapped label can change the observed wrapper's height. Do not write
+ // layout during ResizeObserver delivery (WebKit reports an observer loop).
+ if(updates.length)requestAnimationFrame(()=>{
+  for(const select of updates)if(select.isConnected)syncSelectValue(select);
+ });
 }):null;
 function syncSelectValue(select){
  const wrapper=select.parentElement;
