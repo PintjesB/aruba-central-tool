@@ -147,6 +147,89 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_unsaved_finding_review_close_preserves_or_discards_on_request(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            original = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width, action in ((911, "Escape"), (390, "Close inspector")):
+                        with self.subTest(width=width, action=action):
+                            tab = browser.new_page(viewport={"width": width, "height": 660}, service_workers="block")
+                            prompts, writes = [], []
+                            accept_discard = False
+                            def reply(prompt):
+                                prompts.append((prompt.type, prompt.message))
+                                (prompt.accept if accept_discard else prompt.dismiss)()
+                            def read_only(route):
+                                if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(root).netloc:
+                                    return route.continue_()
+                                writes.append(route.request.method)
+                                return route.abort()
+                            tab.on("dialog", reply)
+                            tab.route("**/*", read_only)
+                            try:
+                                self.assertEqual(tab.goto(root + "assessment").status, 200)
+                                row = tab.locator("#bulk-review-table tbody tr:not([hidden])").first
+                                open_review = row.get_by_role("button", name="Open", exact=True)
+                                dlg = tab.get_by_role("dialog", name="Set status")
+                                note, state = dlg.get_by_label("Review note"), dlg.get_by_label("Review status")
+                                def close():
+                                    if action == "Escape":
+                                        tab.keyboard.press("Escape")
+                                    else:
+                                        dlg.get_by_role("button", name="Close inspector").click()
+                                open_review.click()
+                                close()
+                                expect(dlg).to_be_hidden()
+                                expect(open_review).to_be_focused()
+                                self.assertEqual(prompts, [])
+
+                                open_review.click()
+                                state.select_option("investigate")
+                                note.fill("Synthetic review draft")
+                                close()
+                                self.assertEqual(prompts, [("confirm", "Discard unsaved review changes?")])
+                                expect(dlg).to_be_visible()
+                                expect(note).to_have_value("Synthetic review draft")
+                                expect(state).to_have_value("investigate")
+                                self.assertTrue(dlg.evaluate("el=>el.contains(document.activeElement)"))
+                                if action == "Escape":
+                                    expect(note).to_be_focused()
+
+                                accept_discard = True
+                                close()
+                                expect(dlg).to_be_hidden()
+                                expect(open_review).to_be_focused()
+                                self.assertEqual(len(prompts), 2)
+                                open_review.click()
+                                expect(note).to_have_value("")
+                                expect(state).to_have_value("open")
+                                note.fill("Resettable draft")
+                                note.fill("")
+                                state.select_option("investigate")
+                                state.select_option("open")
+                                close()
+                                expect(dlg).to_be_hidden()
+                                self.assertEqual(len(prompts), 2)
+                                self.assertEqual(writes, [])
+                            finally:
+                                tab.close()
+                    self.assertEqual(capture.read_bytes(), original)
+                finally:
+                    browser.close()
+
     def test_fullscreen_mobile_controls_keep_viewport_unit_fallback(self):
         # Headless browsers do not model changing Safari/Chrome toolbars. Verify
         # the fallback and stable small viewport declaration, not a native pass.

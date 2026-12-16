@@ -294,15 +294,24 @@ def assessment_view(workspace, query):
 BULK_REVIEW_JS = r"""
 (() => {
  const singleReview=document.getElementById('single-review-form');
+ const originalReviews=new WeakMap();
  document.addEventListener('workspace-inspector-loaded',()=>{
    const target=document.querySelector('#workspace-inspector-body [data-single-review]');
    if(!target)return;
    const content=singleReview.content.cloneNode(true);
-   const fields=content.querySelector('form').elements;
+   const review=content.querySelector('form'),fields=review.elements;
    fields.key.value=target.dataset.key;
    fields.state.value=target.dataset.state;
    fields.note.value=target.dataset.note;
+   originalReviews.set(review,{state:fields.state.value,note:fields.note.value});
    target.replaceWith(content);
+ });
+ document.addEventListener('workspace-inspector-before-close',event=>{
+   const review=[...event.target.querySelectorAll('form')].find(form=>originalReviews.has(form));
+   if(!review)return;
+   const original=originalReviews.get(review),fields=review.elements;
+   if(fields.state.value===original.state&&fields.note.value===original.note)return;
+   if(!window.confirm('Discard unsaved review changes?'))event.preventDefault();
  });
  const form = document.querySelector('#bulk-review-form');
  const boxes = Array.from(document.querySelectorAll('#bulk-review-table [data-bulk-key]'));
