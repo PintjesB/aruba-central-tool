@@ -1,6 +1,6 @@
 """Keyboard navigation and shared theme contrast checks on real browser engines."""
 import unittest
-from aruba_central.workspace_ui import page,intro,navigation
+from aruba_central.workspace_ui import CSS,page,intro,navigation
 from test_toolbox_visual_audit import audit_browser,task_surface_metrics
 from test_management_workbench_browser import sync_playwright
 
@@ -39,6 +39,41 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 self.assertEqual(tab.locator("#workspace-sidebar").get_attribute("role"),None)
             finally:
                 browser.close()
+
+    def test_keyboard_quick_search_has_a_visible_focus_ring(self):
+        html = page("Overview", intro("Overview"), navigation("/local/", "config-audit-example.json"))
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                for width, theme in ((1440, "light"), (320, "dark")):
+                    tab = browser.new_page(viewport={"width": width, "height": 450}, color_scheme=theme)
+                    try:
+                        tab.set_content(html)
+                        tab.keyboard.press("Control+k")
+                        query = tab.locator("#command-query")
+                        self.assertTrue(query.evaluate("el => el === document.activeElement"))
+                        style = query.evaluate("el => { const s = getComputedStyle(el); return [s.outlineStyle, s.outlineWidth] }")
+                        self.assertEqual(style, ["solid", "2px"])
+                        shortcut = tab.locator(".command-input kbd")
+                        hint = shortcut.evaluate("""el => {
+                            const r = document.createRange();
+                            r.selectNodeContents(el);
+                            return [getComputedStyle(el).fontSize, r.getBoundingClientRect().width];
+                        }""")
+                        self.assertEqual(hint[0], "12px")
+                        self.assertGreater(hint[1], 6)
+                        tab.keyboard.press("Escape")
+                        self.assertFalse(tab.get_by_role("dialog", name="Quick navigation").is_visible())
+                    finally:
+                        tab.close()
+            finally:
+                browser.close()
+
+    def test_fullscreen_mobile_controls_keep_viewport_unit_fallback(self):
+        # Headless browsers do not model changing Safari/Chrome toolbars. Verify
+        # the fallback and stable small viewport declaration, not a native pass.
+        self.assertRegex(CSS, r"\.app-shell \.sidebar \{ position: fixed; [^\n]*height: 100vh; height: 100svh;")
+        self.assertRegex(CSS, r"\.inspector \{ width: 100vw; height: 100vh; height: 100svh;")
 
     def test_shared_theme_contrast(self):
         with sync_playwright() as pw:

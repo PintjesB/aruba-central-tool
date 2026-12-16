@@ -42,6 +42,31 @@ class AssessmentFastReviewTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), self.original)
 
     @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+    def test_compact_review_action_stays_on_one_line_without_losing_its_name(self):
+        with served(self.workspace) as root, sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
+            context = browser.new_context(viewport={"width": 320, "height": 720}, color_scheme="dark", service_workers="block")
+            context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc ==
+                          urlsplit(root).netloc else route.abort())
+            tab = context.new_page()
+            try:
+                self.assertEqual(tab.goto(root + "assessment?" + urlencode({"snapshot": self.name})).status, 200)
+                row = tab.locator("#bulk-review-table tbody tr:visible").first
+                link = row.get_by_role("link", name="Review finding", exact=True)
+                lines = link.evaluate("""el => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    return new Set([...range.getClientRects()].filter(r => r.width > 0).map(r => Math.round(r.y))).size;
+                }""")
+                self.assertEqual(lines, 1)
+                self.assertEqual(row.locator("td:nth-child(8)").evaluate(
+                    "el => getComputedStyle(el,'::before').fontSize"), "12px")
+                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), 321)
+            finally:
+                context.close()
+                browser.close()
+
+    @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
     def test_phone_sorts_without_hidden_focus_and_saves_exact_review(self):
         bundle = self.workspace.reviewed_snapshot(self.name)
         rows = self.workspace.optimization_worklist(bundle)
