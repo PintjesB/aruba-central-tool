@@ -1257,22 +1257,23 @@ backButton.addEventListener('click',()=>{
  body.scrollTop=prior.scroll;
  if(prior.focus.isConnected)prior.focus.focus({preventScroll:true});
 });
-function openInspector(button){
+function openInspector(button,keepBackFocus=false){
  if(!dialog.open){
   opener=button;
   dialog.showModal();
   document.documentElement.classList.add('inspector-open');
  }
- body.scrollTop=0;closeButton.focus({preventScroll:true});
+ body.scrollTop=0;
+ if(!keepBackFocus)closeButton.focus({preventScroll:true});
 }
-function renderInspector(template,button){
+function renderInspector(template,button,keepBackFocus=false){
  const content=template.content.cloneNode(true);
  const heading=content.querySelector('.inspector-title');
  title.textContent=heading?heading.textContent.trim():'Configuration review';
  if(heading)heading.remove();
  body.replaceChildren(content);
  for(const grid of body.querySelectorAll('[data-paginated]'))initGrid(grid);
- openInspector(button);
+ openInspector(button,keepBackFocus);
  document.dispatchEvent(new Event('workspace-inspector-loaded'));
 }
 async function loadInspector(endpoint,button){
@@ -1289,7 +1290,8 @@ async function loadInspector(endpoint,button){
   const template=documentCopy.querySelector('template[data-advisor-evidence]');
   if(!template)throw Error('Evidence unavailable');
   if(request!==inspectionRequest||!dialog.open)return;
-  renderInspector(template,button);
+  // An operator may have moved to Back while waiting for nested evidence.
+  renderInspector(template,button,document.activeElement===backButton);
  }catch(error){
   if(request!==inspectionRequest||!dialog.open)return;
   const message=document.createElement('p');
@@ -1299,7 +1301,8 @@ async function loadInspector(endpoint,button){
    const retry=document.createElement('button');
    retry.type='button';retry.textContent='Retry evidence';
    retry.addEventListener('click',()=>loadInspector(endpoint,button));
-   body.append(retry);retry.focus({preventScroll:true});
+   body.append(retry);
+   if(document.activeElement!==backButton)retry.focus({preventScroll:true});
   }
  }
 }
