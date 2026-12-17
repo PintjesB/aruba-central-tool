@@ -7,6 +7,47 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_sidebar_focus_survives_switch_to_drawer_without_stealing_page_focus(self):
+        html = page("Overview", intro("Overview") + '<button id="review">Review evidence</button>',
+                    navigation("/local/", "config-audit-example.json"))
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page(viewport={"width": 821, "height": 650})
+                tab.set_content(html)
+                sidebar = tab.locator("#workspace-sidebar")
+                link = sidebar.locator("a[href]:visible").first
+
+                def resize(width, expanded):
+                    tab.set_viewport_size({"width": width, "height": 650})
+                    tab.wait_for_selector(f'#workspace-menu[aria-expanded="{expanded}"]')
+
+                link.focus()
+                self.assertTrue(sidebar.evaluate("el => el.contains(document.activeElement)"))
+                resize(820, "false")
+                self.assertEqual(tab.evaluate("document.activeElement.id"), "workspace-menu")
+                self.assertFalse(sidebar.is_visible())
+                tab.keyboard.press("Enter")
+                self.assertEqual(tab.evaluate("document.activeElement.id"), "workspace-nav-close")
+                tab.keyboard.press("Escape")
+                self.assertEqual(tab.evaluate("document.activeElement.id"), "workspace-menu")
+
+                resize(821, "true")
+                link.focus()
+                tab.keyboard.press("Control+k")
+                resize(820, "false")
+                self.assertEqual(tab.evaluate("document.activeElement.id"), "command-query")
+                tab.keyboard.press("Escape")
+                tab.wait_for_selector("#workspace-menu:focus")
+                self.assertFalse(sidebar.is_visible())
+
+                resize(821, "true")
+                tab.locator("#review").focus()
+                resize(820, "false")
+                self.assertEqual(tab.evaluate("document.activeElement.id"), "review")
+            finally:
+                browser.close()
+
     def test_mobile_modal_focus_and_skip_link(self):
         html=page("Overview",intro("Overview")+'<section><h2>Review</h2><label>Notes<textarea></textarea></label><button>Review evidence</button></section>',navigation("/local/","config-audit-example.json"))
         with sync_playwright() as pw:
