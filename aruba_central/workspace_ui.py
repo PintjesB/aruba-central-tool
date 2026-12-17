@@ -1741,7 +1741,8 @@ function initGrid(grid){
   const pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(page,pages-1);
   const visible=new Set(filtered.slice(page*size,(page+1)*size).map(record=>record.row));
   grid.toggleAttribute('data-long-grid',visible.size>15);
-  scroll.scrollTop=0;
+  const initialPaging=grid.hasAttribute('data-initially-paginated');
+  if(!initialPaging)scroll.scrollTop=0;
   // Change only rows entering or leaving the displayed page. Preserve DOM
   // nodes (including checkbox selections and inspector templates).
   for(const row of lastVisible)if(!visible.has(row))row.hidden=true;
@@ -1760,7 +1761,13 @@ function initGrid(grid){
   sizeControl.closest('label').hidden=filtered.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
-   syncScrollRegion();
+  if(initialPaging){
+   // Apply the real row visibility and remove the first-paint limit before
+   // a scroll write or geometry read forces layout of a large worklist.
+   grid.removeAttribute('data-initially-paginated');
+   scroll.scrollTop=0;
+  }
+  syncScrollRegion();
  }
  function applySort(){
   if(!orderVisiblePage){
@@ -1848,7 +1855,6 @@ function initGrid(grid){
  }
  prev.addEventListener('click',()=>turnPage(prev,-1));
  next.addEventListener('click',()=>turnPage(next,1));update();
- grid.removeAttribute('data-initially-paginated');
 }
 // Preserve the original table DOM for sorting, search, CSV and exact inspectors.
  // Genuine nested/matrix tables retain horizontal scrolling.

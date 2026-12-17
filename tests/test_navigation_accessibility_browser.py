@@ -582,6 +582,75 @@ class NavigationAccessibilityTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_findings_finishes_first_page_before_scrolling_or_measuring(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_assessment_fast_review import findings_fixture
+        from test_management_workbench_browser import served
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-first-use.json"
+            source = json.dumps(findings_fixture(44)).encode()
+            capture.write_bytes(source)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    denied = []
+                    def local_only(route):
+                        req = route.request
+                        if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
+                            route.continue_()
+                        else:
+                            denied.append(req.method)
+                            route.abort()
+                    tab.route("**/*", local_only)
+                    tab.add_init_script("""(() => {
+                        const first = {};
+                        window.findingsGeometry = first;
+                        function watch(scroll, action) {
+                            const grid=scroll?.closest?.('#bulk-review-table .data-grid');
+                            if(!grid||!scroll.matches('.table-scroll')||first[action])return;
+                            first[action] = [grid.hasAttribute('data-initially-paginated'),
+                                grid.querySelectorAll('tbody > tr:not([hidden])').length];
+                        }
+                        const prop=Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop');
+                        Object.defineProperty(Element.prototype,'scrollTop',{
+                            ...prop,set(value){watch(this,'scroll');return prop.set.call(this,value);}
+                        });
+                        const style=window.getComputedStyle;
+                        window.getComputedStyle=function(element,...args){
+                            watch(element,'measure');return style.call(window,element,...args);
+                        };
+                    })()""")
+                    self.assertEqual(tab.goto(root + "assessment?snapshot=" + capture.name).status, 200)
+                    self.assertEqual(tab.evaluate("window.findingsGeometry"),
+                                     {"scroll": [False, 30], "measure": [False, 30]})
+                    grid = tab.locator("#bulk-review-table")
+                    first = grid.locator("tbody tr:visible [data-bulk-key]").first
+                    first.press("Space")
+                    expect(first).to_be_checked()
+                    retained = first.get_attribute("data-bulk-key")
+                    search = grid.locator("[data-table-search]")
+                    search.fill("1037")
+                    expect(grid.locator("tbody tr:visible [data-bulk-key]")).to_have_attribute("aria-label", "Select 1037")
+                    search.press("Escape")
+                    expect(search).to_be_focused()
+                    expect(grid.locator(f'[data-bulk-key="{retained}"]')).to_be_checked()
+                    plain = browser.new_page(java_script_enabled=False)
+                    plain.route("**/*", local_only)
+                    self.assertEqual(plain.goto(root + "assessment?snapshot=" + capture.name).status, 200)
+                    expect(plain.locator("#bulk-review-table tbody tr:visible")).to_have_count(47)
+                    plain.close()
+                    self.assertEqual(denied, [])
+                    self.assertEqual(capture.read_bytes(), source)
+                finally:
+                    browser.close()
+
     def test_large_findings_order_moves_only_visible_rows_and_preserves_selection(self):
         import csv
         import json
