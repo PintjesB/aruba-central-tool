@@ -230,6 +230,66 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_coverage_view_options_keep_the_keyboard_control_onscreen(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            source = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(source)
+            with served(Workspace(directory)) as origin, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width in (600, 601, 720, 820, 821):
+                        with self.subTest(width=width):
+                            tab = browser.new_page(viewport={"width": width, "height": 600}, service_workers="block")
+                            denied = []
+                            def allow_fixture_get(route):
+                                if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(origin).netloc:
+                                    return route.continue_()
+                                denied.append(route.request.method)
+                                return route.abort()
+                            tab.route("**/*", allow_fixture_get)
+                            try:
+                                response = tab.goto(origin + "coverage?snapshot=" + capture.name + "&coverage_table=library&coverage_q=layer2-vlan")
+                                self.assertEqual(response.status, 200)
+                                outer = tab.locator("details.coverage-group").filter(has=tab.locator("#coverage-release-review"))
+                                if not outer.evaluate("el => el.open"):
+                                    outer.locator(":scope > summary").press("Enter")
+                                view = tab.locator("#coverage-release-review .table-view-control")
+                                trigger = view.locator(":scope > summary")
+                                expect(trigger).to_have_text("View")
+                                trigger.press("Enter")
+                                panel = view.locator(".table-view-panel")
+                                control = panel.get_by_role("checkbox", name="Compact rows", exact=True)
+                                expect(panel).to_be_visible()
+                                tab.keyboard.press("Tab")
+                                expect(control).to_be_focused()
+                                for element in (panel, control):
+                                    rect = element.bounding_box()
+                                    self.assertGreaterEqual(rect["x"], 0, "view options clip to the left")
+                                    self.assertLessEqual(rect["x"] + rect["width"], width + 1)
+                                tab.keyboard.press("Space")
+                                expect(control).to_be_checked()
+                                tab.keyboard.press("Escape")
+                                expect(panel).to_be_hidden()
+                                expect(trigger).to_be_focused()
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                                self.assertEqual(denied, [])
+                            finally:
+                                tab.close()
+                    self.assertEqual(capture.read_bytes(), source)
+                finally:
+                    browser.close()
+
     def test_findings_sort_retains_keyboard_focus_when_the_table_returns(self):
         import json
         import tempfile
