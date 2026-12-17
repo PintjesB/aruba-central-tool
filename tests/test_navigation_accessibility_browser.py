@@ -296,6 +296,57 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 browser.close()
 
 
+    def test_findings_search_history_is_bound_to_the_exact_saved_capture(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode, urlsplit
+        from aruba_central.config_app import Workspace
+        from test_assessment_fast_review import findings_fixture
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            capture.write_text(json.dumps(findings_fixture(44)), encoding="utf-8")
+            replacement = json.dumps(populated_states()[0])
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                tab = browser.new_page(viewport={"width": 911, "height": 620}, service_workers="block")
+                requests = []
+                def read_only(route):
+                    if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(root).netloc:
+                        return route.continue_()
+                    requests.append(route.request.method)
+                    return route.abort()
+                tab.route("**/*", read_only)
+                try:
+                    query = urlencode({"snapshot": capture.name})
+                    self.assertEqual(tab.goto(root + "assessment?" + query).status, 200)
+                    search = tab.locator("#bulk-review-table [data-table-search]")
+                    count = tab.locator("#bulk-review-table [data-table-count]")
+                    binding = tab.locator("#assessment-ticket-form [name=binding]")
+                    original_binding = binding.input_value()
+                    search.fill("1043")
+                    self.assertEqual(count.inner_text(), "1 of 47 records")
+                    self.assertEqual(tab.reload().status, 200)
+                    self.assertEqual(search.input_value(), "1043")
+                    self.assertEqual(tab.goto(root + "assessment?" + query + "&mode=customer-report").status, 200)
+                    tab.go_back()
+                    self.assertEqual(search.input_value(), "1043")
+                    self.assertEqual(binding.input_value(), original_binding)
+
+                    capture.write_text(replacement, encoding="utf-8")
+                    self.assertEqual(tab.reload().status, 200)
+                    self.assertNotEqual(binding.input_value(), original_binding)
+                    self.assertEqual(tab.locator(".snapshot-picker select").input_value(), capture.name)
+                    self.assertEqual(search.input_value(), "")
+                    self.assertEqual(count.inner_text(), "3 records")
+                    self.assertEqual(requests, [])
+                    self.assertEqual(capture.read_text(encoding="utf-8"), replacement)
+                finally:
+                    browser.close()
+
     def test_selected_value_audit_distinguishes_native_option_width(self):
         html=page("Selected value evidence",'<form class="filter-bar" style="max-width:180px">'
                   '<label>Purpose<select name="purpose"><option value="short">Office</option>'

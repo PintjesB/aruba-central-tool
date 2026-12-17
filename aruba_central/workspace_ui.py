@@ -1610,17 +1610,21 @@ function initGrid(grid){
  const worklists=[...document.querySelectorAll('main [data-paginated]')].filter(el=>!el.closest('dialog,template'));
  const worklistIndex=worklists.indexOf(grid);
  const searchKey=worklistIndex<0?null:JSON.stringify([worklistIndex,[...grid.querySelectorAll(':scope > .table-scroll > table > thead th')].map(el=>el.textContent.trim())]);
+ // A refreshed Findings capture can reuse a filename and URL. Only restore
+ // a saved search when the exact capture binding still matches, if present.
+ const binding=document.querySelector('main [data-snapshot-binding]')?.dataset.snapshotBinding;
+ const sameSearchContext=entry=>entry?.url===location.href&&entry.binding===binding;
  if(search&&searchKey!==null){
   const saved=window.history.state?.centralWorklistSearch;
-  if(saved?.url===location.href&&typeof saved.terms?.[searchKey]==='string')search.value=saved.terms[searchKey];
+  if(sameSearchContext(saved)&&typeof saved.terms?.[searchKey]==='string')search.value=saved.terms[searchKey];
  }
  function rememberSearch(){
   if(!search||searchKey===null)return;
   try{
    const state=window.history.state||{}, previous=state.centralWorklistSearch;
-   const terms=previous?.url===location.href?{...previous.terms}:{};
+   const terms=sameSearchContext(previous)?{...previous.terms}:{};
    if(search.value&&search.value.length<=512)terms[searchKey]=search.value;else delete terms[searchKey];
-   window.history.replaceState({...state,centralWorklistSearch:{url:location.href,terms}},'');
+   window.history.replaceState({...state,centralWorklistSearch:{url:location.href,binding,terms}},'');
   }catch{}
  }
  const columnLabels=[...grid.querySelectorAll(':scope > .table-scroll > table > thead th')].map(el=>el.textContent.trim()).filter(Boolean);
