@@ -32,6 +32,7 @@ def architecture_report_view(workspace,query):
         body+='</section>'
     body+='<section><h2>Library assignment observations</h2>'+table(("Function","Profile family","Records"),[
         tr(e(pretty(r["persona"])),e(module_label(r["module"])),str(r["observations"])) for r in result["assignments"]])
-    body+='<p>Contains private names and identities. Share only with authorized recipients. No profile bodies, credentials or client registration records are included.</p>'+private_export("private-network-architecture",{"snapshot":name,"report":result})+'</section>'
+    body+='<p>Contains private names and identities. Share only with authorized recipients. No profile bodies, credentials or client registration records are included.</p>'
+    body+='<div class="report-actions">'+private_export("private-network-architecture",{"snapshot":name,"report":result})+'</div></section>'
     body+='<script>document.getElementById("print-architecture").addEventListener("click",()=>window.print());</script>'
     return page("Configuration assessment",body,workspace.nav(name),extra_css=PRINT_CSS+".architecture-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}",context_title="Captured network architecture")
