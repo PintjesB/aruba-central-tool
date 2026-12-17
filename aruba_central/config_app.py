@@ -1027,9 +1027,12 @@ class Workspace:
         options_label = "Collection options"
         if checkpoints:
             options_label += f" · {len(checkpoints)} interrupted"
+        # A disabled first submitter leaves no implicit Enter action in a
+        # credential field; the two named buttons remain natively keyboardable.
         refresh = (f'<form class="connection-form" method="post" action="{root}credentials" autocomplete="off">' + hidden +
+                   '<input type="submit" disabled hidden>'
                    '<div class="connection-fields"><label>Client ID<input name="client_id" type="text" required maxlength="1024" autocomplete="off"></label>'
-                   '<label>Client secret<input name="client_secret" type="password" required maxlength="4096" autocomplete="new-password"></label></div>'
+                   '<label>Client secret<input name="client_secret" type="password" required maxlength="4096" autocomplete="new-password" aria-describedby="connection-action-help"></label></div>'
                    f'<div class="connection-actions"><button type="submit"{disabled}>Connect and refresh</button>'
                    f'<button type="submit" class="quiet" formaction="{root}test-connection"{disabled}>Test connection only</button></div>'
                    f'<details class="connection-options"{" open" if checkpoints else ""}><summary>{e(options_label)}</summary>'
@@ -1042,7 +1045,8 @@ class Workspace:
                    '<p class="muted">Deep collection can take longer on large tenants. Resume only with the same tenant, depth and inventory. '
                    'Use a fresh collection for change verification because resumed evidence has mixed capture times.</p>'
                    '<p class="muted">Use one workspace directory per customer. For existing captures, the workspace checks for a matching API region, Global scope and overlapping device serials.</p></details></form>'
-                   '<p class="connection-note muted">The app uses credentials in memory for this request. Decline browser password-saving prompts.</p>')
+                   '<p class="connection-note muted"><span id="connection-action-help">Choose a button to continue.</span> '
+                   'The app uses credentials in memory for this request. Decline browser password-saving prompts.</p>')
         if self.refresh is not None:
             refresh += (f'<form method="post" action="{root}refresh">' + hidden + '<button type="submit"'
                        + (" disabled" if state == "running" else "")
