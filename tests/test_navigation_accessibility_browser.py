@@ -320,6 +320,22 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     requests.append(route.request.method)
                     return route.abort()
                 tab.route("**/*", read_only)
+
+                def saved_history():
+                    return tab.evaluate("""() => [history.length,
+                        Object.values(history.state?.centralWorklistSearch?.terms ?? {})]""")
+
+                def reload_same_history_entry():
+                    saved = saved_history()
+                    self.assertEqual(saved[1], ["1043"])
+                    # Playwright's Firefox reload command can create a new entry
+                    # instead of reloading the current one (upstream #22640).
+                    # Use a web reload with the normal browser profile instead.
+                    with tab.expect_navigation(wait_until="load") as navigation:
+                        tab.evaluate("() => { setTimeout(() => location.reload(), 0); }")
+                    self.assertEqual(navigation.value.status, 200)
+                    self.assertEqual(saved_history(), saved)
+
                 try:
                     query = urlencode({"snapshot": capture.name})
                     self.assertEqual(tab.goto(root + "assessment?" + query).status, 200)
@@ -329,7 +345,7 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     original_binding = binding.input_value()
                     search.fill("1043")
                     self.assertEqual(count.inner_text(), "1 of 47 records")
-                    self.assertEqual(tab.reload().status, 200)
+                    reload_same_history_entry()
                     self.assertEqual(search.input_value(), "1043")
                     self.assertEqual(tab.goto(root + "assessment?" + query + "&mode=customer-report").status, 200)
                     tab.go_back()
@@ -337,7 +353,7 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     self.assertEqual(binding.input_value(), original_binding)
 
                     capture.write_text(replacement, encoding="utf-8")
-                    self.assertEqual(tab.reload().status, 200)
+                    reload_same_history_entry()
                     self.assertNotEqual(binding.input_value(), original_binding)
                     self.assertEqual(tab.locator(".snapshot-picker select").input_value(), capture.name)
                     self.assertEqual(search.input_value(), "")
