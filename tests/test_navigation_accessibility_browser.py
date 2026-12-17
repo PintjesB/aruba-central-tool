@@ -534,6 +534,81 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_consolidation_reflows_before_review_covers_matching_devices(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-scaled-advisor.json"
+            source = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(source)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                summary = None
+                try:
+                    # CSS viewport and pixel ratio are scale proxies, not Windows acceptance.
+                    for width, height, density, layout in ((1229, 691, 1.25, "table-row"),
+                            (1024, 576, 1.5, "grid"), (878, 494, 1.75, "grid"),
+                            (821, 475, 1.85, "grid"), (768, 432, 2, "grid"), (390, 640, 2, "grid")):
+                        with self.subTest(width=width, density=density):
+                            context = browser.new_context(viewport={"width": width, "height": height},
+                                                          device_scale_factor=density, service_workers="block")
+                            tab = context.new_page()
+                            denied = []
+                            def local_only(route):
+                                req = route.request
+                                if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
+                                    route.continue_()
+                                else:
+                                    denied.append(req.method)
+                                    route.abort()
+                            tab.route("**/*", local_only)
+                            address = root + "advisor?finding=promote_local&snapshot=" + capture.name
+                            self.assertEqual(tab.goto(address).status, 200)
+                            table = tab.locator("#advisor-table")
+                            row = table.locator("tbody tr:visible").first
+                            devices = row.locator("td").nth(5)
+                            review = row.get_by_role("button", name="Review", exact=True)
+                            expect(row).to_have_css("display", layout, timeout=1000)
+                            self.assertLessEqual(table.locator(".table-scroll").evaluate(
+                                "el=>el.scrollWidth-el.clientWidth"), 1)
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                            if summary is None:
+                                summary = devices.inner_text()
+                            self.assertEqual(devices.inner_text(), summary)
+                            for theme in ("light", "dark"):
+                                tab.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
+                                device_edges = devices.bounding_box()
+                                review_edges = review.locator("..").bounding_box()
+                                overlap_x = min(device_edges["x"] + device_edges["width"],
+                                                review_edges["x"] + review_edges["width"]) - max(device_edges["x"], review_edges["x"])
+                                overlap_y = min(device_edges["y"] + device_edges["height"],
+                                                review_edges["y"] + review_edges["height"]) - max(device_edges["y"], review_edges["y"])
+                                self.assertTrue(overlap_x <= 1 or overlap_y <= 1, (width, theme, overlap_x, overlap_y))
+                            if width in (1024, 390):
+                                review.press("Enter")
+                                inspector = tab.locator("#workspace-inspector")
+                                expect(inspector.locator(".evidence-disclosure").first).to_be_visible(timeout=5000)
+                                tab.keyboard.press("Escape")
+                                expect(review).to_be_focused()
+                                tab.locator("#finding-type").select_option("reuse_library")
+                                choice = table.locator(".choose:enabled:visible").first
+                                choice.check(timeout=3000)
+                                expect(choice).to_be_checked()
+                                choice.press("Space")
+                                expect(choice).not_to_be_checked()
+                            self.assertEqual(denied, [])
+                            context.close()
+                    self.assertEqual(capture.read_bytes(), source)
+                finally:
+                    browser.close()
+
     def test_findings_sort_retains_keyboard_focus_when_the_table_returns(self):
         import json
         import tempfile
