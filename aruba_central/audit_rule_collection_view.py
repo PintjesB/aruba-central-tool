@@ -2,7 +2,7 @@
 import json
 from .audit_rule_collections import evaluate_collection,compose_collections,rebind_collection
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,metrics,audit_rule_criteria
+from .workspace_ui import e,page,intro,table,tr,pretty,metrics,audit_rule_criteria,FormValidationError
 from .history_view import private_export
 from .audit_collection_editor import editor_html, EDITOR_CSS
 from .audit_collection_history import MATCH,DIFFERENCE
@@ -19,6 +19,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
     root,name,bundle,picker=loaded
     body=intro("Audit rule collections","Review reusable configuration checks against captured evidence.",picker)
     heading=body
+    history_error=""
     collection_url=url(root,"assessment",snapshot=name,mode="audit-collections")
     from .local_audit_collections import list_collections,read_collection
     saved=query.get("collection_id","")
@@ -131,16 +132,27 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
         body+=f'<details class="context-help"><summary>Delete saved collection</summary><form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="operation" value="delete"><input type="hidden" name="collection_id" value="{e(saved)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete saved collection</span></label><button>Delete collection</button></form></details>'
     body+='<details class="context-help"><summary>Evidence limits</summary><p>Unmatched scopes remain unavailable. Missing or contradictory evidence never becomes a compliance verdict. Review exact selectors before reusing rules for another customer.</p></details>'
     if saved and document is not None:
-        from .config_app import audit_files,Workspace
+        from .config_app import audit_files,SnapshotReadError,Workspace
         previous=query.get("previous","")
         choices=[(p.name,p.name) for p in audit_files(workspace.directory) if p.name!=name]
-        if choices:
+        if choices or previous:
             body+=f'<section><h2>Compare audit history</h2><form method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-collections"><input type="hidden" name="collection_id" value="{e(saved)}">'
             body+=select("previous",[("","Choose earlier capture")]+choices,previous,"Earlier capture")+'<label><span><input type="checkbox" name="confirmed" value="yes" required> Same tenant</span></label><button>Compare audit results</button></form>'
+            report=None
             if previous and query.get("confirmed")=="yes":
-                if previous not in dict(choices):raise ValueError("Unknown comparison capture")
-                from .audit_collection_history import compare_collection
-                report=compare_collection(Workspace(workspace.directory).reviewed_snapshot(previous),bundle,document,confirmed=True)
+                if previous not in dict(choices):
+                    history_error="The comparison snapshot could not be opened. Choose an available earlier capture."
+                else:
+                    from .audit_collection_history import compare_collection
+                    try:
+                        report=compare_collection(Workspace(workspace.directory).reviewed_snapshot(previous),bundle,document,confirmed=True)
+                    except SnapshotReadError:
+                        history_error="The comparison snapshot could not be opened. Choose an available earlier capture."
+                    except ValueError:
+                        history_error="Choose an earlier, fresh snapshot from the same tenant with a matching API region and shared device evidence."
+            if history_error:
+                body+='<p class="note" role="alert">'+e(history_error)+'</p>'
+            if report is not None:
                 body+='<p>Literal outcome changes only; unpaired, missing and unqualified observations remain separate. Transition counts describe returned result rows, not all selected devices.</p>'+table(("Rule","Earlier state","Current state","Match to difference","Difference to match","Unqualified rows"),[tr(e(r["name"]),e(pretty(r["before_state"])),e(pretty(r["after_state"])),str(r["directions"].get("match_to_difference",0)),str(r["directions"].get("difference_to_match",0)),str(r["transitions"].get("comparison_unqualified",0))) for r in report["rules"]])
                 coverage_rows=[]
                 for result in report["rules"]:
@@ -189,4 +201,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
             body+='</details>'
         body+=private_export("private-audit-collection-result",{"snapshot":name,"collection":document,"report":report})+'</section>'
         body+=support
-    return page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")
+    rendered=page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")
+    if history_error:
+        raise FormValidationError(rendered)
+    return rendered
