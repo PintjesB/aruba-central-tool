@@ -230,6 +230,50 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_findings_sort_retains_keyboard_focus_when_the_table_returns(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            original = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for narrow, wide in ((911, 1280), (390, 1440)):
+                        with self.subTest(narrow=narrow, wide=wide):
+                            tab = browser.new_page(viewport={"width": narrow, "height": 620}, service_workers="block")
+                            tab.route("**/*", lambda route: route.continue_()
+                                      if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(root).netloc
+                                      else route.abort())
+                            try:
+                                self.assertEqual(tab.goto(root + "assessment").status, 200)
+                                sorter = tab.get_by_role("combobox", name="Sort records")
+                                sorter.select_option(label="Finding (ascending)")
+                                sorter.focus()
+                                expect(sorter).to_be_focused()
+                                tab.set_viewport_size({"width": wide, "height": 620})
+                                expect(tab.locator("#bulk-review-table tbody tr:visible").first).to_have_css("display", "table-row")
+                                expect(sorter).to_be_focused(timeout=1800)
+                                self.assertTrue(sorter.is_visible())
+                                self.assertEqual(sorter.input_value(), "1:1")
+                                tab.keyboard.press("Tab")
+                                expect(tab.locator("#bulk-review-table [data-table-search]")).to_be_focused()
+                                expect(sorter).to_be_hidden()
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), wide + 1)
+                            finally:
+                                tab.close()
+                    self.assertEqual(capture.read_bytes(), original)
+                finally:
+                    browser.close()
+
     def test_fullscreen_mobile_controls_keep_viewport_unit_fallback(self):
         # Headless browsers do not model changing Safari/Chrome toolbars. Verify
         # the fallback and stable small viewport declaration, not a native pass.

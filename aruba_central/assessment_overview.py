@@ -127,6 +127,8 @@ OVERVIEW_CSS = """
 .compact-review-table td:last-child a { display:inline-block; }
 .compact-review-table td:nth-last-child(2) .inspect-trigger { padding:5px 7px; white-space:normal; text-align:left; }
 @container findings (width > 920px) {
+  /* Let a focused card sorter finish its keyboard interaction before hiding it. */
+  #optimization-worklist .assessment-filters .mobile-record-sort:focus-within { display:grid; gap:4px; }
   .compact-review-table td:nth-last-child(2) .inspect-trigger { white-space:nowrap; }
 }
 """
