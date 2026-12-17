@@ -476,3 +476,115 @@ class AuditSourceNavigationTests(unittest.TestCase):
                 capture.assert_not_called()
             finally:
                 browser.close()
+
+    def test_collection_requires_an_explicit_action_after_typing_credentials(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from urllib.parse import urlsplit
+
+        from aruba_central.config_app import Workspace, handler_for
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        received = []
+
+        def read_only(workspace):
+            base = handler_for(workspace)
+
+            class ReadOnly(base):
+                def do_POST(self):
+                    received.append(True)
+                    self.reply("No writes permitted in this fixture", 405)
+
+            return ReadOnly
+
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-Synthetic.json"
+            capture = Path(directory) / name
+            capture.write_text(json.dumps(populated_states()[0]), encoding="utf-8")
+            before = capture.read_bytes()
+            workspace = Workspace(directory)
+            with workspace.lock:
+                workspace.state = "failed; OAuth returned HTTP 401"
+                workspace.phase = "Failed"
+                workspace.detail = workspace.state
+            with (patch("test_management_workbench_browser.handler_for", side_effect=read_only),
+                  served(workspace) as root, sync_playwright() as pw):
+                browser = audit_browser(pw)
+                attempted = []
+                netloc = urlsplit(root).netloc
+                context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+                try:
+                    def route(request_route):
+                        request = request_route.request
+                        url = urlsplit(request.url)
+                        if request.method == "GET" and url.netloc == netloc:
+                            return request_route.continue_()
+                        attempted.append(url.path.split("/")[-1])
+                        if request.method == "POST" and url.netloc == netloc:
+                            # Commit a synthetic document: Firefox may omit response
+                            # events for intercepted no-content navigations.
+                            return request_route.fulfill(status=200, content_type="text/html",
+                                                         body="<!doctype html><title>Synthetic result</title>")
+                        return request_route.abort()
+
+                    context.route("**/*", route)
+                    tab = context.new_page()
+                    url = root + "?snapshot=" + name
+                    client = tab.get_by_label("Client ID", exact=True)
+                    secret = tab.get_by_label("Client secret", exact=True)
+                    connect = tab.get_by_role("button", name="Connect and refresh", exact=True)
+                    test = tab.get_by_role("button", name="Test connection only", exact=True)
+                    form = tab.locator(".connection-form")
+                    self.assertEqual(tab.goto(url).status, 200)
+                    form.evaluate("""el => {
+                        el.dataset.observedSubmits = '0';
+                        el.addEventListener('submit', event => {
+                            if (!el.hasAttribute('data-observed-submits')) return;
+                            el.dataset.observedSubmits = String(Number(el.dataset.observedSubmits) + 1);
+                            // Keep the fixture open if a negative control fails.
+                            event.preventDefault();
+                        }, { capture: true });
+                    }""")
+                    test.focus()
+                    tab.keyboard.press("Enter")
+                    self.assertEqual(form.get_attribute("data-observed-submits"), "0", "required fields still validate")
+                    self.assertEqual(secret.get_attribute("type"), "password")
+                    self.assertEqual(secret.get_attribute("autocomplete"), "new-password")
+                    client.fill("synthetic-client")
+                    secret.fill("synthetic-placeholder")
+                    for entry in (secret, client):
+                        entry.press("Enter")
+                        self.assertEqual(form.get_attribute("data-observed-submits"), "0",
+                                         "Enter while typing must not start a full audit")
+                    self.assertFalse(attempted)
+                    form.evaluate("el => el.removeAttribute('data-observed-submits')")
+                    self.assertEqual(secret.get_attribute("aria-describedby"), "connection-action-help")
+                    self.assertTrue(tab.get_by_text("Choose a button to continue.", exact=True).is_visible())
+                    secret.focus()
+                    tab.keyboard.press("Tab")
+                    self.assertTrue(connect.evaluate("el => el === document.activeElement"))
+                    tab.keyboard.press("Tab")
+                    self.assertTrue(test.evaluate("el => el === document.activeElement"))
+                    with tab.expect_navigation(wait_until="load") as check:
+                        tab.keyboard.press("Enter")
+                    self.assertEqual(check.value.request.method, "POST")
+                    self.assertTrue(urlsplit(check.value.url).path.endswith("/test-connection"))
+                    self.assertEqual(tab.goto(url).status, 200)
+                    self.assertEqual(tab.locator("#snapshot-slot select").input_value(), name)
+                    client.fill("synthetic-client")
+                    secret.fill("synthetic-placeholder")
+                    connect.focus()
+                    with tab.expect_navigation(wait_until="load") as start:
+                        tab.keyboard.press("Enter")
+                    self.assertEqual(start.value.request.method, "POST")
+                    self.assertTrue(urlsplit(start.value.url).path.endswith("/credentials"))
+                    self.assertEqual(attempted, ["test-connection", "credentials"])
+                    self.assertFalse(received)
+                    self.assertEqual(capture.read_bytes(), before)
+                    self.assertEqual(list(Path(directory).iterdir()), [capture])
+                finally:
+                    context.close()
+                    browser.close()
