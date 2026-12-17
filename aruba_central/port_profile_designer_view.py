@@ -94,12 +94,21 @@ def port_designer_view(workspace,query):
     }
     function render(){
       const rows=selected();list.replaceChildren();
-      for(const row of rows){
+      for(const [rowIndex,row] of rows.entries()){
         const index=row.indexOf(':'),scope=index<0?row:row.slice(0,index),port=index<0?'':row.slice(index+1);
         const item=document.createElement('span');item.className='selected-port';
         const label=document.createElement('span');label.textContent=(names[scope]||scope)+(port?' / '+port:'');item.append(label);
         const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+label.textContent);
-        remove.addEventListener('click',()=>{input.value=selected().filter(v=>v!==row).join('\\n');render();});
+        remove.addEventListener('click',()=>{
+          const focused=document.activeElement===remove;
+          const remaining=selected().filter(v=>v!==row);
+          input.value=remaining.join('\\n');render();
+          if(!focused)return;
+          const before=rows.slice(0,rowIndex).filter(v=>v!==row).length;
+          const neighbor=list.children[Math.min(before,remaining.length-1)]?.querySelector('button');
+          const addButton=!neighbor&&candidates.find(button=>button.dataset.addPort===row&&!button.disabled&&button.getClientRects().length);
+          (neighbor||addButton||searchForm.querySelector('button')).focus();
+        });
         item.append(remove);list.append(item);
       }
       for(const button of candidates){const added=rows.includes(button.dataset.addPort);button.textContent=added?'Added':'Add port';button.disabled=added;}
