@@ -392,6 +392,75 @@ class NavigationAccessibilityTests(unittest.TestCase):
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class AuditSourceNavigationTests(unittest.TestCase):
+    def test_collection_fragment_keeps_focus_on_its_named_disclosure(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-Synthetic.json"
+            (Path(directory) / name).write_text(json.dumps(populated_states()[0]), encoding="utf-8")
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width in (1440, 390):
+                        with self.subTest(width=width):
+                            tab = browser.new_page(viewport={"width": width, "height": 600})
+                            try:
+                                home = root + "?snapshot=" + name
+                                disclosed = home + "#snapshot-collection"
+                                tab.goto(disclosed)
+                                summary = tab.locator(".connection-details > summary")
+                                detail = tab.locator(".connection-details")
+                                client = tab.get_by_label("Client ID", exact=True)
+                                self.assertEqual(summary.inner_text(), "Collect a new snapshot")
+                                self.assertIn("Collect a new snapshot", summary.aria_snapshot())
+                                self.assertTrue(detail.evaluate("el => el.open"))
+                                self.assertTrue(summary.evaluate("el => el === document.activeElement"),
+                                                "cold fragment must retain focus on the disclosure")
+                                tab.keyboard.press("Tab")
+                                self.assertTrue(client.evaluate("el => el === document.activeElement"))
+                                tab.keyboard.press("Shift+Tab")
+                                self.assertTrue(summary.evaluate("el => el === document.activeElement"))
+                                tab.reload()
+                                self.assertTrue(summary.evaluate("el => el === document.activeElement"))
+
+                                tab.goto(home)
+                                self.assertFalse(detail.evaluate("el => el.open"))
+                                tab.keyboard.press("Tab")
+                                self.assertEqual(tab.evaluate("document.activeElement.className"), "skip-link")
+                                source = tab.get_by_role("navigation", name="Audit source").get_by_role(
+                                    "link", name="Collect snapshot", exact=True)
+                                tab.evaluate("""() => {
+                                    window.addEventListener('hashchange', () => { document.body.dataset.testSourceChanged = ''; }, { once: true });
+                                }""")
+                                source.focus()
+                                tab.keyboard.press("Enter")
+                                tab.wait_for_url(disclosed)
+                                expect(tab.locator("body[data-test-source-changed]")).to_have_count(1)
+                                expect(summary).to_be_focused()
+                                tab.keyboard.press("Enter")
+                                expect(tab.locator(".connection-details[open]")).to_have_count(0)
+                                source.focus()
+                                tab.keyboard.press("Enter")
+                                expect(summary).to_be_focused()
+                                self.assertTrue(detail.evaluate("el => el.open"))
+                                tab.go_back()
+                                self.assertEqual(tab.url, home)
+                                tab.go_forward()
+                                self.assertEqual(tab.url, disclosed)
+                                expect(summary).to_be_focused()
+                                self.assertEqual(tab.locator("#snapshot-slot select").input_value(), name)
+                            finally:
+                                tab.close()
+                finally:
+                    browser.close()
+
     def test_source_links_review_and_private_report_keep_selected_capture(self):
         import json
         import tempfile
@@ -459,7 +528,7 @@ class AuditSourceNavigationTests(unittest.TestCase):
                 self.assertFalse(tab.locator(".connection-form").is_visible())
                 sources.get_by_role("link", name="Collect snapshot").click()
                 self.assertTrue(tab.locator(".connection-form").is_visible())
-                self.assertTrue(tab.locator("#snapshot-collection summary").first.evaluate(
+                self.assertTrue(tab.locator("#snapshot-collection").evaluate(
                     "el => el === document.activeElement"))
                 for label in ("Inspect coverage", "Review findings", "Open private report"):
                     tab.goto(home)
