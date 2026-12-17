@@ -244,7 +244,7 @@ def assessment_view(workspace, query):
              'A changed snapshot requires review again.</p></template>')
     body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
                    [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True,
-                   toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel, mobile_sort=True, initially_paged=True,
+                   toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel, mobile_sort=True, initially_paged=True, order_visible_page=True,
                    toolbar_actions='<button type="button" id="bulk-select-page">Select visible page</button>') + '</div>'
     body += '</div><script>' + BULK_REVIEW_JS + '</script>'
     body += '<details class="assessment-support"><summary>Supporting evidence and related tools</summary>'

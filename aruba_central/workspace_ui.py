@@ -122,7 +122,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows="", show_loaded_count=True, mobile_sort=False, initially_paged=False):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows="", show_loaded_count=True, mobile_sort=False, initially_paged=False, order_visible_page=False):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -164,6 +164,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
         mobile_records = search and style in ("", "override-table") and len(headers) >= 4 and headers[-1].lower() in ("", "action", "actions", "review", "evidence")
     return ('<div class="data-grid"' + (' data-record-worklist' if mobile_records else '') + (' data-paginated' if search else '') + (' data-batch-grid' if search and not local_search else '') + (' data-narrow-grid' if narrow else '')
             + (' data-mobile-sort' if mobile_sort else '') + (' data-initially-paginated' if initially_paged else '')
+            + (' data-order-visible-page' if order_visible_page else '')
             + (' data-empty-grid' if no_records else '') + (' data-selection-grid' if select_column else '')
             + (f' data-default-hidden="{e(",".join(hidden_columns))}"' if hidden_columns else '') + '>' + controls + before_rows
             + f'<div class="table-scroll"><table{table_class}><thead><tr>{header}</tr></thead><tbody>'
@@ -1614,6 +1615,7 @@ function initGrid(grid){
  const rows=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > tbody > tr'));
  const sortSlot=grid.querySelector('[data-mobile-sort-slot]');
  const tbody=grid.querySelector(':scope > .table-scroll > table > tbody');
+ const orderVisiblePage=grid.hasAttribute('data-order-visible-page');
  const scroll=grid.querySelector(':scope > .table-scroll');
  const paging=grid.querySelector(':scope > .paging');
  const search=grid.querySelector(':scope > .table-toolbar [data-table-search]');
@@ -1721,12 +1723,29 @@ function initGrid(grid){
   // nodes (including checkbox selections and inspector templates).
   for(const row of lastVisible)if(!visible.has(row))row.hidden=true;
   for(const row of visible)if(!lastVisible.has(row))row.hidden=false;
+  if(orderVisiblePage){
+   // The full index still drives filtering and CSV. Only move out-of-order
+   // rows on the displayed page; hidden rows retain their controls and state.
+   let following=null;
+   for(const row of Array.from(visible).reverse()){
+    if(following&&!(row.compareDocumentPosition(following)&Node.DOCUMENT_POSITION_FOLLOWING))tbody.insertBefore(row,following);
+    following=row;
+   }
+  }
   lastVisible=visible;
   count.textContent=search&&terms.length?filtered.length.toLocaleString()+' of '+rows.length.toLocaleString()+' records':rows.length.toLocaleString()+(grid.hasAttribute('data-batch-grid')?(rows.length===1?' loaded record':' loaded records'):(rows.length===1?' record':' records'));pageLabel.textContent='Page '+(page+1)+' / '+pages;
   sizeControl.closest('label').hidden=filtered.length<=30;
   if(paging)paging.hidden=pages<=1;
   prev.disabled=page===0;next.disabled=page+1>=pages;empty.hidden=filtered.length!==0;
    syncScrollRegion();
+ }
+ function applySort(){
+  if(!orderVisiblePage){
+   const fragment=document.createDocumentFragment();
+   for(const record of ordered)fragment.append(record.row);
+   tbody.append(fragment);
+  }
+  update(true,true);
  }
  function sortBy(column,requestedDirection){
   if(requestedDirection!==undefined){sortColumn=column;direction=requestedDirection;}
@@ -1738,9 +1757,7 @@ function initGrid(grid){
    if(!left||!right)return left? -1:right?1:a.index-b.index;
    return direction*collator.compare(left,right)||a.index-b.index;
   });
-  const fragment=document.createDocumentFragment();
-  for(const record of ordered)fragment.append(record.row);
-  tbody.append(fragment);update(true,true);
+  applySort();
   if(mobileSort)mobileSort.value=column+':'+direction;
  }
  for(const button of headers)button.addEventListener('click',()=>sortBy(Number(button.dataset.sortColumn)));
@@ -1761,9 +1778,7 @@ function initGrid(grid){
    if(!mobileSort.value){
     sortColumn=-1;direction=1;ordered=indexed;
     for(const header of headers)header.closest('th').removeAttribute('aria-sort');
-    const fragment=document.createDocumentFragment();
-    for(const record of indexed)fragment.append(record.row);
-    tbody.append(fragment);update(true,true);return;
+    applySort();return;
    }
    const [column,dir]=mobileSort.value.split(':').map(Number);
    sortBy(column,dir);

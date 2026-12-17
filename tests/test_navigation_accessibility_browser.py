@@ -449,6 +449,91 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_large_findings_order_moves_only_visible_rows_and_preserves_selection(self):
+        import csv
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_assessment_fast_review import findings_fixture
+        from test_management_workbench_browser import served
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-large.json"
+            source = json.dumps(findings_fixture(1004)).encode()
+            capture.write_bytes(source)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width in (1440, 390):
+                        with self.subTest(width=width):
+                            tab = browser.new_page(viewport={"width": width, "height": 844},
+                                                   accept_downloads=True, service_workers="block")
+                            denied = []
+                            def local_only(route):
+                                req = route.request
+                                if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
+                                    route.continue_()
+                                else:
+                                    denied.append(req.method)
+                                    route.abort()
+                            tab.route("**/*", local_only)
+                            self.assertEqual(tab.goto(root + "assessment?snapshot=" + capture.name).status, 200)
+                            grid = tab.locator("#bulk-review-table")
+                            visible = grid.locator("tbody tr:not([hidden]) [data-bulk-key]")
+                            selection = grid.locator('[aria-label="Select 1000"]')
+                            expect(visible).to_have_count(30)
+                            selection.press("Space")
+                            expect(selection).to_be_checked()
+                            grid.locator("tbody").evaluate("""body => {
+                                const observer = new MutationObserver(rs => {
+                                    body.dataset.rowMoves = String(Number(body.dataset.rowMoves || 0)
+                                        + rs.reduce((count,r) => count + r.removedNodes.length + r.addedNodes.length,0));
+                                });
+                                observer.observe(body, {childList:true});
+                            }""")
+                            if width == 390:
+                                sort = grid.get_by_role("combobox", name="Sort records")
+                                sort.focus()
+                                sort.select_option(label="Finding (descending)")
+                            else:
+                                sort = grid.get_by_role("button", name="Finding", exact=True)
+                                sort.press("Enter")
+                                expect(visible.first).to_have_attribute("aria-label", "Select 10")
+                                sort.press("Enter")
+                            expect(sort).to_be_focused()
+                            expect(visible.first).to_have_attribute("aria-label", "Select 2003")
+                            self.assertLessEqual(int(grid.locator("tbody").get_attribute("data-row-moves") or 0), 116)
+                            grid.locator("[data-next]").press("Enter")
+                            expect(visible.first).to_have_attribute("aria-label", "Select 1973")
+                            search = grid.locator("[data-table-search]")
+                            search.fill("no synthetic finding matches this")
+                            expect(grid.locator("[data-table-empty]")).to_be_visible()
+                            expect(selection).to_be_checked()
+                            search.press("Escape")
+                            expect(search).to_be_focused()
+                            expect(visible.first).to_have_attribute("aria-label", "Select 2003")
+                            with tab.expect_download() as downloaded:
+                                grid.get_by_role("button", name="Export filtered CSV").press("Enter")
+                            with downloaded.value.path().open(encoding="utf-8-sig", newline="") as stream:
+                                exported = list(csv.reader(stream))
+                            self.assertEqual(exported[0][0], "Finding")
+                            self.assertEqual([int(row[0].split()[0]) for row in exported[1:]],
+                                             [*range(2003, 999, -1), 30, 20, 10])
+                            if width == 390:
+                                sort.focus()
+                                sort.select_option(label="Original order")
+                                expect(sort).to_be_focused()
+                                expect(visible.first).to_have_attribute("aria-label", "Select 1000")
+                                expect(selection).to_be_checked()
+                            self.assertEqual(denied, [])
+                            tab.close()
+                    self.assertEqual(capture.read_bytes(), source)
+                finally:
+                    browser.close()
+
     def test_findings_sort_retains_keyboard_focus_when_the_table_returns(self):
         import json
         import tempfile
