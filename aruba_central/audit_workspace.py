@@ -136,8 +136,8 @@ def review_screen(root, files, name, bundle, tenant, state, connection):
     body = intro("Snapshot review", action=picker) + capture_summary(bundle, len(files), tenant, name)
     body += audit_sources(root, name, active="saved")
     body += ('<div class="audit-collection" data-no-section-index>'
-             f'<details id="snapshot-collection" class="connection-details"{" open" if state != "idle" else ""}>'
-             f'<summary>Collect a new snapshot</summary>{connection}</details></div>')
+             f'<details class="connection-details"{" open" if state != "idle" else ""}>'
+             f'<summary id="snapshot-collection">Collect a new snapshot</summary>{connection}</details></div>')
     body += '<div class="overview-layout audit-review">' + coverage_card(root, name, bundle)
     if available:
         body += consolidation_card(root, name, bundle["counts"])
@@ -207,6 +207,7 @@ HOME_CSS = SOURCE_CSS + """
 .sample-network{display:block;width:100%;height:auto;max-height:138px;margin-bottom:14px;
   background:radial-gradient(#42616c 0.75px,transparent 1px) 0 0/14px 14px}
 #snapshot-collection,#saved-snapshots{scroll-margin-top:94px;overflow-wrap:anywhere}
+.audit-collection .connection-details{overflow-wrap:anywhere}
 .audit-start :is(#snapshot-collection,#saved-snapshots):focus-visible{outline:2px solid var(--accent)}
 .audit-actions{display:flex;flex-wrap:wrap;gap:8px}
 .snapshot-summary strong{color:var(--text)}

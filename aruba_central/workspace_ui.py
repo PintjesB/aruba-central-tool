@@ -1411,9 +1411,10 @@ if(sources){
   if(anchor!=='#saved-snapshots'&&anchor!=='#snapshot-collection')return;
   const target=document.getElementById(anchor.slice(1));
   if(!target)return;
-  if(target.tagName==='DETAILS')target.open=true;
-  const control=target.querySelector('summary')||target;
-  control.focus({preventScroll:true});
+  // The fragment is on the focusable summary, not its details wrapper, so
+  // native initial fragment navigation lands on the same control as clicks.
+  if(target.tagName==='SUMMARY'&&target.parentElement?.tagName==='DETAILS')target.parentElement.open=true;
+  target.focus({preventScroll:true});
   if(!target.closest('.topbar'))target.scrollIntoView({block:'start'});
  }
  document.getElementById('main-content').addEventListener('click',event=>{
