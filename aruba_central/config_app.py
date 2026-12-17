@@ -1702,9 +1702,11 @@ def handler_for(workspace):
             except FormValidationError as exc:
                 self.reply(exc.body, 400)
             except SnapshotReadError as exc:
-                self.snapshot_recovery(exc, parsed.path[len(root):], query)
+                # The customer router delegates to this handler on a shared
+                # instance. Keep the error response in this workspace's closure.
+                Handler.snapshot_recovery(self, exc, parsed.path[len(root):], query)
             except DispositionStoreError:
-                self.review_storage_error()
+                Handler.review_storage_error(self)
             except (ValueError, KeyError, OSError, TypeError, RecursionError):
                 body = intro("Invalid request", "Invalid snapshot or selection.")
                 body += ('<section><p role="alert">Check the submitted values or reopen the task.</p>'
@@ -2049,7 +2051,7 @@ def handler_for(workspace):
                         raise ValueError("Invalid refresh form")
                     started = workspace.start_refresh()
             except DispositionStoreError:
-                self.review_storage_error()
+                Handler.review_storage_error(self)
                 return
             except (ValueError, OSError, KeyError, TypeError, RecursionError):
                 self.reply("Invalid form or unavailable evidence", 400)
