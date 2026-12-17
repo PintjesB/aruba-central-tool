@@ -7,6 +7,42 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_keyboard_pager_stays_operable_at_first_and_last_page(self):
+        from aruba_central.workspace_ui import table, tr
+        rows = [tr(f"Synthetic device {i}", str(i)) for i in range(1, 66)]
+        html = page("Inventory", table(("Device", "Number"), rows, search=True))
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page()
+                tab.set_content(html)
+                next_page = tab.get_by_role("button", name="Next page")
+                prev_page = tab.get_by_role("button", name="Previous page")
+                status = tab.locator("[data-page]")
+                next_page.focus()
+                def turn(expected, focused):
+                    tab.keyboard.press("Enter")
+                    self.assertEqual(status.inner_text(), f"Page {expected} / 3")
+                    self.assertTrue(focused.evaluate("el => el === document.activeElement"),
+                                    (expected, tab.evaluate("document.activeElement.tagName")))
+                    self.assertEqual(tab.locator("tbody tr:visible td").first.inner_text(),
+                                     f"Synthetic device {(expected - 1) * 30 + 1}")
+
+                turn(2, next_page)
+                turn(3, status)
+                self.assertTrue(next_page.is_disabled())
+                tab.keyboard.press("Enter")  # Holding Enter must not reverse the page.
+                self.assertEqual(status.inner_text(), "Page 3 / 3")
+                tab.keyboard.press("Shift+Tab")
+                self.assertTrue(prev_page.evaluate("el => el === document.activeElement"))
+                turn(2, prev_page)
+                turn(1, status)
+                self.assertTrue(prev_page.is_disabled())
+                tab.keyboard.press("Tab")
+                self.assertTrue(next_page.evaluate("el => el === document.activeElement"))
+            finally:
+                browser.close()
+
     def test_sidebar_focus_survives_switch_to_drawer_without_stealing_page_focus(self):
         html = page("Overview", intro("Overview") + '<button id="review">Review evidence</button>',
                     navigation("/local/", "config-audit-example.json"))
