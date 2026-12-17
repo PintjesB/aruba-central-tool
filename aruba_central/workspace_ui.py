@@ -155,7 +155,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
                     + (('<button type="button" data-export-csv title="Download all matching row summaries, not just the current page">Export filtered CSV</button>'
                        if local_search else '<button type="button" data-export-csv title="Download every record in this loaded batch">Export batch CSV</button>') if export_csv else "") + '</div></div>')
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
-             '<span data-page class="muted"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
+             '<span data-page class="muted" tabindex="-1"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
     empty = ('<p data-table-empty class="empty-grid-message">No records in this view.</p>' if no_records else
              '<p data-table-empty class="empty" hidden>No matching records.</p>' if search else "")
     narrow = not style and len(headers) <= 3
@@ -1798,8 +1798,15 @@ function initGrid(grid){
   search.addEventListener('input',()=>{rememberSearch();update(true);});clear.addEventListener('click',clearSearch);
   search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();clearSearch();}});
  }
- prev.addEventListener('click',()=>{page--;update();});
- next.addEventListener('click',()=>{page++;update();});update();
+ function turnPage(button,step){
+  const hadFocus=document.activeElement===button;
+  page+=step;update();
+  // The endpoint button is now disabled. Keep keyboard users at this pager;
+  // do not move focus to the opposite action, which a held Enter could invoke.
+  if(hadFocus&&button.disabled)pageLabel.focus();
+ }
+ prev.addEventListener('click',()=>turnPage(prev,-1));
+ next.addEventListener('click',()=>turnPage(next,1));update();
  grid.removeAttribute('data-initially-paginated');
 }
 // Preserve the original table DOM for sorting, search, CSV and exact inspectors.
