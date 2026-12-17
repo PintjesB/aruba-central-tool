@@ -1,14 +1,16 @@
 """Private inventory fixtures. No physical devices or management networks are contacted."""
 import asyncio
 import json
+import os
 import secrets
 import socket
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urljoin, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 from test_management_workbench_browser import served, sync_playwright
@@ -255,3 +257,107 @@ class LocalNetworkBrowserTests(unittest.TestCase):
                 self.assertEqual(list(Path(d).iterdir()), [])
             finally:
                 browser.close()
+
+
+    def test_controller_collection_preserves_the_explicit_saved_snapshot(self):
+        from aruba_central import local_ssh
+        from test_toolbox_visual_audit import synthetic_bundle
+        older="config-audit-selected.json"
+        latest="config-audit-latest.json"
+        release=Event()
+        calls=[]
+        async def synthetic(ip, credentials):
+            calls.append((ip,credentials["platform"]))
+            if not await asyncio.to_thread(release.wait, 10):
+                raise RuntimeError("Synthetic controller did not finish")
+            self.assertNotIn("snapshot",credentials)
+            return {**example()["devices"][-1],"ip":ip,"name":"Synthetic controller result"}
+        async def synthetic_snmp(ip, credentials):
+            calls.append((ip,"snmp"))
+            self.assertNotIn("snapshot",credentials)
+            return {**example()["devices"][0],"ip":ip,"name":"Synthetic SNMP result"}
+        with tempfile.TemporaryDirectory() as d:
+            raw={}
+            for filename,age in ((older,100),(latest,200)):
+                raw[filename]=json.dumps({**synthetic_bundle(),"tenant_name":filename}).encode()
+                path=Path(d)/filename
+                path.write_bytes(raw[filename])
+                os.utime(path,(age,age))
+            with (patch.object(local_ssh,"available",return_value=True),
+                  patch.object(local_ssh,"read_device",synthetic),
+                  patch.object(snmp,"available",return_value=True),
+                  patch.object(snmp,"read_device",synthetic_snmp),
+                  served(Workspace(d)) as root, sync_playwright() as pw):
+                browser=audit_browser(pw)
+                tab=browser.new_page(viewport={"width":390,"height":844})
+                tab.set_default_timeout(6000)
+                blocked=[]
+                def local_fixture(route):
+                    req=route.request
+                    target=urlsplit(req.url)
+                    if target.netloc==urlsplit(root).netloc and (
+                            req.method=="GET" or req.method=="POST" and target.path.endswith("/local-network")):
+                        route.continue_()
+                    else:
+                        blocked.append(req.method)
+                        route.abort()
+                tab.route("**/*",local_fixture)
+                pinned=lambda href: parse_qs(urlsplit(href).query).get("snapshot")
+                saved_link=lambda: tab.get_by_role("link",name="Saved snapshots",exact=True)
+                def open_controller():
+                    self.assertEqual(tab.goto(root+"?"+urlencode({"snapshot":older})).status,200)
+                    tab.get_by_role("link",name="Local controller",exact=True).click()
+                    self.assertEqual(pinned(saved_link().get_attribute("href")),[older])
+                def submit(device):
+                    tab.get_by_label("Management IPs").fill(device)
+                    tab.get_by_label("SSH username").fill("fixture-user")
+                    tab.get_by_label("SSH password").fill("fixture-password")
+                    tab.get_by_role("checkbox",name="I have permission").check()
+                    tab.get_by_role("button",name="Collect inventory and LLDP").click()
+                try:
+                    open_controller()
+                    submit("not-an-address")
+                    self.assertIn("Enter individual IPv4 addresses",tab.get_by_role("alert").inner_text())
+                    self.assertEqual(tab.get_by_label("Management IPs").input_value(),"not-an-address")
+                    self.assertEqual(tab.get_by_label("SSH password").input_value(),"")
+                    self.assertEqual(calls,[])
+                    with self.subTest(stage="validation retry"):
+                        self.assertEqual(pinned(saved_link().get_attribute("href")),[older])
+                    open_controller()
+                    submit("10.0.0.7")
+                    refresh=tab.get_by_role("link",name="Refresh status")
+                    refresh.wait_for()
+                    with self.subTest(stage="manual status refresh"):
+                        self.assertEqual(pinned(refresh.get_attribute("href")),[older])
+                        refresh.click()
+                    release.set()
+                    tab.get_by_role("heading",name="Network map").wait_for()
+                    self.assertIn("Synthetic controller result",tab.locator("#network-map").inner_text())
+                    self.assertEqual(calls,[("10.0.0.7","wlc")])
+                    with self.subTest(stage="completed result"):
+                        self.assertEqual(pinned(tab.url),[older])
+                        self.assertEqual(pinned(saved_link().get_attribute("href")),[older])
+                    tab.get_by_role("button",name="Clear results").click()
+                    self.assertEqual(tab.locator("#network-map").count(),0)
+                    self.assertFalse(blocked)
+                    with self.subTest(stage="clear and go back"):
+                        self.assertEqual(pinned(saved_link().get_attribute("href")),[older])
+                        saved_link().click()
+                        self.assertEqual(tab.locator('.snapshot-picker select').input_value(),older)
+                    with self.subTest(stage="SNMP source switch"):
+                        open_controller()
+                        tab.get_by_role("link",name="SNMPv3",exact=True).click()
+                        test_form={**form(),"addresses":"10.0.0.8"}
+                        for field in ("addresses","username","auth","privacy"):
+                            tab.locator(f'.net-form [name="{field}"]').fill(test_form[field])
+                        tab.get_by_role("checkbox",name="I have permission").check()
+                        tab.get_by_role("button",name="Collect inventory and LLDP").click()
+                        tab.get_by_role("heading",name="Network map").wait_for()
+                        self.assertIn("Synthetic SNMP result",tab.locator("#network-map").inner_text())
+                        self.assertEqual(pinned(saved_link().get_attribute("href")),[older])
+                        self.assertEqual(calls,[("10.0.0.7","wlc"),("10.0.0.8","snmp")])
+                        self.assertFalse(blocked)
+                finally:
+                    release.set()
+                    browser.close()
+            self.assertEqual({filename:Path(d,filename).read_bytes() for filename in raw},raw)

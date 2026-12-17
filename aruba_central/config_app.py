@@ -1759,9 +1759,10 @@ def handler_for(workspace):
                 body = self.rfile.read(length)
                 if len(body) != length:
                     raise ValueError("Incomplete form")
+                # The local inventory form may include a return snapshot in addition to its transport fields.
                 values = parse_qs(body.decode("utf-8"),
                                   keep_blank_values=True, strict_parsing=True, errors="strict",
-                                  max_num_fields=8 if network_form or tasks_form else 64 if operations_form else 206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
+                                  max_num_fields=9 if network_form else 8 if tasks_form else 64 if operations_form else 206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
                 fields = values.pop("field_selection", []) if self.path == root + "save-standard" else []
                 multi = {key: values.pop(key) for key in ("targets", "findings") if key in values} if operations_form else {}
                 if any(len(v) != 1 for v in values.values()):

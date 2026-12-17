@@ -1,5 +1,6 @@
 """Local network inventory and navigable, directed LLDP neighborhoods."""
 import json
+from urllib.parse import urlencode
 
 from . import local_snmp, local_ssh
 from .audit_workspace import SOURCE_CSS, audit_sources
@@ -156,6 +157,10 @@ def example():
     return {"id": "sample", "devices": devices, "observations": topology(devices)}
 
 
+def _local_location(root, snapshot):
+    return root + "local-network" + ("?" + urlencode({"snapshot": snapshot}) if snapshot else "")
+
+
 def setup(workspace, root, addresses, ssh, platform="cx", *, snapshot=None):
     context = {"snapshot": snapshot} if snapshot else {}
     sample = url(root, "local-network", example="1", **context)
@@ -204,7 +209,7 @@ def setup(workspace, root, addresses, ssh, platform="cx", *, snapshot=None):
                   '<label>Auth passphrase<input type="password" name="auth" required minlength="8" maxlength="128" autocomplete="new-password"></label>'
                   '<label>Privacy passphrase<input type="password" name="privacy" required minlength="8" maxlength="128" autocomplete="new-password"></label>')
     return (body + f'<form class="net-form" action="{root}local-network" method="post" autocomplete="off">'
-            + hidden(csrf=workspace.csrf, action="ssh" if ssh else "collect")
+            + hidden(csrf=workspace.csrf, action="ssh" if ssh else "collect", **context)
             + f'<label>Management IPs<textarea name="addresses" rows="3" spellcheck="false" required maxlength="2048" '
               f'placeholder="10.10.0.1&#10;10.10.0.2">{e(addresses)}</textarea>'
               f'<small>Up to {MAX_DEVICES} private IPv4 addresses, separated by lines or commas.</small></label>'
@@ -300,7 +305,7 @@ def render_report(workspace, root, report, query, sample):
                 f'<small>Collected {e(report["finished"])}</small></div><div class="net-controls">'
                 f'<a data-private-export download="private-local-network.json" class="button" href="{url(root, "local-network", download=report["id"])}">Download private JSON</a>'
                 f'<form action="{root}local-network" method="post">'
-                + hidden(csrf=workspace.csrf, action="clear", capture=report["id"])
+                + hidden(csrf=workspace.csrf, action="clear", capture=report["id"], **context)
                 + '<button type="submit" class="quiet">Clear results</button></form></div></div>')
     inventory = metrics([("Identified", f'{sum("error" not in d for d in devices)}/{len(devices)}', "Listed management IPs"),
                      ("LLDP rows", len(observations), "Each direction counted separately"),
@@ -397,7 +402,7 @@ def render_network(workspace, query, *, message="", addresses=""):
     if state["running"] and not sample:
         body += (f'<section><h2>Collecting local inventory</h2><p role="status" id="net-status">{state["done"]} of {state["total"]} devices checked</p>'
                  f'<progress id="net-progress" aria-label="Devices checked" value="{state["done"]}" max="{state["total"]}"></progress>'
-                 f'<p><a href="{root}local-network">Refresh status</a></p></section>'
+                 f'<p><a href="{e(_local_location(root, query.get("snapshot")))}">Refresh status</a></p></section>'
                  """<script>
 (async function poll(){
  try{
@@ -429,6 +434,9 @@ def render_network(workspace, query, *, message="", addresses=""):
 
 
 def post_network(workspace, form):
+    # This capture is return-navigation context only, never a device input.
+    form = dict(form)
+    snapshot = form.pop("snapshot", "")
     try:
         if form.get("action") == "clear" and set(form) == {"action", "capture"}:
             workspace.local_network.clear(form["capture"])
@@ -441,6 +449,7 @@ def post_network(workspace, form):
         else:
             workspace.local_network.start(form)
     except ValueError as exc:
-        return render_network(workspace, {"method": form.get("action"), "platform": form.get("platform")},
+        return render_network(workspace, {"method": form.get("action"), "platform": form.get("platform"),
+                                          "snapshot": snapshot},
                               message=str(exc), addresses=form.get("addresses", ""))
-    return Redirect("/" + workspace.token + "/local-network")
+    return Redirect(_local_location("/" + workspace.token + "/", snapshot))
