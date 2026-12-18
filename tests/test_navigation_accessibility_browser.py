@@ -7,6 +7,78 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_architecture_report_print_hides_exports_but_keeps_report_evidence(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from zipfile import ZipFile
+
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import synthetic_bundle
+
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = synthetic_bundle()
+            names = [f"Synthetic-Device-{i}" for i in range(75)]
+            bundle["results"]["ACCESS_SWITCH"]["scopes"].extend(
+                {"id": str(3000 + i), "kind": "device", "name": name}
+                for i, name in enumerate(names))
+            capture = Path(directory) / "config-audit-report.json"
+            capture.write_text(json.dumps(bundle), encoding="utf-8")
+            captured = capture.read_bytes()
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                attempted = []
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, accept_downloads=True)
+                    origin = urlsplit(root).netloc
+
+                    def synthetic_only(route):
+                        req = route.request
+                        if req.method == "GET" and urlsplit(req.url).netloc == origin:
+                            route.continue_()
+                        else:
+                            attempted.append(req.method)
+                            route.abort()
+
+                    tab.route("**/*", synthetic_only)
+                    self.assertEqual(tab.goto(root + "assessment?mode=architecture&snapshot=" + capture.name).status, 200)
+                    print_action = tab.locator("#print-architecture")
+                    json_action = tab.locator("[data-private-report]")
+                    excel_action = tab.locator('a[href*="/architecture-xlsx?"]')
+                    for action in (print_action, json_action, excel_action):
+                        self.assertTrue(action.is_visible())
+
+                    with tab.expect_download() as downloaded:
+                        json_action.press("Enter")
+                    report = json.loads(downloaded.value.path().read_bytes())
+                    observed = {device["name"] for function in report["report"]["functions"]
+                                for device in function["devices"]}
+                    self.assertTrue(set(names) <= observed)
+                    self.assertEqual(report["snapshot"], capture.name)
+                    self.assertFalse(report["safe_to_apply"])
+                    with tab.expect_download() as downloaded:
+                        excel_action.press("Enter")
+                    with ZipFile(downloaded.value.path()) as workbook:
+                        self.assertIsNone(workbook.testzip())
+
+                    tab.evaluate("window.print = () => { document.documentElement.dataset.printRequested = 'yes'; }")
+                    print_action.press("Enter")
+                    self.assertEqual(tab.locator("html").get_attribute("data-print-requested"), "yes")
+                    tab.emulate_media(media="print")
+                    for width in (390, 1440):
+                        tab.set_viewport_size({"width": width, "height": 844})
+                        for action in (print_action, json_action, excel_action):
+                            self.assertFalse(action.is_visible(), (width, action))
+                        for name in (names[0], names[-1]):
+                            self.assertTrue(tab.get_by_text(name, exact=True).is_visible())
+                        self.assertTrue(tab.get_by_text("Contains private names and identities", exact=False).is_visible())
+                    self.assertFalse(attempted)
+                    self.assertEqual(capture.read_bytes(), captured)
+                finally:
+                    browser.close()
+
     def test_sidebar_focus_survives_switch_to_drawer_without_stealing_page_focus(self):
         html = page("Overview", intro("Overview") + '<button id="review">Review evidence</button>',
                     navigation("/local/", "config-audit-example.json"))
