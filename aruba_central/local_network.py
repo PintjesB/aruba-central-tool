@@ -2,13 +2,14 @@
 import asyncio
 import re
 import secrets
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import UTC, datetime
 from ipaddress import IPv4Address, IPv4Network
 from threading import Lock, Thread
 
 PRIVATE = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 MAX_DEVICES = 32
+MAX_RETIRED_LOCAL_IDS = 32
 
 
 def targets(text):
@@ -99,6 +100,10 @@ async def collect(addresses, credentials, progress):
     return await asyncio.gather(*(one(ip) for ip in addresses))
 
 
+class ExpiredLocalCollection(ValueError):
+    """A previously held local result in this workspace has been retired."""
+
+
 class LocalNetwork:
     """One bounded job and a single in-memory result per workspace."""
     def __init__(self):
@@ -106,6 +111,7 @@ class LocalNetwork:
         self.running = False
         self.done = self.total = 0
         self.report = None
+        self._retired = deque(maxlen=MAX_RETIRED_LOCAL_IDS)
         self.notes = {}
         self.error = ""
 
@@ -113,6 +119,22 @@ class LocalNetwork:
         with self.lock:
             return {"running": self.running, "done": self.done, "total": self.total,
                         "report": self.report, "notes": self.notes.copy(), "error": self.error}
+
+    def log_state(self, capture):
+        """Resolve one exact local log source; never fall back to another report."""
+        with self.lock:
+            if self.report and self.report["id"] == capture:
+                return self.report, self.notes.copy()
+            if capture in self._retired:
+                raise ExpiredLocalCollection("This local result has expired.")
+            raise ValueError("Invalid local log collection.")
+
+    def _replace_report(self, report):
+        # Called under the workspace lock; remember IDs only, never retired evidence.
+        if self.report is not None:
+            self._retired.append(self.report["id"])
+        self.report = report
+        self.notes.clear()
 
     def update_note(self, capture, key, state, note):
         with self.lock:
@@ -124,8 +146,7 @@ class LocalNetwork:
         with self.lock:
             if self.running or not self.report or self.report["id"] != capture:
                 raise ValueError("This result has changed. Reopen Local network.")
-            self.report = None
-            self.notes.clear()
+            self._replace_report(None)
             self.done = self.total = 0
             self.error = ""
 
@@ -159,8 +180,7 @@ class LocalNetwork:
                     if report is None:
                         self.error = "Collection stopped. Check the local dependencies and try again."
                     else:
-                        self.report = report
-                        self.notes.clear()
+                        self._replace_report(report)
                     self.running = False
 
         with self.lock:

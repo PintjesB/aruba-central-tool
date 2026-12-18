@@ -49,15 +49,12 @@ CSS = """
 def collect_tasks(workspace, local, name):
     names = {}
     if local:
-        state = workspace.local_network.state()
         if local == "sample":
             from .local_network_view import example
 
-            report = example()
+            report, notes = example(), {}
         else:
-            report = state["report"]
-        if not report or report["id"] != local:
-            raise ValueError("This local result has expired. Reopen Local network.")
+            report, notes = workspace.local_network.log_state(local)
         coverage, tasks = [], []
         for device in report["devices"]:
             names[device["ip"]] = device.get("name")
@@ -69,7 +66,6 @@ def collect_tasks(workspace, local, name):
             tasks.extend(logs.get("tasks", []))
         title = "Sample data" if local == "sample" else f"{report['method']} · {report['finished']}"
         binding = local
-        notes = state["notes"]
     else:
         bundle = workspace.reviewed_snapshot(name)
         binding = snapshot_binding(workspace, name, bundle)
@@ -136,6 +132,23 @@ def options(items, selected):
         f'<option value="{e(key)}"{" selected" if key == selected else ""}>{e(label)}</option>'
         for key, label in items.items()
     )
+
+
+def render_expired_tasks(workspace, query):
+    """Render recovery only: neither the expired report nor its replacement."""
+    root = "/" + workspace.token + "/"
+    snapshot = query.get("return_snapshot", "")
+    if not any(path.name == snapshot for path in audit_files(workspace.directory)):
+        snapshot = ""
+    map_url = url(root, "local-network", snapshot=snapshot) if snapshot else root + "local-network"
+    body = intro(TITLE) + (
+        '<section><p class="note" role="alert">These local log tasks are no longer available. '
+        'Only the latest local collection is kept.</p>'
+        f'<p><a href="{map_url}">Open Local network</a></p>'
+    )
+    if snapshot:
+        body += f'<p><a href="{url(root, "log-tasks", snapshot=snapshot)}">Return to Central snapshot</a></p>'
+    return page(TITLE, body + "</section>", workspace.nav(snapshot, local_context=True), CSS)
 
 
 def render_tasks(workspace, query):
