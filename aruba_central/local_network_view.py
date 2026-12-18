@@ -385,15 +385,22 @@ def render_network(workspace, query, *, message="", addresses=""):
         if sample or not report or query["download"] != report["id"]:
             raise ValueError("Unknown local result.")
         return Download(json.dumps(report, indent=2), "private-local-network.json", "application/json; charset=utf-8")
-    previous = report or {}
+    snapshot = query.get("snapshot")
+    capture = query.get("capture")
+    expired = not sample and capture and (not report or capture != report["id"])
+    previous = (report or {}) if not expired else {}
     ssh = query.get("method", "ssh" if previous.get("method") == "SSH" else "") == "ssh"
     platform = query.get("platform", previous.get("platform", "cx"))
-    controller = ssh and platform == "wlc" and not sample and not state["running"]
+    controller = ssh and platform == "wlc" and not sample and not expired and not state["running"]
     body = intro(TITLE)
-    body += audit_sources(root, query.get("snapshot"), active="local" if controller else "", local_page=True)
+    body += audit_sources(root, snapshot, active="local" if controller else "", local_page=True)
     body += '<div class="net-map">'
-    if query.get("capture") and (not report or query["capture"] != report["id"]):
-        message = "That map is no longer available. Only the latest local collection is kept."
+    if expired:
+        recovery = "Open latest local collection" if report else "Return to local network"
+        body += ('<section><p class="note" role="alert">That map is no longer available. '
+                 'Only the latest local collection is kept.</p>'
+                 f'<p><a href="{e(_local_location(root, snapshot))}">{recovery}</a></p></section></div>')
+        return page(TITLE, body, workspace.nav(snapshot, local_context=True), CSS)
     if message or (state["error"] and not sample):
         body += f'<p class="note" role="alert">{e(message or state["error"])}'
         if report and not sample:

@@ -361,3 +361,66 @@ class LocalNetworkBrowserTests(unittest.TestCase):
                     release.set()
                     browser.close()
             self.assertEqual({filename:Path(d,filename).read_bytes() for filename in raw},raw)
+
+    def test_expired_local_map_link_requires_explicit_latest_collection_selection(self):
+        from test_toolbox_visual_audit import synthetic_bundle
+        snapshot="config-audit-pinned.json"
+        def report(identity,label):
+            return {"id":identity,"finished":"2026-01-02T00:00:00+00:00","method":"SNMPv3",
+                    "devices":[{**example()["devices"][0],"name":label,"neighbors":[]}],"observations":[]}
+        previous=report("a"*32,"Synthetic first map")
+        latest=report("b"*32,"Synthetic replacement map")
+        with tempfile.TemporaryDirectory() as d:
+            raw=json.dumps(synthetic_bundle()).encode()
+            Path(d,snapshot).write_bytes(raw)
+            workspace=Workspace(d)
+            with workspace.local_network.lock:
+                workspace.local_network.report=previous
+            with served(workspace) as root,sync_playwright() as pw:
+                browser=audit_browser(pw)
+                tab=browser.new_page(viewport={"width":390,"height":844},accept_downloads=True)
+                tab.set_default_timeout(5000)
+                blocked=[]
+                def local_only(route):
+                    req=route.request
+                    if req.method=="GET" and urlsplit(req.url).netloc==urlsplit(root).netloc:
+                        route.continue_()
+                    else:
+                        blocked.append(req.method)
+                        route.abort()
+                tab.route("**/*",local_only)
+                try:
+                    self.assertEqual(tab.goto(root+"local-network?"+urlencode({"snapshot":snapshot})).status,200)
+                    original=tab.locator("#local-inventory").get_by_role("link",name="Synthetic first map")
+                    old_link=original.get_attribute("href")
+                    self.assertEqual(parse_qs(urlsplit(old_link).query)["capture"],[previous["id"]])
+                    original.press("Enter")
+                    self.assertIn("Synthetic first map",tab.locator("#network-map").inner_text())
+                    self.assertTrue(tab.get_by_role("button",name="Clear results").is_visible())
+                    with workspace.local_network.lock:
+                        workspace.local_network.report=latest
+                    tab.reload()
+                    self.assertIn("That map is no longer available",tab.get_by_role("alert").inner_text())
+                    self.assertEqual(tab.locator("#network-map").count(),0,"Old map URL rendered the replacement")
+                    self.assertEqual(tab.get_by_role("button",name="Clear results").count(),0)
+                    self.assertEqual(tab.get_by_role("link",name="Download private JSON").count(),0)
+                    self.assertNotIn("Synthetic replacement map",tab.content())
+                    recovery=tab.get_by_role("link",name="Open latest local collection")
+                    self.assertEqual(parse_qs(urlsplit(recovery.get_attribute("href")).query),{"snapshot":[snapshot]})
+                    recovery.press("Enter")
+                    self.assertIn("Synthetic replacement map",tab.locator("#network-map").inner_text())
+                    self.assertTrue(tab.get_by_role("button",name="Clear results").is_visible())
+                    with tab.expect_download() as downloaded:
+                        tab.get_by_role("link",name="Download private JSON").click()
+                    self.assertEqual(json.loads(Path(downloaded.value.path()).read_text()),latest)
+                    self.assertEqual(workspace.local_network.state()["report"],latest)
+                    with workspace.local_network.lock:
+                        workspace.local_network.report=None
+                    self.assertEqual(tab.goto(urljoin(root,old_link)).status,200)
+                    fallback=tab.get_by_role("link",name="Return to local network")
+                    self.assertEqual(parse_qs(urlsplit(fallback.get_attribute("href")).query),{"snapshot":[snapshot]})
+                    self.assertEqual(tab.locator("#network-map").count(),0)
+                    self.assertFalse(blocked)
+                finally:
+                    browser.close()
+            self.assertEqual(Path(d,snapshot).read_bytes(),raw)
