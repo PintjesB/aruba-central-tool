@@ -125,3 +125,78 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 self.assertEqual(result()["status"],"native_fit_estimate")
             finally:
                 browser.close()
+
+    def test_consolidation_clear_restores_focus_without_stealing_it(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-clear-consolidation.json"
+            original = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width, height in ((320, 480), (390, 844), (1440, 900)):
+                        with self.subTest(width=width):
+                            tab = browser.new_page(viewport={"width": width, "height": height},
+                                                   service_workers="block")
+                            denied = []
+                            def only_local_get(route):
+                                req = route.request
+                                if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
+                                    route.continue_()
+                                else:
+                                    denied.append(req.method)
+                                    route.abort()
+                            tab.route("**/*", only_local_get)
+                            try:
+                                address = root + "advisor?finding=reuse_library&snapshot=" + capture.name
+                                self.assertEqual(tab.goto(address).status, 200)
+                                table = tab.locator("#advisor-table")
+                                eligible_check = table.locator(".choose:enabled:visible").first
+                                bar = tab.locator("#advisor-selection")
+                                clear = bar.locator("#clear-selection")
+                                eligible = tab.locator("#select-visible")
+                                search = tab.locator("#search")
+                                for filtered in (False, True):
+                                    eligible_check.press("Space")
+                                    expect(eligible_check).to_be_checked()
+                                    expect(bar).to_be_visible()
+                                    if filtered:
+                                        search.fill("no matching synthetic proposal")
+                                        expect(eligible).to_be_hidden()
+                                    clear.press("Enter")
+                                    expect(bar).to_be_hidden()
+                                    expect(table.locator(".choose:checked")).to_have_count(0)
+                                    target = search if filtered else eligible
+                                    expect(target).to_be_focused()
+                                    expect(target).to_be_in_viewport(ratio=0.95)
+                                    self.assertTrue(target.evaluate("""el => {
+                                        const r=el.getBoundingClientRect();
+                                        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                                    }"""))
+                                    if filtered:
+                                        expect(search).to_have_value("no matching synthetic proposal")
+                                        search.press("Escape")
+                                    else:
+                                        # The replacement focus is immediately usable by keyboard.
+                                        tab.keyboard.press("Enter")
+                                        expect(bar).to_be_visible()
+                                        expect(eligible_check).to_be_checked()
+                                        search.focus()
+                                        clear.evaluate("el => el.click()")
+                                        expect(search).to_be_focused()
+                                        expect(bar).to_be_hidden()
+                                self.assertEqual(denied, [])
+                            finally:
+                                tab.close()
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(), original)

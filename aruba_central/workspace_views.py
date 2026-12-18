@@ -917,7 +917,12 @@ $('advisor-prev').addEventListener('click',()=>{page--;filter(false);});$('advis
 for(const c of checks)c.addEventListener('change',selection);
 for(const field of document.querySelectorAll('.destination'))field.addEventListener('change',selection);
 $('select-visible').addEventListener('click',()=>{for(const r of filtered){const check=r.querySelector('.choose');if(!check.disabled)check.checked=true;}selection();});
-$('clear-selection').addEventListener('click',()=>{for(const c of checks)c.checked=false;selection();});
+$('clear-selection').addEventListener('click',()=>{
+ const returnFocus=document.activeElement===$('clear-selection');
+ for(const c of checks)c.checked=false;
+ selection();
+ if(returnFocus)($('select-visible').hidden?$('search'):$('select-visible')).focus();
+});
 $('open-preview').addEventListener('click',()=>{preview();$('plan-dialog').showModal();$('plan-dialog').querySelector('.plan-content').scrollTop=0;});
 $('close-preview').addEventListener('click',()=>$('plan-dialog').close());
 $('advisor-export-csv').addEventListener('click',()=>{
