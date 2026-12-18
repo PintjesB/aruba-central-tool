@@ -587,3 +587,104 @@ class TwinBrowserTests(unittest.TestCase):
                 self.assertFalse(json.loads(Path(recovery.value.path()).read_bytes())["safe_to_apply"])
             finally:
                 browser.close()
+
+    def test_follow_latest_stays_active_only_between_monitoring_views(self):
+        from urllib.parse import parse_qs, urlencode, urlsplit
+
+        one_at, two_at, three_at = [f"2099-01-02T03:0{i}:05Z" for i in (4, 5, 6)]
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as other_d:
+            directory, other_directory = Path(d), Path(other_d)
+
+            def save(path, timestamp):
+                return history.save(path, dict(sample_model(), local_at=timestamp))
+
+            original = save(directory, one_at)
+            foreign = save(other_directory, "2099-06-02T08:18:05Z")
+            workspace, other = Workspace(d), Workspace(other_d)
+            with served(workspace) as root, served(other) as other_root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+                tab = context.new_page()
+                tab.set_default_timeout(5000)
+                blocked = []
+
+                def local_only(route):
+                    request = route.request
+                    if request.method == "GET" and urlsplit(request.url).netloc in {
+                        urlsplit(root).netloc, urlsplit(other_root).netloc,
+                    }:
+                        route.continue_()
+                    else:
+                        blocked.append(request.method)
+                        route.abort()
+
+                def args(url):
+                    return parse_qs(urlsplit(url).query)
+
+                def view(name):
+                    tab.get_by_role("navigation", name="Network views").get_by_role("link", name=name, exact=True).click()
+
+                context.route("**/*", local_only)
+                follow = tab.get_by_role("link", name="Follow latest · 60s", exact=True)
+                pause = tab.get_by_role("link", name="Pause updates", exact=True)
+                try:
+                    self.assertEqual(tab.goto(root + "network-twin").status, 200)
+                    self.assertEqual(pause.count(), 0)
+                    follow.click()
+                    self.assertEqual(args(pause.get_attribute("href"))["sample"], [original])
+                    next_sample = save(directory, two_at)
+                    view("Health")
+                    self.assertEqual(args(tab.url), {"follow": ["1"], "tab": ["health"]})
+                    self.assertIn(two_at, tab.locator(".tw-wrap").inner_text())
+                    for label in ("Wireless", "Incidents", "Map"):
+                        view(label)
+                        self.assertEqual(args(tab.url)["follow"], ["1"])
+                        self.assertNotIn("sample", args(tab.url))
+                        self.assertTrue(pause.is_visible())
+                    export = tab.get_by_role("link", name="Download XLSX", exact=True)
+                    self.assertEqual(args(export.get_attribute("href")), {"sample": [next_sample], "export": ["xlsx"]})
+                    current = save(directory, three_at)
+                    tab.reload()
+                    self.assertIn(three_at, tab.locator(".tw-wrap").inner_text())
+                    pause.click()
+                    self.assertEqual(args(tab.url), {"sample": [current], "tab": ["map"]})
+                    view("Health")
+                    self.assertEqual(args(tab.url), {"sample": [current], "tab": ["health"]})
+                    self.assertEqual(pause.count(), 0)
+
+                    follow.click()
+                    tab.locator(".tw-sources summary").click()
+                    tab.locator('.tw-sources select[name="sample"]').select_option(original)
+                    tab.get_by_role("button", name="Open sample", exact=True).click()
+                    self.assertEqual(args(tab.url), {"sample": [original]})
+                    self.assertIn(one_at, tab.locator(".tw-wrap").inner_text())
+                    self.assertEqual(pause.count(), 0)
+                    tab.goto(root + "network-twin?" + urlencode({"sample": original, "follow": "1"}))
+                    self.assertIn(one_at, tab.locator(".tw-wrap").inner_text())
+                    self.assertEqual(pause.count(), 0)
+                    raw = {p.name: p.read_bytes() for p in directory.iterdir()}
+                    other_raw = {p.name: p.read_bytes() for p in other_directory.iterdir()}
+                    for label in ("History", "Changes", "Client trace"):
+                        follow.click()
+                        view(label)
+                        self.assertEqual(args(tab.url)["sample"], [current])
+                        self.assertNotIn("follow", args(tab.url))
+                        self.assertEqual(pause.count(), 0)
+                        view("Map")
+                        self.assertEqual(args(tab.url)["sample"], [current])
+                        self.assertEqual(pause.count(), 0)
+                    with self.subTest("following stays in its own workspace"):
+                        follow.click()
+                        sibling = context.new_page()
+                        self.assertEqual(sibling.goto(other_root + "network-twin").status, 200)
+                        self.assertFalse(sibling.get_by_role("link", name="Pause updates", exact=True).count())
+                        self.assertEqual(args(sibling.get_by_role("link", name="Download XLSX", exact=True).get_attribute("href")),
+                                         {"sample": [foreign], "export": ["xlsx"]})
+                        self.assertTrue(pause.is_visible())
+                    self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, raw)
+                    self.assertEqual({p.name: p.read_bytes() for p in other_directory.iterdir()}, other_raw)
+                    self.assertFalse(workspace.local_network.state()["running"])
+                    self.assertFalse(other.local_network.state()["running"])
+                    self.assertFalse(blocked)
+                finally:
+                    browser.close()
