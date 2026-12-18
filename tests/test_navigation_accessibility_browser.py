@@ -7,6 +7,88 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_nested_evidence_keeps_back_focused_through_failure_and_retry(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import parse_qs, urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        from test_management_workbench_browser import served
+
+        bundle = fixture()
+        entry = bundle["results"]["ACCESS_SWITCH"]
+        keys = ("Employee", "employee")
+        entry["modules"]["roles"] = {"scope_results": [{"scope": "3", "scope_kind": "device",
+            "local_view": {"status": "list_parsed", "profiles": {}},
+            "effective_view": {"status": "list_parsed", "profiles": {key: {"name": key} for key in keys}}}]}
+        bundle["keyed_profile_details"] = {"profiles": {"ACCESS_SWITCH": {"3": {"roles": {"Employee": {
+            "effective": {"status": "schema_unresolved", "raw": {"name": "employee"}}}}}}}}
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-identities.json"
+            source = json.dumps(bundle).encode()
+            capture.write_bytes(source)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                held, forbidden = [], []
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    origin = urlsplit(root).netloc
+
+                    def local_routes(route):
+                        request = route.request
+                        url = urlsplit(request.url)
+                        query = parse_qs(url.query)
+                        if request.method != "GET" or url.netloc != origin:
+                            forbidden.append(request.method)
+                            route.abort()
+                        elif query.get("mode") == ["keyed"] and query.get("detail") == ["1"]:
+                            held.append(route)
+                        else:
+                            route.continue_()
+
+                    tab.route("**/*", local_routes)
+                    self.assertEqual(tab.goto(root + "assessment?mode=identities&snapshot=" + capture.name).status, 200)
+                    opener = tab.get_by_role("button", name="Inspect", exact=True).first
+                    opener.press("Enter")
+                    inspector = tab.locator("#workspace-inspector")
+                    nested = inspector.get_by_role("button", name="Inspect response")
+                    expect(nested).to_be_visible()
+                    back = inspector.get_by_role("button", name="Back", exact=True)
+                    close = inspector.get_by_role("button", name="Close inspector")
+
+                    def start_then_focus_back(action):
+                        with tab.expect_request(lambda request: "mode=keyed" in request.url):
+                            action.press("Enter")
+                        expect(close).to_be_focused()
+                        tab.keyboard.press("Shift+Tab")
+                        expect(back).to_be_focused()
+
+                    start_then_focus_back(nested)
+                    self.assertEqual(len(held), 1)
+                    held.pop().fulfill(status=503, content_type="text/plain", body="Synthetic outage")
+                    retry = inspector.get_by_role("button", name="Retry evidence")
+                    expect(retry).to_be_visible()
+                    expect(back).to_be_focused(timeout=1500)
+                    tab.keyboard.press("Tab")
+                    tab.keyboard.press("Tab")
+                    expect(retry).to_be_focused()
+                    start_then_focus_back(retry)
+                    self.assertEqual(len(held), 1)
+                    held.pop().continue_()
+                    expect(tab.locator("#workspace-inspector-title")).to_have_text("Employee")
+                    expect(back).to_be_focused(timeout=1500)
+                    tab.keyboard.press("Enter")
+                    expect(nested).to_be_focused()
+                    tab.keyboard.press("Escape")
+                    expect(opener).to_be_focused()
+                    self.assertEqual(held, [])
+                    self.assertEqual(forbidden, [])
+                    self.assertEqual(capture.read_bytes(), source)
+                finally:
+                    browser.close()
+
     def test_mobile_modal_focus_and_skip_link(self):
         html=page("Overview",intro("Overview")+'<section><h2>Review</h2><label>Notes<textarea></textarea></label><button>Review evidence</button></section>',navigation("/local/","config-audit-example.json"))
         with sync_playwright() as pw:
