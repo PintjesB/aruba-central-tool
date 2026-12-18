@@ -1633,10 +1633,17 @@ def handler_for(workspace):
                                content_type="application/json; charset=utf-8")
                     return
                 elif parsed.path in (root + "local-network", root + "log-tasks"):
+                    from .local_network import ExpiredLocalCollection
                     from .local_network_view import render_network, Download
-                    from .log_tasks_view import render_tasks
+                    from .log_tasks_view import render_expired_tasks, render_tasks
                     render = render_tasks if parsed.path == root + "log-tasks" else render_network
-                    body = render(workspace, query)
+                    try:
+                        body = render(workspace, query)
+                    except ExpiredLocalCollection:
+                        if render is not render_tasks or "download" in query:
+                            raise
+                        self.reply(render_expired_tasks(workspace, query), 410)
+                        return
                     if isinstance(body, Download):
                         self.reply(body.body, content_type=body.content_type, filename=body.filename)
                         return

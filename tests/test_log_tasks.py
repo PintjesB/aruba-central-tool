@@ -49,6 +49,46 @@ def profile():
 
 
 class LogTests(unittest.TestCase):
+    def test_retired_log_identities_are_bounded_and_stay_in_one_workspace(self):
+        from threading import Thread
+        from aruba_central.local_network import ExpiredLocalCollection, LocalNetwork, MAX_RETIRED_LOCAL_IDS
+
+        network, other = LocalNetwork(), LocalNetwork()
+        identities, threads = [], []
+
+        def track_thread(*args, **kwargs):
+            worker = Thread(*args, **kwargs)
+            threads.append(worker)
+            return worker
+
+        # Only the local in-memory collector's successful publication path runs.
+        with patch("aruba_central.local_network.collect", return_value=[]), patch(
+            "aruba_central.local_network.Thread", side_effect=track_thread
+        ):
+            for i in range(MAX_RETIRED_LOCAL_IDS + 2):
+                network.start(profile())
+                threads[-1].join(timeout=3)
+                self.assertFalse(threads[-1].is_alive())
+                current = network.state()["report"]["id"]
+                identities.append(current)
+                self.assertEqual(network.log_state(current)[0]["id"], current)
+                if i:
+                    with self.assertRaises(ExpiredLocalCollection):
+                        network.log_state(identities[-2])
+            with patch("aruba_central.local_network.collect", side_effect=RuntimeError("fixture failure")):
+                network.start(profile())
+                threads[-1].join(timeout=3)
+                self.assertFalse(threads[-1].is_alive())
+                self.assertEqual(network.log_state(current)[0]["id"], current)
+
+        for owner, capture in ((network, identities[0]), (other, identities[-2])):
+            with self.assertRaises(ValueError) as unknown:
+                owner.log_state(capture)
+            self.assertNotIsInstance(unknown.exception, ExpiredLocalCollection)
+        network.clear(current)
+        with self.assertRaises(ExpiredLocalCollection):
+            network.log_state(current)
+
     def test_scoped_pagination_deduplication_and_minimization(self):
         client = Mock()
         client.get.side_effect = [
@@ -338,7 +378,7 @@ class WorkflowTests(unittest.TestCase):
                 tab.get_by_role("link", name="View network map").click()
                 tab.get_by_role("button", name="Clear results").click()
                 tab.get_by_label("Management IPs").wait_for()
-                self.assertEqual(tab.request.get(href).status, 400)
+                self.assertEqual(tab.request.get(href).status, 410)
                 self.assertEqual(list(Path(d).iterdir()), [])
             finally:
                 browser.close()
@@ -449,3 +489,106 @@ class WorkflowTests(unittest.TestCase):
                 finally:
                     browser.close()
             self.assertEqual({path.name: path.read_bytes() for path in Path(d).iterdir()}, raw)
+
+    def test_expired_local_log_bookmark_offers_only_explicit_same_workspace_recovery(self):
+        from aruba_central.local_network_view import example
+        from test_toolbox_visual_audit import synthetic_bundle
+
+        selected = "config-audit-pinned-for-log-bookmark.json"
+
+        def report(identity, label):
+            device = {**example()["devices"][0], "name": label, "neighbors": []}
+            device["logs"] = ssh.logs(device["ip"], "show events -r", "LOG_CRIT Fan failure")
+            return {"id": identity, "finished": "2026-01-02T00:00:00+00:00", "method": "SSH",
+                    "devices": [device], "observations": []}
+
+        first = report("1" * 32, "First synthetic local logs")
+        second = report("2" * 32, "Replacement synthetic local logs")
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as other_d:
+            raw = json.dumps(synthetic_bundle()).encode()
+            Path(d, selected).write_bytes(raw)
+            workspace, other = Workspace(d), Workspace(other_d)
+            with workspace.local_network.lock:
+                workspace.local_network.report = first
+            with other.local_network.lock:
+                other.local_network.report = {**second, "id": "3" * 32}
+            with served(workspace) as root, served(other) as other_root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                context = browser.new_context(viewport={"width": 390, "height": 844})
+                tab = context.new_page()
+                tab.set_default_timeout(5000)
+
+                def local_only(route):
+                    request = route.request
+                    if request.method == "GET" and urlsplit(request.url).netloc in {
+                        urlsplit(root).netloc, urlsplit(other_root).netloc,
+                    }:
+                        route.continue_()
+                    else:
+                        route.abort()
+
+                context.route("**/*", local_only)
+                try:
+                    tab.goto(root + "local-network?" + urlencode({"snapshot": selected}))
+                    tab.get_by_role("link", name="Review log tasks (1)").click()
+                    bookmark = tab.url
+                    self.assertIn("First synthetic local logs", tab.locator("#tasks").inner_text())
+                    export = urljoin(root, tab.get_by_role("link", name="Download all tasks as JSON").get_attribute("href"))
+                    edit = tab.locator(".log-edit").evaluate("form => Object.fromEntries(new FormData(form))")
+                    workspace.local_network.clear(first["id"])
+                    fresh = context.new_page()
+                    self.assertEqual(fresh.goto(bookmark).status, 410)
+                    self.assertIn("no longer available", fresh.get_by_role("alert").inner_text())
+                    self.assertEqual(fresh.locator("#tasks").count(), 0)
+                    self.assertNotIn(first["id"], fresh.content())
+                    self.assertNotIn("First synthetic local logs", fresh.content())
+                    local_link = fresh.get_by_role("link", name="Open Local network", exact=True)
+                    central_link = fresh.get_by_role("link", name="Return to Central snapshot", exact=True)
+                    self.assertEqual(parse_qs(urlsplit(local_link.get_attribute("href")).query), {"snapshot": [selected]})
+                    self.assertEqual(parse_qs(urlsplit(central_link.get_attribute("href")).query), {"snapshot": [selected]})
+                    self.assertIsNone(workspace.local_network.state()["report"])
+                    with workspace.local_network.lock:
+                        workspace.local_network.report = second
+                    self.assertEqual(fresh.reload().status, 410)
+                    self.assertNotIn(second["id"], fresh.content())
+                    self.assertNotIn("Replacement synthetic local logs", fresh.content())
+                    self.assertEqual(fresh.get_by_role("link", name="Download all tasks as JSON").count(), 0)
+                    self.assertEqual(fresh.get_by_role("button", name="Save task").count(), 0)
+                    unverified = "config-audit-does-not-exist.json"
+                    with workspace.local_network.lock:
+                        workspace.local_network.running = True
+                    try:
+                        self.assertEqual(fresh.goto(root + "log-tasks?" + urlencode({
+                            "local": first["id"], "return_snapshot": unverified,
+                        })).status, 410)
+                        self.assertNotIn(unverified, fresh.content())
+                        self.assertNotIn(second["id"], fresh.content())
+                        self.assertEqual(parse_qs(urlsplit(local_link.get_attribute("href")).query), {})
+                        self.assertEqual(central_link.count(), 0)
+                        self.assertTrue(workspace.local_network.state()["running"])
+                    finally:
+                        with workspace.local_network.lock:
+                            workspace.local_network.running = False
+                    self.assertEqual(fresh.goto(bookmark).status, 410)
+                    central_link.click()
+                    self.assertEqual(fresh.locator(".snapshot-picker select").input_value(), selected)
+                    fresh.goto(bookmark)
+                    local_link.click()
+                    self.assertIn("Replacement synthetic local logs", fresh.locator("#network-map").inner_text())
+                    self.assertEqual(fresh.request.get(export).status, 400)
+                    edit["note"] = "Must not be saved"
+                    parts = urlsplit(root)
+                    origin = f"{parts.scheme}://{parts.netloc}"
+                    self.assertEqual(fresh.request.post(root + "log-tasks", form=edit, headers={"Origin": origin}).status, 400)
+                    self.assertEqual(fresh.request.post(root + "log-tasks", form={**edit, "csrf": "wrong"},
+                                                        headers={"Origin": origin}).status, 403)
+                    for target, identity in ((root, "unknown"), (root, "4" * 32), (other_root, first["id"])):
+                        self.assertEqual(fresh.goto(target + "log-tasks?" + urlencode({"local": identity})).status, 400)
+                        self.assertEqual(fresh.get_by_role("link", name="Open Local network", exact=True).count(), 0)
+                    self.assertEqual(workspace.local_network.state()["report"], second)
+                    self.assertEqual(workspace.local_network.state()["notes"], {})
+                    self.assertFalse(workspace.local_network.state()["running"])
+                finally:
+                    browser.close()
+            self.assertEqual({path.name: path.read_bytes() for path in Path(d).iterdir()}, {selected: raw})
+            self.assertEqual(list(Path(other_d).iterdir()), [])
