@@ -2,7 +2,7 @@
 import json, tempfile, unittest, os
 from copy import deepcopy
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from aruba_central.config_app import Workspace
 from aruba_central.local_audit_collections import save_collection, list_collections, read_collection
@@ -280,3 +280,77 @@ class AuditCollectionBrowserTests(unittest.TestCase):
                     self.assertEqual(capture.read_bytes(),original)
                 finally:
                     browser.close()
+
+    def test_invalid_audit_history_keeps_current_results_and_allows_correction(self):
+        older,current,later,bad=("config-audit-older.json","config-audit-current.json",
+                                 "config-audit-later.json","config-audit-unreadable.json")
+        with tempfile.TemporaryDirectory() as d:
+            raw={}
+            for name,date in ((older,"01"),(current,"02"),(later,"03")):
+                data=fixture()
+                data.update(captured_at=f"2026-01-{date}T00:00:00+00:00",region="https://synthetic.example",
+                            inventory=[{"inventory":{"serial":"fixture-audit"}}])
+                for scope in data["results"]["ACCESS_SWITCH"]["scopes"]:
+                    if scope["kind"]=="device":
+                        scope["metadata"]={"serial":scope["id"]}
+                raw[name]=json.dumps(data).encode()
+            raw[bad]=b"fixture unreadable sentinel, not a valid JSON capture"
+            for name,contents in raw.items():
+                Path(d,name).write_bytes(contents)
+            saved=save_collection(d,deepcopy(EXAMPLE))
+            with served(Workspace(d)) as address,sync_playwright() as pw:
+                browser=audit_browser(pw)
+                tab=browser.new_page(viewport={"width":390,"height":844},accept_downloads=True)
+                tab.set_default_timeout(5000)
+                blocked=[]
+                def local_only(route):
+                    req=route.request
+                    if req.method=="GET" and urlsplit(req.url).netloc==urlsplit(address).netloc:
+                        route.continue_()
+                    else:
+                        blocked.append(req.method)
+                        route.abort()
+                tab.route("**/*",local_only)
+                try:
+                    query={"snapshot":current,"mode":"audit-collections","collection_id":saved}
+                    url=address+"assessment?"+urlencode(query)
+                    self.assertEqual(tab.goto(url).status,200)
+                    current_results=tab.locator("#audit-rule-results")
+                    selection=tab.get_by_label("Earlier capture")
+                    confirmation=tab.get_by_role("checkbox",name="Same tenant")
+                    compare=tab.get_by_role("button",name="Compare audit results")
+                    history=tab.locator('[data-filename="private-audit-history.json"]')
+                    original=current_results.inner_text()
+                    for invalid,reason in ((later,"Choose an earlier, fresh snapshot"),
+                                           (bad,"The comparison snapshot could not be opened")):
+                        with self.subTest(reference=invalid):
+                            self.assertEqual(tab.goto(url).status,200)
+                            selection.select_option(invalid)
+                            confirmation.check()
+                            with tab.expect_navigation() as response:
+                                compare.press("Enter")
+                            self.assertEqual(response.value.status,400)
+                            self.assertEqual(current_results.count(),1,"Current audit was replaced by an error page")
+                            self.assertTrue(compare.is_visible())
+                            self.assertFalse(confirmation.is_checked())
+                            self.assertEqual(selection.input_value(),invalid)
+                            self.assertEqual(current_results.inner_text(),original)
+                            self.assertIn(reason,tab.get_by_role("alert").inner_text())
+                            self.assertNotIn("fixture unreadable sentinel",tab.content())
+                            self.assertEqual(history.count(),0)
+                    selection.select_option(older)
+                    confirmation.check()
+                    with tab.expect_navigation() as response:
+                        compare.press("Enter")
+                    self.assertEqual(response.value.status,200)
+                    with tab.expect_download() as downloaded:
+                        history.press("Enter")
+                    payload=json.loads(Path(downloaded.value.path()).read_text())
+                    self.assertEqual((payload["before"],payload["after"]),(older,current))
+                    self.assertFalse(payload["safe_to_apply"])
+                    self.assertEqual(current_results.inner_text(),original)
+                    self.assertFalse(blocked)
+                finally:
+                    browser.close()
+            self.assertEqual({name:Path(d,name).read_bytes() for name in raw},raw)
+            self.assertEqual(read_collection(d,saved),EXAMPLE)
