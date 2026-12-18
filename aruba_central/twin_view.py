@@ -27,6 +27,7 @@ TABS = {
     "change": "Changes",
     "client": "Client trace",
 }
+MONITORING_TABS = frozenset(("map", "health", "wifi", "incident"))
 CSS = """
 .tw-sources{margin:8px 0 14px}.tw-sources summary{font-weight:600;color:var(--accent)}
 .tw-sources form{margin:0;max-width:100%}.tw-sources .tw-controls{align-items:center}
@@ -637,15 +638,24 @@ def screen(workspace, q, *, extra=""):
             body += "<small>Install requirements-monitor.txt for PDF</small>"
         else:
             body += f'<a data-private-export download="private-network-health.{fmt}" href="{url(root, ROUTE, **source, export=fmt)}">Download {fmt.upper()}</a>'
-    if "sample" in source and tab in ("map", "health", "wifi", "incident"):
-        if q.get("follow") == "1":
+    can_follow = "sample" in source and tab in MONITORING_TABS
+    # Following is opt-in. An explicitly named sample remains pinned.
+    following = can_follow and q.get("follow") == "1" and not q.get("sample")
+    if can_follow:
+        if following:
             body += f'<a href="{url(root, ROUTE, **source, tab=tab)}">Pause updates</a><script>window.setTimeout(()=>location.reload(),60000)</script>'
         else:
             body += f'<a href="{url(root, ROUTE, tab=tab, follow="1")}">Follow latest · 60s</a>'
+    def view_url(target):
+        # Only monitoring navigation can move on to a newer sample. Other
+        # views and every evidence/export link use the resolved exact sample.
+        navigation = {"follow": "1"} if following and target in MONITORING_TABS else source
+        return url(root, ROUTE, **navigation, tab=target)
+
     body += (
         '</div><nav class="tw-tabs" aria-label="Network views">'
         + "".join(
-            f'<a href="{url(root, ROUTE, **source, tab=k)}"'
+            f'<a href="{view_url(k)}"'
             + (' aria-current="page"' if k == tab else "")
             + f">{label}</a>"
             for k, label in TABS.items()
