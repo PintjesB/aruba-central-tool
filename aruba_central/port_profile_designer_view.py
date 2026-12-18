@@ -119,7 +119,14 @@ def port_designer_view(workspace,query):
       if(next.length>50||next.join('\\n').length>4096){status.textContent='Selection exceeds 50 ports or 4096 characters.';return;}
       input.value=next.join('\\n');render();
     }
-    for(const button of candidates)button.addEventListener('click',()=>add([button]));
+    for(const [index,button] of candidates.entries())button.addEventListener('click',()=>{
+      const focused=document.activeElement===button;
+      add([button]);
+      if(!focused||!button.disabled)return;
+      const available=candidate=>!candidate.disabled&&candidate.getClientRects().length;
+      const next=candidates.slice(index+1).find(available)||candidates.slice(0,index).reverse().find(available);
+      (next||(reviewButton.disabled?searchForm.querySelector('button'):reviewButton)).focus();
+    });
     document.getElementById('add-visible-ports')?.addEventListener('click',()=>add(candidates.filter(button=>!button.closest('tr')?.hidden)));
     for(const check of checks)check.addEventListener('change',()=>{fields.value=checks.filter(c=>c.checked).map(c=>c.value).join(',');updateReview();});
     fields.addEventListener('input',()=>{const values=fields.value.split(',').map(v=>v.trim());for(const check of checks)check.checked=values.includes(check.value);updateReview();});
