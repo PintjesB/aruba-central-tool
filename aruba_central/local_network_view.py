@@ -312,7 +312,8 @@ def render_report(workspace, root, report, query, sample):
                      ("Matched rows", sum(bool(p["target"]) for p in observations), "Unique chassis IDs")])
     task_count = sum(len(d.get("logs", {}).get("tasks", [])) for d in devices)
     checked = sum(d.get("logs", {}).get("status") == "Sampled" for d in devices)
-    tasks_url = url(root, "log-tasks", local=report["id"])
+    return_context = {"return_snapshot": context["snapshot"]} if context else {}
+    tasks_url = url(root, "log-tasks", local=report["id"], **return_context)
     twin_url = url(root, "network-twin", **({"example": "1"} if sample else {"local": report["id"]}))
     body += (f'<div class="net-review-links"><span>{e(report.get("method", "Example"))} · Logs sampled on {checked}/{len(devices)} devices</span>'
              f'<a href="{twin_url}">Open network twin</a><a class="button primary" href="{tasks_url}">Review log tasks ({task_count})</a></div>')
