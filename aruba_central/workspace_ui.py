@@ -1052,6 +1052,9 @@ html:has(.inspector[open]),html:has(.command-palette[open]),html.inspector-open 
 @media(max-width: 820px) {
   body.app-shell,.compact-nav body.app-shell { display: block; }
   .app-shell .sidebar { position: fixed; top: 0; left: 0; width: 236px; height: 100dvh; transform: translateX(-100%); visibility: hidden; z-index: 20; box-shadow: 0 0 40px #0004; }
+  /* Preserve focus until the breakpoint handler can move it to the menu.
+     Chromium otherwise blurs the hidden link before the media query fires. */
+  .app-shell .sidebar:focus-within { visibility: visible; }
   .mobile-nav .sidebar { transform: none; visibility: visible; }
   .mobile-nav .brand { padding-left: 0; padding-right: 0; gap: 7px; }
   .mobile-nav .nav-close { display: inline-flex !important; width: 28px; min-height: 28px; height: 28px; margin-left: auto; color: #d8e9e0; border-color: var(--nav-line); }
@@ -1323,7 +1326,14 @@ sidebar.addEventListener('keydown',event=>{
  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
 });
-mobile.addEventListener('change',()=>{const wasOpen=shell.classList.contains('mobile-nav');shell.classList.remove('mobile-nav');syncMenu();if(wasOpen)menu.focus({preventScroll:true});});
+function sidebarWillHide(target){
+ return mobile.matches&&!shell.classList.contains('mobile-nav')&&sidebar.contains(target);
+}
+mobile.addEventListener('change',()=>{
+ const returnToMenu=shell.classList.contains('mobile-nav')||sidebarWillHide(document.activeElement);
+ shell.classList.remove('mobile-nav');syncMenu();
+ if(returnToMenu)menu.focus({preventScroll:true});
+});
 syncMenu();if(!mobile.matches)scrollActiveNav();
 const parentLabel=document.getElementById('workspace-parent');
 const parentNav=sidebar.querySelector('a[aria-current=page]');
@@ -1440,7 +1450,11 @@ document.addEventListener('keydown',event=>{
  }
 });
 palette.addEventListener('click',event=>{if(event.target===palette)palette.close();});
-palette.addEventListener('close',()=>{if(paletteOpener&&paletteOpener.isConnected)paletteOpener.focus({preventScroll:true});});
+palette.addEventListener('close',()=>{
+ if(palette.open||!paletteOpener?.isConnected)return;
+ const target=sidebarWillHide(paletteOpener)?menu:paletteOpener;
+ target.focus({preventScroll:true});
+});
 for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
  const input=launcher.querySelector('[data-tool-filter]'), groups=[...launcher.querySelectorAll('[data-tool-category]')];
  let searching=false, previousOpen=new Map();
