@@ -1,5 +1,6 @@
 """Task-oriented workspace screens. Analysis and write eligibility are unchanged."""
 import json
+import re
 from collections import Counter
 from urllib.parse import urlencode
 
@@ -286,23 +287,43 @@ def enrich_advisor_findings(workspace,bundle,findings):
     return findings
 
 
-def advisor_export_evidence(workspace,query):
-    """Return complete private evidence only for one exact selectable finding."""
+ADVISOR_EXPORT_BATCH_SIZE = 16
+
+
+def advisor_export_evidence(workspace, query):
+    """Return full private evidence for exact selectable IDs in one bound capture."""
     from .review_dispositions import snapshot_binding
-    if set(query)!={"snapshot","group","binding"}:
+
+    fields = set(query)
+    batch = fields == {"snapshot", "groups", "binding"}
+    if batch:
+        ids = query["groups"].split(",", ADVISOR_EXPORT_BATCH_SIZE)
+        if (len(ids) > ADVISOR_EXPORT_BATCH_SIZE or len(set(ids)) != len(ids)
+                or any(not re.fullmatch(r"[a-f0-9]{24}", identity) for identity in ids)):
+            raise ValueError("Invalid advisor export selection")
+    elif fields == {"snapshot", "group", "binding"}:
+        ids = [query["group"]]
+    else:
         raise ValueError("Invalid advisor export selector")
-    name=query["snapshot"]
-    bundle=workspace.reviewed_snapshot(name)
-    if snapshot_binding(workspace,name,bundle)!=query["binding"]:
+
+    name = query["snapshot"]
+    bundle = workspace.reviewed_snapshot(name)
+    if snapshot_binding(workspace, name, bundle) != query["binding"]:
         raise ValueError("Snapshot changed; reopen advisor")
-    findings=[dict(f) for f in workspace.consolidation_snapshot(bundle)
-              if f["id"]==query["group"] and f["action"] in OPPORTUNITIES and f["preview_selectable"]]
-    if len(findings)!=1:
+    requested, selected = set(ids), {}
+    for finding in workspace.consolidation_snapshot(bundle):
+        identity = finding["id"]
+        if identity in requested and finding["action"] in OPPORTUNITIES and finding["preview_selectable"]:
+            if identity in selected:
+                raise ValueError("Ambiguous advisor finding")
+            selected[identity] = dict(finding)
+    if len(selected) != len(ids):
         raise ValueError("Unknown or blocked advisor finding")
-    enrich_advisor_findings(workspace,bundle,findings)
-    if snapshot_binding(workspace,name,bundle)!=query["binding"]:
+    findings = [selected[identity] for identity in ids]
+    enrich_advisor_findings(workspace, bundle, findings)
+    if snapshot_binding(workspace, name, bundle) != query["binding"]:
         raise ValueError("Snapshot changed during advisor export")
-    return findings[0]
+    return findings if batch else findings[0]
 
 
 def advisor_preview_payload(finding):
@@ -951,13 +972,22 @@ $('export-plan').addEventListener('click',async()=>{
  exporting=true;selection();
  try{
   const full=[];
-  for(const selected of chosen){
-   const params=new URLSearchParams({snapshot:snapshot.snapshot,binding:snapshot.binding,group:selected.id});
+  // Amortize exact source and reference indexing without unbounded HTTP or losing order.
+  const batchSize=__ADVISOR_EXPORT_BATCH_SIZE__;
+  for(let offset=0;offset<chosen.length;offset+=batchSize){
+   const batch=chosen.slice(offset,offset+batchSize);
+   const one=batch.length===1;
+   const params=new URLSearchParams({snapshot:snapshot.snapshot,binding:snapshot.binding});
+   params.set(one?'group':'groups',batch.map(item=>item.id).join(','));
    const response=await fetch(snapshot.exportEndpoint+'?'+params,{cache:'no-store'});
    if(!response.ok)throw Error('Unavailable evidence');
-   const record=await response.json();
-   if(record.id!==selected.id||record.preview_selectable!==true)throw Error('Changed evidence');
-   full.push({...record,target:selected.target,...(selected.selected_destination?{selected_destination:selected.selected_destination}:{})});
+   const data=await response.json(),records=one?[data]:data;
+   if(!Array.isArray(records)||records.length!==batch.length)throw Error('Changed evidence');
+   for(const [index,selected] of batch.entries()){
+    const record=records[index];
+    if(record?.id!==selected.id||record.preview_selectable!==true)throw Error('Changed evidence');
+    full.push({...record,target:selected.target,...(selected.selected_destination?{selected_destination:selected.selected_destination}:{})});
+   }
   }
   const review=bulkReview(full);
   if(review.missing_destinations.length||review.collisions.length||review.dependency_order.blocked.length)throw Error('Review gates changed');
@@ -970,7 +1000,7 @@ $('export-plan').addEventListener('click',async()=>{
 });
 filter();selection();
 })();
-""".replace("__ATOMIC_MODULES__", json.dumps(sorted(_ATOMIC_MODULES)))
+""".replace("__ATOMIC_MODULES__", json.dumps(sorted(_ATOMIC_MODULES))).replace("__ADVISOR_EXPORT_BATCH_SIZE__", str(ADVISOR_EXPORT_BATCH_SIZE))
 
 
 def usage_cells(usage):
