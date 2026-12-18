@@ -147,16 +147,23 @@ def render_tasks(workspace, query):
         local = report["id"]
     name = "" if local else query.get("snapshot", files[0].name if files else "")
     source = {"local": local} if local else {"snapshot": name}
+    # The Central return selection is navigation only, not the log evidence source.
+    return_snapshot = query.get("return_snapshot", "") if local else ""
+    return_context = {"return_snapshot": return_snapshot} if return_snapshot else {}
+    central_context = {"snapshot": return_snapshot} if return_snapshot else {}
+    navigation = {**source, **return_context}
+    map_context = ({"example": "1"} if local == "sample" else {"capture": local}) if local else {}
     picker = snapshot_picker(root, "log-tasks", files, name) if name else ""
     body = intro(TITLE, "Review errors and warnings, check the evidence and track follow-up.", action=picker)
     body += '<div class="log-list"><div class="log-actions">'
     if local and files:
-        body += f'<a class="button quiet" href="{root}log-tasks">Central snapshot</a>'
+        central_url = url(root, "log-tasks", **central_context) if central_context else root + "log-tasks"
+        body += f'<a class="button quiet" href="{central_url}">Central snapshot</a>'
     if report and local != report["id"]:
         body += (
-            f'<a class="button quiet" href="{url(root, "log-tasks", local=report["id"])}">Latest local logs</a>'
+            f'<a class="button quiet" href="{url(root, "log-tasks", local=report["id"], **return_context)}">Latest local logs</a>'
         )
-    back = url(root, "local-network", example="1") if local == "sample" else root + "local-network"
+    back = url(root, "local-network", **map_context, **central_context) if local else root + "local-network"
     body += (
         f'<a class="button quiet" href="{back}">{"View network map" if local else "Read local devices"}</a></div>'
     )
@@ -222,7 +229,7 @@ def render_tasks(workspace, query):
         f'<section id="tasks"><div class="section-head"><h2>Tasks ({len(visible)})</h2>'
         f'<a data-private-export download="private-log-tasks.json" href="{url(root, "log-tasks", **source, download="1")}">Download all tasks as JSON</a></div>'
         f"<p>{message} Confirm recovery with a fresh read. Marking a task done makes no device changes.</p>"
-        f'<form class="log-filter" action="{root}log-tasks" method="get">{hidden(**source)}'
+        f'<form class="log-filter" action="{root}log-tasks" method="get">{hidden(**navigation)}'
         f'<label>Search tasks<input type="search" name="q" maxlength="100" placeholder="Device, issue or port" value="{e(search)}"></label>'
         f'<label>Status<select name="state">{options({"": "All statuses", **STATES}, state)}</select></label>'
         "<button>Filter</button></form>"
@@ -242,7 +249,7 @@ def render_tasks(workspace, query):
         if local != "sample":
             edit += (
                 f'<details><summary>Edit task</summary><form method="post" class="log-edit" action="{root}log-tasks">'
-                + hidden(csrf=workspace.csrf, **source, key=key, offset=start, q=search, previous=state)
+                + hidden(csrf=workspace.csrf, **navigation, key=key, offset=start, q=search, previous=state)
                 + f'<label>Status<select name="state">{options(STATES, task["state"])}</select></label>'
                 f'<label>Work note<input name="note" maxlength="500" value="{e(task["note"])}"></label>'
                 "<button>Save task</button></form></details>"
@@ -250,8 +257,7 @@ def render_tasks(workspace, query):
         device = e(task["device"])
         if local:
             idx = next(i for i, (ip, _, _) in enumerate(coverage) if ip == task["device"])
-            params = {"example": "1"} if local == "sample" else {"capture": local}
-            device = f'<a href="{url(root, "local-network", **params, focus=idx)}#network-map">{device}</a>'
+            device = f'<a href="{url(root, "local-network", **map_context, **central_context, focus=idx)}#network-map">{device}</a>'
         items.append(
             tr(
                 badge(PRIORITIES[priority], "warn" if priority < 2 else "neutral")
@@ -267,12 +273,14 @@ def render_tasks(workspace, query):
         body += "<p>No matching tasks. Check filters and log coverage.</p>"
     for offset, label in ((start - 50, "Previous 50"), (start + 50, "Next 50")):
         if 0 <= offset < len(visible):
-            body += f'<a class="button quiet" href="{url(root, "log-tasks", **source, state=state, q=search, offset=offset)}#tasks">{label}</a>'
+            body += f'<a class="button quiet" href="{url(root, "log-tasks", **navigation, state=state, q=search, offset=offset)}#tasks">{label}</a>'
     return page(TITLE, body + "</section></div>" + EXPORT_SCRIPT, workspace.nav(name), CSS)
 
 
 def post_task(workspace, form):
     local, name = form.get("local", ""), form.get("snapshot", "")
+    form = dict(form)
+    return_snapshot = form.pop("return_snapshot", "") if local else ""
     if (
         local == "sample"
         or not (local or name)
@@ -295,5 +303,6 @@ def post_task(workspace, form):
     else:
         save_disposition(workspace.directory, key, form["state"], form["note"])
     source = {"local": local} if local else {"snapshot": name}
-    params = urlencode(dict(source, state=form["previous"], q=form["q"], offset=form["offset"]))
+    navigation = dict(source, return_snapshot=return_snapshot) if return_snapshot else source
+    params = urlencode(dict(navigation, state=form["previous"], q=form["q"], offset=form["offset"]))
     return Redirect("/" + workspace.token + "/log-tasks?" + params + "#tasks")

@@ -2,13 +2,14 @@
 
 import asyncio
 import json
+import os
 import secrets
 import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
-from urllib.parse import urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 from test_management_workbench_browser import served, sync_playwright
 from test_operations import BASELINE, snapshots
@@ -141,6 +142,8 @@ class LogTests(unittest.TestCase):
                 "previous": "",
                 "q": "",
             }
+            with self.assertRaisesRegex(ValueError, "Invalid log task update"):
+                post_task(workspace, {**form, "return_snapshot": "elsewhere"})
             post_task(workspace, form)
             html = render_tasks(Workspace(d), {"snapshot": BASELINE})
             self.assertIn("&lt;done&gt;", html)
@@ -339,3 +342,110 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(list(Path(d).iterdir()), [])
             finally:
                 browser.close()
+
+    def test_local_log_navigation_keeps_central_return_separate_from_evidence(self):
+        from aruba_central.local_network_view import example
+        from test_toolbox_visual_audit import synthetic_bundle
+
+        older, newer = "config-audit-pinned-old.json", "config-audit-latest-new.json"
+        identity = "c" * 32
+        device = {**example()["devices"][0], "name": "Synthetic local device", "neighbors": []}
+        device["logs"] = ssh.logs(
+            device["ip"], "show events -r", "\n".join(f"LOG_CRIT <{10000 + i}> Fan failure" for i in range(51))
+        )
+        local_report = {
+            "id": identity, "finished": "2026-01-02T00:00:00+00:00", "method": "SNMPv3",
+            "devices": [device], "observations": [],
+        }
+        with tempfile.TemporaryDirectory() as d:
+            raw = {}
+            for name, mtime in ((older, 100), (newer, 200)):
+                raw[name] = json.dumps({**synthetic_bundle(), "tenant_name": name}).encode()
+                path = Path(d, name)
+                path.write_bytes(raw[name])
+                os.utime(path, (mtime, mtime))
+            workspace = Workspace(d)
+            with workspace.local_network.lock:
+                workspace.local_network.report = local_report
+            baseline = workspace.local_network.state()
+            with served(workspace) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                context = browser.new_context(viewport={"width": 390, "height": 844}, accept_downloads=True)
+                tab, sibling = context.new_page(), context.new_page()
+                tab.set_default_timeout(5000)
+                sibling.set_default_timeout(5000)
+                blocked = []
+
+                def local_only(route):
+                    request = route.request
+                    target = urlsplit(request.url)
+                    if target.netloc == urlsplit(root).netloc and (
+                        request.method == "GET" or request.method == "POST" and target.path.endswith("/log-tasks")
+                    ):
+                        route.continue_()
+                    else:
+                        blocked.append(request.method)
+                        route.abort()
+
+                def params(url):
+                    return parse_qs(urlsplit(url).query)
+
+                def open_logs(page, selected):
+                    url = root + "local-network?" + urlencode({"snapshot": selected})
+                    self.assertEqual(page.goto(url).status, 200)
+                    link = page.get_by_role("link", name="Review log tasks (51)")
+                    self.assertEqual(params(link.get_attribute("href")),
+                                     {"local": [identity], "return_snapshot": [selected]})
+                    link.click()
+
+                tab.context.route("**/*", local_only)
+                try:
+                    open_logs(tab, older)
+                    open_logs(sibling, newer)
+                    self.assertIn("Check hardware health", tab.locator("#tasks").inner_text())
+                    tab.get_by_label("Search tasks").fill("Synthetic local device")
+                    tab.get_by_role("button", name="Filter", exact=True).click()
+                    self.assertEqual(params(tab.url)["return_snapshot"], [older])
+                    self.assertEqual(params(tab.url)["local"], [identity])
+                    self.assertNotIn("snapshot", params(tab.url))
+                    tab.get_by_role("link", name="Next 50").click()
+                    self.assertEqual(params(tab.url)["offset"], ["50"])
+                    self.assertEqual(params(tab.url)["return_snapshot"], [older])
+                    device_url = tab.get_by_role("link", name=device["ip"], exact=True).get_attribute("href")
+                    self.assertEqual(params(device_url), {"capture": [identity], "snapshot": [older], "focus": ["0"]})
+                    self.assertEqual(urlsplit(device_url).fragment, "network-map")
+                    tab.get_by_text("Edit task", exact=True).click()
+                    tab.get_by_label("Work note").fill("Synthetic local-only note")
+                    with tab.expect_navigation() as response:
+                        tab.get_by_role("button", name="Save task").click()
+                    self.assertEqual(response.value.status, 200)
+                    self.assertEqual(params(tab.url)["return_snapshot"], [older])
+                    self.assertEqual(params(tab.url)["local"], [identity])
+                    self.assertEqual(params(tab.url)["offset"], ["50"])
+                    tab.get_by_role("link", name="Previous 50").click()
+                    self.assertEqual(params(tab.url)["return_snapshot"], [older])
+                    export = tab.get_by_role("link", name="Download all tasks as JSON")
+                    self.assertEqual(params(export.get_attribute("href")), {"local": [identity], "download": ["1"]})
+                    with tab.expect_download() as downloaded:
+                        export.click()
+                    payload = json.loads(Path(downloaded.value.path()).read_bytes())
+                    self.assertEqual(payload["source"], {"local": identity})
+                    self.assertEqual(len(payload["tasks"]), 51)
+                    self.assertEqual(payload["tasks"][-1]["note"], "Synthetic local-only note")
+                    back = tab.get_by_role("link", name="View network map")
+                    self.assertEqual(params(back.get_attribute("href")), {"capture": [identity], "snapshot": [older]})
+                    back.click()
+                    self.assertIn("Synthetic local device", tab.locator("#network-map").inner_text())
+                    open_logs(tab, older)
+                    for page, selected in ((sibling, newer), (tab, older)):
+                        page.get_by_role("link", name="Central snapshot", exact=True).click()
+                        self.assertEqual(page.locator(".snapshot-picker select").input_value(), selected)
+                        self.assertNotIn("Synthetic local-only note", page.content())
+                    local_state = workspace.local_network.state()
+                    self.assertEqual(local_state.pop("notes"),
+                                     {payload["tasks"][-1]["key"]: {"state": "open", "note": "Synthetic local-only note"}})
+                    self.assertEqual(local_state, {k: v for k, v in baseline.items() if k != "notes"})
+                    self.assertFalse(blocked)
+                finally:
+                    browser.close()
+            self.assertEqual({path.name: path.read_bytes() for path in Path(d).iterdir()}, raw)
