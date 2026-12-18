@@ -59,6 +59,84 @@ class PortDesignerBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+    def test_add_port_keeps_keyboard_navigation_in_the_workflow(self):
+        from playwright.sync_api import expect
+
+        bundle=synthetic_bundle()
+        records=bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"]
+        for sid in ("3","4"):
+            row=next(record for record in records if record["scope"]==sid)
+            row["effective_view"]={"status":"list_parsed","profiles":{
+                f"1/1/{i}":{"name":f"1/1/{i}","mtu":1500} for i in range(1,4)}}
+        with tempfile.TemporaryDirectory() as directory:
+            capture=Path(directory)/"config-audit-add-focus.json"
+            original=json.dumps(bundle).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser=audit_browser(pw)
+                try:
+                    for width,height in ((320,480),(390,844),(1440,900)):
+                        with self.subTest(width=width):
+                            tab=browser.new_page(viewport={"width":width,"height":height},service_workers="block")
+                            denied=[]
+                            def local_only(route):
+                                req=route.request
+                                if req.method=="GET" and urlsplit(req.url).netloc==urlsplit(root).netloc:
+                                    route.continue_()
+                                else:
+                                    denied.append(req.method)
+                                    route.abort()
+                            tab.route("**/*",local_only)
+                            try:
+                                query={"snapshot":capture.name,"workflow":"port-designer","persona":"ACCESS_SWITCH",
+                                       "device":"3","action":"search"}
+                                def open_ports(**extra):
+                                    response=tab.goto(root+"advanced?"+urlencode({**query,**extra}))
+                                    self.assertEqual(response.status,200)
+                                def add(i):
+                                    return tab.locator(f'[data-add-port="3:1/1/{i}"]')
+                                def visible_focus(control):
+                                    expect(control).to_be_focused(timeout=1800)
+                                    expect(control).to_be_in_viewport(ratio=0.95)
+                                    self.assertTrue(control.evaluate("""el => {
+                                        const r=el.getBoundingClientRect();
+                                        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                                    }"""))
+                                ports=tab.locator('#port-design-form [name="ports"]')
+                                review=tab.get_by_role("button",name="Review selected ports")
+                                find=tab.get_by_role("button",name="Find ports")
+                                open_ports()
+                                add(2).press("Enter")
+                                visible_focus(add(3))
+                                tab.keyboard.press("Space")
+                                visible_focus(add(1))
+                                tab.keyboard.press("Enter")
+                                visible_focus(review)
+                                expect(ports).to_have_value("3:1/1/2\n3:1/1/3\n3:1/1/1")
+                                open_ports(port_q="1/1/1")
+                                add(1).press("Enter")
+                                visible_focus(find)
+                                expect(review).to_be_disabled()
+                                open_ports(port_q="1/1/1",ports="4:1/1/1")
+                                search=tab.get_by_role("textbox",name="Port identity contains")
+                                search.focus()
+                                add(1).evaluate("button => button.click()")
+                                visible_focus(search)
+                                expect(ports).to_have_value("4:1/1/1\n3:1/1/1")
+                                limit="\n".join(f"4:1/2/{i}" for i in range(1,51))
+                                open_ports(port_q="1/1/1",ports=limit)
+                                add(1).press("Enter")
+                                visible_focus(add(1))
+                                expect(add(1)).to_be_enabled()
+                                expect(ports).to_have_value(limit)
+                                expect(tab.locator("#port-selection-status")).to_contain_text("exceeds 50")
+                                self.assertEqual(denied,[])
+                            finally:
+                                tab.close()
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(),original)
+
     def test_removing_a_selected_port_preserves_keyboard_focus(self):
         bundle=synthetic_bundle()
         records=bundle["results"]["ACCESS_SWITCH"]["modules"]["ethernet-interfaces"]["scope_results"]
