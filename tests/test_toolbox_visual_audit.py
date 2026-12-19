@@ -638,6 +638,48 @@ class WorkflowLauncherTests(unittest.TestCase):
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class ToolboxSearchTests(unittest.TestCase):
+    def test_toolbox_search_reports_results_without_spamming_composition(self):
+        from playwright.sync_api import expect
+        from aruba_central.workspace_ui import page, tool_launcher
+
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page()
+                tab.set_content(page("Overview", tool_launcher("/local/", "config-audit-example.json")))
+                launcher = tab.locator("[data-tool-launcher]")
+                field = launcher.locator("[data-tool-filter]")
+                status = launcher.get_by_role("status")
+                expect(status).to_have_count(1)
+                expect(status).to_have_text("")
+                status.evaluate("""el => {
+                  window.resultAnnouncements=0;
+                  new MutationObserver(records=>{window.resultAnnouncements+=records.length;})
+                    .observe(el,{childList:true,subtree:true,characterData:true});
+                }""")
+                field.fill("nonexistent synthetic tool phrase")
+                expect(launcher.locator("[data-tool-empty]")).to_be_visible()
+                expect(status).to_have_text("No matching tools.")
+                field.evaluate("""el => {
+                  el.value='Scope health';
+                  el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+                }""")
+                expect(status).to_have_text("No matching tools.")
+                field.evaluate("""el => {
+                  el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+                  el.dispatchEvent(new InputEvent('input',{bubbles:true}));
+                }""")
+                matches = launcher.locator(".tool-card:visible").count()
+                self.assertGreater(matches, 0)
+                expect(status).to_have_text(f"{matches} matching tool" + ("" if matches == 1 else "s") + ".")
+                self.assertEqual(tab.evaluate("window.resultAnnouncements"), 2)
+                field.press("Escape")
+                expect(status).to_have_text("Tool filter cleared.")
+                expect(field).to_be_focused()
+                self.assertEqual(tab.evaluate("window.resultAnnouncements"), 3)
+            finally:
+                browser.close()
+
     def test_specialist_search_and_reset(self):
         from aruba_central.workspace_ui import page, tool_launcher
         with sync_playwright() as pw:
