@@ -27,8 +27,10 @@ class VerificationTaskTests(unittest.TestCase):
                     tab.get_by_role("link",name="Prior opportunity",exact=True).click()
                     self.assertEqual(tab.locator("#verify-exported-plan").count(),0)
                     self.assertTrue(tab.locator('main [name="previous"]').is_visible())
+                    picker = tab.locator(".snapshot-picker")
+                    picker.locator("select").select_option(other)
                     with tab.expect_navigation(wait_until="load"):
-                        tab.locator('.snapshot-picker select').select_option(other)
+                        picker.get_by_role("button", name="Open snapshot").press("Enter")
                     self.assertEqual(parse_qs(urlsplit(tab.url).query)["task"],["opportunity"])
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
                     self.assertEqual(tab.goto(address+"standards?"+urlencode({"snapshot":name})).status,200)

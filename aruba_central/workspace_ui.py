@@ -359,9 +359,10 @@ def snapshot_picker(root, route, files, selected, *, query=None):
                       for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
                       f'{e(p.name.removeprefix("config-audit-").removesuffix(".json"))}</option>' for p in files)
+    open_snapshot = '<button type="submit" class="quiet snapshot-open" aria-label="Open snapshot">Open</button>'
     return (f'<form class="snapshot-picker" method="get" action="{e(root + route)}">'
             + context + f'<label><span class="snapshot-label">Snapshot</span><select name="snapshot">{options}</select></label>'
-            '<noscript><button type="submit" class="quiet">Open</button></noscript></form>')
+            + (open_snapshot if len(files) > 1 else f'<noscript>{open_snapshot}</noscript>') + '</form>')
 
 
 # Inline, monochrome SVGs keep the local workspace independent of external assets.
@@ -591,7 +592,9 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 #snapshot-slot:empty { display: none; }
 #snapshot-slot { min-width: 0; }
 .snapshot-picker { margin: 0; }
-.snapshot-picker label { display: flex; align-items: center; gap: 9px; font-size: 11px; white-space: nowrap; }
+.topbar .snapshot-picker { flex-wrap: nowrap; align-items: center; gap: 6px; }
+.snapshot-picker label { display: flex; align-items: center; gap: 9px; font-size: 11px; white-space: nowrap; min-width: 0; }
+.snapshot-open { flex: none; padding-inline: 9px; }
 .snapshot-picker select { max-width: 210px; min-width: 0; font-weight: 600; font-size: 12px; }
 .command-trigger { gap: 8px; color: var(--muted); background: var(--bg); }
 .command-trigger .ui-icon { width: 15px; height: 15px; }
@@ -1509,7 +1512,9 @@ theme.addEventListener('click',()=>{
 });
 try{const saved=sessionStorage.getItem('central-theme');if(saved==='dark'||saved==='light')shell.dataset.theme=saved;}catch{}
 updateThemeLabel();
-for(const picker of document.querySelectorAll('.snapshot-picker, .auto-select')){
+// A snapshot switch changes the evidence context. Use the form's explicit
+// Open action instead of leaving the page as a keyboard user browses options.
+for(const picker of document.querySelectorAll('.auto-select')){
  picker.querySelector('select').addEventListener('change',()=>picker.requestSubmit());
 }
 for(const form of document.querySelectorAll('[data-scope-filters]')){

@@ -123,8 +123,9 @@ class ActionFirstBrowserTests(unittest.TestCase):
                             picker=tab.locator(".snapshot-picker")
                             self.assertEqual(picker.locator('input[type=hidden]').count(),1)
                             self.assertEqual(picker.locator(f'input[name="{key}"]').input_value(),value)
+                            picker.locator("select").select_option(second)
                             with tab.expect_navigation():
-                                picker.locator("select").select_option(second)
+                                picker.get_by_role("button", name="Open snapshot").press("Enter")
                             self.assertEqual(parse_qs(urlsplit(tab.url).query),{"snapshot":[second],key:[value]})
                     tab.locator("#workspace-command").click()
                     query=tab.locator("#command-query")
