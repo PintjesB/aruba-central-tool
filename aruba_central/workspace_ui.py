@@ -646,6 +646,15 @@ p { margin: 0 0 12px; }
  .saved-view-menu > summary{padding:7px 5px}
  .saved-view-panel{position:fixed;top:auto;right:16px;max-width:calc(100vw - 32px)}
 }
+/* Let the page scroll to keyboard focus instead of clipping the floating
+   Saved Views form against the bottom of a short viewport. */
+@media screen and (max-height:560px){
+ .page-intro:has(.saved-view-menu[open]){flex-wrap:wrap}
+ .page-intro .saved-view-menu[open]{flex:1 1 100%;min-width:0}
+ .saved-view-menu[open] > summary{width:fit-content;margin-inline-start:auto}
+ .saved-view-menu[open] > .saved-view-panel{position:static;width:min(280px,100%);max-width:100%;margin:6px 0 0 auto}
+}
+
 .app-shell section { background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: none; padding: var(--space-panel); margin: 0 0 var(--space-content); min-width: 0; }
 .section-head { display: flex; align-items: center; justify-content: space-between;
@@ -890,7 +899,7 @@ main > details:not(.section-index) + details:not(.section-index) { margin-top:va
 .data-grid.compact-table > .table-scroll > table > :is(thead,tbody) > tr > :is(th,td) { padding:6px 9px; }
 .inspector .table-view-panel { position:static; box-shadow:none; width:min(250px,100%); }
 .inspector .table-view-panel [data-column-options] { max-height:none; overflow:visible; }
-@media(max-width: 600px) { .table-view-control { position:static; } .table-options { position:relative; } .table-view-panel { right:0; } }
+@media(max-width: 820px) { .table-view-control { position:static; } .table-options { position:relative; } .table-view-panel { right:0; } }
 .table-sort { display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;background:transparent;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:normal;min-width:0;max-width:100%; }
 .table-sort:hover { color:var(--accent);background:transparent; }
 .sort-indicator { opacity:.55; }
@@ -1363,6 +1372,14 @@ if(taskTitle){
 for(const menu of document.querySelectorAll('[data-saved-view-menu]')){
  menu.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu.open){event.preventDefault();menu.open=false;menu.querySelector('summary').focus();}});
  document.addEventListener('pointerdown',event=>{if(menu.open&&!menu.contains(event.target))menu.open=false;});
+ menu.querySelector('.saved-view-panel').addEventListener('focusin',event=>{
+  if(!matchMedia('screen and (max-height:560px)').matches)return;
+  const target=event.target;
+  // Some engines scroll an in-flow native focus target only partly into view.
+  requestAnimationFrame(()=>{
+   if(menu.open&&document.activeElement===target)target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+  });
+ });
 }
 const palette=document.getElementById('workspace-palette');
 const query=document.getElementById('command-query');

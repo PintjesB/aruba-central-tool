@@ -7,6 +7,149 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_saved_views_keyboard_actions_stay_visible_in_short_windows(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import parse_qs, urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from aruba_central.filter_presets import save_preset
+        from aruba_central.review_dispositions import snapshot_binding
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-scaled-menu.json"
+            source = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(source)
+            workspace = Workspace(directory)
+            binding = snapshot_binding(workspace, capture.name, workspace.reviewed_snapshot(capture.name))
+            names = [f"Synthetic saved view {i:02d}" for i in range(10)]
+            for name in names:
+                save_preset(workspace, capture.name, "overrides", {"module": "layer2-vlan"}, name, binding)
+            with served(workspace) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width, height, density in ((1024, 576, 1.5), (768, 432, 2), (390, 475, 2), (320, 320, 2)):
+                        with self.subTest(width=width, height=height):
+                            context = browser.new_context(viewport={"width": width, "height": height},
+                                                          device_scale_factor=density, service_workers="block")
+                            tab = context.new_page()
+                            denied = []
+                            def local_only(route):
+                                req = route.request
+                                if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
+                                    route.continue_()
+                                else:
+                                    denied.append(req.method)
+                                    route.abort()
+                            tab.route("**/*", local_only)
+                            self.assertEqual(tab.goto(root + "overrides?snapshot=" + capture.name).status, 200)
+                            views = tab.locator(".saved-view-menu")
+                            trigger = views.locator("summary")
+                            def tab_into_presets():
+                                tab.keyboard.press("Tab")
+                                # Firefox exposes the scroll container itself before its links.
+                                if views.locator(".saved-view-list").evaluate("el=>el===document.activeElement"):
+                                    tab.keyboard.press("Tab")
+
+                            trigger.press("Enter")
+                            tab_into_presets()
+                            for i, name in enumerate(names):
+                                if i:
+                                    tab.keyboard.press("Tab")
+                                expect(views.get_by_role("link", name=name, exact=True)).to_be_focused()
+                            for control in (views.get_by_role("textbox", name="Save current view"),
+                                            views.get_by_role("button", name="Save view"),
+                                            views.get_by_role("link", name="Manage saved views")):
+                                tab.keyboard.press("Tab")
+                                expect(control).to_be_focused()
+                                expect(control).to_be_in_viewport(ratio=0.95, timeout=1600)
+                                self.assertTrue(control.evaluate("""el => {
+                                    const r=el.getBoundingClientRect();
+                                    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                                }"""), (width, height))
+                            tab.keyboard.press("Escape")
+                            expect(trigger).to_be_focused()
+                            self.assertFalse(views.evaluate("el=>el.open"))
+                            if width == 768:
+                                trigger.press("Enter")
+                                tab_into_presets()
+                                with tab.expect_navigation() as applied:
+                                    tab.keyboard.press("Enter")
+                                self.assertEqual(applied.value.status, 200)
+                                query = parse_qs(urlsplit(tab.url).query)
+                                self.assertEqual(query["snapshot"], [capture.name])
+                                self.assertEqual(query["module"], ["layer2-vlan"])
+                            self.assertEqual(denied, [])
+                            context.close()
+                    self.assertEqual(capture.read_bytes(), source)
+                finally:
+                    browser.close()
+
+
+    def test_coverage_view_options_keep_the_keyboard_control_onscreen(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            source = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(source)
+            with served(Workspace(directory)) as origin, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width in (600, 601, 720, 820, 821):
+                        with self.subTest(width=width):
+                            tab = browser.new_page(viewport={"width": width, "height": 600}, service_workers="block")
+                            denied = []
+                            def allow_fixture_get(route):
+                                if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(origin).netloc:
+                                    return route.continue_()
+                                denied.append(route.request.method)
+                                return route.abort()
+                            tab.route("**/*", allow_fixture_get)
+                            try:
+                                response = tab.goto(origin + "coverage?snapshot=" + capture.name + "&coverage_table=library&coverage_q=layer2-vlan")
+                                self.assertEqual(response.status, 200)
+                                outer = tab.locator("details.coverage-group").filter(has=tab.locator("#coverage-release-review"))
+                                if not outer.evaluate("el => el.open"):
+                                    outer.locator(":scope > summary").press("Enter")
+                                view = tab.locator("#coverage-release-review .table-view-control")
+                                trigger = view.locator(":scope > summary")
+                                expect(trigger).to_have_text("View")
+                                trigger.press("Enter")
+                                panel = view.locator(".table-view-panel")
+                                control = panel.get_by_role("checkbox", name="Compact rows", exact=True)
+                                expect(panel).to_be_visible()
+                                tab.keyboard.press("Tab")
+                                expect(control).to_be_focused()
+                                for element in (panel, control):
+                                    rect = element.bounding_box()
+                                    self.assertGreaterEqual(rect["x"], 0, "view options clip to the left")
+                                    self.assertLessEqual(rect["x"] + rect["width"], width + 1)
+                                tab.keyboard.press("Space")
+                                expect(control).to_be_checked()
+                                tab.keyboard.press("Escape")
+                                expect(panel).to_be_hidden()
+                                expect(trigger).to_be_focused()
+                                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                                self.assertEqual(denied, [])
+                            finally:
+                                tab.close()
+                    self.assertEqual(capture.read_bytes(), source)
+                finally:
+                    browser.close()
+
+
     def test_consolidation_reflows_before_review_covers_matching_devices(self):
         import json
         import tempfile
