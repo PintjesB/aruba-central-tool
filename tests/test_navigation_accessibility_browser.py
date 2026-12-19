@@ -5,6 +5,14 @@ from test_toolbox_visual_audit import audit_browser,task_surface_metrics
 from test_management_workbench_browser import sync_playwright
 
 
+# Synthetic event variants; this suite does not drive an OS input method.
+IME_KEY = """(el, [key, isComposing, legacy]) => {
+  const event = new KeyboardEvent('keydown', {key, isComposing, bubbles:true, cancelable:true});
+  if(legacy)Object.defineProperty(event, 'keyCode', {value:229});
+  return el.dispatchEvent(event);
+}"""
+
+
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
     def test_escape_clears_the_overview_tool_filter_without_losing_focus(self):
@@ -58,6 +66,85 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     self.assertEqual(capture.read_bytes(), original)
                 finally:
                     browser.close()
+
+    def test_quick_navigation_does_not_consume_text_composition(self):
+        from playwright.sync_api import expect
+
+        root = "/synthetic/"
+        snapshot = "config-audit-fixture.json"
+        html = page("Overview", intro("Overview"), navigation(root, snapshot))
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page(viewport={"width": 1280, "height": 800}, service_workers="block")
+                requests = []
+                def deny_requests(route):
+                    requests.append(route.request.url)
+                    route.abort()
+                tab.route("**/*", deny_requests)
+                tab.set_content(html)
+                tab.evaluate("""() => {
+                  window.commandClicks = [];
+                  document.addEventListener('click', event => {
+                    const result = event.target.closest('.command-result');
+                    if(result){ event.preventDefault(); window.commandClicks.push(result.getAttribute('href')); }
+                  }, true);
+                }""")
+                opener = tab.locator("#workspace-command")
+                opener.click()
+                palette = tab.locator("#workspace-palette")
+                query = palette.locator("#command-query")
+                query.fill("スイッチ A")
+                selection = palette.locator("#command-results .selected")
+                first = selection.get_attribute("href")
+                self.assertIn("mode=entities", first)
+                for key in ("Enter", "ArrowDown", "ArrowUp", "Escape"):
+                    for composing, legacy in ((True, False), (False, True)):
+                        with self.subTest(control="palette", key=key, composing=composing):
+                            expect(palette).to_be_visible()
+                            self.assertTrue(query.evaluate(IME_KEY, [key, composing, legacy]))
+                            expect(query).to_be_focused()
+                            self.assertEqual(selection.get_attribute("href"), first)
+                            self.assertEqual(tab.evaluate("window.commandClicks"), [])
+                query.press("ArrowDown")
+                second = selection.get_attribute("href")
+                self.assertNotEqual(second, first)
+                query.press("Enter")
+                self.assertEqual(tab.evaluate("window.commandClicks"), [second])
+                query.press("Escape")
+                expect(palette).to_be_hidden()
+                expect(opener).to_be_focused()
+                self.assertEqual(requests, [])
+            finally:
+                browser.close()
+
+    def test_filter_escape_does_not_discard_text_composition(self):
+        from playwright.sync_api import expect
+        from aruba_central.workspace_ui import table, tool_launcher, tr
+
+        root = "/synthetic/"
+        snapshot = "config-audit-fixture.json"
+        html = page("Overview", intro("Overview") + tool_launcher(root, snapshot)
+                    + table(("Device",), [tr("スイッチ A"), tr("Switch B")], search=True, force_search=True),
+                    navigation(root, snapshot))
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page(viewport={"width": 1280, "height": 800})
+                tab.set_content(html)
+                for selector in ("[data-tool-filter]", "[data-table-search]"):
+                    search = tab.locator(selector)
+                    for composing, legacy in ((True, False), (False, True)):
+                        with self.subTest(control=selector, composing=composing):
+                            search.fill("スイッチ")
+                            self.assertTrue(search.evaluate(IME_KEY, ["Escape", composing, legacy]))
+                            expect(search).to_have_value("スイッチ")
+                    search.fill("スイッチ")
+                    search.press("Escape")
+                    expect(search).to_have_value("")
+                    expect(search).to_be_focused()
+            finally:
+                browser.close()
 
     def test_snapshot_choice_does_not_navigate_until_opened(self):
         import json
