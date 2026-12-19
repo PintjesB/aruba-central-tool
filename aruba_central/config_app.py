@@ -948,16 +948,20 @@ class Workspace:
         from .collection_checkpoint import available_checkpoints
         checkpoints = available_checkpoints(self.directory) if state != "running" else []
         checkpoint_options = options([("", "New collection (resumable)") , ("fresh", "New collection without checkpoint")] + [(v["name"], "Resume " + v["created_at"] + " (" + str(v["pairs"]) + " saved scope pairs)") for v in checkpoints])
+        # Leave no enabled default submitter for Enter in the input fields.
+        # The two visible submit buttons retain native keyboard activation.
         refresh = (f'<form class="connection-form" method="post" action="{root}credentials" autocomplete="off">' + hidden +
+                   '<input type="submit" disabled hidden>'
                    '<label>API region<select name="region">'
                    + options([("", "Detect EU region")] + [(r, urlsplit(r).hostname.split(".")[0].upper()) for r in EU_REGIONS])
                    + '</select></label><label>Client ID<input name="client_id" type="text" required maxlength="1024" autocomplete="off"></label>'
-                   '<label>Client secret<input name="client_secret" type="password" required maxlength="4096" autocomplete="new-password"></label>'
+                   '<label>Client secret<input name="client_secret" type="password" required maxlength="4096" autocomplete="new-password" aria-describedby="connection-action-help"></label>'
                    f'<label>Tenant name (optional)<input name="tenant_name" type="text" maxlength="100" value="{e(name_label)}" placeholder="Customer or tenant name"></label>'
                    '<label>Collection depth<select name="depth"><option value="deep">Deep catalog (optimized individual verification)</option><option value="fast">Fast catalog (observed modules; limited discovery)</option><option value="exhaustive">Deep catalog (exhaustive individual verification)</option><option value="standard">Standard (observed functions and Global)</option></select></label>'
                    '<label>Collection recovery<select name="checkpoint">' + checkpoint_options + '</select></label>'
                    f'<button type="submit"{disabled}>Connect and refresh</button> '
                    f'<button type="submit" class="quiet" formaction="{root}test-connection"{disabled}>Test connection only</button></form>'
+                   '<p><small id="connection-action-help">Choose an action to continue.</small></p>'
                    '<p><small>Connection test uses the same regional inventory probe without collecting or saving a configuration snapshot.</small></p>'
                    '<p><small>Deep collection can take substantially longer on large tenants. API coverage gaps and rejected reads remain visible.</small></p>'
                    '<p><small>Resume only an interrupted collection with the same tenant, depth and inventory. Resumed evidence has mixed capture times; use a fresh collection for change verification.</small></p>'
