@@ -1405,6 +1405,7 @@ const commandButton=document.getElementById('workspace-command');
 const extraCommands=document.getElementById('workspace-tool-commands');
 const pages=[...document.querySelectorAll('.sidebar a[data-nav]'),...(extraCommands?extraCommands.content.querySelectorAll('a[data-nav]'):[])];
 let selected=0, matching=[], paletteOpener=null;
+let compositionEscapePending=false;
 function highlight(){
  matching.forEach((link,index)=>link.classList.toggle('selected',index===selected));
  const active=matching[selected];
@@ -1465,9 +1466,16 @@ function openPalette(){
  if(palette.open||shell.classList.contains('mobile-nav')||document.querySelector('.inspector[open]'))return;
  paletteOpener=document.activeElement;query.value='';palette.showModal();query.focus();renderCommands();
 }
+function isTextComposition(event){
+ // Safari can end composition before delivering the confirming keydown.
+ return event.isComposing||event.keyCode===229;
+}
 commandButton.addEventListener('click',openPalette);
 query.addEventListener('input',renderCommands);
 query.addEventListener('keydown',event=>{
+ const composing=isTextComposition(event);
+ compositionEscapePending=composing&&event.key==='Escape';
+ if(composing)return;
  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();palette.close();return;}
  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
   event.preventDefault();if(matching.length){selected=(selected+(event.key==='ArrowDown'?1:-1)+matching.length)%matching.length;highlight();}
@@ -1482,6 +1490,13 @@ document.addEventListener('keydown',event=>{
  }else if(event.key==='Escape'&&!palette.open&&shell.classList.contains('mobile-nav')){
   event.preventDefault();closeMobileNav();
  }
+});
+query.addEventListener('blur',()=>{compositionEscapePending=false;});
+palette.addEventListener('cancel',event=>{
+ // WebKit can request native dialog dismissal separately from keydown.
+ // Leave the input method's key untouched; block only that dismissal.
+ if(compositionEscapePending)event.preventDefault();
+ compositionEscapePending=false;
 });
 palette.addEventListener('click',event=>{if(event.target===palette)palette.close();});
 palette.addEventListener('close',()=>{
@@ -1510,7 +1525,7 @@ for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
  }
  input.addEventListener('input',filterTools);
  input.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||event.isComposing||!input.value)return;
+  if(event.key!=='Escape'||isTextComposition(event)||!input.value)return;
   event.preventDefault();
   event.stopPropagation();
   input.value='';
@@ -1758,7 +1773,7 @@ function initGrid(grid){
  function clearSearch(){search.value='';rememberSearch();update(true);search.focus();}
  if(search&&clear){
   search.addEventListener('input',()=>{rememberSearch();update(true);});clear.addEventListener('click',clearSearch);
-  search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();clearSearch();}});
+  search.addEventListener('keydown',event=>{if(event.key==='Escape'&&!isTextComposition(event)&&search.value){event.preventDefault();event.stopPropagation();clearSearch();}});
  }
  function turnPage(button,step){
   const wasFocused=document.activeElement===button;
