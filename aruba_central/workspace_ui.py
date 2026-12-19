@@ -1492,7 +1492,7 @@ palette.addEventListener('close',()=>{
 for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
  const input=launcher.querySelector('[data-tool-filter]'), groups=[...launcher.querySelectorAll('[data-tool-category]')];
  let searching=false, previousOpen=new Map();
- input.addEventListener('input',()=>{
+ function filterTools(){
   const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if(terms.length&&!searching)previousOpen=new Map(groups.map(g=>[g,g.open]));
   let count=0;
@@ -1507,6 +1507,14 @@ for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
   }
   searching=terms.length>0;
   launcher.querySelector('[data-tool-empty]').hidden=count!==0;
+ }
+ input.addEventListener('input',filterTools);
+ input.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.isComposing||!input.value)return;
+  event.preventDefault();
+  event.stopPropagation();
+  input.value='';
+  filterTools();
  });
 }
 
