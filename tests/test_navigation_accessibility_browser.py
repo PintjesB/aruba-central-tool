@@ -7,6 +7,79 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_findings_sort_only_moves_the_displayed_page(self):
+        import csv
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        from test_management_workbench_browser import served
+
+        # Use the real Findings page with more than five pages of synthetic rows.
+        bundle = fixture()
+        for scope in bundle["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]:
+            if scope["scope"] in ("3", "4"):
+                for key in ("local_view", "effective_view"):
+                    scope[key]["profiles"].update(
+                        (str(i), {"vlan": i, "name": f"Office segment {i:04d}"}) for i in range(1000, 1150))
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-sort.json"
+            original = json.dumps(bundle).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 1440, "height": 900}, accept_downloads=True,
+                                           service_workers="block")
+                    denied = []
+                    def local_only(route):
+                        if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(root).netloc:
+                            return route.continue_()
+                        denied.append(route.request.method)
+                        return route.abort()
+                    tab.route("**/*", local_only)
+                    self.assertEqual(tab.goto(root + "assessment?snapshot=" + capture.name).status, 200)
+                    grid = tab.locator("#bulk-review-table")
+                    visible = grid.locator("tbody tr:not([hidden]) [data-bulk-key]")
+                    expect(visible).to_have_count(30)
+                    selection = grid.get_by_role("checkbox", name="Select 1000", exact=True)
+                    selection.press("Space")
+                    expect(selection).to_be_checked()
+                    grid.locator("tbody").evaluate("""body => {
+                        const observer = new MutationObserver(rs => {
+                            body.dataset.moves = String(Number(body.dataset.moves || 0) +
+                                rs.reduce((sum,r) => sum + r.addedNodes.length + r.removedNodes.length,0));
+                        });
+                        observer.observe(body, {childList:true});
+                    }""")
+                    sort = grid.get_by_role("button", name="Finding", exact=True)
+                    sort.press("Enter")
+                    expect(visible.first).to_have_attribute("aria-label", "Select 10")
+                    sort.press("Enter")
+                    expect(sort).to_be_focused()
+                    expect(visible.first).to_have_attribute("aria-label", "Select 1149")
+                    self.assertLessEqual(int(grid.locator("tbody").get_attribute("data-moves") or 0), 116)
+                    grid.locator("[data-next]").press("Enter")
+                    expect(visible.first).to_have_attribute("aria-label", "Select 1119")
+                    search = grid.locator("[data-table-search]")
+                    search.fill("no synthetic finding matches this")
+                    expect(grid.locator("[data-table-empty]")).to_be_visible()
+                    self.assertTrue(grid.locator('[aria-label="Select 1000"]').is_checked())
+                    search.fill("")
+                    expect(visible.first).to_have_attribute("aria-label", "Select 1149")
+                    with tab.expect_download() as downloaded:
+                        grid.get_by_role("button", name="Export filtered CSV").press("Enter")
+                    with downloaded.value.path().open(encoding="utf-8-sig", newline="") as stream:
+                        exported = list(csv.reader(stream))
+                    self.assertEqual([int(row[0].split()[0]) for row in exported[1:]], [*range(1149,999,-1),30,20,10])
+                    self.assertEqual(denied, [])
+                    self.assertEqual(capture.read_bytes(), original)
+                finally:
+                    browser.close()
+
     def test_saved_views_keyboard_actions_stay_visible_in_short_windows(self):
         import json
         import tempfile

@@ -232,7 +232,7 @@ def assessment_view(workspace, query):
                        '<p class="note" id="bulk-review-help">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p></details></div>')
     body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
                    [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True,
-                   toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel,
+                   toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel, order_visible_page=True,
                    toolbar_actions='<button type="button" id="bulk-select-page">Select visible page</button>') + '</div>'
     body += '</div><script>' + BULK_REVIEW_JS + '</script>'
     body += '<details class="assessment-support"><summary>Supporting evidence and related tools</summary>'
