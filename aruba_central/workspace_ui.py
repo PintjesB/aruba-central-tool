@@ -448,6 +448,7 @@ def tool_launcher(root, snapshot, *, inventory=False):
             + '</h2></div>'
             '<label class="searchbox"><span class="sr-only">Filter tools</span>' + icon("search")
             + '<input type="search" data-tool-filter placeholder="Filter tools"></label></div>'
+            '<p class="sr-only" data-tool-status role="status" aria-atomic="true"></p>'
             '<div class="tool-category-grid">' + "".join(groups) + '</div><p class="empty" data-tool-empty hidden>No matching tools.</p></section>')
 
 
@@ -1506,8 +1507,9 @@ palette.addEventListener('close',()=>{
 });
 for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
  const input=launcher.querySelector('[data-tool-filter]'), groups=[...launcher.querySelectorAll('[data-tool-category]')];
- let searching=false, previousOpen=new Map();
- function filterTools(){
+ const status=launcher.querySelector('[data-tool-status]');
+ let searching=false, announcedSearch=false, previousOpen=new Map();
+ function filterTools(announce=true){
   const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if(terms.length&&!searching)previousOpen=new Map(groups.map(g=>[g,g.open]));
   let count=0;
@@ -1522,8 +1524,15 @@ for(const launcher of document.querySelectorAll('[data-tool-launcher]')){
   }
   searching=terms.length>0;
   launcher.querySelector('[data-tool-empty]').hidden=count!==0;
+  if(announce){
+   const message=searching?(count?count+' matching tool'+(count===1?'':'s')+'.':'No matching tools.')
+    :announcedSearch?'Tool filter cleared.':'';
+   if(message&&status.textContent!==message)status.textContent=message;
+   announcedSearch=searching;
+  }
  }
- input.addEventListener('input',filterTools);
+ input.addEventListener('input',event=>filterTools(!isTextComposition(event)));
+ input.addEventListener('compositionend',()=>filterTools());
  input.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||isTextComposition(event)||!input.value)return;
   event.preventDefault();
