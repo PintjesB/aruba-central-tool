@@ -644,3 +644,55 @@ class DashboardCaptureReuseTests(unittest.TestCase):
                     self.assertFalse(audit_files(Path(d)))
             finally:
                 server.shutdown();server.server_close();thread.join()
+
+    def test_connection_test_returns_to_the_selected_existing_snapshot(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as d:
+            workspace = Workspace(d)
+            selected = "config-audit-older.json"
+            expected_files = {
+                selected: b'{"captured_at":"old"}',
+                "config-audit-newer.json": b'{"captured_at":"new"}',
+            }
+            for name, payload in expected_files.items():
+                (workspace.directory / name).write_bytes(payload)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(workspace))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            root = "/" + workspace.token + "/"
+
+            def request(context=None):
+                form = {"csrf": workspace.csrf, "client_id": "SYNTHETIC-ID",
+                        "client_secret": "SYNTHETIC-SECRET", "region": "",
+                        "tenant_name": "SYNTHETIC-TENANT", "depth": "deep", "checkpoint": ""}
+                if context is not None:
+                    form["return_snapshot"] = context
+                conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                try:
+                    conn.request("POST", root + "test-connection", body=urlencode(form), headers={
+                        "Origin": f"http://127.0.0.1:{server.server_port}",
+                        "Content-Type": "application/x-www-form-urlencoded",
+                    })
+                    response = conn.getresponse()
+                    return response.status, response.read().decode("utf-8")
+                finally:
+                    conn.close()
+
+            try:
+                with patch("aruba_central.config_app.credential_connection_test",
+                           return_value={"status": "connected"}) as probe:
+                    marker = "Return to workspace</a>"
+                    for value, expected in ((selected, root + "?snapshot=" + selected),
+                                            ("config-audit-unavailable.json", root), (None, root)):
+                        with self.subTest(context=value):
+                            status, html = request(value)
+                            self.assertEqual(status, 200)
+                            self.assertIn(f'href="{expected}">{marker}', html)
+                            self.assertNotIn("SYNTHETIC-", html)
+                    self.assertEqual(probe.call_count, 3)
+                self.assertEqual({p.name: p.read_bytes() for p in workspace.directory.iterdir()}, expected_files)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()

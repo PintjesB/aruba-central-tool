@@ -948,9 +948,10 @@ class Workspace:
         from .collection_checkpoint import available_checkpoints
         checkpoints = available_checkpoints(self.directory) if state != "running" else []
         checkpoint_options = options([("", "New collection (resumable)") , ("fresh", "New collection without checkpoint")] + [(v["name"], "Resume " + v["created_at"] + " (" + str(v["pairs"]) + " saved scope pairs)") for v in checkpoints])
+        connection_context = f'<input type="hidden" name="return_snapshot" value="{e(name)}">' if name else ""
         # Leave no enabled default submitter for Enter in the input fields.
         # The two visible submit buttons retain native keyboard activation.
-        refresh = (f'<form class="connection-form" method="post" action="{root}credentials" autocomplete="off">' + hidden +
+        refresh = (f'<form class="connection-form" method="post" action="{root}credentials" autocomplete="off">' + hidden + connection_context +
                    '<input type="submit" disabled hidden>'
                    '<label>API region<select name="region">'
                    + options([("", "Detect EU region")] + [(r, urlsplit(r).hostname.split(".")[0].upper()) for r in EU_REGIONS])
@@ -1656,7 +1657,8 @@ def handler_for(workspace):
                 self.connection.settimeout(10)
                 values = parse_qs(self.rfile.read(length).decode("utf-8"),
                                   keep_blank_values=True, strict_parsing=True,
-                                  max_num_fields=206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition") else 7)
+                                  max_num_fields=206 if self.path == root+"audit-collection" else 36 if self.path == root+"project-template" else 512 if self.path == root + "save-standard" else 12 if self.path in (root + "save-standard", root + "approve-exception", root + "revoke-exception") else 9 if self.path in (root + "review-disposition", root + "bulk-review-disposition")
+                                  else 8 if self.path in (root + "credentials", root + "test-connection") else 7)
                 fields = values.pop("field_selection", []) if self.path == root + "save-standard" else []
                 if any(len(v) != 1 for v in values.values()):
                     raise ValueError("Invalid form")
@@ -1873,6 +1875,7 @@ def handler_for(workspace):
                     self.end_headers()
                     return
                 if self.path == root + "test-connection":
+                    return_snapshot = values.pop("return_snapshot", [""])[0]
                     values.pop("depth",None)
                     values.pop("checkpoint",None)
                     values.pop("tenant_name",None)
@@ -1887,10 +1890,14 @@ def handler_for(workspace):
                     body=intro("Connection test","Bounded read-only regional inventory probe. No configuration snapshot or credentials are saved.")
                     body+=property_table(report)
                     body+=private_export("anonymous_browser_connection_acceptance",report)
-                    body+=f'<p><a class="button" href="{root}">Return to workspace</a></p>'
-                    self.reply(page("Connection test",body,workspace.nav()))
+                    # Preserve only an existing capture in this workspace.
+                    selected = next((p.name for p in audit_files(workspace.directory) if p.name == return_snapshot), None) if return_snapshot else None
+                    return_url = root + ("?" + urlencode({"snapshot": selected}) if selected else "")
+                    body+=f'<p><a class="button" href="{e(return_url)}">Return to workspace</a></p>'
+                    self.reply(page("Connection test",body,workspace.nav(selected)))
                     return
                 if self.path == root + "credentials":
+                    values.pop("return_snapshot", None)  # Return-only context must not affect collection.
                     depth = values.pop("depth", ["standard"])[0]
                     recovery = values.pop("checkpoint", ["fresh"])[0]
                     label = tenant_label(values.pop("tenant_name", [""])[0])
