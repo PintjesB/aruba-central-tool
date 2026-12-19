@@ -359,6 +359,12 @@ def snapshot_picker(root, route, files, selected, *, query=None):
         project_task = (query or {}).get("project_task")
         if project_task in ("create", "import"):
             task["project_task"] = project_task
+    elif route == "assessment" and task.get("mode") == "audit-collections":
+        selector = query or {}
+        if selector.get("collection_task") == "edit" and not any(
+            selector.get(key) for key in ("collection_id", "combine", "rebind")
+        ):
+            task["collection_task"] = "edit"
     context = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">'
                       for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'

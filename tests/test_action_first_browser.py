@@ -15,6 +15,42 @@ import test_switch_security_review
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
 class ActionFirstBrowserTests(unittest.TestCase):
+    def test_snapshot_switch_keeps_the_blank_audit_collection_editor(self):
+        names = ("config-audit-first.json", "config-audit-second.json")
+        with tempfile.TemporaryDirectory() as directory:
+            snapshots = {Path(directory) / name: json.dumps(synthetic_bundle()).encode() for name in names}
+            for path, content in snapshots.items():
+                path.write_bytes(content)
+            with served(Workspace(directory)) as address, sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
+                                             args=["--no-sandbox"])
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    denied = []
+                    def fixture_only(route):
+                        req = route.request
+                        if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(address).netloc:
+                            return route.continue_()
+                        denied.append(req.method)
+                        return route.abort()
+                    tab.route("**/*", fixture_only)
+                    params = {"snapshot": names[0], "mode": "audit-collections", "collection_task": "edit",
+                              "unused": "fixture-only-context"}
+                    self.assertEqual(tab.goto(address + "assessment?" + urlencode(params)).status, 200)
+                    self.assertTrue(tab.locator("#audit-structured").is_visible())
+                    picker = tab.locator(".snapshot-picker")
+                    picker.locator("select").select_option(names[1])
+                    with tab.expect_navigation() as opened:
+                        picker.get_by_role("button", name="Open snapshot").press("Enter")
+                    self.assertEqual(opened.value.status, 200)
+                    self.assertEqual(parse_qs(urlsplit(tab.url).query),
+                                     {"snapshot": [names[1]], "mode": ["audit-collections"], "collection_task": ["edit"]})
+                    self.assertTrue(tab.locator("#audit-structured").is_visible())
+                    self.assertEqual(denied, [])
+                finally:
+                    browser.close()
+            self.assertEqual({p: p.read_bytes() for p in snapshots}, snapshots)
+
     def test_snapshot_recovery_form_correction_and_worklist_refresh(self):
         bundle=synthetic_bundle()
         with tempfile.TemporaryDirectory() as directory:
