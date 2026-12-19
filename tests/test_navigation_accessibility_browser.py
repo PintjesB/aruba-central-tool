@@ -508,6 +508,63 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     browser.close()
 
 
+    def test_inventory_search_history_does_not_hide_replacement_capture(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        from test_management_workbench_browser import served
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-inventory-fixture.json"
+            original = fixture()
+            original["results"]["ACCESS_SWITCH"]["scopes"][2]["name"] = "OriginalSwitchXYZ"
+            capture.write_text(json.dumps(original), encoding="utf-8")
+            replacement = fixture()
+            replacement["results"]["ACCESS_SWITCH"]["scopes"][2]["name"] = "New Snapshot Device"
+            replaced_bytes = json.dumps(replacement).encode()
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    denied = []
+                    def fixture_only(route):
+                        request = route.request
+                        if request.method == "GET" and urlsplit(request.url).netloc == urlsplit(root).netloc:
+                            return route.continue_()
+                        denied.append(request.method)
+                        return route.abort()
+                    tab.route("**/*", fixture_only)
+                    self.assertEqual(tab.goto(root + "scopes?snapshot=" + capture.name).status, 200)
+                    search = tab.locator("[data-table-search]")
+                    count = tab.locator("[data-table-count]")
+
+                    def reload_same_entry():
+                        with tab.expect_navigation(wait_until="load") as navigation:
+                            tab.evaluate("() => { setTimeout(() => location.reload(), 0); }")
+                        self.assertEqual(navigation.value.status, 200)
+
+                    search.fill("OriginalSwitchXYZ")
+                    expect(count).to_have_text("1 of 5 records")
+                    reload_same_entry()
+                    expect(search).to_have_value("OriginalSwitchXYZ")
+                    expect(count).to_have_text("1 of 5 records")
+
+                    staged = capture.with_suffix(".partial")
+                    staged.write_bytes(replaced_bytes)
+                    staged.replace(capture)
+                    reload_same_entry()
+                    expect(search).to_have_value("")
+                    expect(count).to_have_text("5 records")
+                    expect(tab.get_by_text("New Snapshot Device", exact=True)).to_be_visible()
+                    self.assertEqual(denied, [])
+                    self.assertEqual(capture.read_bytes(), replaced_bytes)
+                finally:
+                    browser.close()
+
     def test_findings_sort_only_moves_the_displayed_page(self):
         import csv
         import json
