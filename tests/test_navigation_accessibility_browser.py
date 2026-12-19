@@ -7,6 +7,90 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_collection_requires_explicit_keyboard_action(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace, handler_for
+        from test_consolidation import fixture
+        from test_management_workbench_browser import served
+
+        server_posts = []
+        def fixture_handler(workspace):
+            class RejectWrites(handler_for(workspace)):
+                def do_POST(self):
+                    server_posts.append(True)
+                    self.reply("No writes allowed in this fixture", 405)
+            return RejectWrites
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory)
+            capture = Path(directory) / "config-audit-synthetic.json"
+            original = json.dumps(fixture()).encode()
+            capture.write_bytes(original)
+            with (patch("test_management_workbench_browser.handler_for", side_effect=fixture_handler),
+                  served(workspace) as root, sync_playwright() as pw):
+                browser = audit_browser(pw)
+                try:
+                    for width, scripts in ((1440, True), (390, False)):
+                        with self.subTest(width=width, scripts=scripts):
+                            tab = browser.new_page(viewport={"width": width, "height": 844},
+                                                   java_script_enabled=scripts, service_workers="block")
+                            submitted, denied = [], []
+                            def fixture_requests(route):
+                                req = route.request
+                                target = urlsplit(req.url)
+                                if target.netloc == urlsplit(root).netloc:
+                                    if req.method == "GET":
+                                        return route.continue_()
+                                    if req.method == "POST":
+                                        submitted.append(target.path.rsplit("/", 1)[-1])
+                                        return route.fulfill(status=200, content_type="text/html",
+                                                             body="<!doctype html><title>Synthetic result</title>")
+                                denied.append(req.method)
+                                return route.abort()
+                            tab.route("**/*", fixture_requests)
+                            address = root + "?snapshot=" + capture.name
+                            self.assertEqual(tab.goto(address).status, 200)
+                            form = tab.locator(".connection-form")
+                            owner = form.get_by_label("Client ID", exact=True)
+                            secret = form.get_by_label("Client secret", exact=True)
+                            tenant = form.get_by_label("Tenant name (optional)", exact=True)
+                            collect = form.get_by_role("button", name="Connect and refresh", exact=True)
+                            probe = form.get_by_role("button", name="Test connection only", exact=True)
+                            tab.get_by_text("Collect a new snapshot", exact=True).press("Enter")
+                            owner.fill("synthetic-client")
+                            secret.fill("synthetic-placeholder")
+                            tenant.fill("Synthetic")
+                            for field in (secret, owner, tenant):
+                                field.press("Enter")
+                                # Let the browser deliver a native navigation if it implicitly submitted.
+                                tab.wait_for_timeout(175)
+                                self.assertEqual(submitted, [], "Enter in an input implicitly starts a full capture")
+                                expect(field).to_be_focused()
+                            self.assertEqual(secret.get_attribute("aria-describedby"), "connection-action-help")
+                            expect(tab.get_by_text("Choose an action to continue.", exact=True)).to_be_visible()
+                            for button, suffix in ((probe, "test-connection"), (collect, "credentials")):
+                                with tab.expect_navigation(wait_until="load") as posted:
+                                    button.press("Enter")
+                                self.assertEqual(posted.value.request.method, "POST")
+                                self.assertTrue(urlsplit(posted.value.url).path.endswith("/" + suffix))
+                                self.assertEqual(tab.goto(address).status, 200)
+                                tab.get_by_text("Collect a new snapshot", exact=True).press("Enter")
+                                owner.fill("synthetic-client")
+                                secret.fill("synthetic-placeholder")
+                            self.assertEqual(submitted, ["test-connection", "credentials"])
+                            self.assertEqual(denied, [])
+                            tab.close()
+                finally:
+                    browser.close()
+            self.assertEqual(capture.read_bytes(), original)
+            self.assertEqual(list(Path(directory).iterdir()), [capture])
+            self.assertEqual(server_posts, [])
+
     def test_findings_sort_only_moves_the_displayed_page(self):
         import csv
         import json
