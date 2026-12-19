@@ -7,6 +7,75 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_snapshot_choice_does_not_navigate_until_opened(self):
+        import json
+        import os
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import parse_qs, urlencode, urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            captures = {}
+            wide_name = "W" * 24 + "-synthetic-capture-" + "W" * 24
+            names = [f"config-audit-{label}-{wide_name}.json" for label in ("new", "mid", "old")]
+            for index, name in enumerate(names):
+                path = Path(directory) / name
+                captures[path] = json.dumps(populated_states()[0]).encode()
+                path.write_bytes(captures[path])
+                os.utime(path, (1700000003 - index,) * 2)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    for width, scripts in ((1440, True), (320, True), (390, False), (320, False)):
+                        with self.subTest(width=width, scripts=scripts):
+                            tab = browser.new_page(viewport={"width": width, "height": 844},
+                                                   java_script_enabled=scripts, service_workers="block")
+                            held = []
+                            def fixture_requests(route):
+                                req = route.request
+                                if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
+                                    return route.continue_()
+                                held.append(req.method)
+                                return route.abort()
+                            tab.route("**/*", fixture_requests)
+                            address = root + "advanced?" + urlencode({"snapshot": names[0], "workflow": "variants"})
+                            self.assertEqual(tab.goto(address).status, 200)
+                            picker = tab.locator(".snapshot-picker")
+                            selector = picker.get_by_role("combobox", name="Snapshot")
+                            expect(selector).to_have_value(names[0])
+                            changes = []
+                            tab.on("framenavigated", lambda frame: changes.append(frame.url) if frame == tab.main_frame else None)
+                            selector.press("ArrowDown")
+                            # Dispatch/route the native change, if it causes navigation.
+                            tab.wait_for_timeout(175)
+                            self.assertEqual(changes, [], "Choosing a snapshot navigates before the operator opens it")
+                            expect(selector).to_have_value(names[1])
+                            selector.press("ArrowDown")
+                            expect(selector).to_have_value(names[2])
+                            expect(selector).to_be_focused()
+                            open_snapshot = picker.get_by_role("button", name="Open snapshot")
+                            tab.keyboard.press("Tab")
+                            expect(open_snapshot).to_be_focused()
+                            box = open_snapshot.bounding_box()
+                            self.assertGreaterEqual(box["x"], 0)
+                            self.assertLessEqual(box["x"] + box["width"], width + 1)
+                            self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width + 1)
+                            with tab.expect_navigation() as opened:
+                                tab.keyboard.press("Enter")
+                            self.assertEqual(opened.value.status, 200)
+                            self.assertEqual(parse_qs(urlsplit(tab.url).query),
+                                             {"snapshot": [names[2]], "workflow": ["variants"]})
+                            self.assertEqual(len(changes), 1)
+                            self.assertEqual(held, [])
+                            tab.close()
+                finally:
+                    browser.close()
+            self.assertEqual({p: p.read_bytes() for p in captures}, captures)
+
     def test_connection_probe_does_not_show_collection_progress(self):
         import tempfile
         from playwright.sync_api import expect

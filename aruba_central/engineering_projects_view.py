@@ -12,8 +12,6 @@ def projects_view(workspace,query):
     task=query.get("project_task","browse")
     if task not in ("browse","create","import") or (identity and task!="browse"):
         raise ValueError("Unknown project task")
-    if task!="browse":
-        picker=picker.replace("<noscript>",f'<input type="hidden" name="project_task" value="{e(task)}"><noscript>',1)
     body=intro("Engineering projects","",picker)
     body+='<nav class="project-tasks" aria-label="Project task">'+"".join(
         f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project_task=key)}"'+(' aria-current="page"' if key==task else '')+'>'+e(label)+'</a>'

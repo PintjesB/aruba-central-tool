@@ -355,13 +355,18 @@ def snapshot_picker(root, route, files, selected, *, query=None):
             task["task"]="opportunity"
         elif route=="standards" and (query or {}).get("standard"):
             task["task"]="saved"
+    if route == "assessment" and task.get("mode") == "projects":
+        project_task = (query or {}).get("project_task")
+        if project_task in ("create", "import"):
+            task["project_task"] = project_task
     context = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">'
                       for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
                       f'{e(p.name.removeprefix("config-audit-").removesuffix(".json"))}</option>' for p in files)
+    open_snapshot = '<button type="submit" class="quiet snapshot-open" aria-label="Open snapshot">Open</button>'
     return (f'<form class="snapshot-picker" method="get" action="{e(root + route)}">'
             + context + f'<label><span class="snapshot-label">Snapshot</span><select name="snapshot">{options}</select></label>'
-            '<noscript><button type="submit" class="quiet">Open</button></noscript></form>')
+            + (open_snapshot if len(files) > 1 else f'<noscript>{open_snapshot}</noscript>') + '</form>')
 
 
 # Inline, monochrome SVGs keep the local workspace independent of external assets.
@@ -591,8 +596,13 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 #snapshot-slot:empty { display: none; }
 #snapshot-slot { min-width: 0; }
 .snapshot-picker { margin: 0; }
-.snapshot-picker label { display: flex; align-items: center; gap: 9px; font-size: 11px; white-space: nowrap; }
-.snapshot-picker select { max-width: 210px; min-width: 0; font-weight: 600; font-size: 12px; }
+.topbar .snapshot-picker { flex-wrap: nowrap; align-items: center; gap: 6px; }
+/* WebKit can paint a long native selected value past the select's box.
+   Contain it at the label, leaving room around the keyboard focus outline. */
+.snapshot-picker label { display: flex; align-items: center; gap: 9px; font-size: 11px; white-space: nowrap; min-width: 0;
+  overflow: clip; overflow-clip-margin: 6px; }
+.snapshot-open { flex: none; padding-inline: 9px; }
+.snapshot-picker select { max-width: 210px; min-width: 0; font-weight: 600; font-size: 12px; text-overflow: ellipsis; }
 .command-trigger { gap: 8px; color: var(--muted); background: var(--bg); }
 .command-trigger .ui-icon { width: 15px; height: 15px; }
 kbd { font: 10px/1.4 system-ui,sans-serif; border: 1px solid var(--line);
@@ -1509,7 +1519,9 @@ theme.addEventListener('click',()=>{
 });
 try{const saved=sessionStorage.getItem('central-theme');if(saved==='dark'||saved==='light')shell.dataset.theme=saved;}catch{}
 updateThemeLabel();
-for(const picker of document.querySelectorAll('.snapshot-picker, .auto-select')){
+// A snapshot switch changes the evidence context. Use the form's explicit
+// Open action instead of leaving the page as a keyboard user browses options.
+for(const picker of document.querySelectorAll('.auto-select')){
  picker.querySelector('select').addEventListener('change',()=>picker.requestSubmit());
 }
 for(const form of document.querySelectorAll('[data-scope-filters]')){

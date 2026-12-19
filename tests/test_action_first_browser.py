@@ -123,9 +123,22 @@ class ActionFirstBrowserTests(unittest.TestCase):
                             picker=tab.locator(".snapshot-picker")
                             self.assertEqual(picker.locator('input[type=hidden]').count(),1)
                             self.assertEqual(picker.locator(f'input[name="{key}"]').input_value(),value)
+                            picker.locator("select").select_option(second)
                             with tab.expect_navigation():
-                                picker.locator("select").select_option(second)
+                                picker.get_by_role("button", name="Open snapshot").press("Enter")
                             self.assertEqual(parse_qs(urlsplit(tab.url).query),{"snapshot":[second],key:[value]})
+                    for task, form in (("create", "#create-project-form"), ("import", "#portable-template-form")):
+                        with self.subTest(project_task=task):
+                            params = {"snapshot": first, "mode": "projects", "project_task": task}
+                            self.assertEqual(tab.goto(address + "assessment?" + urlencode(params)).status, 200)
+                            self.assertTrue(tab.locator(form).is_visible())
+                            picker = tab.locator(".snapshot-picker")
+                            picker.locator("select").select_option(second)
+                            with tab.expect_navigation():
+                                picker.get_by_role("button", name="Open snapshot").press("Enter")
+                            self.assertEqual(parse_qs(urlsplit(tab.url).query),
+                                             {"snapshot": [second], "mode": ["projects"], "project_task": [task]})
+                            self.assertTrue(tab.locator(form).is_visible())
                     tab.locator("#workspace-command").click()
                     query=tab.locator("#command-query")
                     status=tab.locator("#command-selection-status")
