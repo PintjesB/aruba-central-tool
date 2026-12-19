@@ -7,6 +7,58 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_escape_clears_the_overview_tool_filter_without_losing_focus(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-synthetic.json"
+            original = json.dumps(populated_states()[0]).encode()
+            capture.write_bytes(original)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    denied = []
+                    def fixture_only(route):
+                        req = route.request
+                        if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
+                            return route.continue_()
+                        denied.append(req.method)
+                        return route.abort()
+                    tab.route("**/*", fixture_only)
+                    self.assertEqual(tab.goto(root + "?snapshot=" + capture.name).status, 200)
+                    launcher = tab.locator("[data-tool-launcher]")
+                    groups = launcher.locator("[data-tool-category]")
+                    groups.first.locator("summary").press("Enter")
+                    group_states = lambda: groups.evaluate_all("nodes=>nodes.map(group=>group.open)")
+                    original_states = group_states()
+                    self.assertIn(True, original_states)
+                    self.assertIn(False, original_states)
+                    search = launcher.locator("[data-tool-filter]")
+                    empty = launcher.locator("[data-tool-empty]")
+                    search.fill("zzzz-unmatched-synthetic-phrase")
+                    expect(empty).to_be_visible()
+                    composition_escape = search.evaluate("""el => el.dispatchEvent(new KeyboardEvent(
+                        'keydown', {key:'Escape', isComposing:true, bubbles:true, cancelable:true}))""")
+                    self.assertTrue(composition_escape)
+                    self.assertEqual(search.input_value(), "zzzz-unmatched-synthetic-phrase")
+                    search.press("Escape")
+                    self.assertEqual(search.input_value(), "")
+                    expect(empty).to_be_hidden()
+                    expect(search).to_be_focused()
+                    self.assertEqual(group_states(), original_states)
+                    self.assertEqual(denied, [])
+                    self.assertEqual(capture.read_bytes(), original)
+                finally:
+                    browser.close()
+
     def test_snapshot_choice_does_not_navigate_until_opened(self):
         import json
         import os
