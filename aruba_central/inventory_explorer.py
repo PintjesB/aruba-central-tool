@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 
 from .consolidation import scope_memberships
+from .review_dispositions import snapshot_binding
 from .subscription_evidence import tier_index,captured_tier,TIER_LABELS
 from .standard_evidence import collection_count_qualified
 from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty, persona_label, tool_launcher
@@ -70,6 +71,7 @@ def inventory_rows(bundle):
 
 
 def inventory_explorer(workspace,root,name,bundle,picker,query):
+    binding = snapshot_binding(workspace, name, bundle)
     all_rows = inventory_rows(bundle)
     persona, kind, state = (query.get(key,"") for key in ("persona","kind","inventory_evidence"))
     tier=query.get("tier","")
@@ -85,7 +87,7 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
     body = intro("Inventory", "Explore captured scopes, device membership and configuration read coverage.", picker)
     review_count = sum(row["evidence"]!="complete_observed_pairs" for row in rows)
     body += '<div class="assignment-summary">' + f'<strong>{len(rows)}</strong> scope/function pairs · <strong>{counts["device"]}</strong> devices' + (f' · <strong>{review_count}</strong> need evidence review' if review_count else "") + '</div>'
-    body += (f'<section><h2>Captured inventory</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}">'
+    body += (f'<section data-snapshot-binding="{e(binding)}"><h2>Captured inventory</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("persona",[("","All device functions")]+[(p,persona_label(p)) for p in personas],persona,"Device function")
              + select("kind",[("","All scope kinds")]+[(k,pretty(k)) for k in kinds],kind,"Scope kind")
