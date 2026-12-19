@@ -128,6 +128,76 @@ class NavigationAccessibilityTests(unittest.TestCase):
             self.assertEqual(list(Path(directory).iterdir()), [capture])
             self.assertEqual(server_posts, [])
 
+    def test_findings_search_history_is_bound_to_the_exact_saved_capture(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode, urlsplit
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        from test_management_workbench_browser import served
+        from test_toolbox_visual_audit import populated_states
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-example.json"
+            original = fixture()
+            for scope in original["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]:
+                if scope["scope"] in ("3", "4"):
+                    for key in ("local_view", "effective_view"):
+                        scope[key]["profiles"].update(
+                            (str(i), {"vlan": i, "name": f"Synthetic segment {i:04d}"}) for i in range(1000, 1044))
+            capture.write_text(json.dumps(original), encoding="utf-8")
+            replacement = json.dumps(populated_states()[0])
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                tab = browser.new_page(viewport={"width": 911, "height": 620}, service_workers="block")
+                requests = []
+                def read_only(route):
+                    if route.request.method == "GET" and urlsplit(route.request.url).netloc == urlsplit(root).netloc:
+                        return route.continue_()
+                    requests.append(route.request.method)
+                    return route.abort()
+                tab.route("**/*", read_only)
+
+                def saved_history():
+                    return tab.evaluate("""() => [history.length,
+                        Object.values(history.state?.centralWorklistSearch?.terms ?? {})]""")
+
+                def reload_same_history_entry():
+                    saved = saved_history()
+                    self.assertEqual(saved[1], ["1043"])
+                    # Playwright's Firefox reload command can create a new entry
+                    # instead of reloading the current one (upstream #22640).
+                    # Use a web reload with the normal browser profile instead.
+                    with tab.expect_navigation(wait_until="load") as navigation:
+                        tab.evaluate("() => { setTimeout(() => location.reload(), 0); }")
+                    self.assertEqual(navigation.value.status, 200)
+                    self.assertEqual(saved_history(), saved)
+
+                try:
+                    query = urlencode({"snapshot": capture.name})
+                    self.assertEqual(tab.goto(root + "assessment?" + query).status, 200)
+                    search = tab.locator("#bulk-review-table [data-table-search]")
+                    count = tab.locator("#bulk-review-table [data-table-count]")
+                    search.fill("1043")
+                    self.assertEqual(count.inner_text(), "1 of 47 records")
+                    reload_same_history_entry()
+                    self.assertEqual(search.input_value(), "1043")
+                    self.assertEqual(tab.goto(root + "assessment?" + query + "&mode=customer-report").status, 200)
+                    tab.go_back()
+                    self.assertEqual(search.input_value(), "1043")
+
+                    capture.write_text(replacement, encoding="utf-8")
+                    reload_same_history_entry()
+                    self.assertIn(capture.name, tab.url)
+                    self.assertEqual(search.input_value(), "")
+                    self.assertEqual(count.inner_text(), "3 records")
+                    self.assertEqual(requests, [])
+                    self.assertEqual(capture.read_text(encoding="utf-8"), replacement)
+                finally:
+                    browser.close()
+
+
     def test_findings_sort_only_moves_the_displayed_page(self):
         import csv
         import json

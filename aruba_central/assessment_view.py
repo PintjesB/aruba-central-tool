@@ -209,7 +209,7 @@ def assessment_view(workspace, query):
         actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a>'
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
-    body += '<div id="optimization-worklist" data-no-section-index>'
+    body += f'<div id="optimization-worklist" data-no-section-index data-snapshot-binding="{e(binding)}">'
     count_help = '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
     filters = (f'<form class="filter-bar assessment-filters" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", f'All categories ({overview["total"]})')] + [(key, f'{label} ({overview["categories"].get(key, {}).get("total", 0)})') for key, label in categories.items()], category, "Category")
