@@ -960,7 +960,7 @@ class Workspace:
                    '<label>Collection depth<select name="depth"><option value="deep">Deep catalog (optimized individual verification)</option><option value="fast">Fast catalog (observed modules; limited discovery)</option><option value="exhaustive">Deep catalog (exhaustive individual verification)</option><option value="standard">Standard (observed functions and Global)</option></select></label>'
                    '<label>Collection recovery<select name="checkpoint">' + checkpoint_options + '</select></label>'
                    f'<button type="submit"{disabled}>Connect and refresh</button> '
-                   f'<button type="submit" class="quiet" formaction="{root}test-connection"{disabled}>Test connection only</button></form>'
+                   f'<button type="submit" class="quiet" data-test-connection formaction="{root}test-connection"{disabled}>Test connection only</button></form>'
                    '<p><small id="connection-action-help">Choose an action to continue.</small></p>'
                    '<p><small>Connection test uses the same regional inventory probe without collecting or saving a configuration snapshot.</small></p>'
                    '<p><small>Deep collection can take substantially longer on large tenants. API coverage gaps and rejected reads remain visible.</small></p>'
@@ -1014,11 +1014,18 @@ function duration(seconds){
   return (s>=3600?Math.floor(s/3600)+'h ':'')+(s>=60?Math.floor((s%3600)/60)+'m ':'')+(s%60)+'s';
 }
 for(const form of document.querySelectorAll('form[method=post]')){
-  form.addEventListener('submit',()=>{
-    title.textContent='Connecting to Central…';
-    detail.textContent='Starting audit. Please keep the local application open.';
-    panel.dataset.state='running';
-    bar.hidden=false;bar.removeAttribute('value');
+  form.addEventListener('submit',event=>{
+    if(event.submitter?.hasAttribute('data-test-connection')){
+      title.textContent='Testing connection…';
+      detail.textContent='No snapshot will be collected.';
+      panel.dataset.state='testing';
+      bar.hidden=true;count.hidden=true;
+    }else{
+      title.textContent='Connecting to Central…';
+      detail.textContent='Starting audit. Please keep the local application open.';
+      panel.dataset.state='running';
+      bar.hidden=false;bar.removeAttribute('value');
+    }
     for(const button of document.querySelectorAll('form[method=post] button'))button.disabled=true;
   });
 }

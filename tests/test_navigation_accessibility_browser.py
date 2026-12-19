@@ -7,6 +7,55 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_connection_probe_does_not_show_collection_progress(self):
+        import tempfile
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory)
+            html = workspace.home()
+            with sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    requests = []
+                    def deny_requests(route):
+                        requests.append(route.request.url)
+                        route.abort()
+
+                    cases = (
+                        ("Test connection only", "Testing connection…", "testing", False),
+                        ("Connect and refresh", "Connecting to Central…", "running", True),
+                    )
+                    for action, title, state, show_progress in cases:
+                        with self.subTest(action=action):
+                            tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                            tab.route("**/*", deny_requests)
+                            tab.set_content(html)
+                            form = tab.locator(".connection-form")
+                            # Preserve native validation and submitter while stopping before navigation.
+                            form.evaluate("""el => el.addEventListener('submit', event => {
+                                event.preventDefault();
+                                el.dataset.observedAction = event.submitter?.textContent.trim();
+                            }, {capture:true, once:true})""")
+                            form.get_by_label("Client ID", exact=True).fill("synthetic-client")
+                            form.get_by_label("Client secret", exact=True).fill("synthetic-placeholder")
+                            form.get_by_role("button", name=action, exact=True).press("Enter")
+                            expect(form).to_have_attribute("data-observed-action", action)
+                            self.assertEqual(tab.locator("#audit-title").inner_text(), title)
+                            self.assertEqual(tab.locator("#audit-state").get_attribute("data-state"), state)
+                            self.assertEqual(tab.locator("#audit-progress").is_visible(), show_progress)
+                            if action == "Test connection only":
+                                self.assertIn("No snapshot will be collected", tab.locator("#audit-detail").inner_text())
+                                expect(tab.locator("#audit-count")).to_be_hidden()
+                            for button in ("Test connection only", "Connect and refresh"):
+                                expect(form.get_by_role("button", name=button, exact=True)).to_be_disabled()
+                    self.assertEqual(requests, [])
+                    self.assertEqual(workspace.status()["state"], "idle")
+                    self.assertEqual(list(workspace.directory.iterdir()), [])
+                finally:
+                    browser.close()
+
     def test_grid_reads_cell_text_once_without_changing_search_or_csv(self):
         import csv
         from aruba_central.workspace_ui import table, tr
