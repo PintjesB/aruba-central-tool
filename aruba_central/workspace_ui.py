@@ -355,6 +355,10 @@ def snapshot_picker(root, route, files, selected, *, query=None):
             task["task"]="opportunity"
         elif route=="standards" and (query or {}).get("standard"):
             task["task"]="saved"
+    if route == "assessment" and task.get("mode") == "projects":
+        project_task = (query or {}).get("project_task")
+        if project_task in ("create", "import"):
+            task["project_task"] = project_task
     context = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">'
                       for key, value in task.items())
     options = "".join(f'<option value="{e(p.name)}"{" selected" if p.name == selected else ""}>'
