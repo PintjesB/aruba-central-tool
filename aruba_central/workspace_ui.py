@@ -1576,7 +1576,13 @@ function initGrid(grid){
  }
  grid.addEventListener('workspace-grid-resize',syncScrollRegion);
  const headers=Array.from(grid.querySelectorAll(':scope > .table-scroll > table > thead [data-sort-column]'));
- const indexed=rows.map((row,index)=>({row,index,search:recordText(row).toLowerCase(),values:Array.from(row.cells,c=>recordText(c).trim())}));
+ const indexed=rows.map((row,index)=>{
+  const cells=Array.from(row.cells,recordText);
+  // Standard rows contain only cells. Reuse cell text without re-walking
+  // their templates; preserve inter-cell text in unusual rows.
+  const search=(row.childNodes.length===cells.length?cells.join(''):recordText(row)).toLowerCase();
+  return {row,index,search,values:cells.map(text=>text.trim())};
+ });
  const viewControl=grid.querySelector(':scope > .table-toolbar [data-table-view]');
  if(viewControl){
   const compact=viewControl.querySelector('[data-compact-table]');

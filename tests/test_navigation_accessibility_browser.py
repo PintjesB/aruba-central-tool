@@ -7,6 +7,59 @@ from test_management_workbench_browser import sync_playwright
 
 @unittest.skipUnless(sync_playwright,"Browser test dependency unavailable")
 class NavigationAccessibilityTests(unittest.TestCase):
+    def test_grid_reads_cell_text_once_without_changing_search_or_csv(self):
+        import csv
+        from aruba_central.workspace_ui import table, tr
+        from playwright.sync_api import expect
+
+        rows = [tr(f"Node <strong>{i:03d}</strong><template>fixture-only-note</template>",
+                   f"port-{100+i}", str(i)) for i in range(41)]
+        # Mixed child nodes must preserve the literal whitespace between cells.
+        rows[10] = rows[10].replace("</td><td>", "</td> <!-- spacing --> <td>", 1)
+        counter = """<script>
+  window.sampleTextWalks=0;
+  const originalTextWalk=Document.prototype.createTreeWalker;
+  Document.prototype.createTreeWalker=function(node,...args){
+    if(node.closest?.('.worklist-text-sample'))window.sampleTextWalks++;
+    return originalTextWalk.call(this,node,...args);
+  };
+</script>"""
+        html = page("Synthetic worklist", counter + table(("Device", "Destination", "Count"), rows,
+                    search=True, style="worklist-text-sample"))
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page(accept_downloads=True)
+                tab.set_content(html)
+                search = tab.locator("[data-table-search]")
+                visible = tab.locator("tbody tr:not([hidden])")
+                # A scope with one evidence template per cell needs at most one
+                # walk per normal row, plus the unusual row-level fallback.
+                self.assertLessEqual(tab.evaluate("window.sampleTextWalks"), len(rows) + 1)
+                search.fill("000port-100")
+                expect(visible).to_have_count(1)
+                expect(visible.first).to_contain_text("port-100")
+                search.fill("010port-110")
+                expect(visible).to_have_count(0)
+                search.fill("node 010 port-110")
+                expect(visible).to_have_count(1)
+                with tab.expect_download() as downloaded:
+                    tab.get_by_role("button", name="Export filtered CSV").press("Enter")
+                with downloaded.value.path().open(encoding="utf-8-sig", newline="") as stream:
+                    self.assertEqual(list(csv.reader(stream)), [["Device", "Destination", "Count"],
+                                                               ["Node 010", "port-110", "10"]])
+                search.fill("fixture-only-note")
+                expect(visible).to_have_count(0)
+                search.press("Escape")
+                sort = tab.get_by_role("button", name="Count", exact=True)
+                sort.press("Enter")
+                sort.press("Enter")
+                expect(sort).to_be_focused()
+                expect(visible.first).to_contain_text("port-140")
+            finally:
+                browser.close()
+
+
     def test_keyboard_pager_stays_operable_at_first_and_last_page(self):
         from aruba_central.workspace_ui import table, tr
         rows = [tr(f"Synthetic device {i}", str(i)) for i in range(1, 66)]
