@@ -34,6 +34,8 @@ class NavigationAccessibilityTests(unittest.TestCase):
                                                           device_scale_factor=density, service_workers="block")
                             tab = context.new_page()
                             denied = []
+                            page_errors = []
+                            tab.on("pageerror", lambda exc: page_errors.append(str(exc)))
                             def local_only(route):
                                 req = route.request
                                 if req.method == "GET" and urlsplit(req.url).netloc == urlsplit(root).netloc:
@@ -76,6 +78,14 @@ class NavigationAccessibilityTests(unittest.TestCase):
                                 expect(choice).to_be_checked()
                                 choice.press("Space")
                                 expect(choice).not_to_be_checked()
+                            if width == 390:
+                                # Keep the existing narrow-paper table layout when screen cards turn off.
+                                tab.emulate_media(media="print")
+                                sheet = table.locator(".advisor-table")
+                                expect(sheet).to_have_css("min-width", "0px")
+                                expect(row.locator("td").last).to_have_css("position", "static")
+                            tab.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+                            self.assertEqual(page_errors, [])
                             self.assertEqual(denied, [])
                             context.close()
                     self.assertEqual(capture.read_bytes(), source)

@@ -619,6 +619,12 @@ ADVISOR_CSS = """
 
 #advisor-table td:nth-child(2){min-width:125px}#advisor-table td:nth-child(5){max-width:225px;min-width:120px}
 #advisor-table td:nth-child(5) select{width:100%;font-size:12px}
+@media print and (max-width:760px){
+  #advisor-table [data-mobile-records] .advisor-table{min-width:0}
+  #advisor-table [data-mobile-records] .advisor-table > tbody > tr > td{min-width:0;max-width:none;width:auto;padding:0;overflow-wrap:anywhere}
+  #advisor-table [data-mobile-records] .advisor-table > tbody > tr > td:last-child{position:static;border-left:0;background:transparent;z-index:auto}
+  #advisor-table [data-mobile-records] .advisor-table select{max-width:100%;min-width:0}
+}
 #advisor-table{container:advisor / inline-size}
 /* The rail and page padding can leave less room than viewport width suggests. */
 @media screen{
