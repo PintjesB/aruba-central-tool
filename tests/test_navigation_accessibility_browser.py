@@ -20,7 +20,8 @@ class NavigationAccessibilityTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             captures = {}
-            names = [f"config-audit-{label}-synthetic-long-customer-capture.json" for label in ("new", "mid", "old")]
+            wide_name = "W" * 24 + "-synthetic-capture-" + "W" * 24
+            names = [f"config-audit-{label}-{wide_name}.json" for label in ("new", "mid", "old")]
             for index, name in enumerate(names):
                 path = Path(directory) / name
                 captures[path] = json.dumps(populated_states()[0]).encode()

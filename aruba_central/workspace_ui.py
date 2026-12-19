@@ -597,9 +597,12 @@ body.app-shell { margin: 0; background: var(--bg); color: var(--text);
 #snapshot-slot { min-width: 0; }
 .snapshot-picker { margin: 0; }
 .topbar .snapshot-picker { flex-wrap: nowrap; align-items: center; gap: 6px; }
-.snapshot-picker label { display: flex; align-items: center; gap: 9px; font-size: 11px; white-space: nowrap; min-width: 0; }
+/* WebKit can paint a long native selected value past the select's box.
+   Contain it at the label, leaving room around the keyboard focus outline. */
+.snapshot-picker label { display: flex; align-items: center; gap: 9px; font-size: 11px; white-space: nowrap; min-width: 0;
+  overflow: clip; overflow-clip-margin: 6px; }
 .snapshot-open { flex: none; padding-inline: 9px; }
-.snapshot-picker select { max-width: 210px; min-width: 0; font-weight: 600; font-size: 12px; }
+.snapshot-picker select { max-width: 210px; min-width: 0; font-weight: 600; font-size: 12px; text-overflow: ellipsis; }
 .command-trigger { gap: 8px; color: var(--muted); background: var(--bg); }
 .command-trigger .ui-icon { width: 15px; height: 15px; }
 kbd { font: 10px/1.4 system-ui,sans-serif; border: 1px solid var(--line);
