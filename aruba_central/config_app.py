@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import secrets
+import stat
 import threading
 import time
 import unicodedata
@@ -44,10 +45,17 @@ def snapshot_filename(stamp, name):
 
 def audit_files(directory):
     """Use only direct, non-symlink audit files in the selected workspace."""
-    return sorted((p for p in directory.glob("config-audit-*.json")
-                   if p.is_file() and not p.is_symlink()
-                   and re.fullmatch(r"config-audit-[A-Za-z0-9-]+\.json", p.name)),
-                  key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+    captures = []
+    for path in directory.glob("config-audit-*.json"):
+        if not re.fullmatch(r"config-audit-[A-Za-z0-9-]+\.json", path.name):
+            continue
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue  # Another process removed this entry during enumeration.
+        if stat.S_ISREG(info.st_mode):
+            captures.append((info.st_mtime_ns, path.name, path))
+    return [path for _, _, path in sorted(captures, reverse=True)]
 
 
 class SnapshotReadError(ValueError):

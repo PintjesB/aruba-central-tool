@@ -206,6 +206,51 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_audit(path, "../config-audit-one.json")
 
+    def test_snapshot_list_keeps_by_time_then_name_order_and_real_files_only(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            stamps = {"config-audit-a.json": 3, "config-audit-b.json": 3,
+                      "config-audit-newest.json": 4, "config-audit-invalid_name.json": 5}
+            for name, stamp in stamps.items():
+                target = folder / name
+                target.write_text("{}", encoding="utf-8")
+                timestamp = 1_700_000_000 + 2 * stamp
+                os.utime(target, (timestamp, timestamp))
+            (folder / "config-audit-directory.json").mkdir()
+            try:
+                (folder / "config-audit-link.json").symlink_to(folder / "config-audit-a.json")
+                (folder / "config-audit-missing.json").symlink_to(folder / "missing")
+            except (OSError, NotImplementedError):
+                self.skipTest("Test workspace cannot create symlinks")
+            self.assertEqual([p.name for p in audit_files(folder)],
+                             ["config-audit-newest.json", "config-audit-b.json", "config-audit-a.json"])
+
+    def test_selected_capture_opens_while_an_unrelated_capture_is_removed(self):
+        from test_consolidation import fixture
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            selected = folder / "config-audit-selected.json"
+            old = folder / "config-audit-old.json"
+            selected.write_text(json.dumps(fixture()), encoding="utf-8")
+            old.write_text("{}", encoding="utf-8")
+            real_glob = Path.glob
+
+            def concurrent_removal(path, pattern):
+                if path == folder and pattern == "config-audit-*.json" and old.exists():
+                    yield old
+                    old.unlink()
+                    yield selected
+                else:
+                    yield from real_glob(path, pattern)
+
+            with patch.object(Path, "glob", concurrent_removal):
+                reviewed = Workspace(folder).reviewed_snapshot(selected.name)
+            self.assertFalse(old.exists())
+            self.assertIn("ACCESS_SWITCH", reviewed["results"])
+
     def test_loopback_access_and_refresh_origin(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Workspace(directory)
