@@ -2983,7 +2983,7 @@ def explorer_view(workspace, query):
     if identity_filter is not None:
         body += '<p>Exact profile: <strong>' + e(identity_filter) + '</strong> · '
         body += f'<a href="{url(root, "report", snapshot=name, persona=persona, scope=scope, module=module, view=mode)}">Show all profiles at this scope</a></p>'
-    body += f'<section id="configuration-profile-worklist"><h2>Captured profiles</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p>' + table(("Scope", "Module", "Profile", "Source / state", ""), rows, search=True) + '</section>'
+    body += f'<section id="configuration-profile-worklist" data-snapshot-binding="{e(binding)}"><h2>Captured profiles</h2><p class="muted">{q}/{len(records)} selected scope views qualified.</p>' + table(("Scope", "Module", "Profile", "Source / state", ""), rows, search=True) + '</section>'
     body += '<details class="context-help"><summary>Related search tasks</summary>' + related_searches + '</details>'
     body += f'<p class="note">For grouped consolidation recommendations, open <a href="{url(root, "advisor", snapshot=name)}">Consolidation</a>. Global comparison does not establish inheritance or safe removal.</p>'
     # Preserve the standalone report and CSV export through a separate optional route.

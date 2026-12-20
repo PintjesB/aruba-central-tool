@@ -27,8 +27,6 @@ class EntitySearchTests(unittest.TestCase):
             self.assertIn("scope=3", html)
             detail = workspace.report({"snapshot": name, "persona": "ACCESS_SWITCH", "scope": "3",
                                         "module": "layer2-vlan", "identity": "20", "view": "all"})
-            self.assertIn('id="configuration-profile-worklist"', detail)
-            worklist = detail.split('<section id="configuration-profile-worklist">', 1)[1]
             # Embedded inspector tables may contain additional rows. Count only
             # direct rows of the outer captured-profile table.
             from html.parser import HTMLParser
@@ -37,6 +35,7 @@ class EntitySearchTests(unittest.TestCase):
                 def __init__(self):
                     super().__init__()
                     self.depth = 0
+                    self.in_worklist = False
                     self.started = False
                     self.finished = False
                     self.body = False
@@ -44,6 +43,9 @@ class EntitySearchTests(unittest.TestCase):
 
                 def handle_starttag(self, tag, attrs):
                     if self.finished:
+                        return
+                    if not self.in_worklist:
+                        self.in_worklist = tag == "section" and dict(attrs).get("id") == "configuration-profile-worklist"
                         return
                     if tag == "table":
                         self.depth += 1
@@ -54,6 +56,8 @@ class EntitySearchTests(unittest.TestCase):
                         self.count += 1
 
                 def handle_endtag(self, tag):
+                    if self.in_worklist and not self.started and tag == "section":
+                        self.in_worklist = False
                     if not self.started or self.finished:
                         return
                     if tag == "tbody" and self.depth == 1:
@@ -63,7 +67,7 @@ class EntitySearchTests(unittest.TestCase):
                         self.finished = self.depth == 0
 
             parser = WorklistRows()
-            parser.feed(worklist)
+            parser.feed(detail)
             self.assertTrue(parser.finished)
             self.assertEqual(parser.count, 1)
             self.assertIn("Exact profile:", detail)
