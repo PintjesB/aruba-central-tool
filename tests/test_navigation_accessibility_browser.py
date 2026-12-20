@@ -67,6 +67,49 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_short_mobile_worklist_keeps_an_operable_sort_control(self):
+        from playwright.sync_api import expect
+        from aruba_central.workspace_ui import table, tr
+
+        records = [tr("Switch 10", "VLAN", "Observed", "Saved"), tr("Switch 2", "VLAN", "Observed", "Saved")]
+        headers = ("Device", "Module", "State", "Evidence")
+        html = page("Capture worklists", intro("Capture worklists")
+                    + '<section id="short">' + table(headers, records, search=True) + '</section>'
+                    + '<section id="single">' + table(headers, records[:1], search=True) + '</section>'
+                    + '<section id="static">' + table(headers, records) + '</section>')
+        with sync_playwright() as pw:
+            browser = audit_browser(pw)
+            try:
+                tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                requests = []
+                def deny_requests(route):
+                    requests.append(route.request.url)
+                    route.abort()
+                tab.route("**/*", deny_requests)
+                tab.set_content(html)
+                short = tab.locator("#short")
+                sort = short.get_by_role("combobox", name="Sort records")
+                expect(sort).to_be_visible(timeout=1200)
+                expect(short.locator("thead button").first).to_have_attribute("tabindex", "-1")
+                sort.select_option("0:1")
+                expect(short.locator("tbody tr").first.locator("td").first).to_have_text("Switch 2")
+                expect(short.locator("th").first).to_have_attribute("aria-sort", "ascending")
+                sort.select_option("")
+                expect(short.locator("tbody tr").first.locator("td").first).to_have_text("Switch 10")
+                self.assertEqual(short.locator("th[aria-sort]").count(), 0)
+                self.assertEqual(tab.locator("#single select[aria-label='Sort records']").count(), 0)
+                self.assertEqual(tab.locator("#static select[aria-label='Sort records']").count(), 0)
+                self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), 392)
+                tab.set_viewport_size({"width": 1280, "height": 800})
+                expect(sort).to_be_hidden()
+                button = short.get_by_role("button", name="Device", exact=True)
+                expect(button).to_be_visible()
+                button.press("Enter")
+                expect(short.locator("tbody tr").first.locator("td").first).to_have_text("Switch 2")
+                self.assertEqual(requests, [])
+            finally:
+                browser.close()
+
     def test_quick_navigation_does_not_consume_text_composition(self):
         from playwright.sync_api import expect
 
