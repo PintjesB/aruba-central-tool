@@ -2147,6 +2147,8 @@ def library_view(workspace, query):
         raise ValueError("Unknown module")
     assignments = library.get("assignments") or {}
     additional = bundle.get("unadapted_profiles") or {}
+    from .review_dispositions import snapshot_binding
+    binding = snapshot_binding(workspace, name, bundle)
     rows = []
     for key, view in sorted(modules.items()):
         if module and key != module:
@@ -2177,7 +2179,7 @@ def library_view(workspace, query):
             link = url(root, "unadapted", snapshot=name, module=key)
             rows.append(tr(f'<a href="{link}">{e(module_label(key))}</a><small>Additional collection</small>',
                            "Unavailable", status(read.get("status", "not_collected"))))
-        body += '<section><h2>Profile collections</h2>' + table(("Module", "Parsed profiles", "State"), rows, search=True, mobile_records=True) + '</section>'
+        body += f'<section data-snapshot-binding="{e(binding)}"><h2>Profile collections</h2>' + table(("Module", "Parsed profiles", "State"), rows, search=True, mobile_records=True) + '</section>'
     else:
         body += (f'<div class="collection-nav"><a href="{url(root, "library", snapshot=name)}">← All collections</a>'
                  + f'<form class="auto-select" method="get" action="{root}library"><input type="hidden" name="snapshot" value="{e(name)}">'
@@ -2194,7 +2196,7 @@ def library_view(workspace, query):
             if module in CONFIG_MODULES:
                 candidates = observed_profile_candidates(view, CONFIG_MODULES[module][0])
                 if candidates:
-                    body += '<section><h2>Observed profiles (incomplete collection)</h2><p>These individual observations do not establish complete Library contents or usage.</p>' + table(("Profile", "Settings"), [
+                    body += f'<section data-snapshot-binding="{e(binding)}"><h2>Observed profiles (incomplete collection)</h2><p>These individual observations do not establish complete Library contents or usage.</p>' + table(("Profile", "Settings"), [
                         tr(e(title_profile(identity, profile)), inspect(identity, property_table(profile) +
                             keyed_profile_evidence(bundle, "Library", "", module, identity)))
                         for identity, profile in sorted(candidates.items())], search=True) + '</section>'
@@ -2235,7 +2237,7 @@ def library_view(workspace, query):
                            *usage_cells(usage[identity]), str(len(variants)),
                            badge(str(conflict), "warn" if conflict else "neutral"),
                            f'<a href="{href}">Review profile</a>'))
-        body += f'<section><h2>{e(module_label(module))} · {len(rows)} of {len(usage)} profiles</h2>' + table(("Profile", "Observed assignments", "Shared devices", "Referencing objects", "Unknown device reads", "Local instances", "Different bodies", ""), rows, search=True) + '</section>'
+        body += f'<section data-snapshot-binding="{e(binding)}"><h2>{e(module_label(module))} · {len(rows)} of {len(usage)} profiles</h2>' + table(("Profile", "Observed assignments", "Shared devices", "Referencing objects", "Unknown device reads", "Local instances", "Different bodies", ""), rows, search=True) + '</section>'
     body += '<p class="note">Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.</p>' + raw(assignments, "Assignment capture diagnostics")
     return page("Library", body, workspace.nav(name))
 
