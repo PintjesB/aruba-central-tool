@@ -33,6 +33,15 @@ def load(workspace, query, title, route, *, presets=True, include_fingerprint=Fa
     return (loaded + (fingerprint,) if include_fingerprint else loaded), None
 
 
+def read_only_view_binding(workspace, name, fingerprint):
+    """Tie table history to the loaded file, not to whichever tab most recently opened a capture."""
+    from .config_app import snapshot_fingerprint
+    from .review_dispositions import digest
+    if snapshot_fingerprint(workspace.directory, name) != fingerprint:
+        raise ValueError("Snapshot changed; reopen the worklist")
+    return digest(fingerprint)
+
+
 def url(root, route, **query):
     return e(root + route + "?" + urlencode(query))
 
@@ -2137,10 +2146,10 @@ def library_view(workspace, query):
         return service_overlap_view(workspace, query)
     from .config_app import library_profile_comparison
     from .advanced_review import advanced_analysis, library_usage
-    loaded, empty = load(workspace, query, "Library", "library")
+    loaded, empty = load(workspace, query, "Library", "library", include_fingerprint=True)
     if empty:
         return empty
-    root, name, bundle, picker = loaded
+    root, name, bundle, picker, fingerprint = loaded
     library = bundle.get("library")
     if not library:
         return page("Library", intro("Library", "This snapshot predates Library collection.", picker)
@@ -2151,8 +2160,7 @@ def library_view(workspace, query):
         raise ValueError("Unknown module")
     assignments = library.get("assignments") or {}
     additional = bundle.get("unadapted_profiles") or {}
-    from .review_dispositions import snapshot_binding
-    binding = snapshot_binding(workspace, name, bundle)
+    binding = read_only_view_binding(workspace, name, fingerprint)
     rows = []
     for key, view in sorted(modules.items()):
         if module and key != module:
@@ -2872,10 +2880,10 @@ def explorer_view(workspace, query):
         from .configuration_search import search_view
         return search_view(workspace, query)
     from .central_tool import config_review_rows, configuration_view_shape
-    loaded, empty = load(workspace, query, "Configuration explorer", "report")
+    loaded, empty = load(workspace, query, "Configuration explorer", "report", include_fingerprint=True)
     if empty:
         return empty
-    root, name, bundle, picker = loaded
+    root, name, bundle, picker, fingerprint = loaded
     personas = sorted(bundle["results"])
     if not personas:
         return page("Configuration explorer", intro("Configuration", "No configuration captured.", picker), workspace.nav(name))
@@ -2896,9 +2904,12 @@ def explorer_view(workspace, query):
     identity_filter = query.get("identity")
     if identity_filter is not None and (not module or not scope or mode == "diagnostics"):
         raise ValueError("An exact profile filter requires a scope and module")
-    from .review_dispositions import snapshot_binding
-    binding = snapshot_binding(workspace, name, bundle)
     detail_only = query.get("detail") == "1"
+    if detail_only:
+        from .review_dispositions import snapshot_binding
+        binding = snapshot_binding(workspace, name, bundle)
+    else:
+        binding = read_only_view_binding(workspace, name, fingerprint)
     if detail_only and (not module or not scope or query.get("binding") != binding
                         or (mode != "diagnostics" and identity_filter is None)):
         raise ValueError("Profile or snapshot changed; reopen the configuration explorer")

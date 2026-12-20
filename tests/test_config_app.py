@@ -24,6 +24,45 @@ class WorkspaceTests(unittest.TestCase):
                                   {"scope": "b", "effective_view": view("B")}]},
                                   "ethernet-interfaces": {"scope_results": []}}}}}
 
+    def test_library_and_explorer_history_reject_replacement_not_other_tabs(self):
+        from aruba_central import workspace_views as views
+        from aruba_central.config_app import snapshot_fingerprint
+        from aruba_central.review_dispositions import digest
+        from test_toolbox_visual_audit import synthetic_bundle
+
+        with tempfile.TemporaryDirectory() as directory:
+            first, other = (Path(directory) / f"config-audit-{label}.json" for label in ("first", "other"))
+            data = json.dumps(synthetic_bundle())
+            other.write_text(data)
+            real_load = views.load
+            for view, params in ((views.library_view, {"module": "layer2-vlan"}),
+                                 (views.explorer_view, {"persona": "ACCESS_SWITCH", "scope": "3", "module": "layer2-vlan"})):
+                for replace in (False, True):
+                    with self.subTest(view=view.__name__, replace=replace):
+                        first.write_text(data)
+                        workspace = Workspace(directory)
+                        binding = digest(snapshot_fingerprint(workspace.directory, first.name))
+                        query = {"snapshot": first.name, **params}
+
+                        def interrupt(*args, **kwargs):
+                            loaded = real_load(*args, **kwargs)
+                            if replace:
+                                staged = first.with_suffix(".partial")
+                                staged.write_text(data)
+                                staged.replace(first)
+                            else:
+                                workspace.reviewed_snapshot(other.name)
+                            return loaded
+
+                        with patch.object(views, "load", side_effect=interrupt):
+                            if replace:
+                                with self.assertRaisesRegex(ValueError, "Snapshot changed"):
+                                    view(workspace, query)
+                            else:
+                                html = view(workspace, query)
+                                self.assertIn(f'data-snapshot-binding="{binding}"', html)
+                        self.assertEqual(first.read_text(), data)
+
     def test_comparison_history_binding_follows_file_not_one_entry_cache(self):
         from test_toolbox_visual_audit import synthetic_bundle
         from aruba_central.config_app import snapshot_fingerprint
