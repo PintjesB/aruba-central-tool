@@ -686,6 +686,17 @@ class NavigationAccessibilityTests(unittest.TestCase):
                                     tab.keyboard.press("Tab")
 
                             trigger.press("Enter")
+                            field = views.get_by_role("textbox", name="Save current view")
+                            field.fill("スイッチ")
+                            for composing, legacy in ((True, False), (False, True)):
+                                self.assertTrue(field.evaluate(IME_KEY, ["Escape", composing, legacy]))
+                                self.assertTrue(views.evaluate("el=>el.open"))
+                                expect(field).to_be_focused()
+                                expect(field).to_have_value("スイッチ")
+                            field.press("Escape")
+                            self.assertFalse(views.evaluate("el=>el.open"))
+                            expect(trigger).to_be_focused()
+                            trigger.press("Enter")
                             tab_into_presets()
                             for i, name in enumerate(names):
                                 if i:
