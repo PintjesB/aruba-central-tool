@@ -608,6 +608,66 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_library_search_history_does_not_hide_replacement_profiles(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode, urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        from test_management_workbench_browser import served
+
+        def bundle(prefix):
+            result = fixture()
+            profiles = result["library"]["modules"]["layer2-vlan"]["profiles"]
+            profiles.update({str(i): {"vlan": i, "name": f"{prefix} {i}"} for i in range(1000, 1012)})
+            return json.dumps(result).encode()
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-library-fixture.json"
+            capture.write_bytes(bundle("Previous synthetic VLAN"))
+            replacement = bundle("New synthetic VLAN")
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    denied = []
+                    def fixture_only(route):
+                        request = route.request
+                        if request.method == "GET" and urlsplit(request.url).netloc == urlsplit(root).netloc:
+                            return route.continue_()
+                        denied.append(request.method)
+                        return route.abort()
+                    tab.route("**/*", fixture_only)
+                    address = root + "library?" + urlencode({"snapshot": capture.name, "module": "layer2-vlan"})
+                    self.assertEqual(tab.goto(address).status, 200)
+                    search = tab.locator("[data-table-search]")
+                    count = tab.locator("[data-table-count]")
+
+                    def reload_same_entry():
+                        with tab.expect_navigation(wait_until="load") as navigation:
+                            tab.evaluate("() => { setTimeout(() => location.reload(), 0); }")
+                        self.assertEqual(navigation.value.status, 200)
+
+                    search.fill("Previous synthetic VLAN")
+                    expect(count).to_have_text("12 of 14 records")
+                    reload_same_entry()
+                    expect(search).to_have_value("Previous synthetic VLAN")
+                    expect(count).to_have_text("12 of 14 records")
+
+                    staged = capture.with_suffix(".partial")
+                    staged.write_bytes(replacement)
+                    staged.replace(capture)
+                    reload_same_entry()
+                    expect(search).to_have_value("", timeout=1200)
+                    expect(count).to_have_text("14 records")
+                    expect(tab.get_by_role("link", name="1000 · New synthetic VLAN 1000", exact=True)).to_be_visible()
+                    self.assertEqual(denied, [])
+                    self.assertEqual(capture.read_bytes(), replacement)
+                finally:
+                    browser.close()
+
     def test_findings_sort_only_moves_the_displayed_page(self):
         import csv
         import json
