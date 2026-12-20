@@ -79,8 +79,12 @@ def version_candidates(catalog):
     Match exact normalized resource/selector suffixes only; a similarly
     named resource or changed selector is not an equivalent endpoint.
     """
+    return _version_candidates(get_signatures(catalog))
+
+
+def _version_candidates(signatures):
     grouped = {}
-    for path, query in sorted(get_signatures(catalog)):
+    for path, query in sorted(signatures):
         _, _, version, resource = path.split("/", 3)
         grouped.setdefault(resource, {}).setdefault(version, set()).add(query)
     rows = []
@@ -164,7 +168,11 @@ def selector_change_candidates(old,new):
 
 def selector_version_candidates(catalog):
     """Find cross-version route shapes that differ in selector spelling."""
-    grouped=_route_families(get_signatures(catalog),include_version=False)
+    return _selector_version_candidates(get_signatures(catalog))
+
+
+def _selector_version_candidates(signatures):
+    grouped=_route_families(signatures,include_version=False)
     result=[]
     for (_,shape),paths in sorted(grouped.items()):
         versions={path.split("/")[2] for path in paths}
@@ -183,15 +191,16 @@ def selector_version_candidates(catalog):
 def release_review(catalog=None):
     catalog=json.loads(PINNED.read_text(encoding="utf-8")) if catalog is None else catalog
     notes=json.loads(NOTES.read_text(encoding="utf-8"))
-    pinned={path for path,_ in get_signatures(catalog)}
+    signatures=get_signatures(catalog)
+    pinned={path for path,_ in signatures}
     supplements={normalized_path(row.get("path")) for row in catalog.get("release_note_collections",[])}
     result=[]
     for row in notes["paths"]:
         path=normalized_path(row["path"])
         result.append({**row,"catalog_state":"pinned" if path in pinned else "supplemental" if path in supplements else "not_listed"})
     return {"reviewed_through":notes["reviewed_through"],"paths":result,"contract_notes":notes["contract_notes"],
-            "version_candidates":version_candidates(catalog),
-            "selector_version_candidates":selector_version_candidates(catalog),
+            "version_candidates":_version_candidates(signatures),
+            "selector_version_candidates":_selector_version_candidates(signatures),
             "complete":False,"safe_to_collect":False}
 
 
