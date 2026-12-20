@@ -733,6 +733,85 @@ class NavigationAccessibilityTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_comparison_search_history_does_not_hide_replacement_findings(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode, urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_toolbox_visual_audit import synthetic_bundle
+        from test_management_workbench_browser import served
+
+        def bundle(first_vlan):
+            capture = synthetic_bundle()
+            records = capture["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+            for scope, label in (("3", "Reference"), ("4", "Comparison")):
+                row = next(record for record in records if record["scope"] == scope)
+                row["effective_view"] = {
+                    "status": "list_parsed", "count_confirmed": True,
+                    "profiles": {str(i): {"vlan": i, "name": f"{label} VLAN {i}"}
+                                 for i in range(first_vlan, first_vlan + 12)},
+                }
+            return json.dumps(capture).encode()
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-compare-fixture.json"
+            capture.write_bytes(bundle(2000))
+            replacement = bundle(3000)
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    denied = []
+                    def fixture_only(route):
+                        request = route.request
+                        if request.method == "GET" and urlsplit(request.url).netloc == urlsplit(root).netloc:
+                            return route.continue_()
+                        denied.append(request.method)
+                        return route.abort()
+                    tab.route("**/*", fixture_only)
+                    address = root + "compare?" + urlencode({"snapshot": capture.name, "persona": "ACCESS_SWITCH",
+                                                           "left": "3", "right": "4", "module": "layer2-vlan"})
+                    self.assertEqual(tab.goto(address).status, 200)
+                    grid = tab.locator("#comparison-findings > .data-grid")
+                    search = grid.locator("[data-table-search]")
+                    count = grid.locator("[data-table-count]")
+
+                    def evidence_bindings():
+                        return [tab.locator("#" + section).get_attribute("data-snapshot-binding")
+                                for section in ("comparison-findings", "comparison-module-evidence")]
+
+                    def reload_same_entry():
+                        with tab.expect_navigation(wait_until="load") as navigation:
+                            tab.evaluate("() => { setTimeout(() => location.reload(), 0); }")
+                        self.assertEqual(navigation.value.status, 200)
+
+                    original_bindings = evidence_bindings()
+                    self.assertTrue(original_bindings[0])
+                    self.assertEqual(*original_bindings)
+                    search.fill("2005")
+                    expect(count).to_have_text("1 of 12 records")
+                    reload_same_entry()
+                    expect(search).to_have_value("2005")
+                    expect(count).to_have_text("1 of 12 records")
+
+                    staged = capture.with_suffix(".partial")
+                    staged.write_bytes(replacement)
+                    staged.replace(capture)
+                    reload_same_entry()
+                    expect(search).to_have_value("", timeout=1200)
+                    new_bindings = evidence_bindings()
+                    self.assertTrue(new_bindings[0])
+                    self.assertEqual(*new_bindings)
+                    self.assertNotEqual(original_bindings, new_bindings)
+                    expect(count).to_have_text("12 records")
+                    expect(grid.get_by_text("3005", exact=True).first).to_be_visible()
+                    self.assertEqual(denied, [])
+                    self.assertEqual(capture.read_bytes(), replacement)
+                finally:
+                    browser.close()
+
     def test_findings_sort_only_moves_the_displayed_page(self):
         import csv
         import json
