@@ -236,6 +236,7 @@ def library_usage(bundle, module, identities, references):
             records = views[sid]
             actual = records[0] if len(records) == 1 else {}
             individual = direct.get(persona, {}).get(str(sid), {}).get(module, {})
+            operational_lookup = None
             for identity, usage in result.items():
                 read = individual.get(identity, {}).get("effective", {})
                 record = {"persona": persona, "scope": sid, "name": device.get("name") or sid,
@@ -276,7 +277,10 @@ def library_usage(bundle, module, identities, references):
                 annotation = profile.get("@", {})
                 if module == "layer2-vlan":
                     from .vlan_operational_review import vlan_operational_review, apparent_unused_review
-                    operational = vlan_operational_review(bundle, persona, sid, identity)
+                    if operational_lookup is None:
+                        from .central_tool import configuration_operational_vlan_lookup
+                        operational_lookup = configuration_operational_vlan_lookup(bundle, persona, sid)
+                    operational = vlan_operational_review(bundle, persona, sid, identity, lookup=operational_lookup)
                     # Known VLAN identities are retained as individual edges by the
                     # dependency index, including classified VLAN set memberships.
                     refs = [r for r in usage["references"] if r.get("persona") == persona

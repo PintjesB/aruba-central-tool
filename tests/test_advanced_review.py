@@ -629,6 +629,36 @@ class AdvancedTests(unittest.TestCase):
         self.assertEqual(visibility_filter(library_usage(bundle, "layer2-vlan", ["20"], []), "empty_port_review"), set())
 
 
+    def test_library_usage_indexes_each_device_vlan_collection_once(self):
+        from unittest.mock import patch
+        from aruba_central.advanced_review import library_usage
+        from aruba_central.central_tool import parse_reference_ids
+
+        count = 24
+        definitions = {str(i): {"vlan": i, "name": f"VLAN {i}", "is-l3-vlan": False}
+                       for i in range(10, 10 + count)}
+        sites = ["device-a", "device-b", "device-c"]
+        per_device = [{"id": i, "taggedPorts": [], "untaggedPorts": []}
+                      for i in range(10, 10 + count)]
+        bundle = {
+            "results": {"ACCESS_SWITCH": {
+                "scopes": [{"id": sid, "kind": "device"} for sid in sites],
+                "modules": {"layer2-vlan": {"scope_results": [
+                    {"scope": sid, "effective_view": view(definitions)} for sid in sites]}}}},
+            "library": {"modules": {"layer2-vlan": view(definitions)}},
+            "operational_vlans": {"ACCESS_SWITCH": {
+                sid: {"status": "response_received", "payload": {"vlans": per_device}}
+                for sid in sites}},
+        }
+        with patch("aruba_central.central_tool.parse_reference_ids", wraps=parse_reference_ids) as parsed:
+            usage = library_usage(bundle, "layer2-vlan", definitions, [])
+        # Monitoring IDs are integers; the separate configured identity checks use strings.
+        parsed_operational_rows = sum(type(call.args[0]) is int for call in parsed.call_args_list)
+        self.assertEqual(parsed_operational_rows, count * len(sites))
+        for record in usage.values():
+            self.assertEqual(len(record["empty_port_review_devices"]), len(sites))
+            self.assertFalse(record["coverage_complete"])
+
     def test_library_and_reference_absence_require_complete_pagination(self):
         from aruba_central.advanced_review import library_usage, target_reference_evidence
         from aruba_central.standard_evidence import conflicting_profiles

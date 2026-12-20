@@ -4057,25 +4057,49 @@ def collect_monitoring_voice_filter(client, metadata, evidence):
     return {"status": "observed", "values": observations, "counts": counts}
 
 
-def configuration_operational_vlan(bundle, persona, sid, vid):
-    """Return the exact reported monitoring fields for one uniquely observed VLAN."""
+def _operational_vlan_collection(bundle, persona, sid):
     evidence = bundle.get("operational_vlans", {}).get(persona, {}).get(sid, {})
     result = {"status": evidence.get("status", "not_collected"), "captured_at": evidence.get("captured_at")}
     if result["status"] != "response_received":
-        return result
+        return result, None
     payload = evidence.get("payload")
     if not isinstance(payload, dict):
-        return {**result, "status": "schema_unresolved"}
+        return {**result, "status": "schema_unresolved"}, None
     lists = [v for k, v in payload.items() if k != "metadata" and isinstance(v, list)]
     if len(lists) != 1 or not all(isinstance(v, dict) for v in lists[0]):
-        return {**result, "status": "schema_unresolved"}
-    matches = [v for v in lists[0] if parse_reference_ids(v.get("id")) == {str(vid)}]
+        return {**result, "status": "schema_unresolved"}, None
+    return result, lists[0]
+
+
+def _operational_vlan_match(result, rows, matches):
     if len(matches) != 1:
         return {**result, "status": "identity_unresolved" if len(matches) > 1 else
-                "not_observed", "may_be_truncated": len(lists[0]) >= 1000}
+                "not_observed", "may_be_truncated": len(rows) >= 1000}
     return {**result, "status": "observed", "fields": {k: matches[0][k] for k in
             ("id", "name", "status", "type", "ipv4", "taggedPorts", "untaggedPorts", "voice") if k in matches[0]},
-            "may_be_truncated": len(lists[0]) >= 1000}
+            "may_be_truncated": len(rows) >= 1000}
+
+
+def configuration_operational_vlan(bundle, persona, sid, vid):
+    """Return the exact reported monitoring fields for one uniquely observed VLAN."""
+    result, rows = _operational_vlan_collection(bundle, persona, sid)
+    if rows is None:
+        return result
+    matches = [row for row in rows if parse_reference_ids(row.get("id")) == {str(vid)}]
+    return _operational_vlan_match(result, rows, matches)
+
+
+def configuration_operational_vlan_lookup(bundle, persona, sid):
+    """Index exact identities for repeated lookups within one saved device view."""
+    result, rows = _operational_vlan_collection(bundle, persona, sid)
+    if rows is None:
+        return lambda _vid: result.copy()
+    by_id = {}
+    for row in rows:
+        ids = parse_reference_ids(row.get("id"))
+        if ids is not None and len(ids) == 1:
+            by_id.setdefault(next(iter(ids)), []).append(row)
+    return lambda vid: _operational_vlan_match(result, rows, by_id.get(str(vid), ()))
 
 
 def configuration_audit(client, selected_persona=None, *, workers=AUDIT_WORKERS, progress=None, deep_catalog=False, exhaustive_details=False, targeted_catalog=False, checkpoint_path=None, resume=False, identity_guard=None, module_completed=None):

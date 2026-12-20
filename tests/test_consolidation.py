@@ -539,6 +539,27 @@ class ConsolidationTests(unittest.TestCase):
         self.assertGreaterEqual(summary["remaining_fields"]["name"], 1)
         self.assertGreaterEqual(summary["remaining_fields"]["enable"], 1)
 
+    def test_indexed_operational_vlan_retains_direct_evidence_outcomes(self):
+        from aruba_central.central_tool import configuration_operational_vlan, configuration_operational_vlan_lookup
+
+        observations = [
+            {},
+            {"status": "request_rejected", "captured_at": "fixture"},
+            {"status": "response_received", "payload": []},
+            {"status": "response_received", "payload": {"vlans": [], "other": []}},
+            {"status": "response_received", "payload": {"vlans": [None]}},
+            {"status": "response_received", "captured_at": "fixture", "payload": {
+                "metadata": [], "vlans": [{"id": 10, "taggedPorts": [], "untaggedPorts": []},
+                                          {"id": 11}, {"id": "11"}, {"id": "12-13"}, {"id": 14, "name": "VLAN"}]}},
+            {"status": "response_received", "payload": {"vlans": [{"id": i} for i in range(1, 1001)]}},
+        ]
+        for evidence in observations:
+            bundle = {"operational_vlans": {"ACCESS_SWITCH": {"1": evidence}}}
+            lookup = configuration_operational_vlan_lookup(bundle, "ACCESS_SWITCH", "1")
+            with self.subTest(evidence=evidence.get("status"), size=len(str(evidence))):
+                for vid in (10, "11", "12", 13, "14", "1000", 4000):
+                    self.assertEqual(lookup(vid), configuration_operational_vlan(bundle, "ACCESS_SWITCH", "1", vid))
+
     def test_operational_vlan_context_does_not_infer_configured_enable(self):
         from aruba_central.central_tool import configuration_operational_vlan
         from aruba_central.workspace_views import operational_vlan_context

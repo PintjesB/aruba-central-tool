@@ -2,11 +2,12 @@
 from .central_tool import PERSONAS, configuration_operational_vlan, parse_reference_ids
 
 
-def vlan_operational_review(bundle, persona, sid, identity):
+def vlan_operational_review(bundle, persona, sid, identity, *, lookup=None):
     if persona not in PERSONAS or parse_reference_ids(identity) != {identity}:
         return {"status": "not_applicable_or_identity_unqualified", "port_state": "unavailable",
                 "usage_verified": False}
-    evidence = configuration_operational_vlan(bundle, persona, sid, identity)
+    evidence = (configuration_operational_vlan(bundle, persona, sid, identity)
+                if lookup is None else lookup(identity))
     fields = evidence.get("fields", {})
     tagged, untagged = fields.get("taggedPorts"), fields.get("untaggedPorts")
     if evidence["status"] != "observed":
