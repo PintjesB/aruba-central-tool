@@ -110,6 +110,71 @@ class NavigationAccessibilityTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_configuration_search_history_tracks_the_selected_capture(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import urlencode, urlsplit
+        from playwright.sync_api import expect
+        from aruba_central.config_app import Workspace
+        from test_consolidation import fixture
+        from test_management_workbench_browser import served
+
+        def bundle(prefix):
+            result = fixture()
+            views = result["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+            scope = next(item for item in views if item["scope"] == "3")
+            for key in ("local_view", "effective_view"):
+                scope[key]["profiles"].update(
+                    {str(i): {"vlan": i, "name": f"{prefix} {i}"} for i in range(1000, 1012)})
+            return json.dumps(result).encode()
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "config-audit-report-fixture.json"
+            capture.write_bytes(bundle("Previous synthetic VLAN"))
+            replacement = bundle("New synthetic VLAN")
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+                    denied = []
+                    def fixture_only(route):
+                        request = route.request
+                        if request.method == "GET" and urlsplit(request.url).netloc == urlsplit(root).netloc:
+                            return route.continue_()
+                        denied.append(request.method)
+                        return route.abort()
+                    tab.route("**/*", fixture_only)
+                    address = root + "report?" + urlencode({"snapshot": capture.name, "persona": "ACCESS_SWITCH",
+                                                           "module": "layer2-vlan", "scope": "3", "view": "local"})
+                    self.assertEqual(tab.goto(address).status, 200)
+                    worklist = tab.locator("#configuration-profile-worklist")
+                    search = worklist.locator("[data-table-search]")
+                    count = worklist.locator("[data-table-count]")
+
+                    def reload_same_entry():
+                        with tab.expect_navigation(wait_until="load") as navigation:
+                            tab.evaluate("() => { setTimeout(() => location.reload(), 0); }")
+                        self.assertEqual(navigation.value.status, 200)
+
+                    search.fill("Previous synthetic VLAN")
+                    expect(count).to_have_text("12 of 17 records")
+                    reload_same_entry()
+                    expect(search).to_have_value("Previous synthetic VLAN")
+                    expect(count).to_have_text("12 of 17 records")
+
+                    fresh = capture.with_suffix(".partial")
+                    fresh.write_bytes(replacement)
+                    fresh.replace(capture)
+                    reload_same_entry()
+                    expect(search).to_have_value("", timeout=1200)
+                    expect(count).to_have_text("17 records")
+                    expect(worklist.get_by_text("1000 · New synthetic VLAN 1000", exact=True)).to_be_visible()
+                    self.assertEqual(denied, [])
+                    self.assertEqual(capture.read_bytes(), replacement)
+                finally:
+                    browser.close()
+
     def test_quick_navigation_does_not_consume_text_composition(self):
         from playwright.sync_api import expect
 
