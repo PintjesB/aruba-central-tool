@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timezone
 
 from .central_tool import canonical
-from .config_app import audit_files
+from .config_app import SnapshotReadError, snapshot_fingerprint
 
 STATES = {"open": "Open", "reviewed": "Reviewed", "intentional": "Intentional",
           "deferred": "Deferred", "investigate": "Investigate"}
@@ -20,16 +20,11 @@ def digest(value):
 
 
 def snapshot_binding(workspace, name, bundle):
-    path = next((p for p in audit_files(workspace.directory) if p.name == name), None)
-    if path is None:
-        raise ValueError("Unknown snapshot")
-    def fingerprint():
-        if path.is_symlink():
-            raise ValueError("Unknown snapshot")
-        stat = path.stat()
-        return [name, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
-    before = fingerprint()
-    if workspace.reviewed_snapshot(name) is not bundle or fingerprint() != before:
+    try:
+        before = snapshot_fingerprint(workspace.directory, name)
+    except SnapshotReadError:
+        raise ValueError("Unknown snapshot") from None
+    if workspace.reviewed_snapshot(name) is not bundle or snapshot_fingerprint(workspace.directory, name) != before:
         raise ValueError("Snapshot changed; reopen the worklist")
     return digest(before)
 

@@ -43,11 +43,14 @@ def snapshot_filename(stamp, name):
     return f"config-audit-{slug + '-' if slug else ''}{stamp}.json"
 
 
+_AUDIT_FILENAME = re.compile(r"config-audit-[A-Za-z0-9-]+\.json")
+
+
 def audit_files(directory):
     """Use only direct, non-symlink audit files in the selected workspace."""
     captures = []
     for path in directory.glob("config-audit-*.json"):
-        if not re.fullmatch(r"config-audit-[A-Za-z0-9-]+\.json", path.name):
+        if not _AUDIT_FILENAME.fullmatch(path.name):
             continue
         try:
             info = path.lstat()
@@ -65,6 +68,20 @@ class SnapshotReadError(ValueError):
         super().__init__(reason)
         self.name = name
         self.reason = reason
+
+
+def snapshot_fingerprint(directory, name):
+    """Fingerprint one direct, regular capture without listing its neighbors."""
+    unavailable = "The selected snapshot is no longer available."
+    if not isinstance(name, str) or not _AUDIT_FILENAME.fullmatch(name):
+        raise SnapshotReadError(name, unavailable)
+    try:
+        info = (directory / name).lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        raise SnapshotReadError(name, unavailable) from None
+    if not stat.S_ISREG(info.st_mode):
+        raise SnapshotReadError(name, unavailable)
+    return (name, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
 def read_audit(directory, name):
@@ -645,18 +662,7 @@ class Workspace:
         """
         from .central_tool import refresh_configuration_review
         with self.snapshot_lock:
-            path = next((p for p in audit_files(self.directory) if p.name == name), None)
-            if path is None:
-                raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-
-            def fingerprint():
-                if path.is_symlink():
-                    raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-                stat = path.stat()
-                return (path.name, stat.st_dev, stat.st_ino, stat.st_size,
-                        stat.st_mtime_ns, stat.st_ctime_ns)
-
-            before = fingerprint()
+            before = snapshot_fingerprint(self.directory, name)
             if self._reviewed_snapshot is not None and self._reviewed_snapshot[0] == before:
                 return self._reviewed_snapshot[1]
             self._clear_reviewed_snapshot()
@@ -666,7 +672,7 @@ class Workspace:
                 bundle = refresh_configuration_review(saved)
             except (KeyError, TypeError, ValueError, AttributeError) as exc:
                 raise SnapshotReadError(name, "The snapshot has missing or invalid configuration evidence.") from exc
-            if before != fingerprint():
+            if before != snapshot_fingerprint(self.directory, name):
                 raise ValueError("Snapshot changed while loading; open it again")
             self._reviewed_snapshot = (before, bundle)
             self._reviewed_saved_summary = summary
@@ -902,16 +908,7 @@ class Workspace:
         from collections import Counter
         from .central_tool import refresh_configuration_review
         with self.snapshot_lock:
-            path = next((p for p in audit_files(self.directory) if p.name == name), None)
-            if path is None:
-                raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-            def fingerprint():
-                if path.is_symlink():
-                    raise SnapshotReadError(name, "The selected snapshot is no longer available.")
-                stat = path.stat()
-                return (path.name, stat.st_dev, stat.st_ino, stat.st_size,
-                        stat.st_mtime_ns, stat.st_ctime_ns)
-            before = fingerprint()
+            before = snapshot_fingerprint(self.directory, name)
             if self._overview_snapshot is not None and self._overview_snapshot[0] == before:
                 return self._overview_snapshot[1]
             self._overview_snapshot = None
@@ -933,7 +930,7 @@ class Workspace:
                 findings = (self._consolidation_snapshot if active and self._consolidation_snapshot is not None
                             else profile_recommendations(reviewed))
                 summary["counts"] = dict(Counter(f["action"] for f in findings))
-            if before != fingerprint():
+            if before != snapshot_fingerprint(self.directory, name):
                 raise ValueError("Snapshot changed while loading; open it again")
             if summary["findings_available"]:
                 self._reviewed_snapshot = (before, reviewed)
