@@ -24,6 +24,28 @@ class CatalogReconciliationTests(unittest.TestCase):
         self.assertFalse(report["complete"])
 
 
+    def test_release_review_normalizes_each_catalog_once_without_reusing_stale_rows(self):
+        from unittest.mock import patch
+        from aruba_central.catalog_reconciliation import catalog_signatures, selector_version_candidates, version_candidates
+
+        catalog = {"get_requests": [
+            {"method": "GET", "path": "/network-config/v1/roles/:name", "query": ["scope-id"]},
+            {"method": "GET", "path": "/network-config/v1alpha1/roles/{name}", "query": ["scope-id"]},
+            {"method": "GET", "path": "/network-config/v1alpha1/roles/{id}", "query": []},
+        ]}
+        with patch("aruba_central.catalog_reconciliation.catalog_signatures", wraps=catalog_signatures) as signatures:
+            initial = release_review(catalog)
+            self.assertEqual(signatures.call_count, 1)
+            catalog["get_requests"].pop(0)
+            changed = release_review(catalog)
+            self.assertEqual(signatures.call_count, 2)
+        self.assertTrue(initial["version_candidates"])
+        self.assertTrue(initial["selector_version_candidates"])
+        self.assertNotEqual(initial, changed)
+        self.assertEqual(changed["version_candidates"], version_candidates(catalog))
+        self.assertEqual(changed["selector_version_candidates"], selector_version_candidates(catalog))
+        self.assertFalse(changed["safe_to_collect"])
+
     def test_input_quality_exposes_rejected_rows_without_leaking_values(self):
         good = {"method": "GET", "path": "/network-config/v1/dns", "query": ["scope-id"]}
         candidate = {"get_requests": [good, dict(good),
