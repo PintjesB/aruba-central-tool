@@ -1732,7 +1732,8 @@ function initGrid(grid){
  }
  for(const button of headers)button.addEventListener('click',()=>sortBy(Number(button.dataset.sortColumn)));
  let mobileSort=null;
- if(grid.hasAttribute('data-mobile-records')&&rows.length>8&&headers.length){
+ // Mobile headers are visually clipped: retain a sort control whenever two rows can change order.
+ if(grid.hasAttribute('data-mobile-records')&&rows.length>1&&headers.length){
   const field=document.createElement('label');
   field.className='mobile-record-sort';
   field.textContent='Sort';
