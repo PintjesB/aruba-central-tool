@@ -196,6 +196,34 @@ class WorkspaceTests(unittest.TestCase):
                     workspace.reviewed_snapshot("../outside.json")
                 self.assertEqual(review.call_count, 4)
 
+    def test_warm_selected_capture_checks_do_not_list_the_workspace(self):
+        from aruba_central.review_dispositions import digest, snapshot_binding
+        from test_consolidation import fixture
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            capture = folder / "config-audit-selected.json"
+            capture.write_text(json.dumps(fixture()), encoding="utf-8")
+            (folder / "config-audit-unrelated.json").write_text("{}", encoding="utf-8")
+            workspace = Workspace(folder)
+            reviewed = workspace.reviewed_snapshot(capture.name)
+            overview = workspace.snapshot_overview(capture.name)
+            binding = snapshot_binding(workspace, capture.name, reviewed)
+            info = capture.stat()
+            self.assertEqual(binding, digest([capture.name, info.st_dev, info.st_ino,
+                                              info.st_size, info.st_mtime_ns, info.st_ctime_ns]))
+            glob = Path.glob
+
+            def no_capture_listing(path, pattern):
+                if path == folder and pattern == "config-audit-*.json":
+                    self.fail("A warm exact-capture check re-listed the whole workspace")
+                return glob(path, pattern)
+
+            with patch.object(Path, "glob", no_capture_listing):
+                self.assertIs(workspace.reviewed_snapshot(capture.name), reviewed)
+                self.assertIs(workspace.snapshot_overview(capture.name), overview)
+                self.assertEqual(snapshot_binding(workspace, capture.name, reviewed), binding)
+
     def test_snapshot_selection_rejects_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
