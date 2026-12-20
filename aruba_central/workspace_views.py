@@ -9,13 +9,16 @@ from .workspace_ui import (e, page, intro, metrics, snapshot_picker, module_labe
                           inspect, diff_table, property_table, RECORD_TEXT_JS)
 
 
-def load(workspace, query, title, route, *, presets=True):
-    from .config_app import audit_files
+def load(workspace, query, title, route, *, presets=True, include_fingerprint=False):
+    from .config_app import audit_files, snapshot_fingerprint
     root = "/" + workspace.token + "/"
     files = audit_files(workspace.directory)
     if not files:
         return None, page(title, intro(title) + '<section class="empty">No snapshots available. Connect from Overview.</section>', workspace.nav())
     name = query.get("snapshot", files[0].name)
+    # Capture the file identity before reading. Compare validates it after rendering;
+    # a different tab evicting this bundle from the one-entry cache is not a file change.
+    fingerprint = snapshot_fingerprint(workspace.directory, name) if include_fingerprint else None
     bundle = workspace.reviewed_snapshot(name)
     picker = snapshot_picker(root, route, files, name, query=query)
     from .filter_presets import contextual_saved_views
@@ -26,7 +29,8 @@ def load(workspace, query, title, route, *, presets=True):
         pass  # An invalid preset selection must not change the existing page behavior.
     if bundle.get("collection_checkpoint", {}).get("mixed_capture_times"):
         picker += '<p class="note">Resumed collection: some scope evidence predates the final capture. Do not use this snapshot to verify remediation.</p>'
-    return (root, name, bundle, picker), None
+    loaded = (root, name, bundle, picker)
+    return (loaded + (fingerprint,) if include_fingerprint else loaded), None
 
 
 def url(root, route, **query):
@@ -2285,11 +2289,12 @@ def comparison_view(workspace, query):
     if query.get("mode") == "matrix":
         from .comparison_matrix import matrix_view
         return matrix_view(workspace, query)
-    from .config_app import compare_devices
-    loaded, empty = load(workspace, query, "Compare devices", "compare")
+    from .config_app import compare_devices, snapshot_fingerprint
+    from .review_dispositions import digest
+    loaded, empty = load(workspace, query, "Compare devices", "compare", include_fingerprint=True)
     if empty:
         return empty
-    root, name, bundle, picker = loaded
+    root, name, bundle, picker, fingerprint = loaded
     personas = sorted(bundle["results"])
     if not personas:
         return page("Compare devices", intro("Compare devices", "No device functions captured.", picker), workspace.nav(name))
@@ -2350,8 +2355,9 @@ def comparison_view(workspace, query):
                     if field_summary:
                         profile += '<small>' + e(field_summary) + '</small>'
                     rows.append(tr(e(module_label(r["module"])), profile, status(d["status"]), inspect(d["identity"], detail + raw(d), "Review")))
-            from .review_dispositions import snapshot_binding
-            binding = snapshot_binding(workspace, name, bundle)
+            if snapshot_fingerprint(workspace.directory, name) != fingerprint:
+                raise ValueError("Snapshot changed; reopen comparison")
+            binding = digest(fingerprint)
             body += f'<section id="comparison-findings" data-snapshot-binding="{e(binding)}"><h2>Differences and evidence gaps</h2>' + table(("Module", "Profile / changed settings", "Result", ""), rows, search=True) + '</section>'
             body += f'<details id="comparison-module-evidence" data-snapshot-binding="{e(binding)}"><summary>Module evidence ({len(result)} modules)</summary>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
                 tr(e(module_label(r["module"])), status(r["status"]), e(pretty(r["left_collection_status"])), e(pretty(r["right_collection_status"])),

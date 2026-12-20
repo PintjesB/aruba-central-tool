@@ -24,6 +24,42 @@ class WorkspaceTests(unittest.TestCase):
                                   {"scope": "b", "effective_view": view("B")}]},
                                   "ethernet-interfaces": {"scope_results": []}}}}}
 
+    def test_comparison_history_binding_follows_file_not_one_entry_cache(self):
+        from test_toolbox_visual_audit import synthetic_bundle
+        from aruba_central.config_app import snapshot_fingerprint
+        from aruba_central.review_dispositions import digest
+        from aruba_central.workspace_views import comparison_view
+
+        with tempfile.TemporaryDirectory() as directory:
+            first, other = (Path(directory) / f"config-audit-{label}.json" for label in ("first", "other"))
+            data = json.dumps(synthetic_bundle())
+            first.write_text(data)
+            other.write_text(data)
+            ws = Workspace(directory)
+            query = {"snapshot": first.name, "persona": "ACCESS_SWITCH", "left": "3", "right": "4", "module": "layer2-vlan"}
+            binding = digest(snapshot_fingerprint(ws.directory, first.name))
+
+            def switch_tab(*args):
+                result = compare_devices(*args)
+                ws.reviewed_snapshot(other.name)  # Simulate another tab after A loaded.
+                return result
+
+            with patch("aruba_central.config_app.compare_devices", side_effect=switch_tab):
+                html = comparison_view(ws, query)
+            self.assertEqual(html.count(f'data-snapshot-binding="{binding}"'), 2)
+            self.assertEqual(first.read_text(), data)
+
+            def replace_file(*args):
+                result = compare_devices(*args)
+                staged = first.with_suffix(".partial")
+                staged.write_text(data)
+                staged.replace(first)
+                return result
+
+            with patch("aruba_central.config_app.compare_devices", side_effect=replace_file):
+                with self.assertRaisesRegex(ValueError, "Snapshot changed"):
+                    comparison_view(ws, query)
+
     def test_comparison_preserves_unknown_and_excludes_infrastructure_by_default(self):
         data = self.fixture()
         result = compare_devices(data, "ACCESS_SWITCH", "a", "b")
