@@ -2,6 +2,10 @@
 
 Baseline: #985, CI run [46766023963](https://github.com/PintjesB/aruba-central-tool/actions/runs/46766023963), synthetic capture only. Reviewed all 58 default mobile screenshots and all 15 populated mobile screenshots. The existing CI renders each at 1440 × 900 light/dark and 390 × 844 light. This is a first-screen review, not operator sign-off or complete interactive acceptance. No tenant capture was used.
 
+## Current release policy
+
+Normal GitHub qualification remains required for changes. The standalone manual Windows checklist (display scaling, native print preview and screen-reader testing) is optional, not a release gate. Record any such checks actually run and treat the rest as **Not exercised**, not passed. This does not close the remaining product acceptance in [#216](https://github.com/PintjesB/aruba-central-tool/issues/216) or establish full accessibility, live coverage, feature-release approval, or deployment.
+
 ## Rules
 
 - One task title and one purpose per view. No repeated intro, worklist heading, generic navigation, unrelated saved filters or separate filter/control layers before results.
@@ -140,9 +144,9 @@ Actual before/after WebKit images confirm the longer selected labels wrap in Rem
 
 - Automated extended matrix: all 58 default and 15 original populated states at 1440 light/dark, 390 light/dark, 320 light/dark, 768 light/dark, 1280 x 720, 1920 x 1080 and 2560 x 1440 in Chromium, Firefox and WebKit. Record the actual completed matrix and findings rather than mark the planned checks as passed. Retain original regression gates and diagnostic candidates.
 - Print/handoff: inspect actual synthetic A4 PDF pages for clipping, headings, page breaks, readable counts and evidence limits. Excel/CSV contents must remain exact and offline.
-- Manual Windows/Edge and assistive-technology qualification: use the same synthetic snapshot, keyboard only, Windows display scaling 125%/150%, browser zoom 200% and 400% where applicable; verify focus visibility, dialogs, menu dismissal, selection and native controls. Use NVDA or an available screen reader to verify row/column association, announcements and task completion. Record versions and actual observations. Automated browser emulation is not a substitute.
+- Optional Windows/Edge and assistive-technology follow-up: use the same synthetic snapshot, keyboard only, Windows display scaling 125%/150%, browser zoom 200% and 400% where applicable; verify focus visibility, dialogs, menu dismissal, selection and native controls. Use NVDA or an available screen reader to verify row/column association, announcements and task completion. Record versions and actual observations. Automated browser emulation is not a substitute.
 - Owner/independent engineer: use the actual UI to find a device and captured source, trace an unresolved reference, compare an SSID or policy, review a consolidation group and export the private plan, select ports and review a template, inspect a saved verification result, and prepare the report. Record completion, unnecessary actions, confusion about evidence, and visual feedback. Keep tenant data private and do not initiate a new capture for UI acceptance. Explicitly record pass, defect or not exercised; no invented completion rates.
-- Governance: preserve B7/U11 and the Q01–Q16 manual gates until evidence or an explicit owner disposition exists. The baseline tables remain historical; the integrated section records current automated evidence. Do not equate clean automated tests with full WCAG compliance or owner approval.
+- Governance: preserve B7/U11 and the Q01–Q16 quality criteria, subject to the current release policy above. The baseline tables remain historical; the integrated section records current automated evidence. Do not equate clean automated tests with full WCAG compliance or owner approval.
 
 
 ## Extended qualification (#1024)
@@ -188,4 +192,4 @@ All six jobs passed on `c0ccf90cf8c9af849e4759f70ad672c38c1e78e5`, merged as `8b
 
 Configuration drift, standards (new/saved), compliance trends, profile timeline and workload history use collapsed prefilled change-selection controls after evaluation. Historical results preserve all counts, exact private evidence, explicit same-tenant confirmation and original export semantics. Profile timeline uses the existing modal evidence inspector, with no-JS disclosure fallback. Workload transitions keep separately sized prior/current evidence links; no sticky action overlays. Separate timestamped synthetic captures and a frozen standard cover six submitted historical states. The three-engine responsive and rendered accessibility audits now share the same 27 populated task scenarios, in addition to the 58 default routes and six historical cases. Actual completion and defects must be recorded from the final integrated CI, not inferred from planned matrix size.
 
-Manual operator review can use a fresh, synthetic-only fixture workspace: see [UI_OPERATOR_ACCEPTANCE.md](UI_OPERATOR_ACCEPTANCE.md). Do not test with customer data or initiate a new live collection. Owner, actual Windows scaling and screen-reader acceptance remain open.
+Manual operator review can use a fresh, synthetic-only fixture workspace: see [UI_OPERATOR_ACCEPTANCE.md](UI_OPERATOR_ACCEPTANCE.md). Do not test with customer data or initiate a new live collection. Product acceptance remains tracked in #216. Windows scaling and screen-reader behavior are unverified unless independently exercised, and do not block release.

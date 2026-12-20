@@ -1,6 +1,6 @@
 # Independent UI operator acceptance
 
-The automated responsive and accessibility qualification does not replace actual Windows, keyboard, screen-reader or operator acceptance. Use these synthetic fixtures. Do not copy customer captures, credentials or private exports into the fixture directory. Do not start a Central collection or run any suggested external command.
+This optional synthetic checklist can investigate native Windows and accessibility behavior that normal CI does not prove. It is not a release gate and does not replace required GitHub checks. Record any untested behavior as **Not exercised**. Use these synthetic fixtures. Do not copy customer captures, credentials or private exports into the fixture directory. Do not start a Central collection or run any suggested external command.
 
 ## Prepare a disposable test workspace
 
