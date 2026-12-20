@@ -2350,8 +2350,10 @@ def comparison_view(workspace, query):
                     if field_summary:
                         profile += '<small>' + e(field_summary) + '</small>'
                     rows.append(tr(e(module_label(r["module"])), profile, status(d["status"]), inspect(d["identity"], detail + raw(d), "Review")))
-            body += '<section id="comparison-findings"><h2>Differences and evidence gaps</h2>' + table(("Module", "Profile / changed settings", "Result", ""), rows, search=True) + '</section>'
-            body += f'<details id="comparison-module-evidence"><summary>Module evidence ({len(result)} modules)</summary>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
+            from .review_dispositions import snapshot_binding
+            binding = snapshot_binding(workspace, name, bundle)
+            body += f'<section id="comparison-findings" data-snapshot-binding="{e(binding)}"><h2>Differences and evidence gaps</h2>' + table(("Module", "Profile / changed settings", "Result", ""), rows, search=True) + '</section>'
+            body += f'<details id="comparison-module-evidence" data-snapshot-binding="{e(binding)}"><summary>Module evidence ({len(result)} modules)</summary>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
                 tr(e(module_label(r["module"])), status(r["status"]), e(pretty(r["left_collection_status"])), e(pretty(r["right_collection_status"])),
                    e(("Confirmed" if r["left_count_confirmed"] else "Unverified") + " / " + ("Confirmed" if r["right_count_confirmed"] else "Unverified")))
                 for r in result], search=True) + '</details>'
