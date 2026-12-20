@@ -498,6 +498,7 @@ class Workspace:
         self._drift_snapshot = None
         self._optimization_worklist = None
         self._vlan_summary = None
+        self._coverage_qualification_matrix = None
         self._configuration_search_index = None
         self._configuration_search_pages = {}
         self.state = "idle"
@@ -691,6 +692,7 @@ class Workspace:
         self._drift_snapshot = None
         self._optimization_worklist = None
         self._vlan_summary = None
+        self._coverage_qualification_matrix = None
         self._configuration_search_index = None
         self._configuration_search_pages.clear()
 
@@ -885,6 +887,16 @@ class Workspace:
                     and self._configuration_search_index is not None):
                 return dict(self._configuration_search_index[1])
         return {"status": "not_built"}
+
+    def coverage_qualification_matrix(self, bundle):
+        """Reuse only filter-independent counts for the active exact capture."""
+        from .coverage_diagnostics import structured_qualification_matrix
+        with self.snapshot_lock:
+            if self._reviewed_snapshot is not None and self._reviewed_snapshot[1] is bundle:
+                if self._coverage_qualification_matrix is None:
+                    self._coverage_qualification_matrix = structured_qualification_matrix(bundle)
+                return self._coverage_qualification_matrix
+        return structured_qualification_matrix(bundle)
 
     def vlan_summary(self, bundle):
         """Reuse snapshot-wide aggregate diagnostics for filtered override views."""

@@ -224,6 +224,51 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertIs(workspace.snapshot_overview(capture.name), overview)
                 self.assertEqual(snapshot_binding(workspace, capture.name, reviewed), binding)
 
+    def test_coverage_filters_reuse_matrix_only_for_the_exact_saved_capture(self):
+        from aruba_central.coverage_diagnostics import structured_qualification_matrix
+        from test_consolidation import fixture
+
+        def bundle(error):
+            result = fixture()
+            entry = result["results"]["ACCESS_SWITCH"]
+            entry["scopes"].append({"id": "3951", "kind": "device", "name": "Synthetic switch"})
+            entry["modules"]["layer2-vlan"]["scope_results"].append({
+                "scope": "3951", "scope_kind": "device",
+                "local_view": {"status": "list_parsed", "profiles": {}, "count_confirmed": True},
+                "effective_view": {"status": "request_rejected", "profiles": {}, "http_error": error},
+            })
+            return json.dumps(result).encode()
+
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "config-audit-first.json"
+            second = Path(directory) / "config-audit-second.json"
+            first.write_bytes(bundle(400))
+            second.write_bytes(bundle(503))
+            workspace = Workspace(directory)
+            with patch("aruba_central.coverage_diagnostics.structured_qualification_matrix",
+                       wraps=structured_qualification_matrix) as matrix:
+                query = {"snapshot": first.name, "coverage_table": "qualification", "coverage_q": "layer2-vlan"}
+                first_view = workspace.coverage(query)
+                self.assertEqual(workspace.coverage(query), first_view)
+                alternate = workspace.coverage({**query, "coverage_table": "contracts", "coverage_q": "vlan"})
+                self.assertNotEqual(alternate, first_view)
+                self.assertEqual(matrix.call_count, 1)
+                self.assertIn("HTTP 400", first_view)
+
+                other = workspace.coverage({**query, "snapshot": second.name})
+                self.assertEqual(matrix.call_count, 2)
+                self.assertIn("HTTP 503", other)
+
+                replacement = second.with_suffix(".partial")
+                source = bundle(403)
+                replacement.write_bytes(source)
+                replacement.replace(second)
+                replaced = workspace.coverage({**query, "snapshot": second.name})
+                self.assertEqual(matrix.call_count, 3)
+                self.assertIn("HTTP 403", replaced)
+                self.assertNotIn("HTTP 503", replaced)
+                self.assertEqual(second.read_bytes(), source)
+
     def test_snapshot_selection_rejects_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)

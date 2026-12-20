@@ -2454,8 +2454,7 @@ def coverage_view(workspace, query):
             ("Server error responses", transport.get("http_get_5xx", "Unavailable"), "HTTP 5xx"),
             ("Repeated retry sequences avoided", transport.get("custom_500_retry_sequences_suppressed", "Unavailable"), "Custom GET API only"),
         ]) + '<p class="note">Counts cover GET attempts during this audit, including failed attempts. Authentication and troubleshooting POST requests are excluded. A resumed audit counts only this run, not earlier checkpoint requests.</p></section>'
-    from .coverage_diagnostics import structured_qualification_matrix
-    matrix = structured_qualification_matrix(bundle)
+    matrix = workspace.coverage_qualification_matrix(bundle)
     matrix_rows = matrix["rows"]
     totals = Counter()
     dimensions = {"persona", "module", "scope_kind", "view"}
