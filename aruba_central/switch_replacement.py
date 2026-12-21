@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 import sys
 
-from .central_tool import PERSONAS, health_serial, scope_id, write_private
+from .central_tool import (PERSONAS, canonical, device_identity, health_serial, interpret_vlan_instance,
+                           profile_body, scope_id, write_private)
+from .standard_evidence import collection_count_qualified
 from .configuration_history import snapshot_identity_checks
 from .site_comparison import compare_profile_views, mixed_capture, profile_views, reported_id, unique_scopes
 
@@ -31,6 +33,15 @@ def serial_options(row):
     return {row[k].casefold() for k in ("serial", "serialNumber") if isinstance(row.get(k), str)}
 
 
+def scope_options(row):
+    return {sid for key in ("scopeId", "scopeID") if (sid := reported_id(row.get(key)))}
+
+
+def device_functions(row):
+    return {device_identity({key: row[key]})["persona"]
+            for key in ("deviceFunction", "device-function", "persona") if key in row}
+
+
 def inventory_identities(bundle):
     """Return unique, mutually corroborated serial/scope pairs, not guessed aliases."""
     scopes, serials, candidates = Counter(), Counter(), {}
@@ -38,7 +49,7 @@ def inventory_identities(bundle):
         raw = record.get("inventory") if isinstance(record, dict) else None
         if not isinstance(raw, dict):
             continue
-        scopes.update({sid for key in ("scopeId", "scopeID") if (sid := reported_id(raw.get(key)))})
+        scopes.update(scope_options(raw))
         serials.update(serial_options(raw))
         serial = health_serial(raw)
         if serial is None:
@@ -47,37 +58,121 @@ def inventory_identities(bundle):
             sid = scope_id(raw)
         except ValueError:
             continue
-        candidates[sid] = serial.casefold()
-    return {sid: serial for sid, serial in candidates.items() if scopes[sid] == serials[serial] == 1}
+        candidates[sid] = (serial.casefold(), device_functions(raw))
+    return {sid: entry for sid, entry in candidates.items() if scopes[sid] == serials[entry[0]] == 1}
 
 
 def selectable_switches(bundle, persona, identities):
     scopes = unique_scopes(bundle, "device", functions={persona})
-    serials = Counter()
+    serials, aliased_scopes = Counter(), Counter()
     for scope in bundle["results"][persona]["scopes"]:
         metadata = scope.get("metadata")
+        ids = {reported_id(scope.get("id"))}
         if scope.get("kind") == "device" and isinstance(metadata, dict):
             serials.update(serial_options(metadata))
+            ids.update(scope_options(metadata))
+        aliased_scopes.update(ids - {None})
     output = {}
     for (_, sid), scope in scopes.items():
         metadata = scope.get("metadata")
         serial = health_serial(metadata)
-        if serial is None or identities.get(sid) != serial.casefold() or serials[serial.casefold()] != 1:
+        inventory = identities.get(sid)
+        if (serial is None or not inventory or inventory[0] != serial.casefold()
+                or serials[serial.casefold()] != 1 or aliased_scopes[sid] != 1):
+            continue
+        if inventory[1] - {persona} or device_functions(metadata) - {persona}:
             continue
         try:
             if scope_id(metadata) != sid:
                 continue
         except ValueError:
             continue
-        output[sid] = {"id": sid, "name": scope.get("name") or sid, "serial": serial}
+        name = scope.get("name")
+        output[sid] = {"id": sid, "name": name if isinstance(name, str) and 0 < len(name) <= 256 else sid,
+                       "serial": serial}
     return output
 
 
 def change_location(change):
-    # No raw config values or whole profile bodies are needed for a verification handoff.
-    return {key: change[key] for key in ("identity", "status", "before_status", "after_status") if key in change} | {
-        "fields": [{"path": field["path"], "kind": field["kind"]} for field in change.get("fields", [])]
-    }
+    # No raw config values, unrecognized source statuses or whole profile bodies.
+    return {"identity": change["identity"], "status": change["status"],
+            **({"capture": change["capture"]} if "capture" in change else {}),
+            "fields": [{"path": field["path"], "kind": field["kind"]} for field in change.get("fields", [])]}
+
+
+def augment_fields(base, detail):
+    """Add missing fields from the same observation source; never choose between conflicts."""
+    output = dict(base)
+    for key, value in detail.items():
+        if key not in base:
+            output[key] = value
+        elif isinstance(base[key], dict) and isinstance(value, dict):
+            output[key] = augment_fields(base[key], value)
+        elif canonical(base[key]) != canonical(value):
+            raise ValueError("VLAN collection and individual evidence disagree.")
+    return output
+
+
+def vlan_view(bundle, persona, sid, side, view):
+    """Reparse the source-bound individual VLAN observation for this exact side."""
+    if view.get("status") != "list_parsed":
+        return view, {}, set()
+    profiles = dict(view["profiles"])
+    details = (bundle.get("vlan_instance_details") or {}).get(persona, {}).get(sid, {})
+    gaps = {}
+    quarantine = set()
+    for vid, sides in details.items():
+        if side not in sides:
+            continue
+        row = sides[side]
+        if (not isinstance(row, dict) or row.get("status") != "observed"
+                or not isinstance(row.get("raw"), dict)):
+            gaps[vid] = "vlan_instance_unverified"
+            continue
+        observed = interpret_vlan_instance(row["raw"], vid, side == "effective")
+        if (observed["status"] != "observed"
+                or canonical(observed.get("profile")) != canonical(row.get("profile"))):
+            gaps[vid] = "vlan_instance_unverified"
+            continue
+        if vid not in profiles:
+            gaps[vid] = ("vlan_instance_collection_conflict" if collection_count_qualified(view)
+                         else "vlan_presence_unverified")
+            quarantine.add(vid)
+            continue
+        try:
+            profiles[vid] = augment_fields(profile_body(profiles[vid]), observed["profile"])
+        except ValueError:
+            gaps[vid] = "vlan_instance_collection_conflict"
+            quarantine.add(vid)
+    for vid, body in profiles.items():
+        if not isinstance(body.get("name"), str) or type(body.get("enable")) is not bool:
+            gaps.setdefault(vid, "vlan_fields_unobserved")
+    return {**view, "profiles": profiles}, gaps, quarantine
+
+
+def replacement_comparison(before, after, persona, module, source, target, left, right, side):
+    if module != "layer2-vlan":
+        return compare_profile_views(before, after, persona, module, source, target, left, right, side)
+    key = side + "_view"
+    first, a_gaps, a_unusable = vlan_view(before, persona, source, side, left.get(key) or {})
+    second, b_gaps, b_unusable = vlan_view(after, persona, target, side, right.get(key) or {})
+    excluded = a_unusable | b_unusable
+    def usable(view):
+        if view.get("status") != "list_parsed":
+            return view
+        return {**view, "profiles": {vid: p for vid, p in view["profiles"].items() if vid not in excluded}}
+    result = compare_profile_views(before, after, persona, module, source, target,
+                                   {key: usable(first)}, {key: usable(second)}, side)
+    if a_gaps or b_gaps:
+        result["gaps"] = True
+        if result["state"] == "match":
+            result["state"] = "unresolved"
+        result["changes"] += [
+            {"identity": vid, "status": status, "capture": capture}
+            for capture, gaps in (("before", a_gaps), ("after", b_gaps))
+            for vid, status in sorted(gaps.items())
+        ]
+    return result
 
 
 def replacement_review(before, after, persona, source, target):
@@ -92,7 +187,8 @@ def replacement_review(before, after, persona, source, target):
     if len(selected_serials) != 2:
         raise ValueError("Use two distinct captured switch serials.")
     snapshot_identity_checks(before, after)
-    anchors = (set(before_inventory.values()) & set(after_inventory.values())) - selected_serials
+    anchors = ({serial for serial, _ in before_inventory.values()}
+               & {serial for serial, _ in after_inventory.values()}) - selected_serials
     if not anchors:
         raise ValueError("No other unambiguous common serial supports comparing these captures.")
 
@@ -105,8 +201,8 @@ def replacement_review(before, after, persona, source, target):
     for module in modules:
         checks[module] = {}
         for side in ("effective", "local"):
-            result = compare_profile_views(before, after, persona, module, source, target,
-                                           left.get((module, source), {}), right.get((module, target), {}), side)
+            result = replacement_comparison(before, after, persona, module, source, target,
+                                            left.get((module, source), {}), right.get((module, target), {}), side)
             result["changes"] = [change_location(change) for change in result["changes"]]
             checks[module][side] = result
     return {"source": original, "replacement": replacement,

@@ -29,6 +29,8 @@ def captures():
         for side in ("effective_view", "local_view"):
             if row[side]["status"] == "list_parsed":
                 row[side]["count_confirmed"] = True
+                for body in row[side]["profiles"].values():
+                    body["enable"] = True
     second = deepcopy(first)
     second["captured_at"] = "2026-03-15T10:20:00+00:00"
     scope = second["results"][PERSONA]["scopes"][2]
@@ -138,6 +140,63 @@ class SwitchReplacementTests(unittest.TestCase):
         b["results"][PERSONA]["modules"]["layer2-vlan"]["scope_results"].insert(0, row)
         report = self.run_cli(a, b, extra=(CONFIRM,))
         self.assertEqual(report["modules"]["layer2-vlan"]["effective"]["state"], "unresolved")
+
+    def test_keyed_vlan_by_id_closes_only_its_own_side_and_detects_a_change(self):
+        a, b = captures()
+        for bundle, enable in ((a, True), (b, False)):
+            layer2(bundle)["effective_view"]["profiles"]["10"].pop("enable")
+            raw = {"vlan": 10, "enable": enable}
+            bundle["vlan_instance_details"] = {PERSONA: {"3": {"10": {
+                "effective": {"status": "observed", "profile": raw, "raw": raw},
+            }}}}
+        changed = self.run_cli(a, b, extra=(CONFIRM,))["modules"]["layer2-vlan"]
+        self.assertEqual(changed["effective"]["state"], "different")
+        self.assertFalse(changed["effective"]["gaps"])
+        self.assertEqual(changed["effective"]["changes"], [
+            {"identity": "10", "status": "changed", "fields": [{"kind": "value_difference", "path": ["enable"]}]}])
+        self.assertEqual(changed["local"]["state"], "match")
+
+    def test_incomplete_or_contradictory_vlan_instance_evidence_is_not_a_match(self):
+        for case in ("missing", "rejected", "wrong-identity", "contradicts", "counted-absent"):
+            with self.subTest(case=case):
+                a, b = captures()
+                layer2(b)["effective_view"]["profiles"]["10"].pop("enable")
+                if case != "missing":
+                    raw = {"vlan": 11 if case == "wrong-identity" else 10, "enable": True}
+                    detail = {"status": "observed", "profile": raw, "raw": raw}
+                    if case == "contradicts": raw["name"] = "Source conflict"
+                    if case == "rejected": detail = {"status": "request_rejected", "http_error": 403}
+                    if case == "counted-absent":
+                        layer2(b)["effective_view"]["profiles"].pop("10")
+                    b["vlan_instance_details"] = {PERSONA: {"3": {"10": {"effective": detail}}}}
+                data = self.run_cli(a, b, extra=(CONFIRM,))
+                self.out.unlink()
+                row = data["modules"]["layer2-vlan"]
+                self.assertEqual(row["local"]["state"], "match")
+                self.assertEqual(row["effective"]["state"], "unresolved")
+                self.assertTrue(row["effective"]["gaps"])
+
+    def test_competing_scope_metadata_or_conflicting_persona_is_unselectable(self):
+        for case in ("function", "scope-metadata"):
+            with self.subTest(case=case):
+                a, b = captures()
+                scopes = b["results"][PERSONA]["scopes"]
+                if case == "function":
+                    scopes[2]["metadata"]["deviceFunction"] = "CAMPUS_AP"
+                    b["inventory"][0]["inventory"]["deviceFunction"] = "CAMPUS_AP"
+                else:
+                    scopes[3]["metadata"]["scopeId"] = 3
+                self.run_cli(a, b, extra=(CONFIRM,), expected=1)
+                self.assertFalse(self.out.exists())
+
+    def test_does_not_export_malformed_scope_name_or_status_object(self):
+        a, b = captures()
+        b["results"][PERSONA]["scopes"][2]["name"] = {"raw": "DO_NOT_EXPORT"}
+        layer2(b)["local_view"]["status"] = {"raw": "DO_NOT_EXPORT"}
+        report = self.run_cli(a, b, extra=(CONFIRM,))
+        self.assertEqual(report["replacement"]["name"], "3")
+        self.assertEqual(report["modules"]["layer2-vlan"]["local"]["state"], "unresolved")
+        self.assertNotIn("DO_NOT_EXPORT", self.out.read_text(encoding="utf-8"))
 
     def test_refuses_overwriting_report_or_source(self):
         a, b = captures()
