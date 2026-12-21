@@ -1,5 +1,7 @@
 """Explicit field rules from a captured baseline; missing values remain unknown."""
 from .central_tool import canonical, profile_body, field_differences
+from .standard_evidence import (collection_count_qualified, conflicting_profiles, standard_effective_reads,
+                                standard_scope_observations)
 
 GAP_KINDS = {"missing_local", "missing_reference", "null_vs_value"}
 
@@ -14,14 +16,19 @@ def leaf_fields(value, path=()):
 
 
 def baseline_field_options(baseline, persona, reference, modules):
-    entry = baseline["results"][persona]
+    scopes, _, _ = standard_scope_observations(baseline["results"][persona]["scopes"], persona)
+    if scopes.get(reference, {}).get("kind") != "device":
+        return []
     options = []
+    views = standard_effective_reads(baseline, persona, modules, {reference})
     for module in modules:
-        view = next((v.get("effective_view", {}) for v in entry.get("modules", {}).get(module, {}).get("scope_results", [])
-                     if v["scope"] == reference), {})
+        view, _, _ = views.get((module, reference), ({}, {}, set()))
         if view.get("status") != "list_parsed":
             continue
+        conflicts = conflicting_profiles(baseline, persona, module, reference, view)
         for identity, raw in sorted(view["profiles"].items()):
+            if identity in conflicts:
+                continue
             for path, value in leaf_fields(profile_body(raw)):
                 options.append({"module": module, "identity": identity, "path": path, "value": value})
     return options
@@ -57,8 +64,14 @@ def compare_fields(expected, actual, rules):
     observations = []
     for rule in rules:
         identity, path, value = rule["identity"], rule["path"], rule["value"]
+        original = expected.get("profiles", {}).get(identity)
+        recorded, baseline = read_path(profile_body(original), path) if original is not None else (False, None)
+        if not recorded or baseline is None or canonical(baseline) != canonical(value):
+            observations.append({"identity": identity, "status": "reference_field_unverified", "rule_path": path})
+            continue
         if identity not in actual["profiles"]:
-            observations.append({"identity": identity, "status": "field_profile_absent" if actual.get("count_confirmed") is True else "presence_unverified",
+            observations.append({"identity": identity, "status": "field_profile_absent"
+                                 if collection_count_qualified(actual) else "presence_unverified",
                                  "rule_path": path, "expected_value": value})
             continue
         found, observed = read_path(profile_body(actual["profiles"][identity]), path)

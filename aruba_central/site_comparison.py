@@ -46,7 +46,7 @@ def unique_scopes(bundle, kind, *, functions=None):
     return scopes
 
 
-def profile_views(bundle, persona, modules, scopes, kind):
+def profile_views(bundle, persona, modules, scopes, kind, *, require_profile_identity=True):
     """Index the requested reads once while preserving duplicate-read ambiguity."""
     index = {}
     for module in modules:
@@ -70,8 +70,8 @@ def profile_views(bundle, persona, modules, scopes, kind):
                     continue
                 if view.get("status") == "list_parsed":
                     profiles = view.get("profiles")
-                    if not isinstance(profiles, dict) or not all(
-                            identity_matches(identity, body, field) for identity, body in profiles.items()):
+                    if not isinstance(profiles, dict) or (require_profile_identity and not all(
+                            identity_matches(identity, body, field) for identity, body in profiles.items())):
                         continue
                 index[key][side] = view
     return index

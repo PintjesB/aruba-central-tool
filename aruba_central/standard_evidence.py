@@ -1,5 +1,7 @@
 """Exact collection/individual contradictions for configuration standards."""
-from .central_tool import canonical, profile_body
+from collections import Counter
+
+from .central_tool import CONFIG_MODULES, canonical, parse_reference_ids, profile_body, scope_id
 
 
 def collection_count_qualified(view):
@@ -30,6 +32,80 @@ def conflicting_profiles(bundle,persona,module,scope,view,identities=None,*,side
         elif collection_count_qualified(view):
             output[identity]={"collection_state":"count_confirmed_absent","individual_body":body}
     return output
+
+def standard_scope_observations(rows, persona):
+    """Select native scope IDs only; keep non-native/ambiguous device rows visible."""
+    from .site_comparison import reported_id
+    from .switch_replacement import device_functions
+
+    counts = Counter()
+    devices = {}
+    trusted = {}
+    for row in rows:
+        native = row.get("id")
+        sid = reported_id(native)
+        metadata = row.get("metadata") or {}
+        aliases = {sid}
+        has_scope_metadata = isinstance(metadata, dict) and any(k in metadata for k in ("scopeId", "scopeID"))
+        if has_scope_metadata:
+            aliases.update(reported_id(metadata.get(k)) for k in ("scopeId", "scopeID"))
+        counts.update(aliases - {None})
+        if sid is None:
+            continue
+        if row.get("kind") == "device":
+            devices.setdefault(sid, row)
+        if type(native) is not str or not isinstance(metadata, dict):
+            continue
+        if row.get("kind") == "device" and device_functions(metadata) - {persona}:
+            continue
+        if has_scope_metadata:
+            try:
+                if scope_id(metadata) != sid:
+                    continue
+            except ValueError:
+                continue
+        trusted[sid] = row
+    return {sid: row for sid, row in trusted.items() if counts[sid] == 1}, devices, counts
+
+
+def standard_effective_reads(bundle, persona, modules, scopes):
+    """Keep vetted positive fields despite unrelated bad rows, without proving absence."""
+    from .module_contract_register import identity_matches
+    from .site_comparison import profile_views
+    from .switch_replacement import qualified_view
+
+    reads = profile_views(bundle, persona, modules, scopes, "device", require_profile_identity=False)
+    output = {}
+    for (module, sid), read in reads.items():
+        view = read.get("effective_view", {})
+        if view.get("status") != "list_parsed":
+            output[module, sid] = view, {}, set()
+            continue
+        field = CONFIG_MODULES[module][0]
+        profiles = view["profiles"]
+        malformed = set()
+        for key, body in profiles.items():
+            if identity_matches(key, body, field):
+                continue
+            malformed.add(key)
+            value = body.get(field) if isinstance(body, dict) else None
+            if field == "vlan":
+                malformed.update(parse_reference_ids(value) or ())
+            elif type(value) in (str, int) and str(value).strip():
+                malformed.add(str(value))
+        if malformed:
+            view = {**view, "count_confirmed": False,
+                    "profiles": {key: body for key, body in profiles.items() if key not in malformed}}
+        view, gaps, uncertain = qualified_view(bundle, persona, sid, "effective", module, view,
+                                               require_vlan_fields=False)
+        excluded = malformed | uncertain
+        gaps.update({key: "profile_identity_unverified" for key in malformed})
+        if gaps:
+            view = {**view, "count_confirmed": False,
+                    "profiles": {key: body for key, body in view["profiles"].items() if key not in excluded}}
+        output[module, sid] = view, gaps, excluded
+    return output
+
 
 CONFLICT_KINDS=("count_confirmed_absence","collection_missing_fields","individual_missing_fields",
                 "field_presence_difference","list_order_difference","value_difference","mixed_difference",
