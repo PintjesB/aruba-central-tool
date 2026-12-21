@@ -33,9 +33,10 @@ def conflicting_profiles(bundle,persona,module,scope,view,identities=None,*,side
             output[identity]={"collection_state":"count_confirmed_absent","individual_body":body}
     return output
 
-def standard_scope_observations(rows):
+def standard_scope_observations(rows, persona):
     """Select native scope IDs only; keep non-native/ambiguous device rows visible."""
     from .site_comparison import reported_id
+    from .switch_replacement import device_functions
 
     counts = Counter()
     devices = {}
@@ -54,6 +55,8 @@ def standard_scope_observations(rows):
         if row.get("kind") == "device":
             devices.setdefault(sid, row)
         if type(native) is not str or not isinstance(metadata, dict):
+            continue
+        if row.get("kind") == "device" and device_functions(metadata) - {persona}:
             continue
         if has_scope_metadata:
             try:

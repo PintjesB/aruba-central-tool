@@ -16,7 +16,7 @@ def leaf_fields(value, path=()):
 
 
 def baseline_field_options(baseline, persona, reference, modules):
-    scopes, _, _ = standard_scope_observations(baseline["results"][persona]["scopes"])
+    scopes, _, _ = standard_scope_observations(baseline["results"][persona]["scopes"], persona)
     if scopes.get(reference, {}).get("kind") != "device":
         return []
     options = []

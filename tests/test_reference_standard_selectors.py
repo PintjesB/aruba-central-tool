@@ -147,6 +147,21 @@ class StandardSelectorTests(unittest.TestCase):
         scopes(bundle)[2]["metadata"]["scopeId"] = 300
         self.assertEqual(baseline_field_options(bundle, PERSONA, "3", [MODULE]), [])
 
+    def test_explicit_foreign_device_function_cannot_be_a_standard_selector(self):
+        for aliases in ({"deviceFunction": "CAMPUS_AP"},
+                        {"deviceFunction": PERSONA, "persona": "CAMPUS_AP"}):
+            with self.subTest(aliases=aliases):
+                bundle = snapshot()
+                scopes(bundle)[3]["metadata"].update(aliases)
+                with self.assertRaises(ValueError):
+                    target(bundle)
+                group = reference_compliance(bundle, PERSONA, MODULE, "3", "2")
+                self.assertEqual(group["target_count"], 0)
+                self.assertEqual(group["unknown_membership"], 2)
+                bundle = snapshot()
+                scopes(bundle)[2]["metadata"].update(aliases)
+                self.assertEqual(baseline_field_options(bundle, PERSONA, "3", [MODULE]), [])
+
     def test_foreign_profile_and_conflicting_exact_vlan_detail_are_not_matches(self):
         for case in ("foreign-function", "individual-contradiction", "exact-detail-fills-field"):
             with self.subTest(case=case):

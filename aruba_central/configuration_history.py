@@ -218,8 +218,8 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
     reference_bundle = baseline if historical else bundle
     baseline_entry = reference_bundle["results"].get(persona, {})
     raw_scopes = entry["scopes"]
-    scopes, devices, scope_counts = standard_scope_observations(raw_scopes)
-    baseline_scopes, _, baseline_scope_counts = standard_scope_observations(baseline_entry.get("scopes", []))
+    scopes, devices, scope_counts = standard_scope_observations(raw_scopes, persona)
+    baseline_scopes, _, baseline_scope_counts = standard_scope_observations(baseline_entry.get("scopes", []), persona)
     if (type(reference) is not str or reported_id(reference) is None
             or type(target_scope) is not str or reported_id(target_scope) is None):
         raise ValueError("Invalid reference or target scope")
