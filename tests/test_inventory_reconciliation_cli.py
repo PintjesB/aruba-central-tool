@@ -70,6 +70,40 @@ class CompareInventoryCLI(unittest.TestCase):
         self.assertIn("name: different", lookup["different"]["Review"])
         self.assertIn("captured_serial_unknown",lookup)
 
+    def test_conflicting_site_mapping_never_restores_a_clean_match(self):
+        for i, names in enumerate((("North", "South"), ("Office", "South"), ("Office", ""))):
+            with self.subTest(names=names):
+                self.out = self.directory / f"ambiguous-{i}.csv"
+                data = capture()
+                data["inventory"][0]["inventory"]["siteName"] = "Office"
+                data["results"]["SWITCH"]["scopes"] = [
+                    {"id": sid, "kind": "site", "name": label, "metadata": {"id": 2}}
+                    for sid, label in zip(("site-A", "site-B"), names)
+                ]
+                self.snapshot.write_text(json.dumps(data))
+                self.assertEqual(self.run_cli("serial,site\nDEMO-1,Office")[0], 0)
+                hit = next(row for row in self.rows() if row["Asset serial"] == "DEMO-1")
+                self.assertEqual(hit["Result"], "unresolved")
+                self.assertIn("site: unavailable", hit["Review"])
+                self.out.unlink()
+
+    def test_duplicate_scope_id_is_unresolved_but_direct_only_site_is_valid(self):
+        for i, (scopes, expected) in enumerate((
+                ([{"id": "2", "kind": "site", "name": name} for name in ("North", "South")], "unresolved"),
+                ([], "match"),
+                ([{"id": "2", "kind": "site", "name": "Office"}], "match"))):
+            with self.subTest(scopes=scopes):
+                self.out = self.directory / f"source-{i}.csv"
+                data = capture()
+                data["inventory"][0]["inventory"]["siteName"] = "Office"
+                data["results"]["SWITCH"]["scopes"] = scopes
+                self.snapshot.write_text(json.dumps(data))
+                original = self.snapshot.read_bytes()
+                self.assertEqual(self.run_cli("serial,site\nDEMO-1,Office")[0], 0)
+                hit = next(row for row in self.rows() if row["Asset serial"] == "DEMO-1")
+                self.assertEqual(hit["Result"], expected)
+                self.assertEqual(self.snapshot.read_bytes(), original)
+
     def test_invalid_inputs_leave_no_output(self):
         for value in ("", "serial,name\n", "name\nSwitch", "serial,name\nONE", "serial,serial\nX,X",
                       "serial,name\nA,\0demo", "serial\n"+"x"*(128*1024)):

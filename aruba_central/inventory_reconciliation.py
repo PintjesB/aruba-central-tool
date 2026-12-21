@@ -64,9 +64,13 @@ def captured_inventory(bundle):
         raw = raw if isinstance(raw, dict) else {}
         matches = sites.get(site_identifier(raw.get("siteId")), set())
         site = raw["siteName"].strip() if isinstance(raw.get("siteName"), str) else ""
-        if len(matches) == 1:
+        # Additional contradictory scope evidence must not turn a single-site
+        # discrepancy back into a clean match merely because siteName exists.
+        if len(matches) > 1:
+            site = ""
+        elif len(matches) == 1:
             _, label = next(iter(matches))
-            site = "" if site and label and site.casefold() != label.casefold() else site or label
+            site = label if label and (not site or site.casefold() == label.casefold()) else ""
         model_values = {raw[k].strip() for k in ("model", "modelName", "deviceModel")
                         if isinstance(raw.get(k), str) and raw[k].strip()}
         rows.append({"serial": health_serial(raw) or "",
