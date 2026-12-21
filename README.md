@@ -540,3 +540,13 @@ Use `python -m aruba_central.live_plan_evidence --directory <workspace> --choose
 
 
 Use **Test connection only** on the workspace connection form to verify the selected or automatically discovered EU region through the same read-only inventory probe as refresh. This does not save a capture or authenticate the tenant identity. Credentials and token fields are cleared when the test ends. Export the anonymous connection result if troubleshooting; no customer inventory or credentials are included.
+
+### Compare an asset CSV with a saved configuration audit (offline)
+
+```console
+python -m aruba_central compare-inventory config-audit.json assets.csv --output inventory-review.csv
+```
+
+Use a UTF-8 CSV with a unique `serial` (or `serial_number`) column and optional `name`, `site`, and `model`; additional columns are ignored. The CSV limit is 128 KiB / 5,000 asset rows. The comparison never contacts Central or changes a device or input file. It writes one **new, private** CSV (POSIX mode 0600; on Windows use a private folder). Only share anonymized counts, not the result file.
+
+`match` compares the serial and only the fields supplied. `asset_only` means missing **from this snapshot**, not missing in the network. Duplicated serials are reported instead of guessing; unavailable captured fields are `unresolved`. The output is a review aid, not a deployment or an authoritative asset register.
