@@ -124,9 +124,23 @@ def source_consistent(annotations, persona, sid, side):
     if function != persona or type(inherited) is not bool or not source_scope:
         return False
     if side == "local":
-        return not inherited and source_scope == sid
+        return not inherited and source_scope == sid and annotations.get("aruba-annotation:object_type", "LOCAL") == "LOCAL"
     # Inherited/shared effective profiles may legitimately originate elsewhere.
     return source_scope == sid or inherited or object_type == "SHARED"
+
+
+def sources_agree(collection, individual):
+    """Two explicit origins must agree before one can supplement the other."""
+    for name in ("scope_id", "device_function", "object_type", "inherited", "is_default"):
+        key = "aruba-annotation:" + name
+        if key not in collection or key not in individual:
+            continue
+        left, right = collection[key], individual[key]
+        if name == "scope_id":
+            left, right = reported_id(left), reported_id(right)
+        if canonical(left) != canonical(right):
+            return False
+    return True
 
 
 def qualified_view(bundle, persona, sid, side, module, view):
@@ -165,6 +179,10 @@ def qualified_view(bundle, persona, sid, side, module, view):
         if vid not in profiles:
             gaps[vid] = ("vlan_instance_collection_conflict" if collection_count_qualified(view)
                          else "vlan_presence_unverified")
+            quarantine.add(vid)
+            continue
+        if not sources_agree(profiles[vid].get("@", {}), observed["annotations"]):
+            gaps[vid] = "vlan_instance_source_conflict"
             quarantine.add(vid)
             continue
         try:

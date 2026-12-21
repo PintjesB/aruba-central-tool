@@ -236,6 +236,7 @@ class SwitchReplacementTests(unittest.TestCase):
         for side, annotation in (
             ("local", {"aruba-annotation:scope_id": "4"}),
             ("local", {"aruba-annotation:inherited": True}),
+            ("local", {"aruba-annotation:object_type": "SHARED"}),
             ("effective", {"aruba-annotation:device_function": "CAMPUS_AP"}),
         ):
             with self.subTest(side=side, annotation=annotation):
@@ -246,6 +247,25 @@ class SwitchReplacementTests(unittest.TestCase):
                 row = report["modules"]["layer2-vlan"]
                 self.assertEqual(row[side]["state"], "unresolved")
                 self.assertEqual(row["local" if side == "effective" else "effective"]["state"], "match")
+
+    def test_inherited_detail_cannot_fill_from_a_different_explicit_source(self):
+        for other_scope, verdict in ((1, "match"), (2, "unresolved")):
+            with self.subTest(other_scope=other_scope):
+                a, b = captures()
+                body = layer2(b)["effective_view"]["profiles"]["10"]
+                body.pop("enable")
+                body["@"] = {"aruba-annotation:object_type": "LOCAL", "aruba-annotation:inherited": True,
+                             "aruba-annotation:scope_id": "1", "aruba-annotation:device_function": PERSONA}
+                detail = {"vlan": 10, "enable": True}
+                raw = {**detail, "@": {**body["@"], "aruba-annotation:scope_id": other_scope}}
+                b["vlan_instance_details"] = {PERSONA: {"3": {"10": {
+                    "effective": {"status": "observed", "profile": detail, "raw": raw},
+                }}}}
+                report = self.run_cli(a, b, extra=(CONFIRM,))
+                self.out.unlink()
+                row = report["modules"]["layer2-vlan"]
+                self.assertEqual(row["effective"]["state"], verdict)
+                self.assertEqual(row["local"]["state"], "match")
 
     def test_refuses_overwriting_report_or_source(self):
         a, b = captures()
