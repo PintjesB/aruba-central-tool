@@ -25,6 +25,19 @@ class AdditionalDriftTests(unittest.TestCase):
         self.assertTrue(all(r["fields"][0]["kind"]=="type_difference" for r in extra["records"]))
         self.assertFalse(extra["safe_to_apply"])
 
+    def test_mixed_checkpoint_cannot_supply_a_definite_nac_profile_removal(self):
+        a,b=snapshot(),snapshot()
+        a["nac_configuration"]={"static-tag":{"status":"list_parsed","count_confirmed":True,
+                                               "profiles":{"mock-id":{"tag-id":"mock-id","name":"Mock"}}}}
+        b["nac_configuration"]={"static-tag":{"status":"list_parsed","count_confirmed":True,"profiles":{}}}
+        clean=configuration_drift(a,b,confirmed=True)["additional_evidence"]["records"][0]
+        self.assertEqual(clean["status"], "removed")
+        b["collection_checkpoint"]={"mixed_capture_times":True}
+        mixed=configuration_drift(a,b,confirmed=True)["additional_evidence"]["records"][0]
+        self.assertEqual(mixed["status"], "presence_unverified")
+        self.assertEqual(mixed["presence_observation"], "removed")
+        self.assertTrue(mixed["observation_time_unverified"])
+
     def test_sampled_missing_partial_and_replaced_device_are_not_configuration_changes(self):
         a,b=snapshot(),snapshot()
         for bundle,status in ((a,"identity_observed"),(b,"collection_only_sampled")):

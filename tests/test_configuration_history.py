@@ -49,6 +49,31 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(view_changes(a, {"status": "request_rejected"})[0]["status"], "unavailable")
         self.assertEqual(view_changes(view(confirmed=False), view())[0]["status"], "coverage_unverified")
 
+    def test_mixed_checkpoint_cannot_supply_a_definite_historical_presence_transition(self):
+        from aruba_central.drift_review import drift_groups
+        for mixed_side in ("before", "after"):
+            with self.subTest(mixed_side=mixed_side):
+                before, after = snapshot(), snapshot()
+                mixed = before if mixed_side == "before" else after
+                mixed["collection_checkpoint"] = {"mixed_capture_times": True}
+                row = after["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][-1]
+                row["effective_view"]["profiles"].clear()
+                report = configuration_drift(before, after, confirmed=True)
+                self.assertEqual(report["mixed_capture_times"], {"before": mixed_side == "before", "after": mixed_side == "after"})
+                self.assertEqual(report["counts"], {"presence_unverified": 1})
+                self.assertEqual(report["records"][0]["presence_observation"], "removed")
+                self.assertTrue(report["records"][0]["observation_time_unverified"])
+                self.assertEqual(drift_groups(report["records"], after), [])
+
+    def test_mixed_checkpoint_keeps_observed_value_differences_without_timing_proof(self):
+        from aruba_central.drift_review import drift_groups
+        before, after = snapshot(), snapshot("Changed")
+        before["collection_checkpoint"] = {"mixed_capture_times": True}
+        report = configuration_drift(before, after, confirmed=True)
+        self.assertEqual(report["counts"], {"changed": 3})
+        self.assertTrue(all(row["observation_time_unverified"] for row in report["records"]))
+        self.assertTrue(drift_groups(report["records"], after)[0]["observation_time_unverified"])
+
     def test_reference_standard_scopes_and_missing_membership(self):
         bundle = snapshot("Changed")
         result = reference_compliance(bundle, "ACCESS_SWITCH", "layer2-vlan", "3", "2")
