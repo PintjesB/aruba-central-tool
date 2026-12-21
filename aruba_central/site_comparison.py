@@ -109,8 +109,15 @@ def site_readiness(bundle, persona, reference, targets, checks):
         raise ValueError("Choose a reference site and up to 50 distinct target sites for this function.")
     modules = SITE_CHECKS[checks][1]
     index = profile_views(bundle, persona, modules, {reference, *targets}, "site")
-    memberships = scope_memberships(bundle["results"][persona]["scopes"])
-    counts = Counter(record["site"] for record in memberships.values())
+    raw_scopes = bundle["results"][persona]["scopes"]
+    eligible = unique_scopes(bundle, "device", functions={persona})
+    memberships = scope_memberships(raw_scopes)
+    counts = Counter()
+    for _, device in eligible:
+        assigned = memberships.get(device, {}).get("site")
+        counts[assigned if assigned in sites else None] += 1
+    # Invalid or duplicate raw observations are not a count of physical devices.
+    unqualified_rows = sum(s.get("kind") == "device" for s in raw_scopes) - len(eligible)
     rows = []
     for site in targets:
         results = {module: compare_profile_views(bundle, bundle, persona, module, reference, site,
@@ -121,7 +128,7 @@ def site_readiness(bundle, persona, reference, targets, checks):
         rows.append({"site": site, "name": sites[site].get("name") or site, "devices": counts[site],
                      "state": "different" if differences else "unresolved" if gaps else "match",
                      "gaps": gaps, "modules": results})
-    return {"rows": rows, "unresolved_membership": counts[None]}
+    return {"rows": rows, "unresolved_membership": counts[None], "unqualified_device_scope_rows": unqualified_rows}
 
 
 def main(argv=None):

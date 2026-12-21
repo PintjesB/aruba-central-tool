@@ -89,7 +89,7 @@ python -m aruba_central.site_comparison config-audit.json --persona ACCESS_SWITC
 python -m aruba_central.site_comparison config-audit.json --persona ACCESS_SWITCH --reference 2 --target 12 --checks vlans --output private-site-review.json
 ```
 
-Check groups: `switching`, `vlans`, `routing`, `wireless`, `services`. A `match` is limited to the requested captured modules. Partial, conflicted or mixed-time matches remain `unresolved`; an observed `different` can still have evidence gaps. A site with missing membership evidence is not proof of zero devices. Keep reports private (0600 on POSIX; choose a protected destination on Windows). This is not a change plan or evidence of live service behavior.
+Check groups: `switching`, `vlans`, `routing`, `wireless`, `services`. A `match` is limited to the requested captured modules. Partial, conflicted or mixed-time matches remain `unresolved`; an observed `different` can still have evidence gaps. A site with missing membership evidence is not proof of zero devices: valid devices without a known site and unusable/duplicate device-scope rows are reported separately. Keep reports private (0600 on POSIX; choose a protected destination on Windows). This is not a change plan or evidence of live service behavior.
 
 Run `python -m aruba_central app --directory <private-audit-directory>` to open a loopback-only browser application. It lists saved configuration audit snapshots, opens the existing explorer, and compares two devices of the same persona within one snapshot. Device comparisons exclude infrastructure by default; explicitly select a module to include it. Exact differences do not prove behavioral equivalence.
 
@@ -549,3 +549,13 @@ Use `python -m aruba_central.live_plan_evidence --directory <workspace> --choose
 
 
 Use **Test connection only** on the workspace connection form to verify the selected or automatically discovered EU region through the same read-only inventory probe as refresh. This does not save a capture or authenticate the tenant identity. Credentials and token fields are cleared when the test ends. Export the anonymous connection result if troubleshooting; no customer inventory or credentials are included.
+
+### Compare an asset CSV with a saved configuration audit (offline)
+
+```console
+python -m aruba_central compare-inventory config-audit.json assets.csv --output inventory-review.csv
+```
+
+Use a UTF-8 CSV with a unique `serial` (or `serial_number`) column and optional `name`, `site`, and `model`; additional columns are ignored. The CSV limit is 128 KiB / 5,000 asset rows. The comparison never contacts Central or changes a device or input file. It writes one **new, private** CSV (POSIX mode 0600; on Windows use a private folder). Only share anonymized counts, not the result file.
+
+`match` compares the serial and only the fields supplied. `asset_only` means missing **from this snapshot**, not missing in the network. Duplicated serials are reported instead of guessing; unavailable captured fields are `unresolved`. The output is a review aid, not a deployment or an authoritative asset register.

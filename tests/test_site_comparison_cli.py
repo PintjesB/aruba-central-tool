@@ -99,6 +99,19 @@ class SiteComparisonTests(unittest.TestCase):
                 self.assertEqual(code,0)
                 self.assertEqual(report["rows"][0]["state"],"unresolved")
 
+    def test_device_counts_keep_ambiguous_identity_rows_out_of_site_totals(self):
+        for ids, expected, unqualified in (([None], 0, 1), (["50", 50], 0, 2),
+                                           (["50","50"], 0, 2), (["50","51"], 2, 0)):
+            with self.subTest(ids=ids):
+                bundle = pair()
+                entry = bundle["results"]["ACCESS_SWITCH"]
+                entry["scopes"].extend({"kind": "device", "id": sid, "metadata": {"siteId": 120}} for sid in ids)
+                code, report = self.exercise(bundle,"--reference","2","--target","12","--checks","vlans")
+                self.assertEqual(code,0)
+                self.assertEqual(report["rows"][0]["devices"],expected)
+                self.assertEqual(report["unqualified_device_scope_rows"],unqualified)
+                self.assertEqual(report["rows"][0]["state"],"match")
+
     def test_refuses_ambiguous_or_unqualified_scope_and_malformed_capture(self):
         capture = pair()
         for data, target in ((capture,"2"),(capture,"999"),({}, "12"),({**capture,"schema":True},"12")):

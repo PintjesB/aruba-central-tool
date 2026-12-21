@@ -4683,6 +4683,10 @@ def main():
     config.add_argument("--checkpoint", type=Path, help="Private interrupted scope-read checkpoint file")
     config.add_argument("--resume", action="store_true", help="Explicitly reuse a matching checkpoint less than 24 hours old; mixed capture times")
     config.add_argument("--persona", choices=sorted(NETWORK_PERSONAS), help="Optional limit to one discovered persona")
+    compare = commands.add_parser("compare-inventory", help="Compare an asset CSV to a saved configuration audit offline")
+    compare.add_argument("audit", type=Path)
+    compare.add_argument("assets", type=Path)
+    compare.add_argument("--output", required=True, type=Path, help="New private result CSV")
     browser = commands.add_parser("review-config", help="Generate an offline configuration browser and anonymous schema diagnostics")
     browser.add_argument("audit", type=Path)
     browser.add_argument("--output", required=True, type=Path, help="Private HTML output")
@@ -4740,6 +4744,11 @@ def main():
             return 0
         if args.output.exists():
             raise ValueError("Output already exists")
+        if args.command == "compare-inventory":
+            from .inventory_reconciliation import compare_files
+            compare_files(args.audit, args.assets, args.output)
+            print("Offline inventory comparison complete; private CSV saved.")
+            return 0
         if args.command == "review-config":
             bundle = json.loads(args.audit.read_text(encoding="utf-8"))
             bundle = refresh_configuration_review(bundle)
