@@ -26,15 +26,23 @@ def mixed_capture(bundle):
     return bool((bundle.get("collection_checkpoint") or {}).get("mixed_capture_times"))
 
 
+def reported_id(value):
+    """Recognize textual aliases for ambiguity; only native strings are selectable."""
+    return str(value) if type(value) in (str, int) and str(value).isascii() and str(value).isdigit() else None
+
+
 def unique_scopes(bundle, kind, *, functions=None):
-    """Selection keys are exact function/scope pairs, with ambiguous IDs excluded."""
+    """Select only native scope IDs unique before filtering kind or raw type."""
     scopes = {}
     for persona, entry in bundle["results"].items():
         if functions is not None and persona not in functions:
             continue
-        counts = Counter(s["id"] for s in entry["scopes"])
-        scopes.update({(persona, s["id"]): s for s in entry["scopes"]
-                       if s["kind"] == kind and counts[s["id"]] == 1})
+        counts = Counter(reported_id(s.get("id")) for s in entry["scopes"])
+        for s in entry["scopes"]:
+            raw = s.get("id")
+            key = reported_id(raw)
+            if s.get("kind") == kind and type(raw) is str and key is not None and counts[key] == 1:
+                scopes[(persona, key)] = s
     return scopes
 
 
@@ -47,11 +55,12 @@ def profile_views(bundle, persona, modules, scopes, kind):
             continue
         records = bundle["results"][persona]["modules"].get(module, {}).get("scope_results", [])
         for record in records:
-            scope = record["scope"]
+            raw_scope = record.get("scope")
+            scope = reported_id(raw_scope)
             if scope not in scopes:
                 continue
             key = module, scope
-            if key in index or record.get("scope_kind") != kind:
+            if key in index or type(raw_scope) is not str or record.get("scope_kind") != kind:
                 index[key] = {}
                 continue
             index[key] = {}

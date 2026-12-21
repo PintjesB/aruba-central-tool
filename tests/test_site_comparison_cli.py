@@ -66,6 +66,39 @@ class SiteComparisonTests(unittest.TestCase):
                 self.assertIs(report["safe_to_apply"], False)
                 self.assertEqual(report["central_api_requests"], 0)
 
+    def test_invalid_ids_are_not_selectable_even_if_evidence_agrees(self):
+        for sid in (None, True, "", "  ", "not-a-site", "１２", 12):
+            with self.subTest(sid=sid):
+                data = pair()
+                data["results"]["ACCESS_SWITCH"]["scopes"][-1]["id"] = sid
+                data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"][-1]["scope"] = sid
+                code, sites = self.exercise(data, "--list-sites")
+                self.assertEqual(code, 0)
+                self.assertNotIn(str(sid), [row["id"] for row in sites["sites"]])
+                self.assertNotEqual(self.exercise(data, "--reference", "2", "--target", str(sid), "--checks", "vlans")[0], 0)
+
+    def test_aliases_do_not_hide_duplicate_scope_or_observations(self):
+        data = pair()
+        site = data["results"]["ACCESS_SWITCH"]["scopes"][-1]
+        data["results"]["ACCESS_SWITCH"]["scopes"].extend([deepcopy(site), {**site, "id":12}])
+        self.assertNotEqual(self.exercise(data,"--reference","2","--target","12","--checks","vlans")[0],0)
+        code, sites = self.exercise(data, "--list-sites")
+        self.assertEqual(code,0)
+        self.assertNotIn("12",[r["id"] for r in sites["sites"]])
+        data = pair()
+        observations = data["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+        alternative = deepcopy(observations[-1])
+        alternative["scope"] = 12
+        alternative["effective_view"]["profiles"]["10"]["name"] = "Conflict"
+        for order in ("first", "last"):
+            with self.subTest(order=order):
+                candidate = deepcopy(data)
+                evidence = candidate["results"]["ACCESS_SWITCH"]["modules"]["layer2-vlan"]["scope_results"]
+                evidence.insert(0 if order == "first" else len(evidence),alternative)
+                code, report = self.exercise(candidate,"--reference","2","--target","12","--checks","vlans")
+                self.assertEqual(code,0)
+                self.assertEqual(report["rows"][0]["state"],"unresolved")
+
     def test_refuses_ambiguous_or_unqualified_scope_and_malformed_capture(self):
         capture = pair()
         for data, target in ((capture,"2"),(capture,"999"),({}, "12"),({**capture,"schema":True},"12")):
