@@ -1,4 +1,5 @@
 """Small bounded native XLSX writer for literal private report tables."""
+import os
 import io,zipfile,re
 from xml.etree.ElementTree import Element,SubElement,tostring
 NS="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -341,3 +342,10 @@ def scope_health_xlsx(snapshot,persona,grouping,records,*,selected=None):
         ["Interpretation","Captured evidence only. Not a compliance or deployment health score. Ambiguous views are included in unparsed observations. Recipient rows identify captured selectors, not verified deployment."]]),
         ("Scope evidence",["Function","Scope ID","Scope","Identity / membership","Device pairs","Module observations","Comparable modules","Expected views","Parsed views","Count-confirmed views","Ambiguous views","Source disagreements","Global matches","Local definitions"],rows),
         ("Captured recipients",["Function","Cohort scope ID","Cohort","Device scope ID","Cohort evidence"],recipients)])
+
+
+def write_private_workbook(path, payload):
+    """Create a new workbook with owner-only permissions on POSIX."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags, 0o600), "wb") as file:
+        file.write(payload)
