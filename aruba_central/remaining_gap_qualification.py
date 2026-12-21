@@ -140,13 +140,12 @@ def local_empty_followup(client,bundle,current,persona,scope):
 
 def write_operator_exports(workspace,name,bundle,directory):
     from .customer_assessment import report_view
-    from .private_xlsx import customer_assessment_xlsx
-    directory.mkdir(parents=False,exist_ok=False)
+    from .central_tool import write_private_text
+    from .private_xlsx import customer_assessment_xlsx, write_private_workbook
+    directory.mkdir(mode=0o700, parents=False, exist_ok=False)
     html=report_view(workspace,{"snapshot":name},standalone=True)
     data=customer_assessment_xlsx(workspace.assessment_snapshot(bundle),bundle=bundle)
-    with (directory/"customer-assessment.html").open("x",encoding="utf-8") as file:
-        file.write(html)
-    with (directory/"customer-assessment.xlsx").open("xb") as file:
-        file.write(data)
+    write_private_text(directory / "customer-assessment.html", html)
+    write_private_workbook(directory / "customer-assessment.xlsx", data)
     return {"printable_report_written":True,"xlsx_written":True,
             "operator_usability_verified":False}

@@ -712,13 +712,14 @@ DETAIL_CSS = """
 
 
 def write_detailed_exports(workspace, bundle, directory):
+    from .central_tool import write_private_text
+    from .private_xlsx import write_private_workbook
     sections = detailed_sections(workspace, bundle)
     parts = workbook_parts(sections, bundle.get("captured_at"))
     filenames = ["engineering-assessment.xlsx"] if len(parts)==1 else [f"engineering-assessment-{i:02}.xlsx" for i in range(1,len(parts)+1)]
     for filename,sheets in zip(filenames,parts):
-        with (Path(directory)/filename).open("xb") as file:
-            file.write(workbook(sheets, customer=True))
-    with (Path(directory)/"engineering-assessment.html").open("x", encoding="utf-8") as file:
-        file.write(detailed_html(sections, bundle.get("captured_at"), filenames))
+        write_private_workbook(Path(directory) / filename, workbook(sheets, customer=True))
+    write_private_text(Path(directory) / "engineering-assessment.html",
+                       detailed_html(sections, bundle.get("captured_at"), filenames))
     return {"detailed_html_written": True, "detailed_workbooks_written": len(parts),
             "detailed_tables": len(sections), "detailed_rows": sum(len(r) for _,_,_,_,r in sections)}
