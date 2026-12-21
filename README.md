@@ -82,6 +82,15 @@ Run `python -m aruba_central review-config config-audit.json --output review.htm
 
 ### Local configuration workspace
 
+**Saved site comparison (offline):** Pick a persona and use its site IDs from the first report below (for example `2` and `12`). The second compares effective evidence at the reference and up to 50 distinct target sites within **one saved capture**; no Central connection, hardware or changes required.
+
+```console
+python -m aruba_central.site_comparison config-audit.json --persona ACCESS_SWITCH --list-sites --output private-sites.json
+python -m aruba_central.site_comparison config-audit.json --persona ACCESS_SWITCH --reference 2 --target 12 --checks vlans --output private-site-review.json
+```
+
+Check groups: `switching`, `vlans`, `routing`, `wireless`, `services`. A `match` is limited to the requested captured modules. Partial, conflicted or mixed-time matches remain `unresolved`; an observed `different` can still have evidence gaps. A site with missing membership evidence is not proof of zero devices: valid devices without a known site and unusable/duplicate device-scope rows are reported separately. Keep reports private (0600 on POSIX; choose a protected destination on Windows). This is not a change plan or evidence of live service behavior.
+
 Run `python -m aruba_central app --directory <private-audit-directory>` to open a loopback-only browser application. It lists saved configuration audit snapshots, opens the existing explorer, and compares two devices of the same persona within one snapshot. Device comparisons exclude infrastructure by default; explicitly select a module to include it. Exact differences do not prove behavioral equivalence.
 
 Use a separate directory per customer. Existing workspaces require matching region, Global scope identity and common observed device serials before scoped collection and publication. These continuity checks are not authoritative tenant identification. Enter client ID, client secret and region directly in the browser and select Connect and refresh. Credentials and access tokens are held in process memory only for the audit and are not deliberately persisted, logged, or returned to the browser. The application cannot control browser password managers, OS paging or crash dumps; decline save prompts. For legacy automation, environment credentials with `--enable-refresh --region-file <region-file>` remain supported. Module coverage lists fully qualified modules first, distinguishes partial from unqualified scopes, and links to evidence. No scope is authorized for writes. Refresh creates a new private audit file; only one refresh can run at a time. The server binds to 127.0.0.1 on a random port, uses a random session URL, validates Host, refresh Origin/fetch metadata and a separate anti-CSRF form token, disables caching and framing, and does not log request URLs. Keep the local session URL private. Press Ctrl+C to stop. No dependencies or database are required.
