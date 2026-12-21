@@ -2,7 +2,8 @@
 from collections import Counter
 from .central_tool import canonical, field_differences, profile_body, health_serial
 from .consolidation import scope_memberships
-from .standard_evidence import collection_count_qualified
+from .standard_evidence import (collection_count_qualified, conflicting_profiles, standard_effective_reads,
+                                standard_scope_observations)
 
 # Exact module-body comparisons for these explicit reference choices are useful.
 # Physical topology, system identity and other device-specific modules are not
@@ -212,13 +213,19 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
         if not confirmed:
             raise ValueError("Confirm the baseline and current snapshots belong to the same tenant")
         snapshot_identity_checks(baseline, bundle)
-    baseline_entry = (baseline if historical else bundle)["results"].get(persona, {})
-    scope_counts = Counter(s["id"] for s in entry["scopes"])
-    baseline_scope_counts = Counter(s["id"] for s in baseline_entry.get("scopes", []))
+    from .site_comparison import reported_id
+
+    reference_bundle = baseline if historical else bundle
+    baseline_entry = reference_bundle["results"].get(persona, {})
+    raw_scopes = entry["scopes"]
+    scopes, devices, scope_counts = standard_scope_observations(raw_scopes)
+    baseline_scopes, _, baseline_scope_counts = standard_scope_observations(baseline_entry.get("scopes", []))
+    if (type(reference) is not str or reported_id(reference) is None
+            or type(target_scope) is not str or reported_id(target_scope) is None):
+        raise ValueError("Invalid reference or target scope")
     if scope_counts[target_scope] > 1 or baseline_scope_counts[reference] > 1:
         raise ValueError("Ambiguous reference or target scope")
-    scopes = {s["id"]: s for s in entry["scopes"]}
-    baseline_devices = {s["id"]: s for s in baseline_entry.get("scopes", []) if s["kind"] == "device"}
+    baseline_devices = {sid: scope for sid, scope in baseline_scopes.items() if scope["kind"] == "device"}
     available = STANDARD_MODULES & (entry["modules"].keys() | baseline_entry.get("modules", {}).keys())
     if (reference not in baseline_devices or target_scope not in scopes
             or (module != "all" and module not in available and module not in STANDARD_TEMPLATES and selected_modules is None)):
@@ -235,25 +242,28 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
         modules = sorted({rule["module"] for rule in field_rules})
     if not modules:
         raise ValueError("No supported standards modules available")
-    members = scope_memberships(entry["scopes"])
+    members = scope_memberships([s for s in raw_scopes if reported_id(s.get("id")) is not None])
     kind = scopes[target_scope]["kind"]
-    targets = {target_scope} if kind == "device" else {sid for sid, m in members.items() if m.get(kind) == target_scope}
-    unknown = set() if kind == "device" else {sid for sid, m in members.items() if m.get(kind) is None}
+    targets, unknown = set(), set()
+    if kind == "device":
+        targets.add(target_scope)
+    else:
+        for sid in devices:
+            membership = members.get(sid, {})
+            assigned = membership.get(kind)
+            joins = (assigned, membership.get("site")) if kind == "collection" else (assigned,)
+            if sid not in scopes or any(type(hop) is not str or hop not in scopes for hop in joins):
+                unknown.add(sid)
+            elif assigned == target_scope:
+                targets.add(sid)
     if not historical and not include_reference:
         targets.discard(reference)
         unknown.discard(reference)
-    def effective_views(entry, name):
-        views = {}
-        for record in entry.get("modules", {}).get(name, {}).get("scope_results", []):
-            sid = record["scope"]
-            views[sid] = ({"status": "ambiguous_collection"} if sid in views
-                          else record.get("effective_view", {}))
-        return views
 
-    current_views = {name: effective_views(entry, name) for name in modules}
-    expected_views = {name: effective_views(baseline_entry, name).get(reference, {}) for name in modules}
-    from .standard_evidence import conflicting_profiles
-    reference_bundle = baseline if historical else bundle
+    empty = ({}, {}, set())
+    current_views = standard_effective_reads(bundle, persona, modules, targets)
+    baseline_views = standard_effective_reads(reference_bundle, persona, modules, {reference})
+    expected_views = {name: baseline_views.get((name, reference), empty)[0] for name in modules}
     reference_conflicts = {name:conflicting_profiles(reference_bundle,persona,name,reference,expected_views[name],
                            {r["identity"] for r in field_rules if r["module"]==name} if field_rules is not None else None)
                            for name in modules}
@@ -262,29 +272,33 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
         changes = []
         module_results = {}
         for name in modules:
-            expected = expected_views[name]
-            actual = current_views[name].get(sid, {})
+            expected, reference_gaps, reference_excluded = baseline_views.get((name, reference), empty)
+            actual, target_gaps, target_excluded = current_views.get((name, sid), empty)
             selected_rules = [rule for rule in field_rules if rule["module"] == name] if field_rules is not None else None
             actual_conflicts = conflicting_profiles(bundle,persona,name,sid,actual,
                                {r["identity"] for r in selected_rules} if selected_rules is not None else None)
             conflicts = reference_conflicts[name].keys() | actual_conflicts.keys()
-            if conflicts:
+            excluded = conflicts | reference_excluded | target_excluded
+            if excluded:
                 def exclude(view):
-                    return {**view,"profiles":{k:v for k,v in view.get("profiles",{}).items() if k not in conflicts}}
-                expected,actual=exclude(expected),exclude(actual)
+                    return {**view, "profiles": {k: v for k, v in view.get("profiles", {}).items() if k not in excluded}}
+                expected, actual = exclude(expected), exclude(actual)
             if expected.get("status") != "list_parsed":
                 observations = [{"identity": "", "status": "reference_unavailable"}]
             elif not expected.get("profiles") and not collection_count_qualified(expected):
                 observations = [{"identity": "", "status": "reference_unavailable"}]
             elif field_rules is not None:
                 from .field_standards import compare_fields
-                observations = compare_fields(expected, actual, [rule for rule in selected_rules if rule["identity"] not in conflicts])
+                observations = compare_fields(expected, actual, [rule for rule in selected_rules if rule["identity"] not in excluded])
             else:
                 observations = view_changes(expected, actual, include_source=False)
             observations.extend({"identity":identity,"status":"individual_evidence_conflict",
                                  "reference_conflict":reference_conflicts[name].get(identity),
                                  "target_conflict":actual_conflicts.get(identity)}
                                 for identity in sorted(conflicts))
+            observations.extend({"identity": identity, "status": reason, "evidence_side": side}
+                                for side, gaps in (("reference", reference_gaps), ("target", target_gaps))
+                                for identity, reason in sorted(gaps.items()))
             for change in observations:
                 if change["status"] == "changed" and all(
                         d["kind"] in ("missing_local", "missing_reference", "null_vs_value")
@@ -308,11 +322,11 @@ def reference_compliance(bundle, persona, module, reference, target_scope, *, ba
         states = {row["status"] for row in module_results.values()}
         state = ("differences_observed" if "differences_observed" in states else
                  "verification_required" if "verification_required" in states else "matches_reference")
-        findings.append({"scope": sid, "device": scopes[sid].get("name") or sid,
+        findings.append({"scope": sid, "device": devices[sid].get("name") or sid,
                          "status": state, "differences": changes, "module_results": module_results,
                          "has_gaps": any(row["has_gaps"] for row in module_results.values())})
     for sid in sorted(unknown):
-        findings.append({"scope": sid, "device": scopes[sid].get("name") or sid,
+        findings.append({"scope": sid, "device": devices[sid].get("name") or sid,
                          "status": "membership_unverified", "differences": []})
     return {"findings": findings, "historical_baseline": historical,
             "reference_scope": reference, "reference_name": baseline_devices[reference].get("name") or reference,

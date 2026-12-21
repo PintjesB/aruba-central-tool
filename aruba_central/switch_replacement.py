@@ -143,7 +143,7 @@ def sources_agree(collection, individual):
     return True
 
 
-def qualified_view(bundle, persona, sid, side, module, view):
+def qualified_view(bundle, persona, sid, side, module, view, *, require_vlan_fields=True):
     """Validate explicit collection tags and exact saved VLAN-by-ID provenance."""
     if view.get("status") != "list_parsed":
         return view, {}, set()
@@ -190,9 +190,10 @@ def qualified_view(bundle, persona, sid, side, module, view):
         except ValueError:
             gaps[vid] = "vlan_instance_collection_conflict"
             quarantine.add(vid)
-    for vid, body in profiles.items():
-        if not isinstance(body.get("name"), str) or type(body.get("enable")) is not bool:
-            gaps.setdefault(vid, "vlan_fields_unobserved")
+    if require_vlan_fields:
+        for vid, body in profiles.items():
+            if not isinstance(body.get("name"), str) or type(body.get("enable")) is not bool:
+                gaps.setdefault(vid, "vlan_fields_unobserved")
     return {**view, "profiles": profiles}, gaps, quarantine
 
 
