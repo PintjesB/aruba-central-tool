@@ -104,8 +104,9 @@ def evaluate_standard(directory, standard, snapshot, *, confirmed):
     raw_baseline = read_audit(directory, standard["baseline"])
     if digest(raw_baseline) != standard["baseline_hash"]:
         raise ValueError("Baseline snapshot changed; create a new standard version")
-    current = refresh_configuration_review(read_audit(directory, snapshot))
-    baseline = current if snapshot == standard["baseline"] else refresh_configuration_review(raw_baseline)
+    same_capture = snapshot == standard["baseline"]
+    current = refresh_configuration_review(raw_baseline if same_capture else read_audit(directory, snapshot))
+    baseline = current if same_capture else refresh_configuration_review(raw_baseline)
     persona, target = standard["persona"], standard["target"]
     if scope_identity(current, persona, target) != standard["target_identity"]:
         raise ValueError("Target scope identity changed; create a new standard version")
