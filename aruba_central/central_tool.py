@@ -4104,6 +4104,8 @@ def configuration_operational_vlan_lookup(bundle, persona, sid):
 
 def configuration_audit(client, selected_persona=None, *, workers=AUDIT_WORKERS, progress=None, deep_catalog=False, exhaustive_details=False, targeted_catalog=False, checkpoint_path=None, resume=False, identity_guard=None, module_completed=None):
     """Inventory-driven read-only audit with bounded parallel scope reads."""
+    if resume and checkpoint_path is None:
+        raise ValueError("Resume requires an explicit checkpoint path")
     from .api_coverage import ReadCoverage
     transport = client if isinstance(client, Central) else None
     transport_before = transport.get_transport_metrics() if transport is not None else {}
@@ -4185,8 +4187,6 @@ def configuration_audit(client, selected_persona=None, *, workers=AUDIT_WORKERS,
         manifest = qualification_manifest(client.base, plans, records, revision)
         legacy = [qualification_manifest(client.base, plans, records, revision, legacy=True)] if resume else []
         checkpoint = ScopeCheckpoint(checkpoint_path, manifest, resume=resume, compatible_manifests=legacy)
-    elif resume:
-        raise ValueError("Resume requires an explicit checkpoint path")
     total_scopes = sum(sum(not spec[2] or s["kind"] == "device" for s in scopes)
                        for _, modules, scopes in plans for spec in modules.values())
     completed_scopes = 0
@@ -4713,6 +4713,8 @@ def main():
     analysis.add_argument("--dependencies", type=Path, help="Existing read-only dependency snapshot")
     analysis.add_argument("--persona", choices=sorted(PERSONAS), help="Select a persona from a scan-all snapshot")
     args = parser.parse_args()
+    if args.command == "config-audit" and args.resume and args.checkpoint is None:
+        parser.error("--resume requires --checkpoint PATH")
     try:
         if args.command == "app":
             from .config_app import serve, verify_workspace_identity
