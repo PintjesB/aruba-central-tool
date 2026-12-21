@@ -4661,20 +4661,28 @@ def select_snapshot(data, persona=None):
     return snapshots[persona]
 
 
-def main():
+def build_cli():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    discovery = commands.add_parser("scan")
+
+    def command(name, mode, **kwargs):
+        child = commands.add_parser(name, **kwargs)
+        child.set_defaults(capability_mode=mode)
+        return child
+
+    inventory_map = command("capabilities", "offline", help="Describe the installed toolbox without a capture or connection")
+    inventory_map.add_argument("--output", type=Path, help="Optional new private JSON output; otherwise print JSON")
+    discovery = command("scan", "live_read_required")
     discovery.add_argument("--persona", choices=sorted(PERSONAS), default="ACCESS_SWITCH")
     discovery.add_argument("--output", required=True, type=Path)
     discovery.add_argument("--region-file", type=Path, help="Optional local file for cached API region")
-    all_scan = commands.add_parser("scan-all", help="Automatically scan all discovered switch personas")
+    all_scan = command("scan-all", "live_read_required", help="Automatically scan all discovered switch personas")
     all_scan.add_argument("--output", required=True, type=Path)
     all_scan.add_argument("--region-file", type=Path)
-    audit_cmd = commands.add_parser("audit", help="Discover, scan, probe dependencies and review all supported switch personas")
+    audit_cmd = command("audit", "live_read_required", help="Discover, scan, probe dependencies and review all supported switch personas")
     audit_cmd.add_argument("--output", required=True, type=Path)
     audit_cmd.add_argument("--region-file", type=Path)
-    config = commands.add_parser("config-audit", help="Audit documented configuration modules for discovered device personas")
+    config = command("config-audit", "live_read_required", help="Audit documented configuration modules for discovered device personas")
     config.add_argument("--output", required=True, type=Path)
     config.add_argument("--region-file", type=Path)
     config.add_argument("--deep-catalog", action="store_true", help="Survey documented unadapted collections at every discovered scope; may take substantially longer")
@@ -4683,14 +4691,14 @@ def main():
     config.add_argument("--checkpoint", type=Path, help="Private interrupted scope-read checkpoint file")
     config.add_argument("--resume", action="store_true", help="Explicitly reuse a matching checkpoint less than 24 hours old; mixed capture times")
     config.add_argument("--persona", choices=sorted(NETWORK_PERSONAS), help="Optional limit to one discovered persona")
-    compare = commands.add_parser("compare-inventory", help="Compare an asset CSV to a saved configuration audit offline")
+    compare = command("compare-inventory", "offline", help="Compare an asset CSV to a saved configuration audit offline")
     compare.add_argument("audit", type=Path)
     compare.add_argument("assets", type=Path)
     compare.add_argument("--output", required=True, type=Path, help="New private result CSV")
-    browser = commands.add_parser("review-config", help="Generate an offline configuration browser and anonymous schema diagnostics")
+    browser = command("review-config", "offline", help="Generate an offline configuration browser and anonymous schema diagnostics")
     browser.add_argument("audit", type=Path)
     browser.add_argument("--output", required=True, type=Path, help="Private HTML output")
-    app = commands.add_parser("app", help="Open the local configuration workspace")
+    app = command("app", "offline_with_optional_live_reads", help="Open the local configuration workspace")
     app.add_argument("--directory", required=True, type=Path, help="Private customer audit directory")
     app.add_argument("--customer-directory", action="append", default=[], type=Path,
                      help="Additional existing private customer directory; repeat to enable workspace switching")
@@ -4700,26 +4708,40 @@ def main():
     app.add_argument("--deep-catalog", action="store_true", help="Use deep catalog scope surveys for environment-credential refreshes")
     app.add_argument("--targeted-catalog", action="store_true", help="Fast Deep refresh for environment-credential collection")
     app.add_argument("--exhaustive-details", action="store_true", help="Use exhaustive individual detail reads with --deep-catalog")
-    inv = commands.add_parser("inventory", help="Discover every device and its known compatibility")
+    inv = command("inventory", "live_read_required", help="Discover every device and its known compatibility")
     inv.add_argument("--output", required=True, type=Path)
     inv.add_argument("--region-file", type=Path)
-    dep = commands.add_parser("dependencies", help="Probe dependency modules from a saved VLAN snapshot")
+    dep = command("dependencies", "live_read_required", help="Probe dependency modules from a saved VLAN snapshot")
     dep.add_argument("snapshot", type=Path)
     dep.add_argument("--output", required=True, type=Path)
     dep.add_argument("--persona", choices=sorted(PERSONAS), help="Select a persona from a scan-all snapshot")
-    offline = commands.add_parser("review-audit", help="Review saved audit and optionally compare with an earlier audit")
+    offline = command("review-audit", "offline", help="Review saved audit and optionally compare with an earlier audit")
     offline.add_argument("audit", type=Path)
     offline.add_argument("--previous", type=Path)
     offline.add_argument("--output", required=True, type=Path)
-    analysis = commands.add_parser("report")
+    analysis = command("report", "offline")
     analysis.add_argument("snapshot", type=Path)
     analysis.add_argument("--output", required=True, type=Path)
     analysis.add_argument("--dependencies", type=Path, help="Existing read-only dependency snapshot")
     analysis.add_argument("--persona", choices=sorted(PERSONAS), help="Select a persona from a scan-all snapshot")
-    args = parser.parse_args()
+    return parser, commands
+
+
+def main(argv=None):
+    parser, commands = build_cli()
+    args = parser.parse_args(argv)
     if args.command == "config-audit" and args.resume and args.checkpoint is None:
         parser.error("--resume requires --checkpoint PATH")
     try:
+        if args.command == "capabilities":
+            from .capability_inventory import installed_capability_report
+            payload = installed_capability_report(commands.choices)
+            if args.output is None:
+                print(json.dumps(payload, indent=2))
+            else:
+                write_private(args.output, payload)
+                print("Installed capability inventory saved privately; no connection made.")
+            return 0
         if args.command == "app":
             from .config_app import serve, verify_workspace_identity
             refresh = None
