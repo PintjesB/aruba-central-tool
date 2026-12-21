@@ -87,10 +87,24 @@ def view_changes(before, after, *, include_source=True):
     return changes
 
 
+def qualify_drift_times(records):
+    """Keep recorded evidence but not definite transitions from mixed-time captures."""
+    for row in records:
+        row["observation_time_unverified"] = True
+        if row["status"] in ("added", "removed"):
+            # A count-qualified collection records presence or absence, but
+            # reused observations cannot establish a definite transition.
+            row["presence_observation"] = row["status"]
+            row["status"] = "presence_unverified"
+
+
 def configuration_drift(before, after, *, confirmed=False):
     if not confirmed:
         raise ValueError("Confirm that both snapshots belong to the same tenant")
     identity_checks = snapshot_identity_checks(before, after)
+    mixed = {name: (bundle.get("collection_checkpoint") or {}).get("mixed_capture_times") is True
+             for name, bundle in (("before", before), ("after", after))}
+    time_unverified = any(mixed.values())
     records = []
     def compare(persona, scope, name, module, kind, a, b):
         for row in view_changes(a, b):
@@ -164,6 +178,8 @@ def configuration_drift(before, after, *, confirmed=False):
                         "status": "assignment_observation_changed",
                         "before": (sid, persona, module, profile) in aa,
                         "after": (sid, persona, module, profile) in bb})
+    if time_unverified:
+        qualify_drift_times(records)
     from .additional_drift import additional_evidence_drift
     unavailable = Counter()
     for row in records:
@@ -177,10 +193,10 @@ def configuration_drift(before, after, *, confirmed=False):
         else:
             reason = "different_unavailable_status"
         unavailable[reason] += 1
-    return {"identity_checks": identity_checks, "records": records,
+    return {"identity_checks": identity_checks, "records": records, "mixed_capture_times": mixed,
             "unavailable_reasons": dict(unavailable),
             "counts": dict(Counter(r["status"] for r in records)),
-            "additional_evidence": additional_evidence_drift(before, after),
+            "additional_evidence": additional_evidence_drift(before, after, time_unverified=time_unverified),
             "complete": False, "safe_to_apply": False}
 
 

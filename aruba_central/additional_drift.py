@@ -5,12 +5,12 @@ sampled observations. Raw response changes are not semantic configuration change
 """
 from collections import Counter, defaultdict
 from .central_tool import canonical, field_differences, health_serial
-from .configuration_history import view_changes
+from .configuration_history import qualify_drift_times, view_changes
 
 UNFILTERED = {"ALL_DEVICE_FUNCTIONS", "UNFILTERED_SCOPE"}
 
 
-def additional_evidence_drift(before, after):
+def additional_evidence_drift(before, after, *, time_unverified=False):
     def scopes(bundle):
         result = defaultdict(list)
         for persona, entry in bundle["results"].items():
@@ -146,6 +146,8 @@ def additional_evidence_drift(before, after):
                     records.append({**common, **states, **row})
             else:
                 totals["exact_match"] += 1
+    if time_unverified:
+        qualify_drift_times(records)
     return {"counts": {family:dict(values) for family,values in sorted(counts.items())},
             "noncomparable_reasons": {family:dict(values) for family,values in sorted(noncomparable.items())},
             "records": records, "complete": False, "safe_to_apply": False}

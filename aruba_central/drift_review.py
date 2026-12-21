@@ -41,6 +41,8 @@ def drift_groups(records, current):
                         "higher_effective_count": len(higher),
                         "library_count": sum(r["view"] == "library" for r in members),
                         "has_field_gaps": gaps, "observations": members,
+                        **({"observation_time_unverified": True}
+                           if any(r.get("observation_time_unverified") for r in members) else {}),
                         "safe_to_apply": False})
     return sorted(results, key=lambda g: (-g["effective_device_count"], -len(g["observations"]),
                                           g["module"], g["identity"], g["status"]))
