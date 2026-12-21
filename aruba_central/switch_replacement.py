@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from .central_tool import (PERSONAS, canonical, device_identity, health_serial, interpret_vlan_instance,
-                           profile_body, scope_id, write_private)
+                           parse_reference_ids, profile_body, scope_id, write_private)
 from .standard_evidence import collection_count_qualified
 from .configuration_history import snapshot_identity_checks
 from .site_comparison import compare_profile_views, mixed_capture, profile_views, reported_id, unique_scopes
@@ -113,16 +113,43 @@ def augment_fields(base, detail):
     return output
 
 
-def vlan_view(bundle, persona, sid, side, view):
-    """Reparse the source-bound individual VLAN observation for this exact side."""
+def source_consistent(annotations, persona, sid, side):
+    """Treat explicit contradictory source tags as gaps, not as selectable evidence."""
+    if not isinstance(annotations, dict):
+        return False
+    function = annotations.get("aruba-annotation:device_function", persona)
+    inherited = annotations.get("aruba-annotation:inherited", False)
+    object_type = annotations.get("aruba-annotation:object_type")
+    source_scope = reported_id(annotations.get("aruba-annotation:scope_id", sid))
+    if function != persona or type(inherited) is not bool or not source_scope:
+        return False
+    if side == "local":
+        return not inherited and source_scope == sid
+    # Inherited/shared effective profiles may legitimately originate elsewhere.
+    return source_scope == sid or inherited or object_type == "SHARED"
+
+
+def qualified_view(bundle, persona, sid, side, module, view):
+    """Validate explicit collection tags and exact saved VLAN-by-ID provenance."""
     if view.get("status") != "list_parsed":
         return view, {}, set()
     profiles = dict(view["profiles"])
+    gaps = {identity: "profile_source_unverified" for identity, profile in profiles.items()
+            if not source_consistent(profile.get("@", {}), persona, sid, side)}
+    quarantine = set(gaps)
+    if module != "layer2-vlan":
+        return view, gaps, quarantine
     details = (bundle.get("vlan_instance_details") or {}).get(persona, {}).get(sid, {})
-    gaps = {}
-    quarantine = set()
     for vid, sides in details.items():
+        if not isinstance(sides, dict):
+            gaps[""] = "vlan_instance_unverified"
+            continue
         if side not in sides:
+            continue
+        if parse_reference_ids(vid) != {vid}:
+            gaps[""] = "vlan_instance_identity_unverified"
+            continue
+        if vid in quarantine:
             continue
         row = sides[side]
         if (not isinstance(row, dict) or row.get("status") != "observed"
@@ -131,6 +158,7 @@ def vlan_view(bundle, persona, sid, side, view):
             continue
         observed = interpret_vlan_instance(row["raw"], vid, side == "effective")
         if (observed["status"] != "observed"
+                or not source_consistent(observed.get("annotations"), persona, sid, side)
                 or canonical(observed.get("profile")) != canonical(row.get("profile"))):
             gaps[vid] = "vlan_instance_unverified"
             continue
@@ -151,11 +179,9 @@ def vlan_view(bundle, persona, sid, side, view):
 
 
 def replacement_comparison(before, after, persona, module, source, target, left, right, side):
-    if module != "layer2-vlan":
-        return compare_profile_views(before, after, persona, module, source, target, left, right, side)
     key = side + "_view"
-    first, a_gaps, a_unusable = vlan_view(before, persona, source, side, left.get(key) or {})
-    second, b_gaps, b_unusable = vlan_view(after, persona, target, side, right.get(key) or {})
+    first, a_gaps, a_unusable = qualified_view(before, persona, source, side, module, left.get(key) or {})
+    second, b_gaps, b_unusable = qualified_view(after, persona, target, side, module, right.get(key) or {})
     excluded = a_unusable | b_unusable
     def usable(view):
         if view.get("status") != "list_parsed":

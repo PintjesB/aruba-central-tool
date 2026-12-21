@@ -198,6 +198,55 @@ class SwitchReplacementTests(unittest.TestCase):
         self.assertEqual(report["modules"]["layer2-vlan"]["local"]["state"], "unresolved")
         self.assertNotIn("DO_NOT_EXPORT", self.out.read_text(encoding="utf-8"))
 
+    def test_vlan_source_annotation_binds_local_scope_and_effective_function(self):
+        for case, scope, function, side, inherited, verdict in (
+            ("native local", 3, PERSONA, "local", False, "match"),
+            ("wrong local scope", 4, PERSONA, "local", False, "unresolved"),
+            ("wrong local function", 3, "CAMPUS_AP", "local", False, "unresolved"),
+            ("wrong effective local scope", 4, PERSONA, "effective", False, "unresolved"),
+            ("right inherited effective scope", 1, PERSONA, "effective", True, "match"),
+            ("wrong inherited function", 1, "CAMPUS_AP", "effective", True, "unresolved"),
+        ):
+            with self.subTest(case=case):
+                a, b = captures()
+                layer2(b)[side + "_view"]["profiles"]["10"].pop("enable")
+                profile = {"vlan": 10, "enable": True}
+                raw = {**profile, "@": {"aruba-annotation:object_type": "LOCAL",
+                       "aruba-annotation:inherited": inherited, "aruba-annotation:scope_id": scope,
+                       "aruba-annotation:device_function": function}}
+                b["vlan_instance_details"] = {PERSONA: {"3": {"10": {
+                    side: {"status": "observed", "profile": profile, "raw": raw},
+                }}}}
+                report = self.run_cli(a, b, extra=(CONFIRM,))
+                self.out.unlink()
+                row = report["modules"]["layer2-vlan"]
+                self.assertEqual(row[side]["state"], verdict)
+                self.assertEqual(row["local" if side == "effective" else "effective"]["state"], "match")
+
+    def test_invalid_vlan_detail_key_is_not_copied(self):
+        a, b = captures()
+        b["vlan_instance_details"] = {PERSONA: {"3": {"PRIVATE_NOT_AN_ID": {
+            "local": {"status": "read_failed"},
+        }}}}
+        report = self.run_cli(a, b, extra=(CONFIRM,))
+        self.assertEqual(report["modules"]["layer2-vlan"]["local"]["state"], "unresolved")
+        self.assertNotIn("PRIVATE_NOT_AN_ID", self.out.read_text(encoding="utf-8"))
+
+    def test_conflicting_collection_tags_also_quarantine_a_profile(self):
+        for side, annotation in (
+            ("local", {"aruba-annotation:scope_id": "4"}),
+            ("local", {"aruba-annotation:inherited": True}),
+            ("effective", {"aruba-annotation:device_function": "CAMPUS_AP"}),
+        ):
+            with self.subTest(side=side, annotation=annotation):
+                a, b = captures()
+                layer2(b)[side + "_view"]["profiles"]["10"]["@"] = annotation
+                report = self.run_cli(a, b, extra=(CONFIRM,))
+                self.out.unlink()
+                row = report["modules"]["layer2-vlan"]
+                self.assertEqual(row[side]["state"], "unresolved")
+                self.assertEqual(row["local" if side == "effective" else "effective"]["state"], "match")
+
     def test_refuses_overwriting_report_or_source(self):
         a, b = captures()
         self.out.write_bytes(b"existing private output")
