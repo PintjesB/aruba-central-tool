@@ -169,8 +169,9 @@ main td a { text-decoration: underline; }
 .readonly-badge p { margin:8px 0 0; color:var(--nav-text); font-size:11px; }
 main table th, main table td { overflow-wrap:normal; word-break:normal; hyphens:manual; }
 @media (min-width: 821px) {
-  main table th, main table td:has(> .tag) { white-space:nowrap; }
+  main table td:has(> .tag) { white-space:nowrap; }
 }
+#assignment-worklist table th { white-space:normal; }
 .table-scroll { overflow-x: auto; }
 main table { font-variant-numeric: tabular-nums; }
 .override-compare-table th, .override-compare-table td, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
