@@ -623,7 +623,8 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(record["attempts"], 50)
             self.assertTrue(path.with_suffix(".performance.json").exists())
             self.assertEqual(len(audit_files(Path(directory))), 1)
-            with patch("aruba_central.config_app.read_audit", side_effect=AssertionError("unexpected full snapshot parse")):
+            with patch("aruba_central.config_app._read_performance_snapshot",
+                       side_effect=AssertionError("unexpected full snapshot parse")):
                 self.assertEqual(read_performance(path), record)
                 self.assertEqual(historical_phase_times(Path(directory), "deep")["Profile details"], 10)
                 self.assertIn("Collection performance history", Workspace(directory).performance_history())
@@ -631,6 +632,249 @@ class WorkspaceTests(unittest.TestCase):
             bundle["http_get_transport"]["http_get_attempts"] = 5000
             write_private(path, bundle, compact=True)
             self.assertEqual(read_performance(path)["attempts"], 5000)
+
+    @staticmethod
+    def _replace_performance_capture(path, elapsed):
+        staged = path.with_suffix(".fixture")
+        staged.write_text(json.dumps({"schema": 1, "kind": "configuration_audit", "results": {},
+                                     "collection_timing": {"elapsed_before_save_seconds": elapsed}}),
+                          encoding="utf-8")
+        staged.replace(path)
+
+    def test_performance_cache_miss_never_stamps_old_measurement_as_replacement(self):
+        from aruba_central.config_app import cache_performance, read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config-audit-fixture.json"
+            self._replace_performance_capture(path, 10)
+            writes = []
+
+            def interrupted_cache(capture, record, *args, **kwargs):
+                writes.append(record["elapsed"])
+                if len(writes) == 1:
+                    self._replace_performance_capture(capture, 20)
+                return cache_performance(capture, record, *args, **kwargs)
+
+            with patch("aruba_central.config_app.cache_performance", side_effect=interrupted_cache):
+                self.assertEqual(read_performance(path)["elapsed"], 20)
+            self.assertEqual(writes, [10, 20])
+            self.assertEqual(read_performance(path)["elapsed"], 20)
+
+    def test_performance_cache_rebuilds_legacy_and_discards_raced_staged_index(self):
+        from aruba_central.config_app import performance_fingerprint, read_performance
+        from aruba_central.central_tool import write_private
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config-audit-fixture.json"
+            sidecar = path.with_suffix(".performance.json")
+            self._replace_performance_capture(path, 10)
+            sidecar.write_text(json.dumps({"schema": 1, "fingerprint": performance_fingerprint(path),
+                                           "record": {"elapsed": 99}}), encoding="utf-8")
+            self.assertEqual(read_performance(path)["elapsed"], 10)
+            self.assertEqual(json.loads(sidecar.read_text())["schema"], 2)
+
+            self._replace_performance_capture(path, 20)
+            changed = False
+
+            def concurrent_stage(destination, data, *args, **kwargs):
+                nonlocal changed
+                result = write_private(destination, data, *args, **kwargs)
+                if not changed:
+                    previous = json.loads(sidecar.read_text())
+                    self.assertEqual(previous["record"]["elapsed"], 10)
+                    self._replace_performance_capture(path, 30)
+                    changed = True
+                return result
+
+            with patch("aruba_central.central_tool.write_private", side_effect=concurrent_stage):
+                self.assertEqual(read_performance(path)["elapsed"], 30)
+            self.assertTrue(changed)
+            record = json.loads(sidecar.read_text())
+            self.assertEqual(record["fingerprint"], performance_fingerprint(path))
+            self.assertEqual(record["record"]["elapsed"], 30)
+            self.assertTrue(all(not name.name.endswith(".partial") for name in path.parent.iterdir()))
+
+    def test_performance_cache_hit_rechecks_capture_after_reading_sidecar(self):
+        from aruba_central.config_app import read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config-audit-fixture.json"
+            self._replace_performance_capture(path, 10)
+            self.assertEqual(read_performance(path)["elapsed"], 10)
+
+            original = json.loads
+            replaced = False
+
+            def concurrent_read(value, *args, **kwargs):
+                nonlocal replaced
+                obj = original(value, *args, **kwargs)
+                if isinstance(obj, dict) and "fingerprint" in obj and not replaced:
+                    self._replace_performance_capture(path, 20)
+                    replaced = True
+                return obj
+
+            with patch("aruba_central.config_app.json.loads", side_effect=concurrent_read):
+                self.assertEqual(read_performance(path)["elapsed"], 20)
+            self.assertTrue(replaced)
+            self.assertEqual(read_performance(path)["elapsed"], 20)
+
+    def test_performance_file_open_cannot_return_a_different_capture_as_original(self):
+        from aruba_central.config_app import _open_performance_file, read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config-audit-fixture.json"
+            self._replace_performance_capture(path, 10)
+            replaced = False
+
+            def concurrent_open(candidate, *args, **kwargs):
+                nonlocal replaced
+                if candidate == path and not replaced:
+                    replaced = True
+                    self._replace_performance_capture(path, 20)
+                return _open_performance_file(candidate, *args, **kwargs)
+
+            with patch("aruba_central.config_app._open_performance_file", side_effect=concurrent_open):
+                self.assertEqual(read_performance(path)["elapsed"], 20)
+            self.assertTrue(replaced)
+
+    def test_performance_files_are_opened_with_available_regular_file_guards(self):
+        import os
+        from aruba_central.config_app import _open_performance_file, read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config-audit-fixture.json"
+            self._replace_performance_capture(path, 10)
+            flags = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            with patch("aruba_central.config_app.os.open", wraps=os.open) as opened:
+                with _open_performance_file(path, "r") as stream:
+                    self.assertTrue(stream.read())
+            self.assertEqual(opened.call_args.args[1] & flags, flags)
+            path.unlink()
+            path.mkdir()
+            with self.assertRaisesRegex(ValueError, "regular file"):
+                read_performance(path)
+
+    def test_performance_read_retries_once_when_capture_keeps_changing(self):
+        from aruba_central.config_app import cache_performance, read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config-audit-fixture.json"
+            self._replace_performance_capture(path, 10)
+            observed = []
+
+            def unstable_cache(capture, record, *args, **kwargs):
+                observed.append(record["elapsed"])
+                self._replace_performance_capture(capture, record["elapsed"] + 10)
+                return cache_performance(capture, record, *args, **kwargs)
+
+            with patch("aruba_central.config_app.cache_performance", side_effect=unstable_cache):
+                with self.assertRaisesRegex(ValueError, "Snapshot changed"):
+                    read_performance(path)
+            self.assertEqual(observed, [10, 20])
+            self.assertEqual(read_performance(path)["elapsed"], 30)
+
+    def test_refresh_published_path_replacement_does_not_inherit_measurement(self):
+        import os
+        from aruba_central.config_app import read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory, lambda progress=None: self.fixture())
+            old_replace = os.replace
+
+            def concurrent_publish(src, dest, *args, **kwargs):
+                result = old_replace(src, dest, *args, **kwargs)
+                if src.suffix == ".partial" and dest.name.startswith("config-audit-") and dest.suffix == ".json" and not dest.name.endswith(".performance.json"):
+                    self._replace_performance_capture(dest, 20)
+                return result
+
+            with patch("aruba_central.config_app.os.replace", side_effect=concurrent_publish):
+                self.assertTrue(workspace.start_refresh())
+                deadline = time.monotonic() + 3
+                while workspace.state == "running" and time.monotonic() < deadline:
+                    time.sleep(.01)
+            self.assertEqual(workspace.state, "complete")
+            path, = audit_files(Path(directory))
+            self.assertEqual(read_performance(path)["elapsed"], 20)
+
+    def test_refresh_staging_replacement_is_measured_from_persisted_bytes(self):
+        from aruba_central.config_app import read_performance
+        from aruba_central.central_tool import write_private
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory, lambda progress=None: self.fixture())
+            saw_replacement = []
+
+            def replace_staging_after_write(dest, data, *args, **kwargs):
+                result = write_private(dest, data, *args, **kwargs)
+                if dest.name.startswith("config-audit-") and dest.suffix == ".partial" and ".performance.json" not in dest.name:
+                    self._replace_performance_capture(dest, 20)
+                    saw_replacement.append(True)
+                return result
+
+            with patch("aruba_central.central_tool.write_private", side_effect=replace_staging_after_write):
+                self.assertTrue(workspace.start_refresh())
+                deadline = time.monotonic() + 3
+                while workspace.state == "running" and time.monotonic() < deadline:
+                    time.sleep(.01)
+            self.assertEqual(workspace.state, "complete")
+            self.assertEqual(saw_replacement, [True])
+            path, = audit_files(Path(directory))
+            self.assertEqual(read_performance(path)["elapsed"], 20)
+
+    def test_refresh_cache_ignores_equal_size_and_mtime_staging_rewrite(self):
+        import os
+        import re
+        from aruba_central.config_app import read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory, lambda progress=None: self.fixture())
+            old_replace = os.replace
+            rewritten = []
+
+            def rewrite_before_rename(src, dest, *args, **kwargs):
+                if src.suffix == ".partial" and dest.name.startswith("config-audit-") and dest.suffix == ".json" and not dest.name.endswith(".performance.json"):
+                    before = src.stat()
+                    payload = src.read_bytes()
+                    match = re.search(rb'"elapsed_before_save_seconds":([0-9])([0-9]*\.[0-9]+)', payload)
+                    self.assertIsNotNone(match)
+                    digit = b"9" if match.group(1) != b"9" else b"8"
+                    mutated = payload[:match.start(1)] + digit + payload[match.end(1):]
+                    self.assertEqual(len(mutated), len(payload))
+                    src.write_bytes(mutated)
+                    os.utime(src, ns=(before.st_atime_ns, before.st_mtime_ns))
+                    rewritten.append(json.loads(mutated)["collection_timing"]["elapsed_before_save_seconds"])
+                return old_replace(src, dest, *args, **kwargs)
+
+            with patch("aruba_central.config_app.os.replace", side_effect=rewrite_before_rename):
+                self.assertTrue(workspace.start_refresh())
+                deadline = time.monotonic() + 3
+                while workspace.state == "running" and time.monotonic() < deadline:
+                    time.sleep(.01)
+            self.assertEqual(workspace.state, "complete")
+            self.assertEqual(len(rewritten), 1)
+            path, = audit_files(Path(directory))
+            self.assertEqual(read_performance(path)["elapsed"], rewritten[0])
+
+    def test_refresh_indexes_lazily_and_reuses_the_verified_index(self):
+        from aruba_central.config_app import read_performance
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(directory, lambda progress=None: self.fixture())
+            with patch("aruba_central.config_app.cache_performance") as eager:
+                self.assertTrue(workspace.start_refresh())
+                deadline = time.monotonic() + 3
+                while workspace.state == "running" and time.monotonic() < deadline:
+                    time.sleep(.01)
+            self.assertEqual(workspace.state, "complete")
+            eager.assert_not_called()
+            path, = audit_files(Path(directory))
+            sidecar = path.with_suffix(".performance.json")
+            self.assertFalse(sidecar.exists())
+            record = read_performance(path)
+            self.assertTrue(sidecar.exists())
+            with patch("aruba_central.config_app._read_performance_snapshot",
+                       side_effect=AssertionError("stable hit parsed full snapshot")):
+                self.assertEqual(read_performance(path), record)
 
     def test_phase_timing_uses_current_phase_not_total_elapsed(self):
         with tempfile.TemporaryDirectory() as directory:

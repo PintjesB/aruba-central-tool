@@ -252,43 +252,108 @@ def performance_record(bundle):
                         if topology["region"] and topology["serials"] and topology["scopes"] else None}
 
 
+def _performance_file_fingerprint(info):
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Performance source must be a regular file")
+    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+
 def performance_fingerprint(path):
-    stat = path.stat()
-    return [stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
+    return _performance_file_fingerprint(path.lstat())
 
 
-def cache_performance(path, record):
+def cache_performance(path, record, fingerprint):
+    """Publish a record only under the identity actually measured."""
     from .central_tool import write_private
     destination = path.with_suffix(".performance.json")
-    if destination.is_symlink():
+    if destination.is_symlink() or performance_fingerprint(path) != fingerprint:
         return
     temporary = destination.with_name(destination.name + "." + secrets.token_hex(8) + ".partial")
     try:
-        write_private(temporary, {"schema": 1, "fingerprint": performance_fingerprint(path), "record": record}, compact=True)
-        os.replace(temporary, destination)
+        # Legacy sidecars could name a replacement not used to compute the
+        # measurement. Rebuild them instead of inheriting that association.
+        write_private(temporary, {"schema": 2, "fingerprint": fingerprint, "record": record}, compact=True)
+        if not destination.is_symlink() and performance_fingerprint(path) == fingerprint:
+            os.replace(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
 
 
-def read_performance(path):
-    """Use a validated small cache or rebuild from the completed local snapshot."""
-    destination = path.with_suffix(".performance.json")
-    before = performance_fingerprint(path)
+class _PerformanceSnapshotChanged(ValueError):
+    pass
+
+
+def _open_performance_file(path, mode):
+    def opener(name, flags):
+        # Use supported OS flags while the opened descriptor is still being
+        # checked. Do not follow links or wait on special files where avoidable.
+        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+    return open(path, mode, encoding=None if mode == "rb" else "utf-8", opener=opener)
+
+
+def _read_performance_snapshot(path, expected):
+    def assert_open_file(stream):
+        if _performance_file_fingerprint(os.fstat(stream.fileno())) != expected:
+            raise _PerformanceSnapshotChanged("Snapshot changed while reading performance")
+
+    with _open_performance_file(path, "r") as stream:
+        assert_open_file(stream)
+        try:
+            bundle = json.load(stream)
+        except (ValueError, UnicodeError):
+            assert_open_file(stream)
+            raise SnapshotReadError(path.name, "The selected snapshot could not be read as valid JSON.") from None
+        assert_open_file(stream)
+    if not isinstance(bundle, dict) or bundle.get("schema") != 1 or bundle.get("kind") != "configuration_audit":
+        raise SnapshotReadError(path.name, "The selected file is not a supported configuration audit.")
+    return bundle
+
+
+def _cached_performance(destination, expected):
     try:
-        if not destination.is_symlink() and destination.stat().st_size <= 65536:
-            cached = json.loads(destination.read_text(encoding="utf-8"))
-            if cached.get("schema") == 1 and cached.get("fingerprint") == before and isinstance(cached.get("record"), dict):
-                return cached["record"]
+        before = performance_fingerprint(destination)
+        if before[2] > 65536:
+            return None
+        with _open_performance_file(destination, "rb") as stream:
+            if _performance_file_fingerprint(os.fstat(stream.fileno())) != before:
+                return None
+            raw = stream.read(65537)
+            if len(raw) > 65536 or _performance_file_fingerprint(os.fstat(stream.fileno())) != before:
+                return None
+        cached = json.loads(raw.decode("utf-8"))
+        if cached.get("schema") == 2 and cached.get("fingerprint") == expected and isinstance(cached.get("record"), dict):
+            return cached["record"]
     except (OSError, ValueError, TypeError, AttributeError):
         pass
-    record = performance_record(read_audit(path.parent, path.name))
-    if before != performance_fingerprint(path):
-        raise ValueError("Snapshot changed while reading performance")
-    try:
-        cache_performance(path, record)
-    except (OSError, ValueError, TypeError):
-        pass
-    return record
+    return None
+
+
+def read_performance(path):
+    """Use a bound small cache; retry once if a selected snapshot is replaced."""
+    if not _AUDIT_FILENAME.fullmatch(path.name):
+        raise SnapshotReadError(path.name, "The selected snapshot is no longer available.")
+    destination = path.with_suffix(".performance.json")
+    for _ in range(2):
+        before = performance_fingerprint(path)
+        cached = _cached_performance(destination, before)
+        if cached is not None:
+            if performance_fingerprint(path) == before:
+                return cached
+            continue
+        try:
+            record = performance_record(_read_performance_snapshot(path, before))
+        except _PerformanceSnapshotChanged:
+            continue
+        if performance_fingerprint(path) != before:
+            continue
+        try:
+            cache_performance(path, record, before)
+        except (OSError, ValueError, TypeError):
+            pass
+        if performance_fingerprint(path) == before:
+            return record
+    raise _PerformanceSnapshotChanged("Snapshot changed while reading performance")
 
 
 def historical_phase_times(directory, strategy, exhaustive=False):
@@ -617,10 +682,8 @@ class Workspace:
                             "phases": list(self.phase_history)}
                     write_private(temporary, bundle, compact=True)
                     os.replace(temporary, target)
-                    try:
-                        cache_performance(target, performance_record(bundle))
-                    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-                        pass  # Optional index must not invalidate the capture.
+                    # The optional performance index is built lazily from
+                    # the persisted descriptor, not from this in-memory bundle.
                 finally:
                     temporary.unlink(missing_ok=True)
                 if checkpoint_path is not None:
