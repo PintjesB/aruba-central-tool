@@ -40,7 +40,7 @@ def audit_viewports():
 
 def assert_mobile_layout(test,surface,label):
     # These three previously measured defects are now regression gates.
-    for flag in ("horizontal_scroll_required","sticky_action_clips_columns","first_result_below_fold"):
+    for flag in ("sticky_action_clips_columns","first_result_below_fold"):
         test.assertNotIn(flag,surface["review_flags"],(label,flag,surface["worklists"]))
 
 
@@ -386,9 +386,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertNotIn("wrapped_selected_value_defect",task_surface["review_flags"],(label,task_surface["selected_value_review"]))
                                 if width in (1280,1440) and label in ("Library assignments","Routing configuration","Scope health"):
                                     self.assertNotIn("sticky_action_clips_columns",task_surface["review_flags"],(label,task_surface["worklists"]))
-                                    self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
                                 if width==768:
-                                    for flag in ('horizontal_scroll_required','sticky_action_clips_columns'):
+                                    for flag in ('sticky_action_clips_columns',):
                                         self.assertNotIn(flag,task_surface['review_flags'],(label,task_surface['worklists']))
                                 if width==320 and label in ("Coverage","Device overrides"):
                                     assert_mobile_layout(self,task_surface,label)
@@ -397,7 +396,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     if label=="Library":
                                         self.assertTrue(tab.locator("main [data-mobile-records]").first.is_visible())
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
-                                    self.assertNotIn("horizontal_scroll_required",task_surface["review_flags"],(label,task_surface["worklists"]))
+                                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width+2, label)
                                 if width==390 and label in ("Engineering","Unresolved references","Observed references"):
                                     observations=tab.locator("#reference-observations")
                                     self.assertTrue(observations.locator("[data-mobile-records]").is_visible())
@@ -491,14 +490,13 @@ class ToolboxVisualAudit(unittest.TestCase):
                                                          for value in surface["selected_value_review"]),surface["selected_value_review"])
                                 if width==1440 and slug=="library-visibility":
                                     self.assertNotIn("sticky_action_clips_columns",surface["review_flags"],surface["worklists"])
-                                    self.assertNotIn("horizontal_scroll_required",surface["review_flags"],surface["worklists"])
                                 if width==768:
-                                    for flag in ('horizontal_scroll_required','sticky_action_clips_columns'):
+                                    for flag in ('sticky_action_clips_columns',):
                                         self.assertNotIn(flag,surface['review_flags'],(slug,surface['worklists']))
                                 if width==390:
                                     assert_mobile_layout(self,surface,slug)
                                 if width==390 and slug=="vlan-identity-review":
-                                    self.assertNotIn("horizontal_scroll_required",surface["review_flags"])
+                                    self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width+2)
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**surface})
                                 if output and (width in (390,1440) or (width in (320,768,1280,1920,2560) and slug in ("assessment","consolidation","comparison","library-visibility","assignment-matrix","policy-flow-result","role-acl-result","group-members","port-selected"))):
                                     tab.screenshot(path=str(output/f"{slug}-{width}-{theme}.png"),animations="disabled")

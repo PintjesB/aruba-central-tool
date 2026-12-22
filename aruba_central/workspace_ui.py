@@ -27,11 +27,16 @@ PERSONAS = {"ACCESS_SWITCH": "Access switches", "AGG_SWITCH": "Aggregation switc
             "CORE_SWITCH": "Core switches", "CAMPUS_AP": "Campus APs",
             "MICROBRANCH_AP": "Microbranch APs", "Library": "Library"}
 TITLES = {"Snapshots": "Overview", "Consolidation advisor": "Consolidation",
-          "Engineering review": "Engineering", "Module coverage": "Coverage",
+          "Engineering review": "Compare", "Module coverage": "Coverage",
           "Library": "Library", "Scopes": "Inventory", "Compare devices": "Compare",
-          "Configuration explorer": "Configuration", "Profile evidence": "Coverage",
+          "Configuration explorer": "Inventory", "Profile evidence": "Coverage",
           "Compare": "Compare", "Switch security evidence": "Inventory", "Device groups": "Inventory",
-          "Bulk assignment planning": "Library assignments"}
+          "Bulk assignment planning": "Library", "Device overrides": "Overrides",
+          "Configuration assessment": "Findings", "Standards compliance": "Findings",
+          "Configuration drift": "Findings", "Compliance trends": "Findings",
+          "Library assignments": "Library", "NAC identities": "Compare",
+          "Dependency impact": "Compare", "Configuration sources": "Compare",
+          "Saved filters": "Coverage", "Find devices and profiles": "Overview"}
 
 
 def module_label(value):
@@ -269,16 +274,17 @@ def ordered_list_movement(left, right):
 def inline_diff(fields, left="Local", right="Reference"):
     """Compact comparison that stays inside a worklist cell on small screens."""
     if fields is None:
-        return '<p class="empty">No comparable reference captured.</p>'
+        return status_pill(None)
     if not fields:
-        return '<p class="inline-good">Captured configuration bodies are identical.</p>'
+        return status_pill([])
     rows = []
     for item in fields:
         path = ".".join(map(str, item.get("path") or [])) or "(root)"
         rows.append('<div class="inline-diff-row"><strong>' + e(path) + '</strong>'
                     + '<span><small>' + e(left) + '</small>' + setting_value(item.get("local_value") if "local_value" in item else None) + '</span>'
                     + '<span><small>' + e(right) + '</small>' + setting_value(item.get("reference_value") if "reference_value" in item else None) + '</span></div>')
-    return '<div class="inline-diff">' + "".join(rows) + '</div>'
+    keys = ", ".join(".".join(map(str, item.get("path") or [])) or "(root)" for item in fields[:3])
+    return status_pill(fields) + ' <span class="mono">' + e(keys) + "</span>"
 
 
 def diff_table(fields, left="Local", right="Reference"):
@@ -357,9 +363,24 @@ def verification_tabs(root,snapshot,route,active,tasks):
 
 
 def intro(title, subtitle="", action=""):
-    return (f'<div class="page-intro"><div><h1>{e(title)}</h1>'
-            + (f'<p class="muted">{e(subtitle)}</p>' if subtitle else "")
-            + '</div>' + action + '</div>')
+    # Page subtitles that only restate the title stay out of the main flow.
+    return f'<div class="page-intro"><div><h1>{e(title)}</h1></div>' + action + '</div>'
+
+
+def data_notes(*paragraphs):
+    notes = [str(item).strip() for item in paragraphs if str(item).strip()]
+    if not notes:
+        return ""
+    return ('<details class="data-notes"><summary>Data notes</summary>'
+            + "".join("<p>" + e(note) + "</p>" for note in notes) + "</details>")
+
+
+def status_pill(differences):
+    if differences is None:
+        return '<span class="tag neutral">No reference</span>'
+    if not differences:
+        return '<span class="tag good">Identical</span>'
+    return '<span class="tag warn">Differs</span>'
 
 
 class FormValidationError(ValueError):
@@ -498,24 +519,74 @@ def dashboard_tasks(root, snapshot):
         f'<span>{e(label)}</span>' + icon("chevron") + '</a>' for route,label in routes) + '</nav>'
 
 
+PRIMARY_NAV = (
+    ("Overview", "", "overview"),
+    ("Overrides", "overrides", "overrides"),
+    ("Findings", "assessment", "assessment"),
+    ("Consolidation", "advisor", "advisor"),
+    ("Inventory", "scopes", "scopes"),
+    ("Library", "library", "library"),
+    ("Compare", "compare", "compare"),
+    ("Coverage", "coverage", "coverage"),
+)
+
+WORKSPACE_TABS = {
+    "Overview": (("Overview", "", {}), ("Find", "report", {"mode": "entities"})),
+    "Findings": (("Assessment", "assessment", {}), ("Compliance", "standards", {}),
+                 ("Drift", "drift", {}), ("Trends", "trends", {})),
+    "Inventory": (("Devices", "scopes", {}), ("Switch security", "scopes", {"mode": "security"}),
+                  ("Wireless", "scopes", {"mode": "wireless"}), ("Configuration", "report", {})),
+    "Library": (("Profiles", "library", {}), ("Assignments", "assignments", {})),
+    "Compare": (("Diff", "compare", {}), ("Engineering", "advanced", {}), ("NAC", "nac", {}),
+                ("Dependencies", "impact", {}), ("Sources", "sources", {})),
+    "Coverage": (("Gaps", "coverage", {}), ("Saved filters", "filters", {})),
+}
+
+
 def navigation(root, snapshot=None):
     from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
-    links = []
-    for group, items in NAVIGATION:
-        links.append(f'<div class="nav-group" data-nav-group="{e(group)}"><button class="nav-group-toggle" type="button" aria-expanded="true" aria-label="{e(group)}">'
-                     + e(group) + icon("chevron") + '</button><div class="nav-group-items">')
-        for entry in items:
-            _, label, glyph, description, aliases, _ = entry
-            links.append(f'<a data-nav="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="{e(group)}" aria-label="{e(label)}" title="{e(label)}" href="{e(tool_target(root,snapshot,entry))}">'
-                         f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
-        links.append('</div></div>')
-    links.append('<template id="workspace-tool-commands">')
-    for entry in (*WORKBENCHES, *QUICK_WORKBENCHES):
+    links = ['<div class="nav-group" data-nav-group="Workspace"><button class="nav-group-toggle" type="button" aria-expanded="true" aria-label="Workspace">Workspace' + icon("chevron") + '</button><div class="nav-group-items">']
+    for label, route, glyph in PRIMARY_NAV:
+        href = root + route + (("?snapshot=" + snapshot) if snapshot else "")
+        links.append(f'<a data-nav="{e(label)}" aria-label="{e(label)}" title="{e(label)}" href="{e(href)}">'
+                     f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
+    links.append('</div></div><template id="workspace-tool-commands">')
+    catalog = tuple(entry for _, items in NAVIGATION for entry in items) + WORKBENCHES + QUICK_WORKBENCHES
+    for entry in catalog:
         _, label, glyph, description, aliases, _ = entry
-        links.append(f'<a data-nav="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="Workbenches" href="{e(tool_target(root,snapshot,entry))}">'
+        links.append(f'<a data-nav="{e(label)}" aria-label="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="Workbenches" href="{e(tool_target(root,snapshot,entry))}">'
                      f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
     links.append('</template>')
     return "".join(links)
+
+
+def workspace_tabs(active, nav):
+    tabs = WORKSPACE_TABS.get(active)
+    if not tabs:
+        return ""
+    snapshot = ""
+    marker = "snapshot="
+    if marker in nav:
+        snapshot = nav.split(marker, 1)[1].split("&", 1)[0].split('"', 1)[0]
+    root = "/"
+    href_start = nav.find('href="')
+    if href_start >= 0:
+        href = nav[href_start + 6:].split('"', 1)[0]
+        root = href.split("?", 1)[0]
+        for _, route, _ in PRIMARY_NAV:
+            if route and root.endswith(route):
+                root = root[: -len(route)]
+                break
+        if not root.endswith("/"):
+            root += "/"
+    items = []
+    for label, route, params in tabs:
+        query = dict(params)
+        if snapshot:
+            query["snapshot"] = snapshot
+        href = root + route + (("?" + urlencode(query)) if query else "")
+        items.append(f'<a href="{e(href)}">{e(label)}</a>')
+    return '<nav class="workspace-tabs" aria-label="' + e(active) + ' views">' + "".join(items) + "</nav>"
 
 
 def page(title, content, nav="", extra_css="", *, context_title=None):
@@ -524,7 +595,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
     breadcrumb = ('<span class="breadcrumb" id="workspace-parent">' + e(active) + '</span>'
                   if context != active else '<span class="breadcrumb">Workspace</span>')
     # The navigation is generated by navigation(), not supplied by the API.
-    nav = nav.replace(f'data-nav="{e(active)}"', f'data-nav="{e(active)}" aria-current="page"')
+    nav = nav.replace(f'data-nav="{e(active)}"', f'data-nav="{e(active)}" aria-current="page"', 1)
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{e(context)} · Central Workspace</title><style>{extra_css}\n{CSS}</style></head>'
@@ -533,7 +604,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<div><strong>Central<span class="brand-accent">.</span></strong><small>Configuration intelligence</small></div>'
             '<button class="nav-close icon-button" id="workspace-nav-close" type="button" aria-label="Close navigation">' + icon("close") + '</button></div>'
             f'<nav aria-label="Main navigation">{nav}</nav>'
-            '<div class="nav-footer">' + icon("shield") + '<div><strong>Read-only workspace</strong><small>Private local data</small></div></div></aside>'
+            '<div class="nav-footer"><details class="readonly-badge"><summary>' + icon("shield") + '<span><strong>Read-only</strong><small>Private local data</small></span></summary><p>' + e(READ_ONLY_NOTE) + '</p></details></div></aside>'
             '<button id="workspace-nav-scrim" class="nav-scrim" type="button" tabindex="-1" aria-hidden="true" aria-label="Close navigation overlay" hidden></button>'
             '<div class="app-body"><header class="topbar"><div class="topbar-left">'
             '<button id="workspace-menu" class="icon-button" type="button" aria-label="Toggle navigation" aria-controls="workspace-sidebar" aria-expanded="false">' + icon("menu") + '</button>'
@@ -541,7 +612,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<div class="topbar-actions"><div id="snapshot-slot"></div>'
             '<button id="workspace-command" class="command-trigger" type="button" aria-label="Quick navigation" aria-haspopup="dialog">' + icon("search") + '<span>Quick navigation</span><kbd>Ctrl K</kbd></button>'
             '<button id="workspace-theme" class="icon-button" type="button" aria-label="Switch color theme" aria-pressed="false">' + '<span class="theme-moon">' + icon("moon") + '</span><span class="theme-sun">' + icon("sun") + '</span></button></div></header>'
-            f'<main id="main-content" tabindex="-1"><p class="note read-only-banner workspace-readonly">{e(READ_ONLY_NOTE)}</p>{content}</main></div>'
+            f'<main id="main-content" tabindex="-1">{workspace_tabs(active, nav)}{content}</main></div>'
             '<dialog class="inspector" id="workspace-inspector" aria-labelledby="workspace-inspector-title"><div class="inspector-head">'
             '<div><small>Configuration review</small><h2 id="workspace-inspector-title"></h2></div>'
             '<div class="inspector-actions"><button type="button" class="quiet" id="workspace-inspector-back" hidden>Back</button>'

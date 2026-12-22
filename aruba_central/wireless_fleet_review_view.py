@@ -10,7 +10,8 @@ from .access_review_filters import access_summary
 def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", left="", right=""):
     report = ssid_fleet(bundle, persona, identity, cohort)
     selection = report["cohort"]
-    body = '<section id="wireless-fleet-comparison"><h2>SSID consistency across access points</h2><p>Compare one exact SSID profile identity across captured APs. Different literal bodies may be intentional. This does not establish broadcast or client behavior.</p>'
+    from .workspace_ui import data_notes
+    body = '<section id="wireless-fleet-comparison"><h2>SSID consistency across access points</h2>' + data_notes("Compare one exact SSID profile identity across captured APs. Different literal bodies may be intentional. This does not establish broadcast or client behavior.")
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
              f'<input type="hidden" name="mode" value="wireless"><input type="hidden" name="wireless_task" value="compare">'

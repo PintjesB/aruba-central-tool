@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from .workspace_ui import (e, page, intro, metrics, snapshot_picker, module_label,
                           persona_label, pretty, status, badge, raw, table, tr, profile_state_label,
                           inspect, diff_table, inline_diff, property_table, RECORD_TEXT_JS, copy_button,
-                          finding_actions, remediation_text, READ_ONLY_NOTE)
+                          finding_actions, remediation_text, READ_ONLY_NOTE, data_notes)
 
 
 def load(workspace, query, title, route, *, presets=True, include_fingerprint=False):
@@ -606,7 +606,7 @@ def advisor_view(workspace, query):
               '<div id="preview"></div><button id="export-plan" type="button" class="primary" disabled>Export private preview JSON</button>'
               '</div></dialog>')
     return page("Consolidation advisor", intro("Consolidation", "Find duplicate configurations and review differences.", picker)
-                + '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
+                + data_notes("Read-only workspace — copy remediation steps; live push disabled.")
                 + '<section><div id="snapshot-label" hidden data-snapshot="' + e(name) + '" data-binding="' + e(binding) + '" data-export-endpoint="' + e(root+"advisor-plan") + '"></div>'
                 + '<div class="advisor-head"><h2>Recommendations</h2></div>'
                 + filters + '<div class="table-toolbar"><span id="visible-count" class="muted" aria-live="polite"></span>'
@@ -2033,7 +2033,7 @@ def engineering_view(workspace, query):
     panel("duplicates", "Duplicate Library profiles", "Compare observed usage for each name before choosing which profile to retain. Suggested names are based on observed migration effort, not safe deletion.",
           ("Module", "Profiles and observed usage", "Retention candidate", "Action"), rows, counts["duplicates"])
     for key, label in (("references", "Reference review"), ("resolved", "Observed references")):
-        content = ('<section><p class="filter-hint">Observed references are not a complete dependency graph. Not observed does not prove a broken dependency.</p>'
+        content = ('<section>' + data_notes("Observed references are not a complete dependency graph. Not observed does not prove a broken dependency.")
                    + reference_worklist(workspace, root, name, bundle, query, reference_rows[key], key) + '</section>') if selected == key else ""
         panels.append((key, label, counts[key], content))
     # Each engineering entry point is one task. The shared navigation remains
@@ -2210,10 +2210,10 @@ def library_view(workspace, query):
                            "Unavailable", status(read.get("status", "not_collected"))))
         body += f'<section data-snapshot-binding="{e(binding)}"><h2>Profile collections</h2>' + table(("Module", "Parsed profiles", "State"), rows, search=True, mobile_records=True) + '</section>'
     else:
-        body += (f'<div class="collection-nav"><a href="{url(root, "library", snapshot=name)}">← All collections</a>'
-                 + f'<form class="auto-select" method="get" action="{root}library"><input type="hidden" name="snapshot" value="{e(name)}">'
+        body += (f'<div class="collection-nav compact-toolbar" id="library-toolbar"><a href="{url(root, "library", snapshot=name)}">← All collections</a>'
+                 + f'<form class="auto-select compact-toolbar" method="get" action="{root}library"><input type="hidden" name="snapshot" value="{e(name)}">'
                  + select("module", [(k, module_label(k)) for k in sorted(modules)], module, "Collection")
-                 + '<noscript><button type="submit">Open</button></noscript></form></div>')
+                 + '<noscript><button type="submit">Open</button></noscript></form>')
         view = modules[module]
         if module in additional:
             body += f'<p><a href="{url(root, "unadapted", snapshot=name, module=module)}">Inspect supplemental collection evidence</a></p>'
@@ -2229,7 +2229,7 @@ def library_view(workspace, query):
                         tr(e(title_profile(identity, profile)), inspect(identity, property_table(profile) +
                             keyed_profile_evidence(bundle, "Library", "", module, identity)))
                         for identity, profile in sorted(candidates.items())], search=True) + '</section>'
-            return page("Library", body, workspace.nav(name))
+            return page("Library", body + "</div>", workspace.nav(name))
         from .library_usage_presentation import visibility_filter, usage_summary, STATES
         visibility = query.get("visibility", "all")
         if visibility not in {"all", "individual_conflicts", *(key for key, _ in STATES)} | ({"empty_port_review"} if module == "layer2-vlan" else set()):
@@ -2248,11 +2248,11 @@ def library_view(workspace, query):
                                            usage[selected_profile])
             body += '</section><section><h2>' + e(selected_profile) + ' · Device visibility</h2>'
             body += device_visibility(usage[selected_profile], root=root, snapshot=name, module=module) + '</section>'
-            return page("Library", body, workspace.nav(name))
+            return page("Library", body + "</div>", workspace.nav(name))
         comparison = library_profile_comparison(bundle, module)
         usage = library_usage(bundle, module, view["profiles"], workspace.advanced_snapshot(bundle)["references"])
         filtered = visibility_filter(usage, visibility)
-        body += usage_summary(root, name, module, usage, visibility)
+        body += usage_summary(root, name, module, usage, visibility) + "</div>"
         rows = []
         for identity, profile in sorted(view["profiles"].items()):
             if identity not in filtered:
@@ -2273,7 +2273,7 @@ def library_view(workspace, query):
                                                                         "Different bodies: " + str(conflict),
                                                                         "Review Library usage and local variants before any consolidation.")))))
         body += f'<section data-snapshot-binding="{e(binding)}"><h2>{e(module_label(module))} · {len(rows)} of {len(usage)} profiles</h2>' + table(("Profile", "Observed assignments", "Shared devices", "Referencing objects", "Unknown device reads", "Local instances", "Different bodies", ""), rows, search=True) + '</section>'
-    body += '<p class="note">Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.</p>' + raw(assignments, "Assignment capture diagnostics")
+    body += data_notes("Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.") + raw(assignments, "Assignment capture diagnostics")
     return page("Library", body, workspace.nav(name))
 
 
@@ -2474,8 +2474,7 @@ def coverage_view(workspace, query):
     from .standard_evidence import collection_count_qualified
     counted = sum(collection_count_qualified(v) for v in scoped_reads)
     body = intro("Coverage", "Identify what was collected, what could be interpreted and what remains unavailable.", picker)
-    body += '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
-    body += '<p class="coverage-warning"><strong>Full configuration coverage is not verified.</strong> Missing values remain unavailable.</p>'
+    body += data_notes("Full configuration coverage is not verified. Missing values remain unavailable.")
     body += '<p class="coverage-inline-summary">'+ " · ".join(
         '<strong>'+e(value)+'</strong> '+e(label) for value,label in (
             (f"{parsed}/{len(scoped_reads)}","scoped reads parsed"),

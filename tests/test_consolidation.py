@@ -343,7 +343,8 @@ class ConsolidationTests(unittest.TestCase):
                 with self.subTest(active=active):
                     parser = Inspector()
                     parser.feed(html)
-                    self.assertEqual(parser.active, [active])
+                    parents = {"Device overrides": "Overrides", "Engineering": "Compare", "Configuration": "Inventory"}
+                    self.assertEqual(parser.active, [parents.get(active, active)])
                     self.assertIn(root + "advisor?snapshot=" + name, parser.links)
                     self.assertIn(root + "report?snapshot=" + name, parser.links)
                     self.assertIn("workspace-inspector", parser.ids)
@@ -469,7 +470,7 @@ class ConsolidationTests(unittest.TestCase):
             (Path(directory) / name).write_text(json.dumps(data))
             w = Workspace(directory)
             html = w.overrides({"snapshot": name, "device": "3", "module": "layer2-vlan", "result": "identical"})
-            self.assertIn("Compare with Global", html)
+            self.assertIn("Apply", html)
             self.assertIn("Matches Global", html)
             from aruba_central.review_dispositions import snapshot_binding
             binding = snapshot_binding(w, name, w.reviewed_snapshot(name))

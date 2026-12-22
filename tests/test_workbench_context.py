@@ -36,4 +36,4 @@ class WorkbenchContextTests(unittest.TestCase):
             self.assertIn('data-nav="Compare" aria-current="page"',html)
             html=w.assignments({"snapshot":name,"mode":"batch"})
             self.assertIn("<title>Multi-profile placement · Central Workspace</title>",html)
-            self.assertIn('data-nav="Library assignments" aria-current="page"',html)
+            self.assertIn('data-nav="Library" aria-current="page"',html)

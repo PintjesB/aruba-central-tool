@@ -101,7 +101,7 @@ def assignments_view(workspace, query):
         raise ValueError("Invalid assignment page") from None
     if offset<0 or offset%50 or (offset and offset>=len(selected)):
         raise ValueError("Invalid assignment page")
-    controls = (f'<form class="filter-bar" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}">'
+    controls = (f'<form class="filter-bar compact-toolbar" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted(modules)], module, "Module")
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(functions)], persona, "Device function")
              + f'<label>Search assignments<input name="assignment_q" maxlength="200" value="{e(keyword)}"></label>'

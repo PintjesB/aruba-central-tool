@@ -22,7 +22,8 @@ class LazyOverrideTests(unittest.TestCase):
             overview = workspace.overrides({"snapshot": name, "result": "all"})
             self.assertIn("data-inspect-url=", overview)
             self.assertIn("Overridden config", overview)
-            self.assertIn("Remove override (use Global)", overview)
+            self.assertIn("Copy revert plan (verify scope)", overview)
+            self.assertNotIn(">Remove override (use Global)</button>", overview)
             self.assertNotIn("Expected fallback after removing device-local copy", overview)
             q = {"snapshot": name, "persona": "ACCESS_SWITCH", "device": row["device"],
                  "module": row["module"], "identity": row["identity"], "detail": "1",

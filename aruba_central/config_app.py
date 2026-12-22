@@ -128,7 +128,7 @@ def verify_workspace_identity(directory, incoming):
 from .workspace_ui import (page, navigation, intro, snapshot_picker, metrics, tool_launcher,
                            dashboard_tasks, snapshot_task_params, FormValidationError,
                            copy_button, finding_actions, remediation_text, READ_ONLY_NOTE,
-                           module_label, persona_label, table, tr, inline_diff)
+                           module_label, persona_label, table, tr, inline_diff, badge)
 
 
 def options(items, selected=None):
@@ -1160,7 +1160,7 @@ if(panel.dataset.state==='running')poll();
             summary = metrics([("Devices", bundle["device_count"], "Captured inventory", root+"scopes?"+urlencode({"snapshot":name,"kind":"device"})),
                                ("Configuration scopes", bundle["scope_count"], "Browse membership evidence", root+"scopes?"+urlencode({"snapshot":name,"mode":"membership"})),
                                ("Library profiles", bundle["library_count"], "Observed definitions", root+"library?"+urlencode({"snapshot":name}))])
-            summary = dashboard_tasks(root,name) + summary
+            summary = summary
             launcher = tool_launcher(root,name)
             from collections import Counter
             counts = Counter(bundle["counts"])
@@ -1205,9 +1205,8 @@ if(panel.dataset.state==='running')poll();
                       f'<summary>Collect a new snapshot</summary>{progress_html}{refresh}'
                       '<p class="note">Use a separate workspace directory for each customer. Tenant identity is not independently verified.</p></details></section>')
         # Keep common tasks, named findings and the open toolbox ahead of secondary metrics.
-        overview = intro("Overview", "Review captured configuration and plan improvements.", picker) + capture_note
+        overview = intro("Overview", "", picker) + capture_note
         if bundle:
-            tasks = dashboard_tasks(root, name)
             findings_html = ""
             if bundle["findings_available"]:
                 reviewed = self.reviewed_snapshot(name)
@@ -1232,10 +1231,25 @@ if(panel.dataset.state==='running')poll();
                             copy_button(remediation_text(row["profile"], categories[row["category"]], context, row["next_step"])))))
                 if rows:
                     findings_html = ('<section class="overview-findings"><h2>Actionable findings</h2>'
-                                     '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
                                      + table(("Finding", "Context", "Next step", "Actions"), rows, mobile_records=True)
                                      + '</section>')
-            overview += tasks + findings_html + launcher + summary[len(tasks):]
+            from .override_view import device_override_rows, RESULTS as OVERRIDE_RESULTS
+            override_rows = []
+            if bundle.get("findings_available"):
+                snapshot_bundle = self.reviewed_snapshot(name)
+                persona = "ACCESS_SWITCH" if "ACCESS_SWITCH" in snapshot_bundle["results"] else next(iter(snapshot_bundle["results"]), "")
+                found, _ = device_override_rows(snapshot_bundle, persona) if persona else ([], [])
+                for item in found[:6]:
+                    override_rows.append(tr(
+                        e(item["device_name"]),
+                        e(item["identity"]),
+                        badge(OVERRIDE_RESULTS[item["result"]], "warn" if item["result"] == "different" else "info"),
+                        f'<a href="{e(root + "overrides?" + urlencode({"snapshot": name, "device": item["device"], "module": item["module"]}))}">Open</a>'))
+            override_href = root + "overrides?" + urlencode({"snapshot": name})
+            override_html = ('<section class="overview-overrides"><h2>Device overrides snapshot</h2>'
+                             + (table(("Switch", "Profile", "Comparison", ""), override_rows, mobile_records=True) if override_rows else "<p>No device-local overrides in this capture.</p>")
+                             + f'<p><a href="{e(override_href)}">Open overrides</a></p></section>')
+            overview += findings_html + override_html + launcher + summary
         else:
             overview += summary
         return page("Snapshots", overview + connection + script, self.nav(name))

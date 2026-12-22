@@ -2,7 +2,7 @@
 from collections import Counter
 from .central_tool import PERSONAS
 from .switch_security_review import FIELDS, switch_security_review
-from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, setting_value
+from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, setting_value, data_notes
 from .workspace_views import load, url, scope_filter_form, device_options, select
 
 
@@ -20,7 +20,7 @@ def switch_security_view(workspace, query):
     if persona not in functions:
         raise ValueError("Unknown switch function")
     device, module, field = (query.get(k, "") for k in ("device", "module", "field"))
-    state = query.get("security_state", "useful") or "all"
+    state = query.get("security_state", "all") or "all"
     if module and module not in FIELDS or field and field not in {f for fields in FIELDS.values() for f in fields}:
         raise ValueError("Unknown security setting selector")
     states = {"useful": "Observed settings or conflicts", "all": "All field observations", "observed": "Explicit settings observed", "unavailable": "Unavailable or unqualified", "conflict": "Individual read conflict"}
@@ -34,7 +34,7 @@ def switch_security_view(workspace, query):
         ("security_state", "Evidence", state, list(states.items()))))
     controls = controls.replace('class="button reset-link" href="' + url(root, "scopes", snapshot=name) + '"',
         'class="button reset-link" href="' + url(root, "scopes", snapshot=name, mode="security") + '"')
-    body += '<section>' + controls + '<p class="note">A returned object does not establish enabled protection. Missing fields, empty objects and null values remain distinct. Saved and effective collections and direct individual responses are independent observations. No operational or security compliance verdict is made.</p></section>'
+    body += '<section class="compact-toolbar-shell">' + controls + data_notes("A returned object does not establish enabled protection. Missing fields, empty objects and null values remain distinct. Saved and effective collections and direct individual responses are independent observations. No operational or security compliance verdict is made.") + '</section>'
     if not device:
         return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")
     result = switch_security_review(bundle, persona, device)
@@ -47,10 +47,11 @@ def switch_security_view(workspace, query):
     def observed(row):
         return any(v[source]["state"] == "settings_observed" for v in row["observations"].values() for source in ("collection", "individual"))
     rows = [row for row in result["rows"] if (not module or row["module"] == module) and (not field or row["field"] == field)]
-    body += metrics([("Field observations", len(rows), "Selected profile families and settings"),
-                     ("Explicit settings observed", sum(observed(r) for r in rows), "At least one captured nonempty object"),
-                     ("No explicit settings observed", sum(not observed(r) for r in rows), "Not proof of disabled protection"),
-                     ("Individual read conflicts", sum(r["conflict"] for r in rows), "Literal collection / direct field differences")])
+    body += '<p class="compact-review-summary">' + " · ".join((
+        f'<strong>{len(rows)}</strong> field observations',
+        f'<strong>{sum(observed(r) for r in rows)}</strong> explicit settings',
+        f'<strong>{sum(not observed(r) for r in rows)}</strong> without explicit settings',
+        f'<strong>{sum(r["conflict"] for r in rows)}</strong> individual read conflicts')) + '</p>'
     total = len(rows)
     rows = [r for r in rows if state == "all"
             or state == "useful" and (r["conflict"] or observed(r))

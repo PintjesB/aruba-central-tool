@@ -796,7 +796,19 @@ function revealPageAnchor(){
 }
 window.addEventListener('hashchange',revealPageAnchor);
 revealPageAnchor();
+document.addEventListener('click',event=>{
+ const row=event.target.closest('tr.override-summary');
+ if(!row||event.target.closest('button,a'))return;
+ const detail=row.nextElementSibling;
+ if(detail&&detail.classList.contains('override-detail'))detail.hidden=!detail.hidden;
+});
+for(const form of document.querySelectorAll('form.compact-toolbar')){
+ form.addEventListener('change',event=>{
+  if(event.target.matches('select')&&event.target.name!=='persona')form.requestSubmit();
+ });
+}
 function initSectionIndex(){
+ if(main.querySelector('.overview-findings'))return;
  if(main.querySelector('[data-page-section-nav], [data-no-section-index]'))return;
  const previous=main.querySelector(':scope > .section-index');
  const wasOpen=previous?previous.open:false;
@@ -839,7 +851,9 @@ document.addEventListener('click',async event=>{
   button.textContent='Copied';
   const plan=button.getAttribute('data-plan-preview');
   const card=button.closest('[data-override-card]');
-  const preview=card&&card.querySelector('.override-plan');
+  const detail=card&&card.nextElementSibling;
+  const preview=(detail&&detail.querySelector('.override-plan'))||(card&&card.querySelector('.override-plan'));
+  if(detail&&detail.classList.contains('override-detail'))detail.hidden=false;
   if(plan&&preview){preview.hidden=false;preview.textContent=plan;}
  }catch{
   button.textContent='Copy failed';

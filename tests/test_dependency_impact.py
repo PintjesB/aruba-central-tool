@@ -49,7 +49,7 @@ class ImpactTests(unittest.TestCase):
             page = Workspace(directory).impact({"snapshot": name, "module": "layer2-vlan", "identity": "10"})
             self.assertIn("Resolved reference chains", page)
             self.assertIn("Direct references", page)
-            self.assertIn('data-nav="Dependency impact" aria-current="page"', page)
+            self.assertIn('data-nav="Compare" aria-current="page"', page)
 
 
     def test_indirect_unqualified_boundary_is_not_a_resolved_path(self):

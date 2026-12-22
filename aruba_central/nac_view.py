@@ -1,5 +1,5 @@
 """Private NAC registration and tag inspection."""
-from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty, inspect, property_table, copy_button, finding_actions, remediation_text
+from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty, inspect, property_table, copy_button, finding_actions, remediation_text, data_notes
 from .workspace_views import load, list_items, url
 from .history_view import private_export
 from .nac_review import nac_review
@@ -95,7 +95,7 @@ def nac_view(workspace, query):
         return (row["mac"] not in duplicates and bool(row["mac"]),
                 -sum(ref["status"] in ("ambiguous","unresolved") for ref in row["references"]),
                 str(row["display_name"] or "").casefold(),index)
-    body += '<p class="filter-hint">Duplicates, invalid identities and unresolved tags first. Registration state is not a live authentication result.</p>'
+    body += data_notes("Duplicates, invalid identities and unresolved tags first. Registration state is not a live authentication result.")
     for index, row in sorted(enumerate(rows),key=registration_priority):
         tag_status = "Not returned" if not row["tags_observed"] else ", ".join(str(ref["value"]) for ref in row["references"]) or "Explicitly empty"
         unresolved = sum(ref["status"] in ("ambiguous", "unresolved") for ref in row["references"])

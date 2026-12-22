@@ -1,6 +1,6 @@
 """Customer assessment with linked review queues and private JSON report."""
 from .workspace_ui import (e, page, intro, metrics, table, tr, module_label, persona_label, badge, pretty,
-                          copy_button, finding_actions, remediation_text, READ_ONLY_NOTE, inline_diff)
+                          copy_button, finding_actions, remediation_text, READ_ONLY_NOTE, inline_diff, data_notes)
 from .workspace_views import load, url
 from .history_view import private_export
 
@@ -58,7 +58,7 @@ def assessment_view(workspace, query):
     parsed = coverage.get("parsed", 0)
     confirmed = coverage.get("count_confirmed", 0)
     body = intro("Configuration assessment", "", picker)
-    body += '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
+    body += data_notes("Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals.")
     related_tools = '<details class="assessment-tools" open><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
@@ -221,7 +221,7 @@ def assessment_view(workspace, query):
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
     body += f'<div id="optimization-worklist" data-no-section-index data-snapshot-binding="{e(binding)}">'
-    count_help = '<details open><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
+    count_help = '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
     filters = (f'<form class="filter-bar assessment-filters" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", f'All categories ({overview["total"]})')] + [(key, f'{label} ({overview["categories"].get(key, {}).get("total", 0)})') for key, label in categories.items()], category, "Category")
              + select("state", [("", f'All review statuses ({overview["total"]})')] + [(key, f'{label} ({overview["states"].get(key, 0)})') for key, label in STATES.items()], state_filter, "Review status")
