@@ -1,4 +1,5 @@
 """Loopback-only configuration workspace backed by private audit files."""
+import gzip
 import json
 import hashlib
 import os
@@ -18,6 +19,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'")
+PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 
 
 def e(value):
@@ -1149,6 +1151,7 @@ async function poll(){
 if(panel.dataset.state==='running')poll();
 </script>"""
         summary = ""
+        launcher = ""
         if bundle:
             coverage_count = bundle["coverage_count"]
             qualified = bundle["qualified_count"]
@@ -1156,6 +1159,7 @@ if(panel.dataset.state==='running')poll();
                                ("Configuration scopes", bundle["scope_count"], "Browse membership evidence", root+"scopes?"+urlencode({"snapshot":name,"mode":"membership"})),
                                ("Library profiles", bundle["library_count"], "Observed definitions", root+"library?"+urlencode({"snapshot":name}))])
             summary = dashboard_tasks(root,name) + summary
+            launcher = tool_launcher(root,name)
             from collections import Counter
             counts = Counter(bundle["counts"])
             opportunities = counts["remove_override"] + counts["promote_local"] + counts["reuse_library"]
@@ -1192,14 +1196,20 @@ if(panel.dataset.state==='running')poll();
         else:
             summary = '<section><h2>Saved snapshots</h2><p>No snapshots yet. Connect to Central to start a read-only configuration audit.</p></section>'
         picker = snapshot_picker(root, "", files, name) if files else ""
-        capture_note = (f'<p class="muted">Captured: {e(bundle.get("captured_at", "unknown"))} · Saved snapshots: {len(files)}</p>' if bundle else "")
+        capture_note = (f'<p class="muted capture-context">Captured: {e(bundle.get("captured_at", "unknown"))} · Saved snapshots: {len(files)}</p>' if bundle else "")
         # The connection form is secondary once an audit is available. Keep
         # active/failed progress visible and never store credentials.
         connection = (f'<section><details class="connection-details"{" open" if not bundle or state in ("running", "failed", "complete") else ""}>'
                       f'<summary>Collect a new snapshot</summary>{progress_html}{refresh}'
                       '<p class="note">Use a separate workspace directory for each customer. Tenant identity is not independently verified.</p></details></section>')
-        return page("Snapshots", intro("Overview", "Review captured configuration and plan improvements.", picker)
-                    + capture_note + summary + (tool_launcher(root,name) if bundle else "") + connection + script, self.nav(name))
+        # Keep common tasks and the toolbox ahead of secondary snapshot metrics.
+        overview = intro("Overview", "Review captured configuration and plan improvements.", picker) + capture_note
+        if bundle:
+            tasks = dashboard_tasks(root, name)
+            overview += tasks + launcher + summary[len(tasks):]
+        else:
+            overview += summary
+        return page("Snapshots", overview + connection + script, self.nav(name))
 
     def overrides(self, query):
         from .override_view import overrides_view
@@ -1488,10 +1498,7 @@ def handler_for(workspace):
         def valid_host(self):
             return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
 
-        def reply(self, body, status=200, content_type="text/html; charset=utf-8"):
-            data = body.encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
+        def security_headers(self):
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -1499,6 +1506,41 @@ def handler_for(workspace):
             # Never send the private session URL to a different origin.
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Permissions-Policy", PERMISSIONS_POLICY)
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+
+        def accepts_gzip(self):
+            accepted = []
+            for item in self.headers.get("Accept-Encoding", "").split(","):
+                token = item.strip().split(";", 1)[0].lower()
+                if token:
+                    accepted.append(token)
+            return "gzip" in accepted
+
+        def reply(self, body, status=200, content_type="text/html; charset=utf-8"):
+            data = body.encode("utf-8")
+            encoding = None
+            if self.accepts_gzip() and len(data) >= 512:
+                compressed = gzip.compress(data, compresslevel=5)
+                if len(compressed) < len(data):
+                    data = compressed
+                    encoding = "gzip"
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.security_headers()
+            self.send_header("Vary", "Accept-Encoding")
+            if encoding:
+                self.send_header("Content-Encoding", encoding)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def send_download(self, data, content_type, filename):
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.security_headers()
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -1543,14 +1585,7 @@ def handler_for(workspace):
                     if any(len(value)>256 for value in filters.values()):raise ValueError("Matrix filter too long")
                     matrix=assignment_matrix(bundle,query["persona"],query["module"],offset=int(query.get("offset","0")),device_offset=int(query.get("device_offset","0")),**filters)
                     data=assignment_matrix_xlsx(query["snapshot"],query["persona"],query["module"],matrix,**filters)
-                    self.send_response(200)
-                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                    self.send_header("Content-Disposition",'attachment; filename="private-assignment-matrix.xlsx"')
-                    self.send_header("Cache-Control","no-store")
-                    self.send_header("X-Content-Type-Options","nosniff")
-                    self.send_header("Content-Length",str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.send_download(data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "private-assignment-matrix.xlsx")
                     return
                 if parsed.path == root+"scope-health-xlsx":
                     from .configuration_health import health_selection
@@ -1558,27 +1593,13 @@ def handler_for(workspace):
                     bundle=workspace.reviewed_snapshot(query["snapshot"])
                     persona,grouping,selected,records=health_selection(bundle,query)
                     data=scope_health_xlsx(query["snapshot"],persona,grouping,records,selected=selected)
-                    self.send_response(200)
-                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                    self.send_header("Content-Disposition",'attachment; filename="private-scope-health.xlsx"')
-                    self.send_header("Cache-Control","no-store")
-                    self.send_header("X-Content-Type-Options","nosniff")
-                    self.send_header("Content-Length",str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.send_download(data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "private-scope-health.xlsx")
                     return
                 if parsed.path == root+"customer-assessment-xlsx":
                     from .private_xlsx import customer_assessment_xlsx
                     bundle=workspace.reviewed_snapshot(query["snapshot"])
                     data=customer_assessment_xlsx(workspace.assessment_snapshot(bundle),bundle=bundle)
-                    self.send_response(200)
-                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                    self.send_header("Content-Disposition",'attachment; filename="private-customer-assessment.xlsx"')
-                    self.send_header("Cache-Control","no-store")
-                    self.send_header("X-Content-Type-Options","nosniff")
-                    self.send_header("Content-Length",str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.send_download(data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "private-customer-assessment.xlsx")
                     return
                 if parsed.path == root+"consistency-xlsx":
                     from .family_consistency import family_consistency
@@ -1587,14 +1608,7 @@ def handler_for(workspace):
                     filters={k:query.get(k,"") for k in ("cohort","keyword")}
                     report=family_consistency(bundle,query["persona"],query["module"],offset=int(query.get("offset","0")),**filters)
                     data=consistency_xlsx(query["snapshot"],query["persona"],query["module"],report,**filters)
-                    self.send_response(200)
-                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                    self.send_header("Content-Disposition",'attachment; filename="private-configuration-consistency.xlsx"')
-                    self.send_header("Cache-Control","no-store")
-                    self.send_header("X-Content-Type-Options","nosniff")
-                    self.send_header("Content-Length",str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.send_download(data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "private-configuration-consistency.xlsx")
                     return
                 if parsed.path == root+"project-template-json":
                     from .engineering_projects import list_projects
@@ -1602,14 +1616,7 @@ def handler_for(workspace):
                     project=next((row for row in list_projects(workspace.directory) if row["id"]==query["project"]),None)
                     if project is None:raise ValueError("Unknown project")
                     data=json.dumps(project_template(workspace,project["manifest"]),ensure_ascii=False).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type","application/json; charset=utf-8")
-                    self.send_header("Content-Disposition",'attachment; filename="portable-review-template.json"')
-                    self.send_header("Cache-Control","no-store")
-                    self.send_header("X-Content-Type-Options","nosniff")
-                    self.send_header("Content-Length",str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.send_download(data, "application/json; charset=utf-8", "portable-review-template.json")
                     return
                 if parsed.path == root+"project-review-xlsx":
                     from .engineering_projects import list_projects
@@ -1618,27 +1625,13 @@ def handler_for(workspace):
                     project=next((row for row in list_projects(workspace.directory) if row["id"]==query["project"]),None)
                     if project is None:raise ValueError("Unknown project")
                     data=project_review_xlsx(project,reconstruct_selection(workspace,project["manifest"]))
-                    self.send_response(200)
-                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                    self.send_header("Content-Disposition",'attachment; filename="private-engineering-project.xlsx"')
-                    self.send_header("Cache-Control","no-store")
-                    self.send_header("X-Content-Type-Options","nosniff")
-                    self.send_header("Content-Length",str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.send_download(data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "private-engineering-project.xlsx")
                     return
                 if parsed.path == root+"architecture-xlsx":
                     from .architecture_report import architecture_report
                     from .private_xlsx import architecture_xlsx
                     data=architecture_xlsx(architecture_report(workspace.reviewed_snapshot(query["snapshot"])))
-                    self.send_response(200)
-                    self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                    self.send_header("Content-Disposition",'attachment; filename="private-network-architecture.xlsx"')
-                    self.send_header("Cache-Control","no-store")
-                    self.send_header("X-Content-Type-Options","nosniff")
-                    self.send_header("Content-Length",str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.send_download(data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "private-network-architecture.xlsx")
                     return
                 if parsed.path == root + "status":
                     self.reply(json.dumps(workspace.status()), content_type="application/json; charset=utf-8")
@@ -1773,7 +1766,7 @@ def handler_for(workspace):
                         delete_project(workspace.directory,form["id"])
                     self.send_response(303)
                     self.send_header("Location",root+"assessment?"+urlencode({"snapshot":form["snapshot"],"mode":"projects",**({"project":created["id"]} if self.path==root+"save-project" else {})}))
-                    self.send_header("Cache-Control","no-store")
+                    self.security_headers()
                     self.send_header("Content-Length","0")
                     self.end_headers()
                     return
@@ -1790,7 +1783,7 @@ def handler_for(workspace):
                     else:raise ValueError("Invalid port template form")
                     self.send_response(303)
                     self.send_header("Location",root+"advanced?"+urlencode(query))
-                    self.send_header("Cache-Control","no-store")
+                    self.security_headers()
                     self.send_header("Content-Length","0")
                     self.end_headers()
                     return
@@ -1837,14 +1830,7 @@ def handler_for(workspace):
                             from .private_xlsx import audit_collection_xlsx
                             bundle=workspace.reviewed_snapshot(form["snapshot"])
                             data=audit_collection_xlsx(form["snapshot"],document,evaluate_collection(bundle,document))
-                            self.send_response(200)
-                            self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                            self.send_header("Content-Disposition",'attachment; filename="private-configuration-audit.xlsx"')
-                            self.send_header("Cache-Control","no-store")
-                            self.send_header("X-Content-Type-Options","nosniff")
-                            self.send_header("Content-Length",str(len(data)))
-                            self.end_headers()
-                            self.wfile.write(data)
+                            self.send_download(data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "private-configuration-audit.xlsx")
                             return
                         if operation=="evaluate":
                             self.reply(collection_view(workspace,{"snapshot":form["snapshot"]},document))
@@ -1854,7 +1840,7 @@ def handler_for(workspace):
                         query={"snapshot":form["snapshot"],"mode":"audit-collections","collection_id":identity}
                     self.send_response(303)
                     self.send_header("Location",root+"assessment?"+urlencode(query))
-                    self.send_header("Cache-Control","no-store")
+                    self.security_headers()
                     self.send_header("Content-Length","0")
                     self.end_headers()
                     return
@@ -1892,7 +1878,7 @@ def handler_for(workspace):
                         delete_preset(workspace.directory, form["id"])
                     self.send_response(303)
                     self.send_header("Location", destination)
-                    self.send_header("Cache-Control", "no-store")
+                    self.security_headers()
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
@@ -1907,7 +1893,7 @@ def handler_for(workspace):
                                         form["note"], replace_notes=form["replace_notes"] == "yes")
                     self.send_response(303)
                     self.send_header("Location", root + "assessment?" + urlencode({"snapshot": form["snapshot"], **return_filters}))
-                    self.send_header("Cache-Control", "no-store")
+                    self.security_headers()
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
@@ -1921,7 +1907,7 @@ def handler_for(workspace):
                     update_disposition(workspace, **form)
                     self.send_response(303)
                     self.send_header("Location", root + "assessment?" + urlencode({"snapshot": form["snapshot"], **return_filters}))
-                    self.send_header("Cache-Control", "no-store")
+                    self.security_headers()
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
@@ -1950,7 +1936,7 @@ def handler_for(workspace):
                     self.send_header("Location", root + "standards?" + urlencode({
                         "snapshot": form["snapshot"], "standard": standard_id,
                         "confirmed": "yes" if confirmed else ""}))
-                    self.send_header("Cache-Control", "no-store")
+                    self.security_headers()
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
@@ -2019,7 +2005,7 @@ def handler_for(workspace):
                 return
             self.send_response(303)
             self.send_header("Location", root)
-            self.send_header("Cache-Control", "no-store")
+            self.security_headers()
             self.send_header("Content-Length", "0")
             self.end_headers()
     return Handler

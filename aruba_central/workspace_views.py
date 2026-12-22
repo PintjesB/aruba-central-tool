@@ -2320,7 +2320,7 @@ def comparison_view(workspace, query):
         ("module", "Module", module, lambda entry: module_options(entry, "Reusable modules"))),
         submit="Compare")
     body = intro("Compare devices", "Compare two devices using captured configuration.", picker) + '<section class="filter-section">' + controls + '</section>'
-    comparison_actions = f'<div class="workspace-actions"><a class="button" href="{url(root, "compare", snapshot=name, persona=persona, mode="matrix")}">Compare multiple scopes</a></div><p class="filter-hint">Infrastructure modules are excluded unless selected explicitly.</p>'
+    comparison_actions = f'<div class="workspace-actions secondary-task"><a class="button" href="{url(root, "compare", snapshot=name, persona=persona, mode="matrix")}">Compare multiple scopes</a></div><p class="filter-hint">Infrastructure modules are excluded unless selected explicitly.</p>'
     if left and right:
         if left == right:
             body += '<section class="empty">Select two different devices.</section>'
