@@ -1,13 +1,25 @@
 """Private scope relationship explorer; no physical topology or precedence inference."""
 from collections import Counter, defaultdict
-from .consolidation import scope_memberships,placement_index
+from .consolidation import placement_index, reported_scope_memberships, review_scope_ids, scope_selector_key
 from .scope_evidence import assignment_identity
+
+def _scope_records(entry):
+    records=defaultdict(list)
+    for scope in entry["scopes"]:
+        if (key:=scope_selector_key(scope.get("id"))) is not None:
+            records[key].append(scope)
+    return records
+
+
+def scope_topology_options(entry):
+    """Offer one linkable value per usable selector; never choose an alias name."""
+    return [(sid, (items[0].get("name") or sid) if len(items)==1 else sid)
+            for sid,items in _scope_records(entry).items()]
+
 
 def scope_topology(bundle, persona, *, selected=""):
     entry=bundle["results"][persona]
-    records=defaultdict(list)
-    for scope in entry["scopes"]:
-        records[scope["id"]].append(scope)
+    records=_scope_records(entry)
     nodes={}
     for sid,items in sorted(records.items()):
         valid=len(items)==1
@@ -27,7 +39,7 @@ def scope_topology(bundle, persona, *, selected=""):
         node["assignment_identities"]=identities[sid]
         node["conflicting_assignment_identities"]=conflicts[sid]
     edges=[]
-    membership=scope_memberships(entry["scopes"])
+    membership=reported_scope_memberships(entry["scopes"])
     for sid,links in sorted(membership.items()):
         for kind,target in sorted(links.items()):
             edges.append({"device":sid,"kind":kind,"target":target,
@@ -37,12 +49,18 @@ def scope_topology(bundle, persona, *, selected=""):
         if selected not in nodes:
             raise ValueError("Unknown scope")
         _,_,names,recipients=placement_index(entry["scopes"])
-        known,unknown=recipients[selected]
+        known,unknown=recipients[records[selected][0]["id"]]
+        def describe(ids):
+            return [{"id":scope_selector_key(sid),"name":names[sid] if len(records[scope_selector_key(sid)])==1 else scope_selector_key(sid)}
+                    for sid in review_scope_ids(ids)]
         cohort={"scope_state":"unique_scope" if nodes[selected]["records"]==1 else "ambiguous_scope",
-                "known":[{"id":sid,"name":names.get(sid,sid)} for sid in sorted(known)],
-                "uncertain":[{"id":sid,"name":names.get(sid,sid)} for sid in sorted(unknown-known)]}
+                "known":describe(known),"uncertain":describe(unknown-known)}
         edges=[r for r in edges if r["device"]==selected or r["target"]==selected]
         retained={selected}|{r["device"] for r in edges}|{r["target"] for r in edges if r["target"] is not None}
         nodes={key:value for key,value in nodes.items() if key in retained}
-    return {"nodes":list(nodes.values()),"edges":edges,"counts":dict(Counter(r["status"] for r in edges)),
+    result={"nodes":list(nodes.values()),"edges":edges,"counts":dict(Counter(r["status"] for r in edges)),
             "cohort":cohort,"complete":False,"safe_to_apply":False}
+    unverified=len(entry["scopes"])-sum(map(len,records.values()))
+    if unverified:
+        result["unverified_scope_records"]=unverified
+    return result

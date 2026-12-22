@@ -19,6 +19,7 @@ def architecture_report_view(workspace,query):
         persona=f["persona"]
         body+='<section><h2>'+e(pretty(persona))+'</h2><h3>Scope inventory</h3>'+table(("Scope kind","Observed unique IDs"),[tr(e(pretty(k)),str(v)) for k,v in sorted(f["scope_counts"].items())])
         if f["ambiguous_scopes"]:body+='<p>Ambiguous scope identities: '+str(f["ambiguous_scopes"])+'</p>'
+        if f.get("unverified_scope_records"):body+='<p>Unverified scope records: '+str(f["unverified_scope_records"])+'</p>'
         def member(d,k):
             v=d["membership"].get(k)
             return e(v["name"]) if v else "Unavailable"

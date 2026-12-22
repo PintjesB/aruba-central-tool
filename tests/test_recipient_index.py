@@ -25,7 +25,7 @@ class RecipientIndexTests(unittest.TestCase):
             ([{"scope": "2", "kind": "group"}], {"known": [], "unknown": [a, b]}),
             ([], {"known": [], "unknown": []}),
         ]
-        with patch("aruba_central.bulk_review.scope_memberships", wraps=scope_memberships) as rebuild:
+        with patch("aruba_central.consolidation.scope_memberships", wraps=scope_memberships) as rebuild:
             for sources, expected in cases:
                 self.assertEqual(source_recipient_evidence(entry, sources, index=index), expected)
             rebuild.assert_not_called()

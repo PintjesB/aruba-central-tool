@@ -1,6 +1,6 @@
 """Private captured architecture inventory, without exporting configuration secrets."""
 from collections import Counter,defaultdict
-from .consolidation import scope_memberships
+from .consolidation import reported_scope_memberships, scope_selector_counts, scope_selector_key
 from .standard_evidence import collection_count_qualified
 from .scope_evidence import assignment_identity
 from .destination_review import DestinationEvidence
@@ -10,9 +10,9 @@ def architecture_report(bundle):
     index=DestinationEvidence(bundle)
     functions=[]
     for persona,entry in sorted(bundle["results"].items()):
-        counts=Counter(s["id"] for s in entry["scopes"])
-        unique={s["id"]:s for s in entry["scopes"] if counts[s["id"]]==1}
-        membership=scope_memberships(entry["scopes"])
+        counts=scope_selector_counts(entry["scopes"])
+        unique={key:s for s in entry["scopes"] if counts[key:=scope_selector_key(s.get("id"))]==1}
+        membership=reported_scope_memberships(entry["scopes"])
         devices=[]
         for sid,parents in sorted(membership.items()):
             scope=unique.get(sid,{})
@@ -32,8 +32,12 @@ def architecture_report(bundle):
                     if index.target(persona,sid,module,identity)["state"]=="definition_observed":
                         observations[identity].add(sid)
             families.append({"module":module,"coverage":dict(coverage),"profiles":[{"identity":k,"device_count":len(v)} for k,v in sorted(observations.items())]})
-        functions.append({"persona":persona,"scope_counts":dict(Counter(s["kind"] for s in unique.values())),
-                          "ambiguous_scopes":sum(n>1 for n in counts.values()),"devices":devices,"families":families})
+        function={"persona":persona,"scope_counts":dict(sorted(Counter(s["kind"] for s in unique.values()).items())),
+                  "ambiguous_scopes":sum(n>1 for n in counts.values()),"devices":devices,"families":families}
+        unverified=len(entry["scopes"])-sum(counts.values())
+        if unverified:
+            function["unverified_scope_records"]=unverified
+        functions.append(function)
     assignments=Counter()
     view=(bundle.get("library") or {}).get("assignments",{})
     for row in view.get("rows",[]):

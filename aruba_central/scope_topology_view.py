@@ -1,5 +1,5 @@
 """Interactive captured scope topology, with a textual evidence fallback."""
-from .scope_topology import scope_topology
+from .scope_topology import scope_topology, scope_topology_options
 from .workspace_views import load, url, scope_filter_form
 from .workspace_ui import e,page,intro,metrics,table,tr,pretty
 
@@ -22,11 +22,13 @@ def scope_topology_view(workspace,query):
     if persona not in bundle["results"]:raise ValueError("Unknown function")
     selected=query.get("selected","")
     controls=scope_filter_form(root,"scopes",name,bundle,persona,(
-        ("selected","Focus scope",selected,lambda entry:[("","All scopes")]+[(s["id"],s.get("name") or s["id"]) for s in entry["scopes"]]),),
+        ("selected","Focus scope",selected,lambda entry:[("","All scopes")]+scope_topology_options(entry)),),
         extra_fields=(("mode","Workspace","topology",[("topology","Configuration topology")]),),submit="Explore")
     result=scope_topology(bundle,persona,selected=selected)
     body+='<div data-no-section-index><section>'+controls+'</section>'
     body+='<p><strong>'+str(len(result["nodes"]))+'</strong> captured scopes · <strong>'+str(result["counts"].get("observed_membership",0))+'</strong> observed relationships · <strong>'+str(result["counts"].get("unverified",0))+'</strong> unresolved</p>'
+    if result.get("unverified_scope_records"):
+        body+='<p>Unverified scope records: '+str(result["unverified_scope_records"])+'</p>'
     names={n["id"]:n["name"] for n in result["nodes"]}
     body+='<section id="topology-membership"><h2>Membership evidence</h2>'+table(("Device","Relationship","Target","Evidence"),[
         tr(f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=persona,device=r["device"])}">{e(names[r["device"]])}</a>',
