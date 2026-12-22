@@ -149,8 +149,8 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
     controls = ""
     if search:
         search_control = (f'<div class="searchbox table-search"><label><span class="search-label">{e(label)}</span>'
-                    + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
-                    '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if show_search else ""
+                    '<span class="search-field">' + icon("search") + '<input type="search" data-table-search placeholder="Search records">'
+                    '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></span></label></div>') if show_search else ""
         controls = ('<div class="table-toolbar">' + toolbar_prefix + search_control +
                     '<div class="table-options"><span data-table-count class="' + ("muted" if show_loaded_count or local_search else "sr-only") + '" aria-live="polite"></span>' + toolbar_actions +
                     '<label>Rows per page<select data-page-size><option>30</option><option>50</option><option>100</option></select></label>'
@@ -502,8 +502,8 @@ def tool_launcher(root, snapshot, *, inventory=False):
     heading = "Device and scope workbenches" if inventory else "Engineering toolbox"
     return ('<section class="tool-launcher" data-tool-launcher><div class="tool-launcher-head"><div><h2>' + heading
             + '</h2></div>'
-            '<label class="searchbox"><span class="sr-only">Filter tools</span>' + icon("search")
-            + '<input type="search" data-tool-filter placeholder="Filter tools"></label></div>'
+            '<label class="searchbox"><span class="sr-only">Filter tools</span><span class="search-field">' + icon("search")
+            + '<input type="search" data-tool-filter placeholder="Filter tools"></span></label></div>'
             '<p class="sr-only" data-tool-status role="status" aria-atomic="true"></p>'
             '<div class="tool-category-grid">' + "".join(groups) + '</div><p class="empty" data-tool-empty hidden>No matching tools.</p></section>')
 

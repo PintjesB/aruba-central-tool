@@ -823,8 +823,7 @@ if(location.protocol==='http:'||location.protocol==='https:'){
   const here=new URL(location.href);
   const samePath=target.pathname===here.pathname;
   const mode=(target.searchParams.get('mode')||'')===(here.searchParams.get('mode')||'');
-  const task=(target.searchParams.get('wireless_task')||'')===(here.searchParams.get('wireless_task')||'');
-  if(samePath&&mode&&task)link.setAttribute('aria-current','page');
+  if(samePath&&mode)link.setAttribute('aria-current','page');
  }
 }
 for(const form of document.querySelectorAll('form.compact-toolbar')){

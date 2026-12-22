@@ -58,11 +58,13 @@ OVERVIEW_CSS = """
 .assessment-tools { margin:16px 0; }
 .assessment-tools > nav { margin-top:12px; }
 #optimization-worklist { scroll-margin-top:80px; }
-#optimization-worklist .data-grid > .table-toolbar:not(.paging) { gap:12px; align-items:end; margin-bottom:16px; }
-.assessment-filters { flex:1 1 420px; min-width:0; margin:0; }
-.assessment-filters label { flex:1 1 140px; min-width:0; }
+#optimization-worklist .data-grid > .table-toolbar:not(.paging) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:end; margin-bottom:16px; }
+.assessment-filters { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:end; gap:10px; min-width:0; margin:0; }
+.assessment-filters label { flex:1 1 180px; min-width:0; }
 .assessment-filters select { width:100%; min-width:0; }
-#optimization-worklist .data-grid > .table-toolbar .table-search { flex:1 1 180px; min-width:0; }
+.assessment-filters button { flex:none; }
+#optimization-worklist .data-grid > .table-toolbar .table-search { width:min(340px,100%); max-width:340px; min-width:0; }
+#optimization-worklist .data-grid > .table-toolbar .table-options { justify-self:end; margin-left:0; }
 #optimization-worklist .table-search input { width:100%; }
 #optimization-worklist .table-scroll { background:var(--surface); }
 .bulk-review-controls { display:grid; gap:8px; padding:10px 12px; margin:0 0 12px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
