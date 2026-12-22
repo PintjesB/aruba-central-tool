@@ -73,8 +73,8 @@ class AssessmentOverviewTests(unittest.TestCase):
             self.assertTrue(rows)
             for row in rows:
                 self.assertIn("<strong>"+escape(row["profile"])+"</strong> · ",html)
-            self.assertIn('<details class="assessment-diagnostics" id="assessment-evidence">',html)
-            self.assertIn('<details class="assessment-tools">',html)
+            self.assertIn('<details class="assessment-diagnostics" id="assessment-evidence" open>',html)
+            self.assertIn('<details class="assessment-tools" open>',html)
             self.assertNotIn("Prioritized optimization worklist",html)
             self.assertLess(html.index('id="bulk-review-table"'),html.index("Related optimization worklists"))
             self.assertEqual(html.count('<h1>Configuration assessment</h1>'),1)

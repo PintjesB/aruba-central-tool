@@ -824,6 +824,28 @@ function initSectionIndex(){
  const intro=main.querySelector(':scope > .page-intro');if(intro)intro.after(index);else main.prepend(index);
 }
 initSectionIndex();
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-copy-text]');
+ if(!button)return;
+ const text=button.getAttribute('data-copy-text')||'';
+ const previous=button.textContent;
+ try{
+  if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(text);
+  else{
+   const field=document.createElement('textarea');
+   field.value=text;field.setAttribute('readonly','');field.style.position='fixed';field.style.left='-9999px';
+   document.body.append(field);field.select();document.execCommand('copy');field.remove();
+  }
+  button.textContent='Copied';
+  const plan=button.getAttribute('data-plan-preview');
+  const card=button.closest('[data-override-card]');
+  const preview=card&&card.querySelector('.override-plan');
+  if(plan&&preview){preview.hidden=false;preview.textContent=plan;}
+ }catch{
+  button.textContent='Copy failed';
+ }
+ setTimeout(()=>{button.textContent=previous;},1600);
+});
 for(const tabs of document.querySelectorAll('[data-tabs]')){
  const buttons=Array.from(tabs.querySelectorAll('[data-tab]'));
  const panels=Array.from(document.querySelectorAll('[data-panel]')).filter(p=>p.dataset.group===tabs.dataset.tabs);

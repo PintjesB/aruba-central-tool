@@ -42,7 +42,7 @@ def fleet_variant_summary(rows, variants, group_key, device_label):
         preview = ", ".join(members[:4])
         if len(members) > 4:
             preview += f" +{len(members)-4} more"
-        body += (f'<details class="fleet-variant"><summary><strong>Variant {variant["number"]}</strong>'
+        body += (f'<details class="fleet-variant" open><summary><strong>Variant {variant["number"]}</strong>'
                  f' · {len(members)} {e(device_label)}<br><small>{e(preview)}</small></summary>'
                  + '<h4>Member devices</h4>' + table(("Device",), [tr(e(name)) for name in members], search=len(members)>30)
                  + '<h4>Captured effective settings</h4>' + property_table(variant["body"]) + '</details>')

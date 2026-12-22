@@ -1,7 +1,7 @@
 """Bulk Library assignment review with recipient-level evidence."""
 from collections import Counter, defaultdict
 from .assignment_review import filter_assignment_review, ASSIGNMENT_FILTERS
-from .workspace_ui import e, page, intro, metrics, badge, table, tr, inspect, raw, diff_table, pretty, module_label, persona_label
+from .workspace_ui import e, page, intro, metrics, badge, table, tr, inspect, raw, diff_table, pretty, module_label, persona_label, copy_button, finding_actions, remediation_text, inline_diff
 from .workspace_views import load, select, url
 from .history_view import private_export
 
@@ -146,10 +146,14 @@ def assignments_view(workspace, query):
                           str(counts["matching_shared"]) if row["scope_resolved"] else "Unknown",
                           str(counts["different_body"]) if row["scope_resolved"] else "Unknown",
                           str(counts["not_visible"]) if row["scope_resolved"] else "Unknown",
-                          str(counts["unverified"] + counts["matching_source_unverified"] + counts["individual_evidence_conflict"] + counts["individual_only"] + counts["ambiguous_collection"]) if row["scope_resolved"] else "Unknown", control("assignment", index)))
+                          str(counts["unverified"] + counts["matching_source_unverified"] + counts["individual_evidence_conflict"] + counts["individual_only"] + counts["ambiguous_collection"]) if row["scope_resolved"] else "Unknown",
+                          finding_actions(control("assignment", index), copy_button(remediation_text(
+                              row["identity"], module_label(row["module"]), row["scope_name"],
+                              "Different recipients: " + str(counts["different_body"]),
+                              "Review Library versus device settings before any assignment change.")))))
     body += '<section id="assignment-worklist"><h2>Assignment worklist</h2>' + controls + table(("Module", "Profile", "Function", "Scope", "Type", "Known recipients", "Unknown membership", "Shared matches", "Different", "Not visible", "Unverified", ""), listing, search=True, default_hidden=("Shared matches",), local_search=False, show_loaded_count=False) + '</section>'
     body += planning
-    body += '<details><summary>Supporting assignment evidence</summary>' + diagnostic_html
+    body += '<details open><summary>Supporting assignment evidence</summary>' + diagnostic_html
     body += '<section><h2>Overlapping assignment observations</h2><details class="context-help"><summary>Overlaps may be intentional, not proven conflicts</summary><p>Complete groups include other profile names outside the filter. Atomic modules are grouped by module; overlap does not establish precedence.</p></details>'
     body += table(("Function", "Device", "Module", "Identity", "Assignments", ""), [
         tr(e(persona_label(row["persona"])), e(row["device"]), e(module_label(row["module"])), e(row["identity"]),
@@ -174,7 +178,7 @@ def assignment_detail(row):
         detail += '<h3>Conflicting Library evidence</h3>' + raw(row["library_individual_conflict"])
     detail += table(("Device", "Result", ""), [
         tr(e(d["device"]), badge(pretty(d["status"])) + (('<small>' + badge("Individual evidence conflict", "warn") + '</small>') if d.get("individual_conflict") else ""),
-           inspect(d["device"], '<p>Collection: ' + e(pretty(d.get("collection_status", "not_collected"))) + '; records: ' + str(d.get("collection_records", 0)) + '; count: ' + ("Confirmed" if d.get("count_confirmed") else "Unverified") + '. Individual: ' + e(pretty(d.get("individual_status", "not_collected"))) + '.</p>' + diff_table(d["differences"], "Library", "Effective device") + raw(d), "Compare"))
+           '<div class="inline-compare">' + inline_diff(d.get("differences"), "Library", "Effective device") + '</div>' + inspect(d["device"], '<p>Collection: ' + e(pretty(d.get("collection_status", "not_collected"))) + '; records: ' + str(d.get("collection_records", 0)) + '; count: ' + ("Confirmed" if d.get("count_confirmed") else "Unverified") + '. Individual: ' + e(pretty(d.get("individual_status", "not_collected"))) + '.</p>' + diff_table(d["differences"], "Library", "Effective device") + raw(d), "Compare"))
         for d in row["recipients"]], search=True)
     operational = [d for d in row["recipients"] if "operational_vlan" in d]
     if operational:

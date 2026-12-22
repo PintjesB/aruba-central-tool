@@ -6,7 +6,8 @@ from urllib.parse import urlencode
 
 from .workspace_ui import (e, page, intro, metrics, snapshot_picker, module_label,
                           persona_label, pretty, status, badge, raw, table, tr, profile_state_label,
-                          inspect, diff_table, property_table, RECORD_TEXT_JS)
+                          inspect, diff_table, inline_diff, property_table, RECORD_TEXT_JS, copy_button,
+                          finding_actions, remediation_text, READ_ONLY_NOTE)
 
 
 def load(workspace, query, title, route, *, presets=True, include_fingerprint=False):
@@ -408,6 +409,8 @@ def advisor_view(workspace, query):
         if len(sources) > 2:
             names += f" +{len(sources)-2}"
         summary = f'<strong>{e(profile)}</strong><span class="row-context">{e(module_label(f["module"]))} / {e(persona_label(f["persona"]))}</span>'
+        if f.get("local") is not None or f.get("reference") is not None:
+            summary += '<div class="inline-compare">' + inline_diff(f.get("differences"), "Local / override", "Parent / target") + '</div>'
         placement_labels = {"remove_override": "Check inherited source", "promote_local": "Review placement",
                             "reuse_library": "Reuse Library", "create_library": "Keep local",
                             "conflict": "Compare variants", "default_review": "Verify settings",
@@ -534,7 +537,7 @@ def advisor_view(workspace, query):
                 + '<details class="evidence-disclosure"><summary>Dependencies and impact</summary>' + dependency_html + '</details>'
                 + ('<details class="evidence-disclosure"><summary>Destination prerequisite compatibility</summary>'+compatibility_html+'</details>' if compatibility_html else "")
                 + ('<details class="evidence-disclosure"><summary>Destination impact</summary>' + table(("Destination", "Type", "Intended", "Additional", "Additional not confirmed matching", "Unknown", "Current"), placement_rows) + '</details>' if placement_rows else "")
-                + ('<details class="evidence-disclosure"><summary>Proposed workflow</summary>' + list_items(f["steps"], ordered=True) + '</details>' if not svi else '')
+                + ('<details class="evidence-disclosure" open><summary>Proposed workflow</summary>' + list_items(f["steps"], ordered=True) + '</details>' if not svi else '')
                 + '<details class="evidence-disclosure" open><summary>Validation required</summary>' + list_items(f["blockers"]) + '</details>'
                 + '<details><summary>Affected scopes and devices</summary>' + source_table
                 + ('<h3>Observed device configuration</h3>' + table(("Device", "Profile state"), device_rows) if device_rows else "")
@@ -549,6 +552,13 @@ def advisor_view(workspace, query):
             href = url(root, "advisor", snapshot=name, group=f["id"], finding=action)
             review_control = (f'<button class="quiet inspect-trigger" type="button" data-inspect data-inspect-url="{endpoint}">Review</button>'
                               f'<noscript><a href="{href}">Review</a></noscript>')
+        copy_lines = [profile, module_label(f["module"]) + " / " + persona_label(f["persona"]),
+                      ACTION_GUIDE.get(action, ("", "", ""))[2] or placement_labels.get(action, "Review finding")]
+        if f.get("steps"):
+            copy_lines.extend(f["steps"])
+        if f.get("blockers"):
+            copy_lines.extend("Validation: " + step for step in f["blockers"])
+        review_control = finding_actions(review_control, copy_button(remediation_text(*copy_lines)))
         matching = len(observed.get("matching", []))
         unknown = len(observed.get("unknown", []))
         device_summary = f'<strong>{matching} / {sum(len(v) for v in observed.values())}</strong>' + (f' · {unknown} unknown' if unknown else "") if observed else '<span class="muted">Not assessed</span>'
@@ -596,6 +606,7 @@ def advisor_view(workspace, query):
               '<div id="preview"></div><button id="export-plan" type="button" class="primary" disabled>Export private preview JSON</button>'
               '</div></dialog>')
     return page("Consolidation advisor", intro("Consolidation", "Find duplicate configurations and review differences.", picker)
+                + '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
                 + '<section><div id="snapshot-label" hidden data-snapshot="' + e(name) + '" data-binding="' + e(binding) + '" data-export-endpoint="' + e(root+"advisor-plan") + '"></div>'
                 + '<div class="advisor-head"><h2>Recommendations</h2></div>'
                 + filters + '<div class="table-toolbar"><span id="visible-count" class="muted" aria-live="polite"></span>'
@@ -1237,7 +1248,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                          ("ref_source" if side=="source" else "ref_module"):module})
                 group_rows.append(tr(e(pretty(side)),e(module_label(module)),e(pretty(kind)),
                      str(g["count"]),str(len(g["endpoints"])),f'<a href="{link}">Review endpoints</a>'))
-            priority_groups+='<details><summary>Conflicting reference endpoints ('+str(len(conflict_groups))+')</summary><p>Distinct endpoint counts retain function, scope, view, module and identity. One reference can contribute to both sides. No equivalence or precedence is inferred.</p>'+table(("Endpoint","Module","Difference","Observations","Distinct endpoints",""),group_rows)+'</details>'
+            priority_groups+='<details open><summary>Conflicting reference endpoints ('+str(len(conflict_groups))+')</summary>'+'<p>Distinct endpoint counts retain function, scope, view, module and identity. One reference can contribute to both sides. No equivalence or precedence is inferred.</p>'+table(("Endpoint","Module","Difference","Observations","Distinct endpoints",""),group_rows)+'</details>'
     absence_groups = Counter()
     absence_fields = {}
     for _, r in selected:
@@ -1250,7 +1261,7 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
             group = absence_fields.setdefault(key,{"sample":r,"count":0})
             group["count"] += member_count(r)
     if absence_groups:
-        supporting_groups += '<details><summary>Absence from captured target views</summary><p>Set members can represent allowed VLANs, selection pools or spanning-tree membership. Their absence is not by itself a missing required definition. All member observations remain available for dependency tracing.</p>'+table(("Reference kind","Member observations",""),[
+        supporting_groups += '<details open><summary>Absence from captured target views</summary>'+'<p>Set members can represent allowed VLANs, selection pools or spanning-tree membership. Their absence is not by itself a missing required definition. All member observations remain available for dependency tracing.</p>'+table(("Reference kind","Member observations",""),[
             tr(e(pretty(kind)),str(count),f'<a href="{url(root,"advanced",**{**filters,"ref_semantics":kind,"ref_state":"not_observed","ref_evidence":"count_confirmed_absence"})}">Review</a>')
             for kind,count in sorted(absence_groups.items())])+'<p>'+str(len(absence_fields))+' distinct captured set fields with unobserved members.</p></details>'
     if set_group:
@@ -1282,10 +1293,10 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
     named_gaps=Counter((r["source_module"],r["target_module"],field(r)) for _,r in selected
                        if named_target_without_positive_context(r))
     if named_gaps and workflow=="references" and not field_filter:
-        supporting_groups += '<details><summary>Named targets without positive alternative evidence ('+str(len(named_gaps))+')</summary><p>Grouped by exact source field. These require targeted evidence review; no identity or applicability is inferred.</p>'+table(("Source module","Target module","Field pattern","Observations",""),[
+        supporting_groups += '<details open><summary>Named targets without positive alternative evidence ('+str(len(named_gaps))+')</summary>'+'<p>Grouped by exact source field. These require targeted evidence review; no identity or applicability is inferred.</p>'+table(("Source module","Target module","Field pattern","Observations",""),[
             tr(e(module_label(source_module)),e(module_label(target_module)),e(pattern),str(count),
                f'<a href="{url(root,"advanced",**{**filters,"ref_source":source_module,"ref_module":target_module,"ref_field":pattern,"ref_state":"unresolved","ref_context":"no_positive_context","ref_target_kind":"scalar"})}">Inspect field</a>')
-            for (source_module,target_module,pattern),count in sorted(named_gaps.items(),key=lambda item:(-item[1],item[0]))[:50]])+'</details>'
+            for (source_module,target_module,pattern),count in sorted(named_gaps.items(),key=lambda item:(-item[1],item[0]))[:50]], mobile_records=True)+'</details>'
     if named_gaps and workflow=="references" and not exact_target:
         target_groups={}
         for _,r in selected:
@@ -1297,12 +1308,12 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
             group["scopes"].add((r["persona"],r["scope"]))
             group["reasons"][r.get("target_evidence","unknown")]+=1
             group["sources"].add(r["source_module"])
-        priority_groups = '<details><summary>Distinct named targets without positive alternative evidence ('+str(len(target_groups))+')</summary><p>Grouped by exact module and target identity, across captured scopes and views. A shared identity is not proof of shared deployment or applicability.</p>'+table(("Target module","Exact target","Observations","Function/scope contexts","Source modules","Evidence reasons",""),[
+        priority_groups = '<details open><summary>Distinct named targets without positive alternative evidence ('+str(len(target_groups))+')</summary>'+'<p>Grouped by exact module and target identity, across captured scopes and views. A shared identity is not proof of shared deployment or applicability.</p>'+table(("Target module","Exact target","Observations","Function/scope contexts","Source modules","Evidence reasons",""),[
             tr(e(module_label(module)),e(identity),str(group["count"]),str(len(group["scopes"])),
                e(", ".join(module_label(m) for m in sorted(group["sources"]))),
                e(", ".join(pretty(reason)+": "+str(count) for reason,count in sorted(group["reasons"].items()))),
                f'<a href="{url(root,"advanced",**{**filters,"ref_module":module,"ref_target":identity,"ref_target_kind":"scalar","ref_state":"unresolved","ref_context":"no_positive_context"})}">Review target</a>')
-            for (module,identity),group in sorted(target_groups.items(),key=lambda item:(-len(item[1]["scopes"]),-item[1]["count"],item[0]))[:50]])+'</details>' + priority_groups
+            for (module,identity),group in sorted(target_groups.items(),key=lambda item:(-len(item[1]["scopes"]),-item[1]["count"],item[0]))[:50]], mobile_records=True)+'</details>' + priority_groups
     rows = []
     for index, r in selected[offset:offset+50]:
         detail_url = url(root, "advanced", **params, reference_detail=index, binding=binding)
@@ -1318,7 +1329,13 @@ def reference_worklist(workspace, root, name, bundle, query, records, workflow):
                        + (f'<small>Role VLAN name: {e(r["role_vlan_name_review"]["configured_name"])} · {e(pretty(r["role_vlan_name_review"]["status"]))}</small>' if r.get("role_vlan_name_review") else ""),
                        e("Keep reference; verify before profile removal" if r["status"] in ("observed","definition_observed") else
                          "Review configured set membership; not a missing definition by itself" if r["status"] == "not_observed" and reference_semantics(r) != "direct_or_unclassified" else
-                         "Verify target profile and scope" if r["status"] == "not_observed" else "Collect or interpret missing reference evidence"), control))
+                         "Verify target profile and scope" if r["status"] == "not_observed" else "Collect or interpret missing reference evidence"),
+                       finding_actions(control, copy_button(remediation_text(
+                           r["device"], persona_label(r["persona"]),
+                           module_label(r["source_module"]) + " / " + str(r["source"]),
+                           module_label(r["target_module"]) + " / " + str(r["target"] if r["target"] is not None else "Unknown"),
+                           pretty(r["status"]),
+                           "Verify target profile and scope" if r["status"] == "not_observed" else "Collect or interpret missing reference evidence")))))
     return (controls + '<div id="reference-observations"><h3>Individual reference observations</h3>'
             + table(("Source scope", "Function", "Source", "Target", "State", "Suggested next step", ""), rows, mobile_records=True)
             + '</div>' + supporting_groups + priority_groups)
@@ -1916,7 +1933,7 @@ def engineering_view(workspace, query):
         key, label, count, content = panels[-1]
         summary = f'<p class="filter-hint"><strong>{len(rows)} groups with returned differences or unresolved conflicts</strong> · {len(evidence_only_rows)} evidence-only groups.</p>'
         if evidence_only_rows:
-            content += f'<details class="variant-omissions"><summary>Evidence-only variant groups ({len(evidence_only_rows)})</summary><p>Omitted fields or count metadata do not establish changed effective values. Raw exclusions and unknown states remain in effect.</p>' + table(variant_headers, evidence_only_rows, search=True) + '</details>'
+            content += f'<details class="variant-omissions" open><summary>Evidence-only variant groups ({len(evidence_only_rows)})</summary><p>Omitted fields or count metadata do not establish changed effective values. Raw exclusions and unknown states remain in effect.</p>' + table(variant_headers, evidence_only_rows, search=True) + '</details>'
         panels[-1] = (key, label, count, summary + content)
     rows = []
     policy_filter = query.get("policy_filter", "")
@@ -2245,10 +2262,16 @@ def library_view(workspace, query):
             variants = review.get("local_variants", [])
             conflict = sum(v["classification"] == "different_body" for v in variants)
             href = url(root, "library", snapshot=name, module=module, profile=identity, visibility=visibility)
-            rows.append(tr(f'<strong><a href="{href}">{e(title_profile(identity, profile))}</a></strong>',
+            preview = profile if isinstance(profile, dict) else {}
+            shown = " · ".join(e(str(key)) + "=" + e(str(preview[key])[:48]) for key in list(preview)[:4])
+            rows.append(tr(f'<strong><a href="{href}">{e(title_profile(identity, profile))}</a></strong>'
+                           + (('<div class="inline-compare">' + shown + '</div>') if shown else ""),
                            *usage_cells(usage[identity]), str(len(variants)),
                            badge(str(conflict), "warn" if conflict else "neutral"),
-                           f'<a href="{href}">Review profile</a>'))
+                           finding_actions(f'<a href="{href}">Review profile</a>',
+                                           copy_button(remediation_text(title_profile(identity, profile), module_label(module),
+                                                                        "Different bodies: " + str(conflict),
+                                                                        "Review Library usage and local variants before any consolidation.")))))
         body += f'<section data-snapshot-binding="{e(binding)}"><h2>{e(module_label(module))} · {len(rows)} of {len(usage)} profiles</h2>' + table(("Profile", "Observed assignments", "Shared devices", "Referencing objects", "Unknown device reads", "Local instances", "Different bodies", ""), rows, search=True) + '</section>'
     body += '<p class="note">Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.</p>' + raw(assignments, "Assignment capture diagnostics")
     return page("Library", body, workspace.nav(name))
@@ -2362,15 +2385,19 @@ def comparison_view(workspace, query):
                     profile = '<strong>' + e(d["identity"]) + '</strong>'
                     if field_summary:
                         profile += '<small>' + e(field_summary) + '</small>'
-                    rows.append(tr(e(module_label(r["module"])), profile, status(d["status"]), inspect(d["identity"], detail + raw(d), "Review")))
+                    inline = inline_diff(d["fields"], labels[left], labels[right]) if "fields" in d else ""
+                    rows.append(tr(e(module_label(r["module"])), profile + (('<div class="inline-compare">' + inline + '</div>') if inline else ""), status(d["status"]),
+                                   finding_actions(inspect(d["identity"], detail + raw(d), "Review"),
+                                                   copy_button(remediation_text(labels[left], labels[right], module_label(r["module"]), d["identity"], pretty(d["status"]),
+                                                                                "Review the captured difference before any Central change.")))))
             if snapshot_fingerprint(workspace.directory, name) != fingerprint:
                 raise ValueError("Snapshot changed; reopen comparison")
             binding = digest(fingerprint)
             body += f'<section id="comparison-findings" data-snapshot-binding="{e(binding)}"><h2>Differences and evidence gaps</h2>' + table(("Module", "Profile / changed settings", "Result", ""), rows, search=True) + '</section>'
-            body += f'<details id="comparison-module-evidence" data-snapshot-binding="{e(binding)}"><summary>Module evidence ({len(result)} modules)</summary>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
+            body += f'<details id="comparison-module-evidence" data-snapshot-binding="{e(binding)}" open><summary>Module evidence ({len(result)} modules)</summary>' + table(("Module", "Result", "Reference collection", "Comparison collection", "Count evidence"), [
                 tr(e(module_label(r["module"])), status(r["status"]), e(pretty(r["left_collection_status"])), e(pretty(r["right_collection_status"])),
                    e(("Confirmed" if r["left_count_confirmed"] else "Unverified") + " / " + ("Confirmed" if r["right_count_confirmed"] else "Unverified")))
-                for r in result], search=True) + '</details>'
+                for r in result], search=True, mobile_records=True) + '</details>'
             body += raw([{k: v for k, v in r.items() if k != "differences"} for r in result], "All module comparison states")
     return page("Compare devices", body+comparison_actions, workspace.nav(name))
 
@@ -2447,14 +2474,15 @@ def coverage_view(workspace, query):
     from .standard_evidence import collection_count_qualified
     counted = sum(collection_count_qualified(v) for v in scoped_reads)
     body = intro("Coverage", "Identify what was collected, what could be interpreted and what remains unavailable.", picker)
+    body += '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
     body += '<p class="coverage-warning"><strong>Full configuration coverage is not verified.</strong> Missing values remain unavailable.</p>'
-    body += '<details><summary>Collection counts</summary><p class="coverage-inline-summary">'+ " · ".join(
+    body += '<p class="coverage-inline-summary">'+ " · ".join(
         '<strong>'+e(value)+'</strong> '+e(label) for value,label in (
             (f"{parsed}/{len(scoped_reads)}","scoped reads parsed"),
             (str(counted),"count-confirmed reads"),
             (f"{counts['qualified']}/{len(records)}","qualified modules"),
             (str(len(unknown)),"types without adapter"),
-            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p></details>'
+            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p>'
     from .coverage_navigation import coverage_navigation, gap_summary, coverage_batch, COVERAGE_CSS
     transport = bundle.get("http_get_transport")
     header = body + '<details data-page-section-nav><summary>Jump to coverage section</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
@@ -2553,7 +2581,12 @@ def coverage_view(workspace, query):
             link = url(root, "report", snapshot=name, persona=source.split(" / ", 1)[0],
                        module=module, view="diagnostics")
         gap_rows.append(tr(e(module_label(module)), e(source), e(g["reason"]),
-                           str(g["observations"]), '<a href="' + link + '">Inspect evidence</a>'))
+                           str(g["observations"]), finding_actions(
+                               '<a href="' + link + '">Inspect evidence</a>',
+                               copy_button(remediation_text(
+                                   module_label(module), source, g["reason"],
+                                   str(g["observations"]) + " observations",
+                                   "Inspect the saved capture evidence for this gap.")))))
     if reason:
         body += f'<p class="filter-hint">{len(selected_gaps)} of {len(gaps)} module/context/reason groups.</p>'
     body += gap_controls
@@ -2990,7 +3023,11 @@ def explorer_view(workspace, query):
                 action = inspect(title, detail)
             else:
                 action = control(mod, view, title, r["identity"])
-            rows.append(tr(f'<strong>{e(scope_name)}</strong><small>{e(pretty(view["scope_kind"]))}</small>', e(module_label(mod)), e(title),
+            preview = '<div class="inline-compare">' + inline_diff(r.get("global_differences"), "Saved / local", "Global") + '</div>'
+            action = finding_actions(action, copy_button(remediation_text(
+                scope_name, title, module_label(mod), profile_state_label(r["status"]),
+                "Review the saved and Global settings before any Central change.")))
+            rows.append(tr(f'<strong>{e(scope_name)}</strong><small>{e(pretty(view["scope_kind"]))}</small>', e(module_label(mod)), '<strong>' + e(title) + '</strong>' + preview,
                            badge(profile_state_label(r["status"]), "good" if r["status"] in ("inherited", "shared", "local_matches_global") else "warn" if r["status"] in ("source_conflict", "local_differs_from_global", "local_effective_mismatch") else "neutral"), action))
     if detail_only:
         raise ValueError("Profile evidence no longer available; reopen the configuration explorer")

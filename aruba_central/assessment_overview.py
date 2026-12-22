@@ -43,9 +43,9 @@ def overview_panel(overview, categories, states):
         rows.append(tr(e(label), str(counts.get("total", 0)),
                        *(str(counts.get(state, 0)) for state in states),
                        str(counts.get("blocked", 0))))
-    return ('<details class="review-overview"><summary>Review workload breakdown (' +
+    return ('<details class="review-overview" open><summary>Review workload breakdown (' +
             str(overview["total"]) + ' groups)</summary>'
-            + table(("Category", "Total", *states.values(), "Preview blocked"), rows)
+            + table(("Category", "Total", *states.values(), "Preview blocked"), rows, mobile_records=True)
             + '<p class="note">Counts describe review groups, not approved changes. Preview blocked counts can overlap any review status.</p></details>')
 
 

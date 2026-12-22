@@ -64,7 +64,7 @@ class WirelessFleetReviewTests(unittest.TestCase):
             (Path(directory)/name).write_text(json.dumps(fixture()))
             html=Workspace(directory).scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","fleet_identity":"Office"})
             self.assertIn("Observed configuration groups",html)
-            self.assertIn('<details class="fleet-device-evidence">',html)
+            self.assertIn('<details class="fleet-device-evidence" open>',html)
             self.assertLess(html.index("Observed configuration groups"),html.index("Individual device evidence"))
             self.assertIn("Review AP evidence",html)
 

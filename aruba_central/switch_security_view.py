@@ -39,7 +39,7 @@ def switch_security_view(workspace, query):
         return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")
     result = switch_security_review(bundle, persona, device)
     body += f'<p><a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=device)}">Review selected switch</a></p>'
-    family_details = '<details class="security-family-evidence"><summary>Captured profile families and collection evidence</summary>' + table(("Module", "Observed profile identities", "Saved collection", "Effective collection"), [
+    family_details = '<details class="security-family-evidence" open><summary>Captured profile families and collection evidence</summary>' + table(("Module", "Observed profile identities", "Saved collection", "Effective collection"), [
         tr(e(module_label(row["module"])), str(row["identities"]),
            e(pretty(row["local_status"])) + '<small>' + ("Count confirmed" if row["local_count_confirmed"] else "Count unverified") + '</small>',
            e(pretty(row["effective_status"])) + '<small>' + ("Count confirmed" if row["effective_count_confirmed"] else "Count unverified") + '</small>')

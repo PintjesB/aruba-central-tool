@@ -197,6 +197,25 @@ def tr(*cells, attrs=""):
     return f"<tr{attrs}>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
 
 
+READ_ONLY_NOTE = "Read-only workspace — copy remediation steps; live push disabled."
+
+
+def copy_button(text, label="Copy steps"):
+    """One-click clipboard action. Text must already be derived from saved evidence."""
+    return (f'<button type="button" class="quiet copy-action" data-copy-text="{e(text)}" '
+            f'aria-label="{e(label)}">{e(label)}</button>')
+
+
+def finding_actions(*parts):
+    return '<div class="finding-actions">' + "".join(parts) + '</div>'
+
+
+def remediation_text(*lines):
+    body = [str(line).strip() for line in lines if str(line).strip()]
+    body.append(READ_ONLY_NOTE)
+    return "\n".join(body)
+
+
 def inspect(title, content, label="Inspect"):
     return (f'<button class="quiet inspect-trigger" type="button" data-inspect>{e(label)}{icon("chevron")}</button>'
             f'<template><div class="inspector-title"><h2>{e(title)}</h2></div>{content}</template>')
@@ -245,6 +264,21 @@ def ordered_list_movement(left, right):
         if index != destination:
             moves.append((index, destination))
     return moves
+
+
+def inline_diff(fields, left="Local", right="Reference"):
+    """Compact comparison that stays inside a worklist cell on small screens."""
+    if fields is None:
+        return '<p class="empty">No comparable reference captured.</p>'
+    if not fields:
+        return '<p class="inline-good">Captured configuration bodies are identical.</p>'
+    rows = []
+    for item in fields:
+        path = ".".join(map(str, item.get("path") or [])) or "(root)"
+        rows.append('<div class="inline-diff-row"><strong>' + e(path) + '</strong>'
+                    + '<span><small>' + e(left) + '</small>' + setting_value(item.get("local_value") if "local_value" in item else None) + '</span>'
+                    + '<span><small>' + e(right) + '</small>' + setting_value(item.get("reference_value") if "reference_value" in item else None) + '</span></div>')
+    return '<div class="inline-diff">' + "".join(rows) + '</div>'
 
 
 def diff_table(fields, left="Local", right="Reference"):
@@ -441,7 +475,7 @@ def tool_launcher(root, snapshot, *, inventory=False):
                          '<span class="tool-glyph">' + icon(glyph) + '</span><span class="tool-description"><strong>' + e(label)
                          + '</strong><small>' + e(description) + '</small></span>' + icon("chevron") + '</a>')
         if cards:
-            groups.append(f'<details class="tool-category" data-tool-category{" open" if inventory else ""}><summary><strong>{e(group)}</strong>'
+            groups.append(f'<details class="tool-category" data-tool-category open><summary><strong>{e(group)}</strong>'
                           f'<span class="muted" data-tool-group-count>{len(cards)} tools</span></summary>'
                           '<div class="tool-grid">' + "".join(cards) + '</div></details>')
     heading = "Device and scope workbenches" if inventory else "Engineering toolbox"
@@ -507,7 +541,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<div class="topbar-actions"><div id="snapshot-slot"></div>'
             '<button id="workspace-command" class="command-trigger" type="button" aria-label="Quick navigation" aria-haspopup="dialog">' + icon("search") + '<span>Quick navigation</span><kbd>Ctrl K</kbd></button>'
             '<button id="workspace-theme" class="icon-button" type="button" aria-label="Switch color theme" aria-pressed="false">' + '<span class="theme-moon">' + icon("moon") + '</span><span class="theme-sun">' + icon("sun") + '</span></button></div></header>'
-            f'<main id="main-content" tabindex="-1">{content}</main></div>'
+            f'<main id="main-content" tabindex="-1"><p class="note read-only-banner workspace-readonly">{e(READ_ONLY_NOTE)}</p>{content}</main></div>'
             '<dialog class="inspector" id="workspace-inspector" aria-labelledby="workspace-inspector-title"><div class="inspector-head">'
             '<div><small>Configuration review</small><h2 id="workspace-inspector-title"></h2></div>'
             '<div class="inspector-actions"><button type="button" class="quiet" id="workspace-inspector-back" hidden>Back</button>'

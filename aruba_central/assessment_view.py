@@ -1,5 +1,6 @@
 """Customer assessment with linked review queues and private JSON report."""
-from .workspace_ui import e, page, intro, metrics, table, tr, module_label, persona_label, badge, pretty
+from .workspace_ui import (e, page, intro, metrics, table, tr, module_label, persona_label, badge, pretty,
+                          copy_button, finding_actions, remediation_text, READ_ONLY_NOTE, inline_diff)
 from .workspace_views import load, url
 from .history_view import private_export
 
@@ -57,7 +58,8 @@ def assessment_view(workspace, query):
     parsed = coverage.get("parsed", 0)
     confirmed = coverage.get("count_confirmed", 0)
     body = intro("Configuration assessment", "", picker)
-    related_tools = '<details class="assessment-tools"><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
+    body += '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
+    related_tools = '<details class="assessment-tools" open><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
         for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
                             ("history", "Workload history"), ("customer-report", "Customer report"),
@@ -168,11 +170,13 @@ def assessment_view(workspace, query):
                 + '<button type="submit">Save review status</button></form>'
                 '<p class="note">Local review record only. It is not approval or change authorization. A changed snapshot requires review again.</p>')
         finding_label = f'<strong>{e(row["profile"])}</strong> · {e(categories[row["category"]])}'
+        finding = findings_by_id.get(row["params"].get("group"),{})
+        if finding.get("local") is not None or finding.get("reference") is not None:
+            finding_label += '<div class="inline-compare">' + inline_diff(finding.get("differences"), "Local / override", "Parent / target") + '</div>'
         context = e(module_label(row["module"])) + " / " + e(persona_label(row["persona"]))
         workload = f'<strong>{row["instances"]}</strong> {e(row["unit"])}'
         impact = f'<strong>{row["known"]}</strong> observed' + (f' / {row["unknown"]} unknown' if row["unknown"] else " / unknown not assessed" if row["unknown"] is None else "")
         next_step = e(row["next_step"])
-        finding = findings_by_id.get(row["params"].get("group"),{})
         guidance = ""
         if row["next_step"] == "Evidence blocks preview":
             reasons = preview_blocker_reasons(finding) or ["other_evidence"]
@@ -206,11 +210,18 @@ def assessment_view(workspace, query):
                        ("ambiguous_collections","Ambiguous collections")) if destination[key]]
             guidance += '<section><h3>Destination eligibility</h3><p>'+e("; ".join(labels+reasons))+'</p></section>'
         review = inspect("Set status", guidance + form, STATES[disposition["state"]])
-        actions = f'<a href="{url(root, row["route"], snapshot=name, **row["params"])}">Review finding</a>'
+        review_href = url(root, row["route"], snapshot=name, **row["params"])
+        actions = finding_actions(
+            f'<a href="{review_href}">Review finding</a>',
+            copy_button(remediation_text(
+                row["profile"], categories[row["category"]],
+                module_label(row["module"]) + " / " + persona_label(row["persona"]),
+                row["next_step"],
+                "Open the saved finding and inspect the captured evidence before any Central change.")))
         return tr(f'<input type="checkbox" data-bulk-key="{e(key)}" aria-label="Select {e(row["profile"])}">',
                   finding_label, context, workload, reduction_cell, impact, next_step, review, actions)
     body += f'<div id="optimization-worklist" data-no-section-index data-snapshot-binding="{e(binding)}">'
-    count_help = '<details><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
+    count_help = '<details open><summary>How to interpret the counts</summary><p>Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals. Hover over a reduction for its assumptions. Recipient counts represent source recipients for local copies, observed shared deployments for Library names, and captured devices for ports. No reduction is guaranteed.</p></details>'
     filters = (f'<form class="filter-bar assessment-filters" method="get" action="{e(root + "assessment")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("category", [("", f'All categories ({overview["total"]})')] + [(key, f'{label} ({overview["categories"].get(key, {}).get("total", 0)})') for key, label in categories.items()], category, "Category")
              + select("state", [("", f'All review statuses ({overview["total"]})')] + [(key, f'{label} ({overview["states"].get(key, 0)})') for key, label in STATES.items()], state_filter, "Review status")
@@ -235,11 +246,11 @@ def assessment_view(workspace, query):
                    toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel, order_visible_page=True,
                    toolbar_actions='<button type="button" id="bulk-select-page">Select visible page</button>') + '</div>'
     body += '</div><script>' + BULK_REVIEW_JS + '</script>'
-    body += '<details class="assessment-support"><summary>Supporting evidence and related tools</summary>'
+    body += '<details class="assessment-support" open><summary>Supporting evidence and related tools</summary>'
     body += count_help + overview_panel(overview, categories, STATES)
     body += related_tools
-    body += '<details><summary>Related optimization worklists</summary>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</details>'
-    body += '<details class="assessment-diagnostics" id="assessment-evidence"><summary>Technical evidence and collection limitations</summary><p class="note">These observations support engineering review. Counts may overlap; incomplete data is not a defect.</p>'
+    body += '<details open><summary>Related optimization worklists</summary>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</details>'
+    body += '<details class="assessment-diagnostics" id="assessment-evidence" open><summary>Technical evidence and collection limitations</summary><p class="note">These observations support engineering review. Counts may overlap; incomplete data is not a defect.</p>'
     body += metrics([("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
                      ("Count-confirmed views", f"{confirmed}/{expected}", "Captured collection evidence")])
     body += '<section><h2>Evidence to resolve</h2>' + table(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
@@ -255,7 +266,7 @@ def assessment_view(workspace, query):
         linked(label,count,hint,"advanced",workflow="rules",policy_filter=selector)
         for (label,count,hint),selector in zip(service_rows,(
             "service:literal_service_observed","service:protocol_only_observed","service:service_schema_unqualified",
-            "transport:literal_clauses_observed","transport:port_clause_unqualified"))])+'</section>'
+            "transport:literal_clauses_observed","transport:port_clause_unqualified"))], mobile_records=True)+'</section>'
     from .policy_network_group_review import NETWORK_GROUP_STATES
     body += '<section><h2>Network group evidence</h2><p>Captured policy reference occurrences, not unique defects or verified address sets.</p>'+table(("Evidence","Observations","Next step",""),[
         linked(pretty(state),rules.get("network_group_"+state,0),"Inspect exact group definitions and exclusion chain","advanced",workflow="rules",policy_filter="network_group:"+state)

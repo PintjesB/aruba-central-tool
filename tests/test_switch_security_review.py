@@ -72,6 +72,6 @@ class SwitchSecurityReviewTests(unittest.TestCase):
             all_html=workspace.scopes({**query,"security_state":""})
             self.assertIn('value="useful" selected',html)
             self.assertIn("Individual read conflict",html)
-            self.assertIn('<details class="security-family-evidence">',html)
+            self.assertIn('<details class="security-family-evidence" open>',html)
             self.assertLess(html.count(">Open profile</a>"),all_html.count(">Open profile</a>"))
 

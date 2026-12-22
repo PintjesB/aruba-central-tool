@@ -126,7 +126,9 @@ def verify_workspace_identity(directory, incoming):
 
 
 from .workspace_ui import (page, navigation, intro, snapshot_picker, metrics, tool_launcher,
-                           dashboard_tasks, snapshot_task_params, FormValidationError)
+                           dashboard_tasks, snapshot_task_params, FormValidationError,
+                           copy_button, finding_actions, remediation_text, READ_ONLY_NOTE,
+                           module_label, persona_label, table, tr, inline_diff)
 
 
 def options(items, selected=None):
@@ -1202,11 +1204,38 @@ if(panel.dataset.state==='running')poll();
         connection = (f'<section><details class="connection-details"{" open" if not bundle or state in ("running", "failed", "complete") else ""}>'
                       f'<summary>Collect a new snapshot</summary>{progress_html}{refresh}'
                       '<p class="note">Use a separate workspace directory for each customer. Tenant identity is not independently verified.</p></details></section>')
-        # Keep common tasks and the toolbox ahead of secondary snapshot metrics.
+        # Keep common tasks, named findings and the open toolbox ahead of secondary metrics.
         overview = intro("Overview", "Review captured configuration and plan improvements.", picker) + capture_note
         if bundle:
             tasks = dashboard_tasks(root, name)
-            overview += tasks + launcher + summary[len(tasks):]
+            findings_html = ""
+            if bundle["findings_available"]:
+                reviewed = self.reviewed_snapshot(name)
+                rows = []
+                categories = {"remove_override": "Redundant override review", "promote_local": "Repeated local profiles",
+                              "reuse_library": "Reuse Library profile", "duplicates": "Duplicate Library names",
+                              "ports": "Repeated port settings"}
+                findings_by_id = {item["id"]: item for item in self.consolidation_snapshot(reviewed)}
+                for row in self.optimization_worklist(reviewed)[:8]:
+                    href = root + row["route"] + "?" + urlencode({"snapshot": name, **row["params"]})
+                    context = module_label(row["module"]) + " / " + persona_label(row["persona"])
+                    finding = findings_by_id.get(row["params"].get("group"), {})
+                    comparison = ""
+                    if finding.get("local") is not None or finding.get("reference") is not None:
+                        comparison = '<div class="inline-compare">' + inline_diff(finding.get("differences"), "Local / override", "Parent / target") + '</div>'
+                    rows.append(tr(
+                        f'<strong>{e(row["profile"])}</strong><span class="row-context">{e(categories[row["category"]])}</span>' + comparison,
+                        e(context),
+                        e(row["next_step"]),
+                        finding_actions(
+                            f'<a href="{e(href)}">Review finding</a>',
+                            copy_button(remediation_text(row["profile"], categories[row["category"]], context, row["next_step"])))))
+                if rows:
+                    findings_html = ('<section class="overview-findings"><h2>Actionable findings</h2>'
+                                     '<p class="note read-only-banner">' + e(READ_ONLY_NOTE) + '</p>'
+                                     + table(("Finding", "Context", "Next step", "Actions"), rows, mobile_records=True)
+                                     + '</section>')
+            overview += tasks + findings_html + launcher + summary[len(tasks):]
         else:
             overview += summary
         return page("Snapshots", overview + connection + script, self.nav(name))

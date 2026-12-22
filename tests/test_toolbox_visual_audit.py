@@ -623,7 +623,7 @@ class WorkflowLauncherTests(unittest.TestCase):
             self.assertIn(label,html)
             for step in steps:
                 self.assertEqual(html.count('href="'+escape(tool_target("/local/","config-audit-example.json",entries[step]),quote=True)+'"'),1)
-        self.assertEqual(html.count('data-tool-category>'),len(TOOL_GROUPS))
+        self.assertEqual(html.count('data-tool-category open>'),len(TOOL_GROUPS))
 
     def test_specialist_tools_are_browsable_and_inventory_is_scope_specific(self):
         from aruba_central.workspace_ui import tool_launcher
@@ -689,7 +689,7 @@ class ToolboxSearchTests(unittest.TestCase):
                 tab.set_content(page("Overview", tool_launcher("/local/", "config-audit-example.json")))
                 field = tab.locator("[data-tool-filter]")
                 card = tab.locator('.tool-card[aria-label="Scope health"]')
-                self.assertFalse(card.is_visible())
+                self.assertTrue(card.is_visible())
                 field.fill("scope health")
                 self.assertTrue(card.is_visible())
                 self.assertEqual(tab.locator("[data-tool-category]:visible").count(),1)
@@ -697,10 +697,8 @@ class ToolboxSearchTests(unittest.TestCase):
                 field.fill("nonexistent tool 123")
                 self.assertTrue(tab.locator("[data-tool-empty]").is_visible())
                 field.fill("")
-                self.assertFalse(card.is_visible())
-                self.assertEqual(tab.locator("[data-tool-category]:visible").count(),6)
-                self.assertEqual(tab.locator(".tool-card:visible").count(),0)
-                tab.locator("[data-tool-category]").first.locator("summary").click()
                 self.assertTrue(card.is_visible())
+                self.assertEqual(tab.locator("[data-tool-category]:visible").count(),6)
+                self.assertEqual(tab.locator(".tool-card:visible").count(),38)
             finally:
                 browser.close()
