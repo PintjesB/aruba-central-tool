@@ -762,9 +762,14 @@ class Workspace:
     @staticmethod
     def _saved_snapshot_summary(bundle):
         """Compute dashboard coverage from saved, not reinterpreted, evidence."""
+        from .consolidation import scope_selector_key
         coverage = module_coverage(bundle)
-        devices = {s["id"] for entry in bundle["results"].values() for s in entry["scopes"] if s["kind"] == "device"}
-        scopes = {s["id"] for entry in bundle["results"].values() for s in entry["scopes"] if s["kind"] != "device"}
+        devices, scopes = set(), set()
+        for entry in bundle["results"].values():
+            for record in entry["scopes"]:
+                sid = scope_selector_key(record.get("id"))
+                if sid is not None:
+                    (devices if record["kind"] == "device" else scopes).add(sid)
         library = (bundle.get("library") or {}).get("modules", {})
         complete_structure = all(
             {"scope_kind", "local_view", "effective_view"} <= scope.keys()

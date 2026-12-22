@@ -189,15 +189,17 @@ def customer_cell_style(name,row,column_index,value,values):
 
 
 def architecture_xlsx(report):
-    devices=[];profiles=[];coverage=[];assignments=[]
+    devices=[];profiles=[];coverage=[];assignments=[];unverified=[]
     for f in report["functions"]:
+        if f.get("unverified_scope_records"):
+            unverified.append(["Unverified scope records: "+f["persona"], f["unverified_scope_records"]])
         for d in f["devices"]:
             devices.append([f["persona"],d["scope"],d["name"],d["identity_state"],*[ (d["membership"].get(k) or {}).get("name") for k in ("global","collection","site","group")]])
         for family in f["families"]:
             for p in family["profiles"]:profiles.append([f["persona"],family["module"],p["identity"],p["device_count"]])
             for state,count in sorted(family["coverage"].items()):coverage.append([f["persona"],family["module"],state,count])
     for a in report["assignments"]:assignments.append([a["persona"],a["module"],a["observations"]])
-    return workbook([("Overview",["Field","Value"],[["Capture",report.get("captured_at")],["Assignment evidence",report["assignment_status"]],["Mixed capture times",str(report["mixed_capture_times"])],["Scope","Private captured inventory only; not verified deployment"]]),
+    return workbook([("Overview",["Field","Value"],[["Capture",report.get("captured_at")],["Assignment evidence",report["assignment_status"]],["Mixed capture times",str(report["mixed_capture_times"])],["Scope","Private captured inventory only; not verified deployment"]]+unverified),
                      ("Devices",["Function","Scope ID","Device","Identity evidence","Global","Collection","Site","Group"],devices),
                      ("Profiles",["Function","Family","Profile identity","Observed devices"],profiles),
                      ("Coverage",["Function","Family","State","Observations"],coverage),

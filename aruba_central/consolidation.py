@@ -31,61 +31,102 @@ COMMON_BLOCKERS = (
 )
 
 
-def scope_memberships(scopes):
-    """Correlate explicit IDs only, including the separate device-group path.
+def scope_selector_key(value):
+    """Spell a saved scope selector without coercing malformed JSON IDs."""
+    if type(value) is str and value and not value.isspace():
+        return value
+    if type(value) is int and value >= 0:
+        return str(value)
+    return None
 
-    Central's SDK correlates device siteId/deviceGroupId and site collectionId.
-    A missing, ambiguous or unmatched ID remains unknown; no name matching.
-    Scope IDs and entity IDs are separate selectors, so aliases must be unique.
-    """
-    counts = Counter(scope["id"] for scope in scopes)
+
+def scope_selector_counts(scopes):
+    return Counter(key for scope in scopes
+                   if (key := scope_selector_key(scope.get("id"))) is not None)
+
+
+def review_scope_ids(ids):
+    """Report each selector once, preserving a lone legacy numeric ID."""
+    unique = {}
+    for sid in ids:
+        key = scope_selector_key(sid)
+        if key is not None and (key not in unique or type(sid) is str):
+            unique[key] = sid
+    return [unique[key] for key in sorted(unique)]
+
+
+def _entity_key(value):
+    key = scope_selector_key(value)
+    if key is not None and key.isascii() and key.isdigit():
+        return key.lstrip("0") or "0"
+    return None
+
+
+def _metadata(scope):
+    metadata = scope.get("metadata")
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def scope_memberships(scopes):
+    """Correlate explicit entity IDs and quarantine ambiguous saved selectors."""
+    counts = scope_selector_counts(scopes)
     by_kind = defaultdict(dict)
+    invalid_entities = set()
     for scope in scopes:
-        kind = scope["kind"]
-        sid = scope["id"]
-        metadata = scope.get("metadata") or {}
-        # Entity IDs and configuration scope IDs are distinct selectors.
-        # Keep the legacy scope-only fallback only when no entity ID field
-        # was captured. A present but malformed entity ID is not a fallback.
-        entity = metadata["id"] if "id" in metadata else sid
-        if type(entity) in (str, int) and str(entity).isascii() and str(entity).isdigit():
-            by_kind[kind].setdefault(str(int(entity)), set()).add(sid)
+        kind, sid = scope["kind"], scope.get("id")
+        # Entity IDs and configuration scope selectors are distinct. Legacy
+        # scopes can fall back to their selector only if no entity ID was saved.
+        entity = _entity_key(_metadata(scope).get("id", sid))
+        if entity is None:
+            continue
+        if scope_selector_key(sid) is None:
+            invalid_entities.add((kind, entity))
+            continue
+        by_kind[kind].setdefault(entity, set()).add(sid)
+
     def resolve(kind, metadata, key):
-        if key not in metadata:
+        entity = _entity_key(metadata.get(key))
+        if entity is None or (kind, entity) in invalid_entities:
             return None
-        value = metadata[key]
-        if type(value) not in (str, int) or not str(value).isascii() or not str(value).isdigit():
-            return None
-        matches = by_kind[kind].get(str(int(value)), set())
+        matches = by_kind[kind].get(entity, ())
         if len(matches) != 1:
             return None
         sid = next(iter(matches))
-        return sid if counts[sid] == 1 else None
-    globals_ = [s["id"] for s in scopes if s["kind"] == "global"]
-    sites = {s["id"]: s for s in scopes if s["kind"] == "site" and counts[s["id"]] == 1}
+        return sid if counts[scope_selector_key(sid)] == 1 else None
+
+    globals_ = [s.get("id") for s in scopes if s["kind"] == "global"]
+    global_sid = globals_[0] if len(globals_) == 1 and counts[scope_selector_key(globals_[0])] == 1 else None
+    sites = {s["id"]: s for s in scopes if s["kind"] == "site" and counts[scope_selector_key(s.get("id"))] == 1}
     membership = {}
     for scope in scopes:
-        if scope["kind"] != "device":
+        sid = scope.get("id")
+        key = scope_selector_key(sid)
+        if scope["kind"] != "device" or key is None:
             continue
-        if counts[scope["id"]] != 1:
-            membership[scope["id"]] = dict.fromkeys(("global", "site", "group", "collection"))
+        if counts[key] != 1:
+            membership[sid] = dict.fromkeys(("global", "site", "group", "collection"))
             continue
-        metadata = scope.get("metadata") or {}
+        metadata = _metadata(scope)
         site = resolve("site", metadata, "siteId")
         group = resolve("group", metadata, "deviceGroupId")
-        collection = resolve("collection", sites[site].get("metadata") or {}, "collectionId") if site else None
-        membership[scope["id"]] = {
-            "global": globals_[0] if len(globals_) == 1 and counts[globals_[0]] == 1 else None,
-            "site": site, "group": group, "collection": collection}
+        collection = resolve("collection", _metadata(sites[site]), "collectionId") if site is not None else None
+        membership[sid] = {"global": global_sid, "site": site, "group": group, "collection": collection}
     return membership
+
+
+def reported_scope_memberships(scopes):
+    return {scope_selector_key(sid): {kind: scope_selector_key(target) for kind, target in parents.items()}
+            for sid, parents in scope_memberships(scopes).items()}
 
 
 def placement_index(scopes):
     """Build one immutable-in-use membership/recipient index per persona."""
     membership = scope_memberships(scopes)
-    counts = Counter(s["id"] for s in scopes)
-    scope_by_id = {s["id"]: s for s in scopes}
-    names = {s["id"]: (s.get("name") or s["id"]) if counts[s["id"]] == 1 else s["id"] for s in scopes}
+    counts = scope_selector_counts(scopes)
+    scope_by_id = {s["id"]: s for s in scopes if scope_selector_key(s.get("id")) is not None}
+    names = {sid: (s.get("name") or sid) if counts[scope_selector_key(sid)] == 1 else sid
+             for sid, s in scope_by_id.items()}
+    has_unverified_scope = len(scopes) != sum(counts.values())
     # Build the inverse membership map in one pass over devices. Unknown
     # membership sets are shared by scope kind rather than duplicated for
     # each possible destination. Callers only read these sets.
@@ -100,7 +141,7 @@ def placement_index(scopes):
     all_devices = set(membership)
     empty = set()
     def recipients(sid):
-        if counts[sid] != 1:
+        if has_unverified_scope or counts[scope_selector_key(sid)] != 1:
             return empty, all_devices
         kind = scope_by_id[sid]["kind"]
         if kind == "device":
@@ -115,23 +156,24 @@ def placement_evidence(scopes, sources, observed, references, *, index=None):
     """Preview known and unknown recipients, not a simulated deployment."""
     if index is None:
         index = placement_index(scopes)
-    membership, scope_by_id, names, recipient_sets = index
+    membership, _, names, recipient_sets = index
+    fallback_recipients = (set(), membership.keys())
+
     def recipients(sid):
-        return recipient_sets[sid]
+        if scope_selector_key(sid) is None:
+            return fallback_recipients
+        return recipient_sets.get(sid, fallback_recipients)
     intended, unknown_sources = set(), set()
     for source in sources:
-        if source["scope"] not in scope_by_id:
-            unknown_sources.update(membership)
-            continue
-        known, unknown = recipients(source["scope"])
+        known, unknown = recipients(source.get("scope"))
         intended.update(known)
         unknown_sources.update(unknown)
-    matching = {d["scope"] for d in observed.get("matching", [])}
+    matching = {d["scope"] for d in observed.get("matching", []) if scope_selector_key(d.get("scope")) is not None}
     def describe(ids):
-        return [{"scope": sid, "name": names.get(sid, sid)} for sid in sorted(ids)]
+        return [{"scope": sid, "name": names.get(sid, sid)} for sid in review_scope_ids(ids)]
     proposals = []
     for ref in references:
-        known, unknown = recipients(ref["scope"])
+        known, unknown = recipients(ref.get("scope"))
         if not intended or not intended <= known:
             continue
         extra = known - intended
@@ -145,7 +187,7 @@ def placement_evidence(scopes, sources, observed, references, *, index=None):
     preference = {"site": 0, "group": 1, "collection": 2, "global": 3}
     return sorted(proposals, key=lambda p: (p["membership_status"] != "exact_observed_recipient_set",
                          p["effective"] == "different", preference.get(p["kind"], 99),
-                         len(p["additional_devices"]), p["scope"]))
+                         len(p["additional_devices"]), str(p["scope"])))
 
 
 def profile_recommendations(bundle):
@@ -181,10 +223,8 @@ def profile_recommendations(bundle):
         if (module == "layer2-vlan" and persona in PERSONAS and action in
                 ("remove_override", "promote_local", "reuse_library") and isinstance(body, dict)):
             from .svi_review import protected_svi_review, positive_svi_index, source_svi_observations
-            from .bulk_review import source_recipient_index
             if persona not in svi_indexes:
                 svi_indexes[persona] = positive_svi_index(bundle, persona)
-                recipient_indexes[persona] = source_recipient_index(bundle["results"][persona])
             positives = source_svi_observations(bundle["results"][persona], identity, sources, svi_indexes[persona],
                                                 recipient_index=recipient_indexes[persona])
             if body.get("is-l3-vlan") is True or positives:
@@ -202,18 +242,28 @@ def profile_recommendations(bundle):
         findings.append(payload)
     for persona, entry in sorted(bundle["results"].items()):
         placement = placement_index(entry["scopes"])
+        recipient_indexes[persona] = placement
         membership, scope_by_id, names, _ = placement
+        scope_counts = scope_selector_counts(entry["scopes"])
+        has_unverified_scope = len(entry["scopes"]) != sum(scope_counts.values())
         for module, data in sorted(entry["modules"].items()):
             if module not in REUSABLE or data.get("device_scope_only"):
                 continue
             scopes = data["scope_results"]
             records = defaultdict(list)
             for scope in scopes:
-                records[scope["scope"]].append(scope)
-            # Never choose a collection observation by arrival order. A duplicate
-            # source is not a migration candidate and a duplicate destination
-            # has unknown effective state.
-            by_scope = {sid: rows[0] for sid, rows in records.items() if len(rows) == 1}
+                if (key := scope_selector_key(scope.get("scope"))) is not None:
+                    records[key].append(scope)
+            # Never choose by arrival order or qualify a local body against an
+            # aliased, differently typed or wrong-kind saved scope.
+            by_scope = {}
+            for key, rows in records.items():
+                if len(rows) != 1 or scope_counts[key] != 1:
+                    continue
+                row = rows[0]
+                sid = row["scope"]
+                if sid in scope_by_id and row.get("scope_kind") == scope_by_id[sid]["kind"]:
+                    by_scope[sid] = row
             effective_signatures = {}
             qualified = [s for s in by_scope.values() if s.get("review", {}).get("qualified")]
             groups = defaultdict(list)
@@ -246,8 +296,7 @@ def profile_recommendations(bundle):
                             "name": names.get(s["scope"], s["scope"]), "status": row["status"]}
                            for s, row in members]
                 observed = {"matching": [], "different": [], "absent": [], "unknown": []}
-                for device in (s for s in entry["scopes"] if s["kind"] == "device"):
-                    sid = device["id"]
+                for sid in membership:
                     evidence = by_scope.get(sid, {}).get("effective_view", {})
                     if evidence.get("status") != "list_parsed":
                         state = "unknown"
@@ -259,7 +308,7 @@ def profile_recommendations(bundle):
                         state = "different"
                     observed[state].append({"scope": sid, "name": names[sid]})
                 scope_references = []
-                for scope in entry["scopes"]:
+                for scope in scope_by_id.values():
                     if scope["kind"] == "device":
                         continue
                     evidence = by_scope.get(scope["id"], {}).get("effective_view", {})
@@ -288,6 +337,8 @@ def profile_recommendations(bundle):
                     conflicts.append("Global identity has a different body.")
                 if observed["unknown"]:
                     conflicts.append("Some device effective views are unqualified.")
+                if has_unverified_scope:
+                    conflicts.append("At least one saved scope record has no usable selector; the recipient set is unverified.")
                 if any(s["effective"] == "unknown" for s in scope_references):
                     conflicts.append("Some higher-scope effective views are unqualified.")
                 if any(s["effective"] == "different" for s in scope_references if s["kind"] != "global"):
@@ -418,7 +469,7 @@ def profile_recommendations(bundle):
                         row = by_scope.get(sid, {})
                         discrepancies = destination_conflicts(persona, sid, [(k, row.get(k + "_view", {})) for k in ("local", "effective")])
                         collisions = existing_definition_conflicts(persona, sid, "local", row.get("local_view", {}))
-                        ambiguous = len(records[sid]) > 1
+                        ambiguous = bool(records.get(scope_selector_key(sid))) and sid not in by_scope
                         if discrepancies or collisions or ambiguous:
                             blocked_destinations.append({"destination": sid, "name": option["name"], "kind": option["kind"],
                                                          "individual_conflicts": discrepancies, "existing_definition_conflicts": collisions,
