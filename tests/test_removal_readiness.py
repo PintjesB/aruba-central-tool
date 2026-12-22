@@ -35,6 +35,7 @@ class RemovalReadinessTests(unittest.TestCase):
             self.assertIn("Removal readiness", html)
             self.assertIn("Observed fallback", html)
             self.assertIn("Comparison", html)
-            self.assertIn("Removal assessment", html)
+            self.assertIn("Verify before removal", html)
+            self.assertNotIn("Removal assessment:", html)
             with self.assertRaises(ValueError):
                 workspace.overrides({"snapshot": name, "readiness": "invalid"})

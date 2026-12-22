@@ -11,7 +11,9 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
     report = ssid_fleet(bundle, persona, identity, cohort)
     selection = report["cohort"]
     from .workspace_ui import data_notes
-    body = '<section id="wireless-fleet-comparison"><h2>SSID consistency across access points</h2>' + data_notes("Compare one exact SSID profile identity across captured APs. Different literal bodies may be intentional. This does not establish broadcast or client behavior.")
+    body = '<section id="wireless-fleet-comparison"><h2>SSID consistency across access points</h2>' + data_notes(
+        "Compare one exact SSID profile identity across captured APs. Different literal bodies may be intentional. This does not establish broadcast or client behavior.",
+        "Devices in a group have identical captured effective settings. Group size is not a recommended baseline.")
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
              f'<input type="hidden" name="mode" value="wireless"><input type="hidden" name="wireless_task" value="compare">'
@@ -35,7 +37,7 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
         if row["detail_observed"]:
             target += "#wireless-detail"
         return f'<a href="{target}">Review AP evidence</a>'
-    body += fleet_variant_summary(rows, groups, "group", "APs")
+    body += fleet_variant_summary(rows, groups, "group", "APs", include_notes=False)
     body += variant_difference_view(root, {"snapshot":snapshot,"mode":"wireless","persona":persona,
                                           "fleet_identity":identity,"fleet_cohort":cohort}, groups, left, right)
     body += '<details class="fleet-device-evidence" open><summary>Individual device evidence</summary>' + table(("Access point", "Saved evidence", "Effective evidence", "Literal variant", "Review"),

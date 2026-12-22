@@ -18,7 +18,7 @@ class LibraryUsagePresentationTests(unittest.TestCase):
         self.assertEqual(html.count('<select name="visibility"'), 1)
         self.assertIn('<option value="unknown_devices" selected>', html)
         self.assertNotIn("visibility=unknown_devices", html)
-        self.assertIn("Categories can overlap", html)
+        self.assertNotIn("Data notes", html)
 
     def test_all_observed_states_link_to_exact_scope(self):
         device = {"name": "Switch", "persona": "ACCESS_SWITCH", "scope": "3"}

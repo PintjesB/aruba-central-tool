@@ -327,14 +327,14 @@ def override_rows_html(cards):
         finding, label, state, action_label, summary, compare, chain, actions, evidence_line, fallback_summary = card
         expanded = index == 0
         rows.append('<tr class="override-summary" data-override-card>'
-                    '<td><strong>' + e(finding["device_name"]) + '</strong></td>'
-                    '<td class="mono">' + e(label) + '</td>'
-                    '<td>' + badge(action_label, "warn" if "Keep" in action_label or "Verify" in action_label else "info") + '</td>'
-                    '<td class="mono">' + e(RESULTS[state]) + evidence_line + ' · ' + e(summary) + '</td>'
-                    '<td>' + finding_actions(*actions) + '</td></tr>')
+                    '<td data-label="Switch"><strong class="override-switch">' + e(finding["device_name"]) + '</strong></td>'
+                    '<td class="mono" data-label="Profile">' + e(label) + '</td>'
+                    '<td data-label="Verdict">' + badge(action_label, "warn" if "Keep" in action_label or "Verify" in action_label else "info") + '</td>'
+                    '<td class="mono" data-label="Diff">' + e(RESULTS[state]) + evidence_line + ' · ' + e(summary) + '</td>'
+                    '<td data-label="Actions">' + finding_actions(*actions) + '</td></tr>')
         rows.append('<tr class="override-detail"' + ("" if expanded else " hidden") + '><td colspan="5">'
                     + compare
-                    + '<p class="override-meta">Comparison: ' + e(RESULTS[state]) + evidence_line + ' · Observed fallback: ' + fallback_summary + ' · Removal assessment: ' + e(action_label) + '</p>'
+                    + '<p class="override-meta">Comparison: ' + e(RESULTS[state]) + evidence_line + ' · Observed fallback: ' + fallback_summary + '</p>'
                     + ('<ol class="override-chain">' + chain + '</ol>' if chain else "")
                     + '<pre class="override-plan" hidden></pre></td></tr>')
     return ('<div class="table-scroll"><table class="override-worklist"><thead><tr>'

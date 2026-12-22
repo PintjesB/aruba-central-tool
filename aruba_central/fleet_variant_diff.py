@@ -25,7 +25,7 @@ def variant_difference_view(root, params, variants, left="", right=""):
             body += f'<p>{len(fields)} literal field differences.</p>' + diff_table(fields, "Variant " + left, "Variant " + right)
     return body + '</section>'
 
-def fleet_variant_summary(rows, variants, group_key, device_label):
+def fleet_variant_summary(rows, variants, group_key, device_label, *, include_notes=True):
     """Summarize exact captured variant membership before per-device details."""
     from .workspace_ui import table, tr, property_table
     grouped = {v["number"]: [] for v in variants}
@@ -36,8 +36,9 @@ def fleet_variant_summary(rows, variants, group_key, device_label):
     body = '<section class="fleet-variant-summary"><h3>Observed configuration groups</h3>'
     if not variants:
         return body + '<p class="empty">No comparable effective configuration bodies were observed.</p></section>'
-    from .workspace_ui import data_notes
-    body += data_notes("Devices in a group have identical captured effective settings. Group size is not a recommended baseline.")
+    if include_notes:
+        from .workspace_ui import data_notes
+        body += data_notes("Devices in a group have identical captured effective settings. Group size is not a recommended baseline.")
     ordered = sorted(variants, key=lambda v: (-len(grouped[v["number"]]), v["number"]))
     keys = []
     for variant in ordered:
