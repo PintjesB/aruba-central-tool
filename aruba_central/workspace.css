@@ -172,6 +172,11 @@ main table th, main table td { overflow-wrap:normal; word-break:normal; hyphens:
   main table td:has(> .tag) { white-space:nowrap; }
 }
 #assignment-worklist table th { white-space:normal; }
+@media (min-width: 821px) {
+  #assignment-worklist table { table-layout:fixed; width:100%; }
+  #assignment-worklist table th, #assignment-worklist table td { overflow-wrap:normal; word-break:normal; }
+  #assignment-worklist table td:last-child, #assignment-worklist table th:last-child { width:168px; }
+}
 .table-scroll { overflow-x: auto; }
 main table { font-variant-numeric: tabular-nums; }
 .override-compare-table th, .override-compare-table td, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
