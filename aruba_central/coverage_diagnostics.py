@@ -458,9 +458,10 @@ def structured_qualification_matrix(bundle):
             return "missing_view"
         status = view.get("status")
         error = view.get("http_error")
-        # A failed continuation is not rejection of the original response.
-        # Keep parsed positive evidence separate from count qualification.
-        if status == "list_parsed" and view.get("pagination_status") in (
+        # Counted pagination retains the initial count_mismatch when recovery
+        # fails; uncounted pagination retains list_parsed. Neither means the
+        # initial request itself was rejected, or the collection was complete.
+        if status in ("list_parsed", "count_mismatch") and view.get("pagination_status") in (
                 "request_failed", "read_failed", "schema_changed", "count_changed",
                 "count_or_offset_changed", "duplicate_records", "duplicate_or_invalid_identity",
                 "initial_response_changed", "page_limit_reached"):
