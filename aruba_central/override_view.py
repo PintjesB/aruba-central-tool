@@ -315,10 +315,10 @@ def override_card(finding, label, state, next_step, action_label, inspect_contro
             '<span class="row-context">' + e(label) + ' · ' + e(module_label(finding["module"])) + '</span></div>'
             + badge(RESULTS[state] + evidence_line, "warn" if state in ("different", "omitted", "source_uncertain") else "info")
             + '</header>'
+            + compare
             + '<p class="override-meta"><strong>Comparison:</strong> ' + e(RESULTS[state]) + evidence_line
             + ' · <strong>Observed fallback:</strong> ' + fallback_summary
             + ' · <strong>Removal assessment:</strong> ' + e(action_label) + '</p>'
-            + compare
             + ('<ol class="override-chain">' + chain + '</ol>' if chain else "")
             + '<p class="override-next"><strong>Next step:</strong> ' + e(next_step) + ' · ' + e(action_label) + '</p>'
             + finding_actions(*actions)

@@ -717,3 +717,17 @@ main > .read-only-banner + * .read-only-banner, main .read-only-banner:not(.work
   main:has(#wireless-fleet-comparison) .page-intro { margin-bottom: 8px; }
   main:has(#wireless-fleet-comparison) .workspace-readonly { margin-bottom: 6px; }
 }
+@media (max-width: 360px) {
+  .app-shell main { padding: 12px 10px 24px; }
+  .workspace-readonly { margin-bottom: 6px; padding: 4px 8px; }
+  .page-intro { margin-bottom: 8px; }
+  .page-intro p { display: none; }
+  main:has(.override-cards) .filter-hint,
+  main:has(#coverage-gaps) .filter-hint,
+  main:has(#coverage-gaps) [data-page-section-nav] { display: none; }
+  main:has(#coverage-gaps) .coverage-warning,
+  main:has(#coverage-gaps) .coverage-inline-summary { margin-bottom: 6px; padding: 6px 8px; }
+  main:has(#coverage-gaps) section { padding: 10px; }
+  .override-card { padding: 8px; }
+  .override-card-head { margin-bottom: 6px; }
+}
