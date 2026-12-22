@@ -714,12 +714,25 @@ function syncSelectValue(select){
  display.style.fontWeight=style.fontWeight;
  wrapper.toggleAttribute('data-wrapped-value',wrap);
 }
+const chevronSvg='<svg class="ui-icon select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+function decorateSelect(select){
+ if(select.multiple||select.size>1||select.closest('.select-wrap')||select.parentElement?.classList.contains('select-value-shell'))return;
+ const wrap=document.createElement('span');wrap.className='select-wrap';
+ select.before(wrap);wrap.append(select);wrap.insertAdjacentHTML('beforeend',chevronSvg);
+}
+function decorateSelectShell(shell){
+ if(!shell.querySelector(':scope > .select-chevron'))shell.insertAdjacentHTML('beforeend',chevronSvg);
+}
+function decorateAllSelects(){
+ for(const select of document.querySelectorAll('select'))decorateSelect(select);
+ for(const shell of document.querySelectorAll('.select-value-shell'))decorateSelectShell(shell);
+}
 function initReadableSelects(){
  for(const select of document.querySelectorAll(selectValueQuery)){
   if(select.multiple||select.size>1)continue;
   const wrapper=document.createElement('span');wrapper.className='select-value-shell';
   const display=document.createElement('span');display.className='select-value-display';display.setAttribute('aria-hidden','true');
-  select.before(wrapper);wrapper.append(select,display);
+  select.before(wrapper);wrapper.append(select,display);decorateSelectShell(wrapper);
   selectResize?.observe(wrapper);
   select.addEventListener('change',()=>syncSelectValue(select));
   new MutationObserver(()=>syncSelectValue(select)).observe(select,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['selected','label']});
@@ -816,7 +829,18 @@ document.addEventListener('click',event=>{
 });
 const pageIntro=main.querySelector('.page-intro');
 const pageNotes=main.querySelector('.data-notes');
-if(pageIntro&&pageNotes&&pageIntro.nextElementSibling!==pageNotes)pageIntro.after(pageNotes);
+if(pageIntro&&pageNotes){
+ const summary=pageNotes.querySelector('summary');
+ if(summary)summary.textContent='Notes';
+ let actions=pageIntro.querySelector('.page-intro-actions');
+ if(!actions){actions=document.createElement('div');actions.className='page-intro-actions';pageIntro.append(actions);}
+ const views=pageIntro.querySelector('[data-saved-view-menu]');
+ if(views)actions.append(views);
+ actions.append(pageNotes);
+}
+decorateAllSelects();
+document.addEventListener('workspace-controls-added',decorateAllSelects);
+document.addEventListener('workspace-inspector-loaded',decorateAllSelects);
 if(location.protocol==='http:'||location.protocol==='https:'){
  for(const link of document.querySelectorAll('.workspace-tabs a')){
   const target=new URL(link.href, location.href);

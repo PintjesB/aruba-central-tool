@@ -1,7 +1,7 @@
 """Bulk Library assignment review with recipient-level evidence."""
 from collections import Counter, defaultdict
 from .assignment_review import filter_assignment_review, ASSIGNMENT_FILTERS
-from .workspace_ui import e, page, intro, metrics, badge, table, tr, inspect, raw, diff_table, pretty, module_label, persona_label, copy_button, finding_actions, remediation_text, inline_diff
+from .workspace_ui import e, page, intro, metrics, badge, table, tr, inspect, raw, diff_table, pretty, module_label, persona_label, copy_button, finding_actions, remediation_text, inline_diff, data_notes, icon
 from .workspace_views import load, select, url
 from .history_view import private_export
 
@@ -67,7 +67,8 @@ def assignments_view(workspace, query):
                ("overlapping observations", len(result["overlaps"])), ("invalid capture record" if invalid == 1 else "invalid capture records", invalid),
                ("individual evidence conflicts", conflict_count),
                ("conflicting inventory bodies", sum(r.get("inventory_body_conflict",False) for r in rows))]
-    body += '<p class="compact-review-summary">' + " · ".join(f'<strong>{value}</strong> {label}' for index,(label,value) in enumerate(summary) if index==0 or value) + '</p>'
+    summary_html = " · ".join(f'<strong>{value}</strong> {label}' for index,(label,value) in enumerate(summary) if index==0 or value)
+    body += data_notes("Summary counts cover the scope filters.", "Showing a page of matching assignments does not change those scope counts.")
     diagnostic_html = ""
     scope_counts=Counter(r["scope_resolution"] for r in rows if not r["scope_resolved"])
     if scope_counts:
@@ -106,7 +107,7 @@ def assignments_view(workspace, query):
     controls = (f'<form class="filter-bar compact-toolbar" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}">'
              + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted(modules)], module, "Module")
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(functions)], persona, "Device function")
-             + f'<label>Search assignments<input name="assignment_q" maxlength="200" value="{e(keyword)}"></label>'
+             + f'<label>Search assignments<span class="search-field">{icon("search")}<input name="assignment_q" maxlength="200" value="{e(keyword)}"></span></label>'
              + '<details class="secondary-review-filters"><summary>Exact identity and evidence'
              + (f' ({sum((bool(identity),bool(scope),state!="all"))} active)' if identity or scope or state!="all" else "")
              + '</summary><div class="filter-bar">'
@@ -115,11 +116,12 @@ def assignments_view(workspace, query):
              + select("state", list(ASSIGNMENT_FILTERS.items()), state, "Evidence") + '</div></details>'
              + '<button type="submit">Filter</button>'
              + f'<a href="{url(root,"assignments",snapshot=name)}">Reset</a></form>')
-    controls += f'<p>Showing {offset+1 if selected else 0}–{min(offset+50,len(selected))} of {len(selected)} matching assignments. Summary counts cover the scope filters. '
+    pager = ""
     for label,position in (("Previous",offset-50),("Next",offset+50)):
         if 0<=position<len(selected):
-            controls+=f'<a class="button" href="{url(root,"assignments",**common,assignment_q=keyword,assignment_offset=position)}">{label}</a> '
-    controls+='</p>'
+            pager+=f'<a class="button" href="{url(root,"assignments",**common,assignment_q=keyword,assignment_offset=position)}">{label}</a> '
+    if pager:
+        controls += '<p>' + pager + '</p>'
     listing = []
     for index, row in selected[offset:offset+50]:
         counts = Counter(d["status"] for d in row["recipients"])
@@ -153,7 +155,8 @@ def assignments_view(workspace, query):
                               row["identity"], module_label(row["module"]), row["scope_name"],
                               "Different recipients: " + str(counts["different_body"]),
                               "Review Library versus device settings before any assignment change.")))))
-    body += '<section id="assignment-worklist"><h2>Assignment worklist</h2>' + controls + table(("Module", "Profile", "Function", "Scope", "Type", "Known recipients", "Unknown membership", "Shared matches", "Different", "Not visible", "Unverified", ""), listing, search=True, default_hidden=("Shared matches",), local_search=False, show_loaded_count=False) + '</section>'
+    shown = f'{offset+1 if selected else 0}–{min(offset+50,len(selected))} of {len(selected)} matching assignments'
+    body += '<section id="assignment-worklist"><div class="worklist-summary"><h2>Assignment worklist</h2><p class="compact-review-summary">' + summary_html + ' · ' + shown + '</p></div>' + controls + table(("Module", "Profile", "Function", "Scope", "Type", "Known recipients", "Unknown membership", "Shared matches", "Different", "Not visible", "Unverified", ""), listing, search=True, default_hidden=("Shared matches",), local_search=False, show_loaded_count=False) + '</section>'
     body += planning
     body += '<details open><summary>Supporting assignment evidence</summary>' + diagnostic_html
     body += '<section><h2>Overlapping assignment observations</h2><details class="context-help"><summary>Overlaps may be intentional, not proven conflicts</summary><p>Complete groups include other profile names outside the filter. Atomic modules are grouped by module; overlap does not establish precedence.</p></details>'

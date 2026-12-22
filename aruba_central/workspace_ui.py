@@ -371,7 +371,7 @@ def data_notes(*paragraphs):
     notes = [str(item).strip() for item in paragraphs if str(item).strip()]
     if not notes:
         return ""
-    return ('<details class="data-notes"><summary>Data notes</summary>'
+    return ('<details class="data-notes"><summary>Notes</summary>'
             + "".join("<p>" + e(note) + "</p>" for note in notes) + "</details>")
 
 

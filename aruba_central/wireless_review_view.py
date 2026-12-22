@@ -25,10 +25,12 @@ def wireless_review_view(workspace, query):
         (("device","Access point",device,lambda entry:device_options(entry,"Select AP")),),
         submit="Review wireless access",extra_fields=(("mode","Workspace","wireless",[("wireless","Wireless access")]),) + review_filter_fields(query))
     compare=not device and (query.get("wireless_task")=="compare" or any(query.get(k) for k in ("fleet_identity","variant_a","variant_b","fleet_cohort")))
-    body += '<div data-no-section-index><nav class="assessment-nav access-review-nav" aria-label="Wireless tasks">'
+    nav = '<nav class="assessment-nav access-review-nav" aria-label="Wireless tasks">'
     for label,params,active in (("Device configuration",{},not compare),("Compare SSIDs",{"wireless_task":"compare"},compare)):
-        body += f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="wireless",persona=persona,**params)}"'+(' aria-current="true"' if active else '')+'>'+label+'</a>'
-    body += '</nav>'
+        nav += f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="wireless",persona=persona,**params)}"'+(' aria-current="true"' if active else '')+'>'+label+'</a>'
+    nav += '</nav>'
+    body = body.replace('<div class="page-intro"><div><h1>Wireless access review</h1></div>', '<div class="page-intro"><div><h1>Wireless access review</h1></div>' + nav, 1)
+    body += '<div data-no-section-index>'
     if compare:
         from .wireless_fleet_review_view import ssid_fleet_view
         body += ssid_fleet_view(root,name,bundle,persona,query.get("fleet_identity",""),query.get("fleet_cohort",""),

@@ -548,18 +548,20 @@ def overrides_view(workspace, query):
               "result": result, "readiness": readiness, "q": search}
     total = selected["total"]
     first, last = (offset + 1, offset + len(rows)) if rows else (0, 0)
-    paging = f'<p class="filter-hint">Showing {first}–{last} of {total} matching local definitions.</p>'
+    paging = ""
     if offset:
         paging += f'<a class="button" href="{url(root, "overrides", **params, offset=max(0, offset-100))}">Previous batch</a> '
     if selected["truncated"]:
         paging += f'<a class="button" href="{url(root, "overrides", **params, offset=offset+100)}">Next batch</a>'
     if offset >= total and offset:
         paging += f'<a class="button" href="{url(root, "overrides", **params)}">Return to first batch</a>'
+    if paging:
+        paging = '<p class="filter-hint">' + paging + '</p>'
     body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
             + data_notes("Matching Global does not establish removal readiness. Review actual inheritance before removing local settings.",
                          "Read-only workspace — copy remediation steps; live push disabled.")
             + '<section class="worklist"><div class="worklist-controls">' + filters.replace('class="filter-bar"', 'class="filter-bar compact-toolbar"', 1) + '</div>'
-            + '<div class="worklist-summary"><h2>Device-local configuration</h2></div>'
+            + f'<div class="worklist-summary"><h2>Device-local configuration · {total}</h2></div>'
             + paging
             + '<div class="override-cards" data-override-cards>' + cards_html + '</div>'
             + f'<p class="filter-hint">{len(missing)} device/module reads unavailable. VLAN 1 is protected; device-only interfaces are excluded. Review only.</p></section>'

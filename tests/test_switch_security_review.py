@@ -74,6 +74,6 @@ class SwitchSecurityReviewTests(unittest.TestCase):
             self.assertIn("Individual read conflict",html)
             self.assertIn('<details class="security-family-evidence" open>',html)
             self.assertEqual(html.count(">Open profile</a>"),all_html.count(">Open profile</a>"))
-            self.assertIn("Data notes", html)
+            self.assertIn("Notes", html)
             self.assertIn("A returned object does not establish enabled protection.", html)
 

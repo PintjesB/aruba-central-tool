@@ -28,12 +28,12 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
              + select("fleet_cohort", selection["options"], cohort, "Membership cohort")
              + select("fleet_identity", [("", "Select observed SSID")] + [(i, i) for i in report["identities"]], identity, "SSID identity")
              + '<button type="submit">Compare across APs</button></form>')
-    body += f'<p class="note">Selected captured devices: {len(selection["devices"])} / {selection["total"]}. Membership is not fully verified in this snapshot.</p>'
+    membership = f'<span class="status-pill" title="Membership is not fully verified in this snapshot.">{len(selection["devices"])} / {selection["total"]} devices · membership unverified</span>'
     if not identity:
         return body + '</section>'
     rows, groups = report["rows"], report["groups"]
     counts = Counter(r["effective"] for r in rows)
-    body += access_summary([("APs compared",len(rows)),("different configs",len(groups))])
+    body += '<div class="wireless-summary-row">' + access_summary([("APs compared",len(rows)),("different configs",len(groups))]) + membership + '</div>'
     def link(row):
         params = {"snapshot":snapshot,"mode":"wireless","persona":persona,"device":row["device"],"fleet_cohort":cohort}
         if row["detail_observed"]:

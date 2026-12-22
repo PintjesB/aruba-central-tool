@@ -2199,7 +2199,7 @@ def library_view(workspace, query):
     if not module:
         body += related_tools
     else:
-        body += '<details class="context-help"><summary>Related Library tasks</summary>' + related_tools + '</details>'
+        related_later = '<details class="context-help"><summary>Related Library tasks</summary>' + related_tools + '</details>'
     if not module:
         for key, evidence in sorted(additional.items()):
             if key in modules:
@@ -2214,7 +2214,7 @@ def library_view(workspace, query):
             "Counts are profiles with at least one observation of the selected type. Categories can overlap; none establishes whether a profile is unused.",
             "Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.",
         )
-        body += (f'<p class="back-link"><a href="{url(root, "library", snapshot=name)}">Back to all collections</a></p><div class="library-toolbar" id="library-toolbar">'
+        body += (f'<div class="library-toolbar" id="library-toolbar">'
                  + f'<form class="auto-select compact-toolbar" method="get" action="{root}library"><input type="hidden" name="snapshot" value="{e(name)}">'
                  + select("module", [(k, module_label(k)) for k in sorted(modules)], module, "Collection")
                  + '<noscript><button type="submit">Open</button></noscript></form>')
@@ -2268,7 +2268,10 @@ def library_view(workspace, query):
             href = url(root, "library", snapshot=name, module=module, profile=identity, visibility=visibility)
             preview = profile if isinstance(profile, dict) else {}
             shown = " · ".join(e(str(key)) + "=" + e(str(preview[key])[:48]) for key in list(preview)[:4])
-            rows.append(tr(f'<strong><a href="{href}">{e(title_profile(identity, profile))}</a></strong>'
+            profile_label = title_profile(identity, profile)
+            if module == "layer2-vlan" and not profile_label.startswith("VLAN "):
+                profile_label = "VLAN " + profile_label
+            rows.append(tr(f'<strong><a href="{href}">{e(profile_label)}</a></strong>'
                            + (('<div class="inline-compare">' + shown + '</div>') if shown else ""),
                            *usage_cells(usage[identity]), str(len(variants)),
                            badge(str(conflict), "warn" if conflict else "neutral"),
@@ -2276,7 +2279,8 @@ def library_view(workspace, query):
                                            copy_button(remediation_text(title_profile(identity, profile), module_label(module),
                                                                         "Different bodies: " + str(conflict),
                                                                         "Review Library usage and local variants before any consolidation.")))))
-        body += f'<section data-snapshot-binding="{e(binding)}"><h2>{e(module_label(module))} · {len(rows)} of {len(usage)} profiles</h2>' + table(("Profile", "Observed assignments", "Shared devices", "Referencing objects", "Unknown device reads", "Local instances", "Different bodies", ""), rows, search=True) + '</section>'
+        body += f'<section class="library-card" data-snapshot-binding="{e(binding)}"><h2>{e(module_label(module))} · {len(rows)} profiles</h2>' + table(("Profile", "Observed assignments", "Shared devices", "Referencing objects", "Unknown device reads", "Local instances", "Different bodies", ""), rows, search=True) + '</section>'
+        body += related_later
     if not module:
         body += data_notes("Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.")
     body += raw(assignments, "Assignment capture diagnostics")

@@ -727,7 +727,7 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     reload_same_entry()
                     expect(search).to_have_value("", timeout=1200)
                     expect(count).to_have_text("14 records")
-                    expect(tab.get_by_role("link", name="1000 · New synthetic VLAN 1000", exact=True)).to_be_visible()
+                    expect(tab.get_by_role("link", name="VLAN 1000 · New synthetic VLAN 1000", exact=True)).to_be_visible()
                     self.assertEqual(denied, [])
                     self.assertEqual(capture.read_bytes(), replacement)
                 finally:

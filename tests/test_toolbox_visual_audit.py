@@ -700,3 +700,95 @@ class ToolboxSearchTests(unittest.TestCase):
                 self.assertEqual(tab.locator(".tool-card:visible").count(),38)
             finally:
                 browser.close()
+
+
+def _png_rgba(data):
+    import struct
+    import zlib
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise AssertionError("screenshot is not a PNG")
+    offset = 8
+    width = height = None
+    raw = b""
+    while offset < len(data):
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        kind = data[offset + 4:offset + 8]
+        chunk = data[offset + 8:offset + 8 + length]
+        offset += 12 + length
+        if kind == b"IHDR":
+            width, height, depth, color, *_ = struct.unpack(">IIBBBBB", chunk)
+            if depth != 8 or color not in (2, 6):
+                raise AssertionError("unsupported PNG format")
+        elif kind == b"IDAT":
+            raw += chunk
+        elif kind == b"IEND":
+            break
+    pixels = zlib.decompress(raw)
+    stride = width * (4 if color == 6 else 3)
+    rows = []
+    previous = bytearray(stride)
+    cursor = 0
+    for _ in range(height):
+        filter_type = pixels[cursor]
+        cursor += 1
+        row = bytearray(pixels[cursor:cursor + stride])
+        cursor += stride
+        bpp = 4 if color == 6 else 3
+        for index in range(stride):
+            left = row[index - bpp] if index >= bpp else 0
+            up = previous[index]
+            up_left = previous[index - bpp] if index >= bpp else 0
+            if filter_type == 1:
+                row[index] = (row[index] + left) & 255
+            elif filter_type == 2:
+                row[index] = (row[index] + up) & 255
+            elif filter_type == 3:
+                row[index] = (row[index] + ((left + up) // 2)) & 255
+            elif filter_type == 4:
+                estimate = left + up - up_left
+                pa, pb, pc = abs(estimate - left), abs(estimate - up), abs(estimate - up_left)
+                nearest = left if pa <= pb and pa <= pc else up if pb <= pc else up_left
+                row[index] = (row[index] + nearest) & 255
+            elif filter_type != 0:
+                raise AssertionError("unsupported PNG filter")
+        rows.append(bytes(row))
+        previous = row
+    return width, height, color, rows
+
+
+def _ink_pixels(png):
+    width, height, color, rows = _png_rgba(png)
+    channels = 4 if color == 6 else 3
+    background = rows[0][:channels]
+    ink = 0
+    for row in rows:
+        for index in range(0, len(row), channels):
+            pixel = row[index:index + channels]
+            if sum(abs(pixel[channel] - background[channel]) for channel in range(3)) > 40:
+                ink += 1
+    return ink
+
+
+class ChevronPixelTests(unittest.TestCase):
+    def test_select_and_summary_chevrons_paint_ink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            Path(directory, name).write_text(json.dumps(synthetic_bundle()))
+            with served(Workspace(directory)) as root, sync_playwright() as playwright:
+                browser = audit_browser(playwright)
+                try:
+                    for theme in ("light", "dark"):
+                        page = browser.new_page(viewport={"width": 1440, "height": 900})
+                        page.goto(root + "assessment?snapshot=" + name, wait_until="networkidle")
+                        page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+                        select = page.locator("#category")
+                        box = select.bounding_box()
+                        select_png = page.screenshot(clip={"x": box["x"] + box["width"] - 28, "y": box["y"] + 6, "width": 22, "height": box["height"] - 12})
+                        self.assertGreater(_ink_pixels(select_png), 8, theme + " select chevron")
+                        summary = page.locator(".page-intro .data-notes > summary")
+                        summary_box = summary.bounding_box()
+                        summary_png = page.screenshot(clip={"x": summary_box["x"], "y": summary_box["y"], "width": 16, "height": summary_box["height"]})
+                        self.assertGreater(_ink_pixels(summary_png), 6, theme + " summary chevron")
+                        page.close()
+                finally:
+                    browser.close()

@@ -42,7 +42,7 @@ class WorkspaceUxActionTests(unittest.TestCase):
             self.assertIn("VLAN 10", overrides)
             self.assertIn("Exception", overrides)
             self.assertIn("override-diff", overrides)
-            self.assertIn("Data notes", overrides)
+            self.assertIn("Notes", overrides)
             self.assertNotIn("Global / Global · VLANs", overrides)
 
     @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")

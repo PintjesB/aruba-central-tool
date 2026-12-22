@@ -25,9 +25,11 @@ def switch_security_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = '<p class="back-link"><a href="' + url(root, "scopes", snapshot=name) + '">Back to inventory</a></p>'
-    body += intro("Switch security evidence", "", picker)
-    body += data_notes("A returned object does not establish enabled protection. Missing fields, empty objects and null values remain distinct. Saved and effective collections and direct individual responses are independent observations. No operational or security compliance verdict is made.")
+    body = intro("Switch security evidence", "", picker)
+    body += data_notes(
+        "A returned object does not establish enabled protection. Missing fields, empty objects and null values remain distinct. Saved and effective collections and direct individual responses are independent observations. No operational or security compliance verdict is made.",
+        "Select All field observations to include missing or unqualified data.",
+    )
     functions = {p: v for p, v in bundle["results"].items() if p in PERSONAS}
     if not functions:
         return page("Switch security evidence", body + '<section class="empty">No switch functions captured.</section>', workspace.nav(name), context_title="Switch security")
@@ -53,7 +55,8 @@ def switch_security_view(workspace, query):
     if not device:
         return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")
     result = switch_security_review(bundle, persona, device)
-    body += f'<p><a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=device)}">Review selected switch</a></p>'
+    body = body.replace('data-scope-filters=', f'data-scope-filters=', 1)
+    body = body.replace('<div class="page-intro"><div><h1>Switch security evidence</h1></div>', '<div class="page-intro"><div><h1>Switch security evidence</h1></div><a href="' + url(root, "scopes", snapshot=name, mode="device", persona=persona, device=device) + '">Review selected switch</a>', 1)
     family_details = '<details class="security-family-evidence" open><summary>Captured profile families and collection evidence</summary>' + table(("Module", "Observed profile identities", "Saved collection", "Effective collection"), [
         tr(e(module_label(row["module"])), str(row["identities"]),
            e(pretty(row["local_status"])) + '<small>' + ("Count confirmed" if row["local_count_confirmed"] else "Count unverified") + '</small>',
@@ -62,27 +65,25 @@ def switch_security_view(workspace, query):
     def observed(row):
         return any(v[source]["state"] == "settings_observed" for v in row["observations"].values() for source in ("collection", "individual"))
     rows = [row for row in result["rows"] if (not module or row["module"] == module) and (not field or row["field"] == field)]
-    body += '<p class="compact-review-summary">' + " · ".join((
-        f'<strong>{len(rows)}</strong> field observations',
-        f'<strong>{sum(observed(r) for r in rows)}</strong> explicit settings',
-        f'<strong>{sum(not observed(r) for r in rows)}</strong> without explicit settings',
-        f'<strong>{sum(r["conflict"] for r in rows)}</strong> individual read conflicts')) + '</p>'
     total = len(rows)
+    explicit = sum(observed(r) for r in rows)
+    missing = sum(not observed(r) for r in rows)
+    conflicts = sum(r["conflict"] for r in rows)
     rows = [r for r in rows if state == "all"
             or state == "useful" and (r["conflict"] or observed(r))
             or state == "conflict" and r["conflict"]
             or state == "observed" and observed(r)
             or state == "unavailable" and not observed(r)]
-    body += f'<p class="filter-hint">Showing {len(rows)} of {total} field observations. Select All field observations to include missing or unqualified data.</p>'
+    security_summary = f'{len(rows)} records · {explicit} explicit · {missing} missing · {conflicts} conflicts'
     def evidence(row, side):
         source = row["observations"][side]
         def render(v):
             return e(pretty(v["state"])) + (setting_value(v["value"]) if "value" in v else "")
         return "<small>Collection</small>" + render(source["collection"]) + "<small>Individual: " + e(pretty(source["individual_status"])) + "</small>" + (render(source["individual"]) if source["individual_status"] == "identity_observed" else "")
-    body += '<section><h2>Exact security setting evidence</h2>' + table(("Profile family", "Identity", "Setting", "Saved", "Effective", "Review"), [
+    body += '<section class="security-evidence"><h2>Exact security setting evidence</h2>' + table(("Profile family", "Identity", "Setting", "Saved", "Effective", "Review"), [
         tr(e(module_label(row["module"])), e(row["identity"]), e(security_label(row["field"])),
            evidence(row, "local"), evidence(row, "effective"),
            ("<strong>Individual read conflict</strong><small>Review both sources</small>" if row["conflict"] else "")
            + f'<a href="{url(root, "report", snapshot=name, persona=persona, module=row["module"], scope=device, identity=row["identity"], view="all")}">Open profile</a>')
-        for row in sorted(rows, key=lambda r: (not r["conflict"], not observed(r), r["module"], r["identity"], r["field"]))], search=True) + '</section>'
+        for row in sorted(rows, key=lambda r: (not r["conflict"], not observed(r), r["module"], r["identity"], r["field"]))], search=True, show_loaded_count=False, toolbar_actions=f'<span class="compact-review-summary">{e(security_summary)}</span>') + '</section>'
     return page("Switch security evidence", body + family_details, workspace.nav(name), context_title="Switch security")
