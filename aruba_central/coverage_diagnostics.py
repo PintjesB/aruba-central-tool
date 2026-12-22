@@ -313,13 +313,49 @@ def committed_effective_projection_evidence(bundle, modules):
 
 
 def pagination_evidence(bundle, modules):
-    """Aggregate only allowlisted reasons and counts, never request selectors."""
+    """Aggregate allowlisted saved views and pages, not unique requests or selectors."""
     allowed = {"complete", "pagination_exhausted", "request_failed", "read_failed",
                "schema_changed", "count_or_offset_changed", "count_changed",
                "initial_response_changed", "duplicate_records", "repeated_page",
                "duplicate_or_invalid_identity", "page_limit_reached",
                "library_pagination_unavailable", "offset_behavior_unverified"}
     counts, pages, empty_last = Counter(), Counter(), Counter()
+
+    def confirmed_alternate_completion(module, raw, envelope, alternate, raw_pages, reason):
+        from .central_tool import CONFIG_MODULES, canonical, read_module_view
+        if module not in CONFIG_MODULES or len(raw_pages) > 10000:
+            return False
+        initial = raw if reason == "offset_behavior_unverified" else alternate.get("initial_raw")
+        if not isinstance(initial, dict):
+            return False
+
+        class SavedResponses:
+            """Replay only the retained GET results through the native parser."""
+            reads = 0
+
+            def get(self, *_args, **_params):
+                if self.reads > len(raw_pages):
+                    raise RuntimeError("Missing saved response")
+                value = initial if self.reads == 0 else raw_pages[self.reads - 1]
+                self.reads += 1
+                return value
+
+        client = SavedResponses()
+        try:
+            replay = read_module_view(client, module, CONFIG_MODULES[module][0],
+                                      {"view-type": "LOCAL", "effective": "false", "detailed": "true"},
+                                      paginate_uncounted=reason != "complete")
+            observed = replay.get("raw")
+            return (client.reads == len(raw_pages) + 1 and replay.get("pagination_status") == reason
+                    and replay.get("status") == "list_parsed"
+                    and replay.get("count_confirmed") is (reason == "complete")
+                    and isinstance(observed, dict) and observed.keys() == raw.keys()
+                    and isinstance(observed[envelope], list) and len(observed[envelope]) == len(raw[envelope])
+                    and canonical(observed.get("metadata")) == canonical(raw.get("metadata"))
+                    and all(canonical(left) == canonical(right)
+                            for left, right in zip(observed[envelope], raw[envelope])))
+        except (TypeError, ValueError):
+            return False
 
     def add(module, source, view):
         if "pagination_status" not in view:
@@ -333,6 +369,33 @@ def pagination_evidence(bundle, modules):
             pages[key] += len(raw_pages)
             empty_last[key] += bool(raw_pages and raw_pages[-1] == {})
 
+    def add_local_alternate(module, local):
+        # Recovery stores this separate response alongside the original LOCAL
+        # input. The nested record can exist without any pagination attempt.
+        raw = local.get("alternate_raw")
+        if not isinstance(raw, dict):
+            return
+        envelopes = raw.keys() - {"metadata"}
+        if len(envelopes) != 1:
+            return
+        envelope, = envelopes
+        if not isinstance(raw[envelope], list):
+            return
+        alternate = local.get("alternate_evidence")
+        if not isinstance(alternate, dict):
+            return
+        reason, raw_pages = alternate.get("pagination_status"), alternate.get("raw_pages")
+        status = alternate.get("status")
+        if (not isinstance(reason, str) or reason not in allowed or reason == "library_pagination_unavailable"
+                or not isinstance(raw_pages, list) or status not in ("list_parsed", "count_mismatch")):
+            return
+        if reason in ("complete", "pagination_exhausted", "offset_behavior_unverified"):
+            if (status != "list_parsed" or alternate.get("http_error") is not None
+                    or alternate.get("count_confirmed") is not (reason == "complete")
+                    or not confirmed_alternate_completion(module, raw, envelope, alternate, raw_pages, reason)):
+                return
+        add(module, "local_alternate", alternate)
+
     library = bundle.get("library") or {}
     for module, view in library.get("modules", {}).items():
         add(module, "library", view)
@@ -341,8 +404,10 @@ def pagination_evidence(bundle, modules):
     for entry in bundle.get("results", {}).values():
         for module, data in entry.get("modules", {}).items():
             for scope in data.get("scope_results", []):
-                for side in ("local", "effective"):
-                    add(module, side, scope.get(side + "_view", {}))
+                local = scope.get("local_view", {})
+                add(module, "local", local)
+                add_local_alternate(module, local)
+                add(module, "effective", scope.get("effective_view", {}))
     for module, entry in (bundle.get("unadapted_profiles") or {}).items():
         add(module, "raw_library", entry.get("library", {}))
         for scope in entry.get("source_views", []):

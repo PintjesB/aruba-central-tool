@@ -676,6 +676,168 @@ class CountDrivenContinuationQualificationTests(unittest.TestCase):
         self._assert_outcome(row, "counted_empty")
 
 
+class AlternatePaginationDiagnosticsTests(unittest.TestCase):
+    @staticmethod
+    def _recover(*responses, paginate_uncounted=False, module="dns"):
+        from aruba_central.central_tool import read_module_view, recover_local_view
+
+        class FixtureReader:
+            def __init__(self):
+                self.responses = iter(responses)
+
+            def get(self, *_args, **_params):
+                value = next(self.responses)
+                if isinstance(value, Exception):
+                    raise value
+                return value
+
+        client = FixtureReader()
+        identity = "device-type" if module == "device-persona-mapping" else "name"
+        base = {"view-type": "LOCAL"}
+        local = read_module_view(client, module, identity, {**base, "object-type": "LOCAL"})
+        return recover_local_view(client, module, identity, base, local, {},
+                                  paginate_uncounted=paginate_uncounted)
+
+    @staticmethod
+    def _page(*names, total=3, offset=0, counted=True, identity="name"):
+        annotation = {"aruba-annotation:object_type": "LOCAL", "aruba-annotation:inherited": False}
+        metadata = {"count": len(names), "offset": offset, "limit": 1}
+        if counted:
+            metadata.update(total=total, count_objects_in_module={"ANY": total, "LOCAL": total})
+        return {"metadata": metadata, "profiles": [{identity: name, "@": annotation} for name in names]}
+
+    @staticmethod
+    def _ledger(local, *, module="dns", other=None):
+        from copy import deepcopy
+        bundle = {"schema": 1, "kind": "configuration_audit", "results": {
+            "ACCESS_SWITCH": {"modules": {module: {"scope_results": [
+                {"scope": "12", "scope_kind": "device", "local_view": local, "effective_view": other or {}},
+            ]}}}}}
+        before = deepcopy(bundle)
+        report = diagnostics(bundle)
+        return report["pagination_evidence"], before == bundle, report["complete"]
+
+    def test_native_fallback_rows_keep_failed_and_completed_pages_separate(self):
+        from aruba_central.central_tool import APIError
+        rejected = self._page("PRIVATE-SYNTHETIC-REJECTED", total=0)
+        first = self._page("PRIVATE-SYNTHETIC-FIRST")
+        second = self._page("PRIVATE-SYNTHETIC-NEXT", offset=1)
+        third = self._page("PRIVATE-SYNTHETIC-FINAL", offset=2)
+
+        for continuation, reason, pages in (
+                ((APIError("fixture", 403),), "request_failed", 0),
+                ((second, APIError("fixture", 500)), "request_failed", 1),
+                ((second, third), "complete", 2),
+                ((None,), "schema_changed", 1)):
+            with self.subTest(reason=reason, pages=pages):
+                local = self._recover(rejected, first, *continuation)
+                self.assertNotIn("pagination_status", local)
+                ledger, unchanged, complete = self._ledger(local)
+                self.assertEqual(ledger, [{"module": "dns", "source": "local_alternate",
+                                          "reason": reason, "views": 1, "pages": pages,
+                                          "last_page_empty_object": 0}])
+                self.assertNotIn("PRIVATE-", json.dumps(ledger))
+                self.assertTrue(unchanged)
+                self.assertFalse(complete)
+
+    def test_uncounted_exhaustion_and_unattempted_offset_stay_distinct(self):
+        rejected = self._page("PRIVATE-REJECTED", total=0)
+        first = self._page("PRIVATE-FIRST", counted=False)
+        last = self._page(counted=False, offset=1)
+        exhausted = self._recover(rejected, first, last, paginate_uncounted=True)
+        withheld = self._recover(self._page("PRIVATE-REJECTED", total=0, identity="device-type"),
+                                 self._page("PRIVATE-FIRST", counted=False, identity="device-type"),
+                                 module="device-persona-mapping", paginate_uncounted=True)
+        for module, local, reason, pages in (("dns", exhausted, "pagination_exhausted", 1),
+                                             ("device-persona-mapping", withheld, "offset_behavior_unverified", 0)):
+            with self.subTest(reason=reason):
+                ledger, _, _ = self._ledger(local, module=module)
+                self.assertEqual([(row["source"], row["reason"], row["pages"]) for row in ledger],
+                                 [("local_alternate", reason, pages)])
+
+    def test_missing_or_malformed_alternate_does_not_invent_pagination(self):
+        from copy import deepcopy
+        rejected = self._page("PRIVATE-REJECTED", total=0)
+        first = self._page("PRIVATE-FIRST", total=2)
+        second = self._page("PRIVATE-SECOND", total=2, offset=1)
+        good = self._recover(rejected, first, second)
+        for label, change in (
+                ("missing metadata", lambda v: v.pop("alternate_evidence")),
+                ("not a mapping", lambda v: v.update(alternate_evidence=[])),
+                ("missing response", lambda v: v.pop("alternate_raw")),
+                ("malformed response", lambda v: v.update(alternate_raw="PRIVATE-MALFORMED")),
+                ("empty initial envelope", lambda v: v.update(alternate_raw={})),
+                ("ambiguous initial envelope", lambda v: v["alternate_raw"].update(other=[])),
+                ("missing pages", lambda v: v["alternate_evidence"].pop("raw_pages")),
+                ("non-list pages", lambda v: v["alternate_evidence"].update(raw_pages={})),
+                ("unrecognized reason", lambda v: v["alternate_evidence"].update(pagination_status="PRIVATE-REASON")),
+                ("unsupported completion", lambda v: v["alternate_evidence"].update(raw_pages=[])),
+                ("malformed completed page", lambda v: v["alternate_evidence"].update(raw_pages=[{}])),
+                ("wrong completed page envelope", lambda v: v["alternate_evidence"].update(
+                    raw_pages=[{"other": [{"name": "PRIVATE-WRONG"}]}])),
+                ("mismatched completion status", lambda v: v["alternate_evidence"].update(status="count_mismatch")),
+                ("unconfirmed completion", lambda v: v["alternate_evidence"].update(count_confirmed=False)),
+                ("completion with HTTP failure", lambda v: v["alternate_evidence"].update(http_error=500))):
+            with self.subTest(label=label):
+                capture = deepcopy(good)
+                change(capture)
+                ledger, _, _ = self._ledger(capture, other=good)
+                self.assertEqual(ledger, [])
+
+        unpaged = self._recover(rejected, self._page("PRIVATE-FIRST", total=1))
+        self.assertEqual(self._ledger(unpaged)[0], [])
+
+    def test_alternate_success_rows_require_coherent_native_continuations(self):
+        from copy import deepcopy
+        rejected = self._page("PRIVATE-REJECTED", total=0)
+        first = self._page("PRIVATE-FIRST")
+        second = self._page("PRIVATE-SECOND", offset=1)
+        third = self._page("PRIVATE-THIRD", offset=2)
+        complete = self._recover(rejected, first, second, third)
+        uncounted = self._recover(rejected, self._page("PRIVATE-FIRST", counted=False),
+                                  self._page(counted=False, offset=1), paginate_uncounted=True)
+
+        def duplicate_continuation(capture):
+            pages = capture["alternate_evidence"]["raw_pages"]
+            pages[1] = deepcopy(pages[0])
+            pages[1]["metadata"]["offset"] = 2
+
+        for label, good, change in (
+                ("wrong aggregate total", complete,
+                 lambda v: v["alternate_raw"]["metadata"].update(total=99)),
+                ("duplicate continuation record", complete, duplicate_continuation),
+                ("misplaced terminal page", uncounted,
+                 lambda v: v["alternate_evidence"]["raw_pages"][-1]["metadata"].update(offset=999)),
+                ("missing initial witness", uncounted, lambda v: v["alternate_evidence"].pop("initial_raw")),
+                ("offset unsupported on wrong module", uncounted,
+                 lambda v: v["alternate_evidence"].update(pagination_status="offset_behavior_unverified", raw_pages=[]))):
+            with self.subTest(label=label):
+                capture = deepcopy(good)
+                change(capture)
+                self.assertEqual(self._ledger(capture)[0], [])
+
+    def test_counted_fallback_can_legitimately_replay_from_zero(self):
+        rejected = self._page("PRIVATE-REJECTED", total=0)
+        first = self._page("PRIVATE-FIRST")
+        first_without_explicit_limit = {**first, "metadata": {
+            key: value for key, value in first["metadata"].items() if key != "limit"}}
+        local = self._recover(rejected, first_without_explicit_limit, first,
+                              self._page("PRIVATE-SECOND", offset=1), self._page("PRIVATE-THIRD", offset=2))
+        ledger, _, _ = self._ledger(local)
+        self.assertEqual([(row["source"], row["reason"], row["pages"]) for row in ledger],
+                         [("local_alternate", "complete", 3)])
+
+    def test_alternate_does_not_replace_primary_pagination_row(self):
+        from aruba_central.central_tool import APIError
+        initial = self._page("PRIVATE-FIRST")
+        followup = self._page("PRIVATE-SECOND", offset=1)
+        local = self._recover(initial, followup, APIError("primary fixture", 400),
+                              self._page("PRIVATE-ALTERNATE"), APIError("alternate fixture", 403))
+        ledger, _, _ = self._ledger(local)
+        self.assertEqual({(row["source"], row["reason"], row["pages"]) for row in ledger},
+                         {("local", "request_failed", 1), ("local_alternate", "request_failed", 0)})
+
+
 class UnavailableEvidenceRegisterTests(unittest.TestCase):
     def test_register_has_distinct_evidence_and_promotion_gates(self):
         from aruba_central.qualification_gaps import unavailable_evidence_register
