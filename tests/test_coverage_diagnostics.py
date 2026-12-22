@@ -555,6 +555,127 @@ class PartialCollectionQualificationTests(unittest.TestCase):
         self.assertEqual(classify({"status": "permission_denied", "http_error": 403})["forbidden"], 1)
 
 
+class CountDrivenContinuationQualificationTests(unittest.TestCase):
+    @staticmethod
+    def _read_and_classify(responses, *, library=False):
+        from aruba_central.central_tool import read_module_view
+        from aruba_central.coverage_diagnostics import structured_qualification_matrix
+
+        class FixtureReader:
+            def __init__(self):
+                self.responses = iter(responses)
+
+            def get(self, *_args, **_params):
+                value = next(self.responses)
+                if isinstance(value, Exception):
+                    raise value
+                return value
+
+        read = read_module_view(FixtureReader(), "dns", "name", {"view-type": "LIBRARY" if library else "LOCAL"})
+        if library:
+            bundle = {"library": {"modules": {"dns": read}}}
+        else:
+            bundle = {"results": {"ACCESS_SWITCH": {
+                "scopes": [{"id": "12", "kind": "device"}],
+                "modules": {"dns": {"scope_results": [{
+                    "scope": "12", "scope_kind": "device", "effective_view": read,
+                }]}},
+            }}}
+        matrix = structured_qualification_matrix(bundle)
+        row = next(item for item in matrix["rows"]
+                   if item["module"] == "dns" and item["view"] == ("library" if library else "effective"))
+        return read, row
+
+    @staticmethod
+    def _page(*identities, total=2, offset=0, limit=1):
+        return {"metadata": {"total": total, "count": len(identities), "offset": offset, "limit": limit},
+                "profiles": [{"name": ident} for ident in identities]}
+
+    def _assert_outcome(self, row, state):
+        from aruba_central.customer_coverage_acceptance import OUTCOMES
+        self.assertEqual(row["expected"], 1)
+        self.assertEqual({key: row[key] for key in OUTCOMES if key in row}, {state: 1})
+
+    def test_count_driven_http_continuation_does_not_replace_first_observation(self):
+        from aruba_central.central_tool import APIError
+        for library in (False, True):
+            for code, state in ((400, "selector_or_contract_rejected"), (403, "forbidden"),
+                                (404, "selector_or_contract_rejected"), (405, "selector_or_contract_rejected"),
+                                (422, "selector_or_contract_rejected"), (500, "read_failed")):
+                with self.subTest(library=library, code=code):
+                    response = APIError("fixture", code)
+                    initial = self._page("SYNTHETIC-FIRST")
+                    continued, row = self._read_and_classify([initial, response], library=library)
+                    self.assertEqual(continued["status"], "count_mismatch")
+                    self.assertEqual(continued["pagination_status"], "request_failed")
+                    self.assertEqual(continued["http_error"], code)
+                    self.assertEqual(continued["raw"], initial)
+                    self._assert_outcome(row, "partial_collection")
+                    first, row = self._read_and_classify([APIError("fixture", code)], library=library)
+                    self.assertNotIn("pagination_status", first)
+                    self._assert_outcome(row, state)
+
+    def test_authentication_and_rate_limits_remain_hard_stops_at_either_stage(self):
+        from aruba_central.central_tool import APIError
+        for code in (401, 429):
+            for initial in ([], [self._page("SYNTHETIC-FIRST")]):
+                with self.subTest(code=code, continuation=bool(initial)):
+                    with self.assertRaises(APIError) as failure:
+                        self._read_and_classify([*initial, APIError("fixture", code)])
+                    self.assertEqual(failure.exception.status, code)
+
+    def test_count_driven_incomplete_page_shapes_remain_partial(self):
+        initial = self._page("SYNTHETIC-FIRST")
+        cases = (
+            ("read_failed", [OSError("fixture")]),
+            ("schema_changed", [{"unexpected": []}]),
+            ("count_changed", [self._page("SYNTHETIC-NEXT", total=3, offset=1)]),
+            ("duplicate_or_invalid_identity", [self._page("SYNTHETIC-FIRST", offset=1)]),
+            ("initial_response_changed", [self._page("SYNTHETIC-OTHER", offset=0, limit=100),
+                                          self._page("SYNTHETIC-NEXT", offset=1, limit=100)]),
+        )
+        for cause, rest in cases:
+            with self.subTest(cause=cause):
+                first = dict(initial)
+                if cause == "initial_response_changed":
+                    first["metadata"] = {k: v for k, v in initial["metadata"].items() if k != "limit"}
+                read, row = self._read_and_classify([first, *rest])
+                self.assertEqual(read["pagination_status"], cause)
+                self.assertEqual(read["raw"], first)
+                self._assert_outcome(row, "partial_collection")
+
+    def test_page_limit_reports_partial_without_crediting_a_count(self):
+        from unittest.mock import patch
+        initial = self._page("SYNTHETIC-FIRST", total=3)
+        # One continuation is enough to hit the terminal cap in this fixture.
+        with patch("aruba_central.central_tool.range", return_value=range(1), create=True):
+            read, row = self._read_and_classify([initial, self._page("SYNTHETIC-NEXT", total=3, offset=1)])
+        self.assertEqual(read["pagination_status"], "page_limit_reached")
+        self._assert_outcome(row, "partial_collection")
+
+    def test_no_continuation_and_completed_continuation_keep_existing_outcomes(self):
+        first, row = self._read_and_classify([OSError("fixture")])
+        self.assertNotIn("pagination_status", first)
+        self._assert_outcome(row, "read_failed")
+
+        mismatch = self._page("SYNTHETIC-FIRST", total=0)
+        first, row = self._read_and_classify([mismatch])
+        self.assertEqual(first["status"], "count_mismatch")
+        self.assertNotIn("pagination_status", first)
+        self._assert_outcome(row, "schema_unqualified")
+
+        recovered, row = self._read_and_classify([self._page("SYNTHETIC-FIRST"),
+                                                   self._page("SYNTHETIC-NEXT", offset=1)])
+        self.assertEqual(recovered["pagination_status"], "complete")
+        self._assert_outcome(row, "counted_positive")
+
+        # An absent continuation does not manufacture evidence about a first read.
+        empty = self._page(total=0)
+        first, row = self._read_and_classify([empty])
+        self.assertEqual(first["status"], "list_parsed")
+        self._assert_outcome(row, "counted_empty")
+
+
 class UnavailableEvidenceRegisterTests(unittest.TestCase):
     def test_register_has_distinct_evidence_and_promotion_gates(self):
         from aruba_central.qualification_gaps import unavailable_evidence_register
