@@ -43,9 +43,9 @@ def overview_panel(overview, categories, states):
         rows.append(tr(e(label), str(counts.get("total", 0)),
                        *(str(counts.get(state, 0)) for state in states),
                        str(counts.get("blocked", 0))))
-    return ('<details class="review-overview"><summary>Review workload breakdown (' +
+    return ('<details class="review-overview" open><summary>Review workload breakdown (' +
             str(overview["total"]) + ' groups)</summary>'
-            + table(("Category", "Total", *states.values(), "Preview blocked"), rows)
+            + table(("Category", "Total", *states.values(), "Preview blocked"), rows, mobile_records=True)
             + '<p class="note">Counts describe review groups, not approved changes. Preview blocked counts can overlap any review status.</p></details>')
 
 
@@ -58,11 +58,13 @@ OVERVIEW_CSS = """
 .assessment-tools { margin:16px 0; }
 .assessment-tools > nav { margin-top:12px; }
 #optimization-worklist { scroll-margin-top:80px; }
-#optimization-worklist .data-grid > .table-toolbar:not(.paging) { gap:12px; align-items:end; margin-bottom:16px; }
-.assessment-filters { flex:1 1 420px; min-width:0; margin:0; }
-.assessment-filters label { flex:1 1 140px; min-width:0; }
+#optimization-worklist .data-grid > .table-toolbar:not(.paging) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:end; margin-bottom:16px; }
+.assessment-filters { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:end; gap:10px; min-width:0; margin:0; }
+.assessment-filters label { flex:1 1 180px; min-width:0; }
 .assessment-filters select { width:100%; min-width:0; }
-#optimization-worklist .data-grid > .table-toolbar .table-search { flex:1 1 180px; min-width:0; }
+.assessment-filters button { flex:none; }
+#optimization-worklist .data-grid > .table-toolbar .table-search { width:min(340px,100%); max-width:340px; min-width:0; }
+#optimization-worklist .data-grid > .table-toolbar .table-options { justify-self:end; margin-left:0; }
 #optimization-worklist .table-search input { width:100%; }
 #optimization-worklist .table-scroll { background:var(--surface); }
 .bulk-review-controls { display:grid; gap:8px; padding:10px 12px; margin:0 0 12px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
@@ -105,7 +107,7 @@ OVERVIEW_CSS = """
   #optimization-worklist .compact-review-table td:nth-child(7) { grid-column:2/-1; }
   #optimization-worklist .compact-review-table td:nth-child(n+4):nth-child(-n+8)::before { display:block; color:var(--muted); font-size:11px; font-weight:600; margin-bottom:2px; }
   #optimization-worklist .compact-review-table td:nth-child(4)::before { content:"Copies / records"; }
-  #optimization-worklist .compact-review-table td:nth-child(5)::before { content:"Conditional reduction"; }
+  #optimization-worklist .compact-review-table td:nth-child(5)::before { content:"Est. reduction"; }
   #optimization-worklist .compact-review-table td:nth-child(6)::before { content:"Recipients"; }
   #optimization-worklist .compact-review-table td:nth-child(7)::before { content:"Next step"; }
   #optimization-worklist .compact-review-table td:nth-child(8)::before { content:"Review status"; }

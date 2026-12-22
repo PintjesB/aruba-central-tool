@@ -70,8 +70,10 @@ class SwitchSecurityReviewTests(unittest.TestCase):
             query={"snapshot":name,"mode":"security","persona":"ACCESS_SWITCH","device":"3"}
             html=workspace.scopes(query)
             all_html=workspace.scopes({**query,"security_state":""})
-            self.assertIn('value="useful" selected',html)
+            self.assertIn('value="all" selected',html)
             self.assertIn("Individual read conflict",html)
-            self.assertIn('<details class="security-family-evidence">',html)
-            self.assertLess(html.count(">Open profile</a>"),all_html.count(">Open profile</a>"))
+            self.assertIn('<details class="security-family-evidence" open>',html)
+            self.assertEqual(html.count(">Open profile</a>"),all_html.count(">Open profile</a>"))
+            self.assertIn("Notes", html)
+            self.assertIn("A returned object does not establish enabled protection.", html)
 

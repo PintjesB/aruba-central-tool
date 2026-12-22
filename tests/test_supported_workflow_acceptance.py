@@ -58,7 +58,7 @@ class SupportedWorkflowAcceptanceTests(unittest.TestCase):
                 def get(**extra):
                     with urlopen(address + "scopes?" + urlencode({**params, **extra}), timeout=20) as response:
                         return response.read().decode("utf-8")
-                useful = get()
+                useful = get(security_state="useful")
                 all_rows = get(security_state="all")
                 self.assertIn('value="all" selected', all_rows)
                 self.assertLess(useful.count(">Open profile</a>"), all_rows.count(">Open profile</a>"))

@@ -30,11 +30,10 @@ def usage_summary(root, snapshot, module, usage, selected):
         labels.append(("empty_port_review", "Empty reported ports; review usage"))
     from .workspace_views import select
     choices = [(key, f"{label} ({len(visibility_filter(usage, key))})") for key, label in labels]
-    return (f'<section class="filter-section"><form class="filter-bar" method="get" action="{e(root+"library")}">'
+    return (f'<form class="filter-bar compact-toolbar" method="get" action="{e(root+"library")}">'
             f'<input type="hidden" name="snapshot" value="{e(snapshot)}"><input type="hidden" name="module" value="{e(module)}">'
             + select("visibility", choices, selected, "Profile visibility")
-            + '<button type="submit">Filter profiles</button></form>'
-            '<details class="context-help"><summary>About visibility counts</summary><p>Counts are profiles with at least one observation of the selected type. Categories can overlap; none establishes whether a profile is unused.</p></details></section>')
+            + '<button type="submit">Filter profiles</button></form>')
 
 
 

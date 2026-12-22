@@ -92,7 +92,7 @@ class RoutingFleetReviewTests(unittest.TestCase):
             (Path(directory)/name).write_text(json.dumps(fixture()))
             html=Workspace(directory).scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH",
                 "fleet_module":"vrfs","fleet_identity":"default"})
-            self.assertIn('<details class="fleet-variant">',html)
-            self.assertIn('<details class="fleet-device-evidence">',html)
+            self.assertIn('<details class="fleet-variant" open>',html)
+            self.assertIn('<details class="fleet-device-evidence" open>',html)
             self.assertIn("Review device profile",html)
 

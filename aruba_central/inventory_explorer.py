@@ -5,7 +5,7 @@ from .consolidation import scope_memberships
 from .review_dispositions import snapshot_binding
 from .subscription_evidence import tier_index,captured_tier,TIER_LABELS
 from .standard_evidence import collection_count_qualified
-from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty, persona_label, tool_launcher
+from .workspace_ui import e, page, intro, metrics, table, tr, badge, pretty, persona_label, tool_launcher, copy_button, finding_actions, remediation_text
 from .workspace_views import select, url
 
 
@@ -87,7 +87,7 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
     body = intro("Inventory", "Explore captured scopes, device membership and configuration read coverage.", picker)
     review_count = sum(row["evidence"]!="complete_observed_pairs" for row in rows)
     body += '<div class="assignment-summary">' + f'<strong>{len(rows)}</strong> scope/function pairs · <strong>{counts["device"]}</strong> devices' + (f' · <strong>{review_count}</strong> need evidence review' if review_count else "") + '</div>'
-    body += (f'<section data-snapshot-binding="{e(binding)}"><h2>Captured inventory</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}">'
+    body += (f'<section class="inventory-filters" data-snapshot-binding="{e(binding)}"><h2>Captured inventory</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("persona",[("","All device functions")]+[(p,persona_label(p)) for p in personas],persona,"Device function")
              + select("kind",[("","All scope kinds")]+[(k,pretty(k)) for k in kinds],kind,"Scope kind")
@@ -119,7 +119,10 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
         listing.append(tr(f'<strong>{e(row["name"])}</strong>', e(row["scope"]), e(tier_label),
             e(pretty(row["kind"])),e(persona_label(row["persona"])),member(row,"site"),member(row,"group"),
             str(row["reviewable_pairs"])+"/"+str(total) if total else "Not collected",
-            str(row["counted_pairs"])+"/"+str(total) if total else "Not collected",evidence,action(row)))
+            str(row["counted_pairs"])+"/"+str(total) if total else "Not collected",evidence,
+            finding_actions(action(row), copy_button(remediation_text(
+                row["name"], row["scope"], pretty(row["kind"]), persona_label(row["persona"]), label,
+                "Review incomplete or unverified reads on Coverage before treating this scope as complete.")))))
     body += table(("Scope / device","Scope ID","Subscription tier","Type","Function","Site","Device group","Reviewable pairs","Count-qualified pairs","Evidence","Review"),listing,search=True,default_hidden=("Scope ID","Subscription tier","Count-qualified pairs")) + '</section>'
-    body += '<details><summary>Other inventory tasks</summary>' + tool_launcher(root,name,inventory=True) + '</details>'
+    body += '<details open><summary>Other inventory tasks</summary>' + tool_launcher(root,name,inventory=True) + '</details>'
     return page("Scopes",body,workspace.nav(name))

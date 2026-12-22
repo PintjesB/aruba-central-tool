@@ -39,7 +39,9 @@ ACCESS_REVIEW_CSS = """
 .access-review-summary{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 12px;font-size:13px}
 .access-review-summary span{min-width:0;overflow-wrap:anywhere}
 .access-review-summary strong{font-variant-numeric:tabular-nums}
-.access-review-nav a[aria-current=true]{background:var(--primary);color:white}
+.access-review-nav{display:inline-flex;gap:0;padding:3px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.access-review-nav a.button{border:0;background:transparent;color:var(--muted);box-shadow:none}
+.access-review-nav a[aria-current=true]{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line)}
 .access-review-nav{margin-bottom:12px}
 """
 

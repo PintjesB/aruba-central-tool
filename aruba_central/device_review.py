@@ -95,7 +95,7 @@ def device_view(workspace, query):
             ("Review local overrides", "overrides", {"device": device}),
             *((("Incomplete evidence", "report", {"scope": device, "view": "diagnostics"}),) if not missing_modules else ()),
             ("Compare with another device", "compare", {"left": device}))) + '</div>'
-    actions_html += f'<details class="context-help"><summary>Specialized investigations</summary><div class="workspace-actions"><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a>'
+    actions_html += f'<details class="context-help" open><summary>Specialized investigations</summary><div class="workspace-actions"><a class="button" href="{url(root, "scopes", **params, mode="practical", workflow="device", scope=device)}">Prepare targeted live review</a>'
     from .central_tool import PERSONAS, AP_PERSONAS, GATEWAY_PERSONAS
     if persona in PERSONAS | GATEWAY_PERSONAS:
         actions_html += f'<a class="button" href="{url(root, "scopes", **params, mode="routing", device=device)}">Review routing configuration</a>'
@@ -109,7 +109,7 @@ def device_view(workspace, query):
         tr("Removal candidates needing validation",str(count["verification_required"])),
         tr("Higher-scope differences",str(count["higher_scope_differs"]))])
     actions_html += '<p class="muted">Matching fallback is review-only, not proven safe. Uncounted collections do not prove absence.</p></details>'
-    membership_html = '<details><summary>Observed scope membership</summary>' + table(("Scope type", "Scope", ""), [
+    membership_html = '<details open><summary>Observed scope membership</summary>' + table(("Scope type", "Scope", ""), [
         tr(e(kind.title()), e((scope.get("name") or scope["id"]) if scope else "Not established"),
            f'<a href="{url(root, "report", **params, scope=scope["id"], view="all")}">Inspect configuration</a>' if scope else "")
         for kind, scope in report["membership"].items()]) + '</details>'
@@ -133,7 +133,7 @@ def device_view(workspace, query):
         comparison = badge("Ambiguous collection" if row["ambiguous"] else "Comparable" if row["qualified"] else "Evidence gap", "good" if row["qualified"] else "warn")
         rows.append(tr(f'<strong>{e(module_label(module))}</strong><small>{e(module)}</small>', comparison,
                        cleanup, str(row["profiles"]) if row["qualified"] else "Unknown",
-                       local_review, '<details><summary>Saved / effective</summary>' + reads + '</details>', actions))
+                       local_review, '<details open><summary>Saved / effective</summary>' + reads + '</details>', actions))
     body += '<section id="device-module-worklist" data-no-section-index><h2>Configuration by module</h2>' + table(("Module", "Comparison", "Removal review", "Profiles", "Local definitions", "Collection evidence", "Actions"), rows, search=True) + '</section>'
     body += actions_html + membership_html
     supplemental = report["supplemental"]

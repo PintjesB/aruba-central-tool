@@ -727,7 +727,7 @@ class NavigationAccessibilityTests(unittest.TestCase):
                     reload_same_entry()
                     expect(search).to_have_value("", timeout=1200)
                     expect(count).to_have_text("14 records")
-                    expect(tab.get_by_role("link", name="1000 · New synthetic VLAN 1000", exact=True)).to_be_visible()
+                    expect(tab.get_by_role("link", name="VLAN 1000 · New synthetic VLAN 1000", exact=True)).to_be_visible()
                     self.assertEqual(denied, [])
                     self.assertEqual(capture.read_bytes(), replacement)
                 finally:
@@ -879,7 +879,7 @@ class NavigationAccessibilityTests(unittest.TestCase):
                         grid.get_by_role("button", name="Export filtered CSV").press("Enter")
                     with downloaded.value.path().open(encoding="utf-8-sig", newline="") as stream:
                         exported = list(csv.reader(stream))
-                    self.assertEqual([int(row[0].split()[0]) for row in exported[1:]], [*range(1149,999,-1),30,20,10])
+                    self.assertEqual([int(row[0].removeprefix("VLAN ").split()[0]) for row in exported[1:]], [*range(1149,999,-1),30,20,10])
                     self.assertEqual(denied, [])
                     self.assertEqual(capture.read_bytes(), original)
                 finally:

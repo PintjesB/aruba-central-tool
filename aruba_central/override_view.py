@@ -3,7 +3,9 @@ from collections import Counter
 from .central_tool import canonical, profile_body, PERSONAS, vlan_comparison_evidence, comparison_fields, field_differences
 from .consolidation import scope_memberships, REUSABLE
 from .inheritance_review import nearest_fallback, unique_scope_views
-from .workspace_ui import e, page, intro, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty
+from .workspace_ui import (e, page, intro, badge, raw, table, tr, inspect, diff_table, property_table,
+                          module_label, persona_label, pretty, copy_button, finding_actions, remediation_text,
+                          READ_ONLY_NOTE, setting_value, data_notes)
 from .workspace_views import load, url, select, title_profile, vlan_explanation, operational_vlan_context, vlan_instance_context, scope_filter_form, device_options, module_options
 
 RESULTS = {
@@ -215,6 +217,165 @@ def override_batch(findings, *, result="cleanup", readiness="", query="", offset
             "truncated": offset + limit < len(filtered)}
 
 
+def _plain_value(value):
+    if value is None:
+        return "Not returned"
+    if isinstance(value, (dict, list)):
+        return json_preview(value)
+    return str(value)
+
+
+def json_preview(value):
+    from json import dumps
+    return dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def override_plan(finding, label, target_label, target_body, differences):
+    local = (finding.get("profile") or {}).get("local") or {}
+    lines = [
+        "Review-only change plan",
+        "Device: " + finding["device_name"],
+        "Profile: " + label,
+        "Module: " + module_label(finding["module"]),
+        "Target layer: " + target_label,
+        "Action: Remove the downstream override so this device uses " + target_label + " after inheritance and dependency checks.",
+    ]
+    if differences:
+        lines.append("Differing fields:")
+        for item in differences:
+            path = ".".join(map(str, item.get("path") or [])) or "(root)"
+            lines.append(path + ": override=" + _plain_value(item.get("local_value")) + " · target=" + _plain_value(item.get("reference_value")))
+    elif target_body is not None and local == target_body:
+        lines.append("Captured bodies match. Confirm the inherited source before removing the local copy.")
+    if finding.get("fallback", {}).get("blockers"):
+        lines.append("Validation:")
+        lines.extend(finding["fallback"]["blockers"])
+    lines.append("Live Central push is disabled in this workspace.")
+    return remediation_text(*lines)
+
+
+def override_card(finding, label, state, next_step, action_label, inspect_control, root, snapshot, persona, evidence_line="", fallback_summary=""):
+    profile = finding["profile"]
+    local = profile.get("local")
+    global_body = profile.get("global_reference")
+    fallback = finding.get("fallback") or {}
+    source = fallback.get("source") or {}
+    parent_label = "Global config"
+    parent_body = global_body
+    differences = profile.get("global_differences")
+    keys = []
+    for body in (parent_body, local):
+        if isinstance(body, dict):
+            keys.extend(body)
+    ordered = []
+    for key in keys:
+        if key not in ordered:
+            ordered.append(key)
+    changed = {".".join(map(str, item.get("path") or [])) for item in (differences or [])}
+    rows = []
+    for key in ordered:
+        left = parent_body.get(key) if isinstance(parent_body, dict) and key in parent_body else None
+        right = local.get(key) if isinstance(local, dict) and key in local else None
+        differ = key in changed or left != right
+        rows.append('<tr' + (' class="override-diff"' if differ else "") + '><th scope="row">' + e(key) + '</th><td>'
+                    + (setting_value(left) if isinstance(parent_body, dict) and key in parent_body else '<span class="value-empty">Not returned</span>')
+                    + '</td><td>'
+                    + (setting_value(right) if isinstance(local, dict) and key in local else '<span class="value-empty">Not returned</span>')
+                    + '</td></tr>')
+    compare = ('<div class="override-compare"><table class="override-compare-table"><thead><tr>'
+               '<th scope="col">Setting</th><th scope="col">' + e(parent_label) + '</th>'
+               '<th scope="col">Overridden config · ' + e(finding["device_name"]) + '</th></tr></thead><tbody>'
+               + ("".join(rows) if rows else '<tr><td colspan="3">No comparable settings captured.</td></tr>')
+               + '</tbody></table></div>')
+    if parent_body is None:
+        compare = ('<div class="override-compare"><section><h3>' + e(parent_label) + '</h3>'
+                   '<p class="muted">No matching parent definition was captured.</p></section>'
+                   '<section><h3>Overridden config · ' + e(finding["device_name"]) + '</h3>'
+                   + property_table(local) + '</section></div>')
+    chain_items = []
+    for item in finding.get("chain") or []:
+        layer = item.get("name") or "Unknown"
+        if item.get("kind"):
+            layer = item["kind"].title() + " / " + layer
+        chain_items.append('<li><strong>' + e(layer) + '</strong> · ' + e(item.get("state") or "Unknown") + '</li>')
+    chain = "".join(chain_items)
+    actions = []
+    removal = finding.get("removal")
+    safe = (removal == "review_removal" and state in ("identical", "nearest_match", "effective_match", "partial_match")
+            and finding.get("fallback", {}).get("status") == "matching_fallback")
+    if state == "different" or action_label.startswith("Retain"):
+        actions.append('<button type="button" class="quiet" data-open-guide>Why keep</button>')
+    elif safe or action_label.startswith("Matching fallback"):
+        actions.append('<button type="button" class="primary" data-open-guide>Removal steps</button>')
+    else:
+        actions.append('<button type="button" class="copy-action warn" data-open-guide>Check before removing</button>')
+    actions.append(inspect_control)
+    unavailable = (finding.get("assessment") or {}).get("counts", {}).get("unavailable", 0)
+    if state in ("identical", "nearest_match", "effective_match", "partial_match") and not differences:
+        summary = "Matches Global" + (f" ({unavailable} fields missing)" if unavailable else "")
+    elif differences:
+        keys = ", ".join(".".join(map(str, item.get("path") or [])) or "(root)" for item in differences[:3])
+        summary = "Different from Global · " + keys
+    elif global_body is None:
+        summary = "No Global profile to compare"
+    else:
+        summary = RESULTS[state]
+    return (finding, label, state, action_label, summary, compare, chain, actions, evidence_line, fallback_summary)
+
+
+def override_rows_html(cards):
+    rows = []
+    for index, card in enumerate(cards):
+        finding, label, state, action_label, summary, compare, chain, actions, evidence_line, fallback_summary = card
+        expanded = index == 0
+        rows.append('<tr class="override-summary" data-override-card>'
+                    '<td data-label="Switch"><strong class="override-switch">' + e(finding["device_name"]) + '</strong></td>'
+                    '<td class="mono" data-label="Profile">' + e(label) + '</td>'
+                    '<td data-label="Verdict">' + badge(action_label, "warn" if "Keep" in action_label or "Verify" in action_label else "info") + '</td>'
+                    '<td class="mono" data-label="Diff">' + e(summary) + '</td>'
+                    '<td data-label="Actions">' + finding_actions(*actions) + '</td></tr>')
+        unavailable = (finding.get("assessment") or {}).get("counts", {}).get("unavailable", 0)
+        if finding.get("removal") == "higher_scope_differs":
+            plain = "Matches Global, but a Group or Site override differs. Confirm which scope wins before removing."
+        elif finding.get("removal") == "verification_required":
+            plain = "Not verified in this snapshot — check Group/Site in Central before removing."
+        elif state == "different":
+            plain = "This device setting differs from Global. Keep it unless you have confirmed the difference is unnecessary."
+        elif finding.get("removal") == "review_removal":
+            plain = "The captured settings match and the higher scope looks consistent. Still confirm Group/Site in Central before removing."
+        else:
+            plain = "Review the captured settings before changing this device override."
+        if unavailable:
+            plain += f" {unavailable} fields weren't captured in this snapshot."
+        if state == "different":
+            steps = (
+                "Compare this device setting with Global and decide whether the difference is intentional.",
+                "If the difference is unnecessary, plan the change in Aruba Central and keep a copy of the current device settings.",
+                "After any change, verify the switch still has the expected settings.",
+                "If traffic or settings shift, restore the previous device override.",
+            )
+        else:
+            steps = (
+                "Check Group and Site scope in Aruba Central before removing anything.",
+                "Remove the device-level override only if the higher scope is confirmed.",
+                "Verify the switch keeps the expected settings and traffic.",
+                "If anything shifts, restore the previous device override.",
+            )
+        plan = "\n".join((plain, *steps, "Live Central push is disabled in this workspace."))
+        guide = ('<section class="override-guide"><p>' + e(plain) + '</p><ol>'
+                 + "".join("<li>" + e(step) + "</li>" for step in steps) + '</ol>'
+                 + '<button type="button" class="quiet copy-action" data-copy-text="' + e(plan) + '">Copy steps</button></section>')
+        rows.append('<tr class="override-detail"' + ("" if expanded else " hidden") + '><td colspan="5">'
+                    + compare + guide
+                    + '<details class="technical-details"><summary>Technical details</summary>'
+                    + '<p class="override-meta">Comparison: ' + e(RESULTS[state]) + evidence_line + ' · Observed fallback: ' + fallback_summary + '</p>'
+                    + ('<ol class="override-chain">' + chain + '</ol>' if chain else "")
+                    + '</details><pre class="override-plan" hidden></pre></td></tr>')
+    return ('<div class="table-scroll"><table class="override-worklist"><thead><tr>'
+            '<th>Switch</th><th>Profile</th><th>Verdict</th><th>Diff</th><th>Actions</th>'
+            '</tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>')
+
+
 def overrides_view(workspace, query):
     loaded, empty = load(workspace, query, "Device overrides", "overrides")
     if empty:
@@ -229,7 +390,7 @@ def overrides_view(workspace, query):
     entry = bundle["results"][persona]
     devices = [(s["id"], s.get("name") or s["id"]) for s in entry["scopes"] if s["kind"] == "device"]
     modules = sorted(m for m, data in entry["modules"].items() if not data.get("device_scope_only"))
-    device, module, result = query.get("device", ""), query.get("module", ""), query.get("result", "cleanup")
+    device, module, result = query.get("device", ""), query.get("module", ""), query.get("result", "all")
     # Explicit all is a nonempty selector so the HTTP query and saved preset preserve it.
     if result == "":
         result = "all"
@@ -254,12 +415,12 @@ def overrides_view(workspace, query):
     filters = scope_filter_form(root, "overrides", name, bundle, persona, (
         ("device", "Device", device, device_options),
         ("module", "Configuration", module, lambda entry: module_options(entry, "All modules", comparable=True))),
-        submit="Compare with Global", extra_fields=(("result", "Result", result,
+        submit="Apply", extra_fields=(("result", "Result", result,
             [("cleanup", "Redundant and likely redundant"), ("all", "All local definitions")] + list(RESULTS.items())),
             ("readiness", "Removal readiness", readiness, [("", "All assessments")] + list(REMOVAL_FILTERS.items()))))
-    filters = filters.replace('<button type="submit">Compare with Global</button>',
-        f'<label>Search all findings<input name="q" type="search" value="{e(search)}" maxlength="200" placeholder="Device, profile or module"></label>'
-        '<button type="submit">Compare with Global</button>')
+    filters = filters.replace('<button type="submit">Apply</button>',
+        f'<label>Search overrides<input name="q" type="search" value="{e(search)}" maxlength="200" placeholder="Device, profile, or module"></label>'
+        '<button type="submit">Apply</button>', 1)
     secondary = (
         select("device",device_options(entry),device,"Device"),
         select("module",module_options(entry,"All modules",comparable=True),module,"Configuration"),
@@ -268,9 +429,9 @@ def overrides_view(workspace, query):
     for field in secondary:
         filters=filters.replace(field,"",1)
     active=sum(bool(v) for v in (device,module,readiness))
-    filters=filters.replace('<button type="submit">Compare with Global</button>',
+    filters=filters.replace('<button type="submit">Apply</button>',
         '<details class="secondary-review-filters"><summary>Scope and readiness'+(f' ({active} active)' if active else '')+'</summary><div class="filter-bar">'
-        +"".join(secondary)+'</div></details><button type="submit">Compare with Global</button>')
+        +"".join(secondary)+'</div></details><button type="submit">Apply</button>')
     short_action = {
         "identical": "Review redundant local copy",
         "nearest_match": "Review nearest-scope match",
@@ -297,7 +458,7 @@ def overrides_view(workspace, query):
     for f in selected["rows"]:
         p = f["profile"]
         label = title_profile(f["identity"], p["local"])
-        if f["module"] == "layer2-vlan":
+        if (f["module"] == "layer2-vlan" or label[:1].isdigit()) and not label.startswith("VLAN "):
             label = "VLAN " + label
         state = f["result"]
         next_step = NEXT_STEP[state]
@@ -367,11 +528,8 @@ def overrides_view(workspace, query):
         fallback_summary = (e(source["kind"].title() + " / " + source["name"]) if source else '<span class="muted">Not established</span>')
         if f["fallback"]["status"] != "matching_fallback":
             fallback_summary += ' · ' + e(pretty(f["fallback"]["status"]))
-        rows.append(tr(f'<strong>{e(f["device_name"])}</strong>',
-                       f'<strong>{e(label)}</strong>', e(module_label(f["module"])),
-                       e(RESULTS[state]) + evidence_line, fallback_summary,
-                       f'<strong title="{e(next_step)}">{e(action_label)}</strong>',
-                       control))
+        rows.append(override_card(f, label, state, next_step, action_label, control, root, name, persona, evidence_line, fallback_summary))
+    cards_html = override_rows_html(rows)
     result_summary = '<div class="result-summary" role="group" aria-label="Comparison results">' + "".join(
         f'<span><strong>{counts[key]}</strong> {e(label)}</span>' for key, label in (
             ("identical", "Global matches"), ("nearest_match", "nearest-scope matches"), ("nearest_settings_match", "identity changes"), ("effective_match", "effective matches"),
@@ -390,18 +548,22 @@ def overrides_view(workspace, query):
               "result": result, "readiness": readiness, "q": search}
     total = selected["total"]
     first, last = (offset + 1, offset + len(rows)) if rows else (0, 0)
-    paging = f'<p class="filter-hint">Showing {first}–{last} of {total} matching local definitions.</p>'
+    paging = ""
     if offset:
         paging += f'<a class="button" href="{url(root, "overrides", **params, offset=max(0, offset-100))}">Previous batch</a> '
     if selected["truncated"]:
         paging += f'<a class="button" href="{url(root, "overrides", **params, offset=offset+100)}">Next batch</a>'
     if offset >= total and offset:
         paging += f'<a class="button" href="{url(root, "overrides", **params)}">Return to first batch</a>'
+    if paging:
+        paging = '<p class="filter-hint">' + paging + '</p>'
     body = (intro("Device overrides", "Compare local settings with Global and observed inheritance.", picker)
-            + '<section class="worklist"><div class="worklist-controls">' + filters + '</div>'
-            + '<div class="worklist-summary"><h2>Device-local configuration</h2></div>'
+            + data_notes("Matching Global does not establish removal readiness. Review actual inheritance before removing local settings.",
+                         "Read-only workspace — copy remediation steps; live push disabled.")
+            + '<section class="worklist"><div class="worklist-controls">' + filters.replace('class="filter-bar"', 'class="filter-bar compact-toolbar"', 1) + '</div>'
+            + f'<div class="worklist-summary"><h2>Device-local configuration · {total}</h2></div>'
             + paging
-            + table(("Device", "Profile", "Configuration", "Comparison", "Observed fallback", "Removal assessment", ""), rows, search=True, style="override-table", local_search=False, show_loaded_count=False)
+            + '<div class="override-cards" data-override-cards>' + cards_html + '</div>'
             + f'<p class="filter-hint">{len(missing)} device/module reads unavailable. VLAN 1 is protected; device-only interfaces are excluded. Review only.</p></section>'
             + '<details><summary>Comparison counts and evidence</summary>'
             + '<div class="compact-review-summary" role="group" aria-label="Removal readiness">' + " · ".join(

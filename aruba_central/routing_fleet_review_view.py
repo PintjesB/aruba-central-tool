@@ -45,7 +45,7 @@ def routing_fleet_view(root, snapshot, bundle, persona, module="", identity="", 
     body += fleet_variant_summary(rows, variants, "variant", "devices")
     body += variant_difference_view(root, {"snapshot":snapshot,"mode":"routing","persona":persona,
                                           "fleet_module":module,"fleet_identity":identity,"fleet_cohort":cohort}, variants, left, right)
-    body += '<details class="fleet-device-evidence"><summary>Individual device evidence</summary>' + table(("Device", "Saved evidence", "Effective evidence", "Literal variant", "Review"),
+    body += '<details class="fleet-device-evidence" open><summary>Individual device evidence</summary>' + table(("Device", "Saved evidence", "Effective evidence", "Literal variant", "Review"),
                   [tr(e(r["name"]), e(pretty(r["saved"])), e(pretty(r["effective"])),
                       str(r["variant"]) if r["variant"] is not None else "Not established", link(r))
                    for r in sorted(rows, key=lambda row: (row["effective"] == "observed", row["name"].casefold(), row["device"]))], search=True) + '</details>'

@@ -2,7 +2,7 @@
 from collections import Counter
 import json
 from .configuration_history import configuration_drift, reference_compliance, snapshot_identity_checks, STANDARD_MODULES, STANDARD_TEMPLATES
-from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty, verification_tabs
+from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty, verification_tabs, copy_button, finding_actions, remediation_text, inline_diff
 from .workspace_views import load, select, scope_filter_form, url
 
 
@@ -343,8 +343,11 @@ def standards_view(workspace, query):
             module_counts = Counter(v["status"] for v in row.get("module_results", {}).values())
             summary = (f'{module_counts["matches_reference"]} match / {module_counts["differences_observed"]} differ / {module_counts["verification_required"]} verify'
                        if module_rows else "Membership unknown")
-            rows.append(tr(e(row["device"]), badge(pretty(row["status"])) + ('<small>Approved exceptions: ' + str(len(row["approved_exceptions"])) + '</small>' if row["approved_exceptions"] else "") + ('<small>Evidence gaps also present</small>' if row.get("has_gaps") and row["status"] == "differences_observed" else ""), e(summary), str(len(row["differences"])),
-                           inspect(row["device"], details or raw(row), "Inspect")))
+            preview = "".join('<div class="inline-compare"><strong>' + e(module_label(d["module"]) + " / " + (d["identity"] or "Collection")) + '</strong>' + inline_diff(d.get("fields"), "Device", "Reference") + '</div>' for d in row["differences"][:3])
+            rows.append(tr(e(row["device"]) + preview, badge(pretty(row["status"])) + ('<small>Approved exceptions: ' + str(len(row["approved_exceptions"])) + '</small>' if row["approved_exceptions"] else "") + ('<small>Evidence gaps also present</small>' if row.get("has_gaps") and row["status"] == "differences_observed" else ""), e(summary), str(len(row["differences"])),
+                           finding_actions(inspect(row["device"], details or raw(row), "Inspect"),
+                                           copy_button(remediation_text(row["device"], pretty(row["status"]), summary,
+                                                                        "Review the captured differences against the chosen reference before any Central change.")))))
         body += '<section id="standard-results"><div class="section-head"><h2>Reference standard results</h2>' + private_export(
             "configuration-standards", {"baseline_snapshot": baseline_name, "current_snapshot": name,
                                         "persona": persona, "module": module, "target_scope": target, "standard_id": standard_id, "report": result}) + '</div>' + table(("Device", "Result", "Module results", "Differences / gaps", ""), rows, search=True)

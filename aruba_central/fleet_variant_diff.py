@@ -25,7 +25,7 @@ def variant_difference_view(root, params, variants, left="", right=""):
             body += f'<p>{len(fields)} literal field differences.</p>' + diff_table(fields, "Variant " + left, "Variant " + right)
     return body + '</section>'
 
-def fleet_variant_summary(rows, variants, group_key, device_label):
+def fleet_variant_summary(rows, variants, group_key, device_label, *, include_notes=True):
     """Summarize exact captured variant membership before per-device details."""
     from .workspace_ui import table, tr, property_table
     grouped = {v["number"]: [] for v in variants}
@@ -36,15 +36,29 @@ def fleet_variant_summary(rows, variants, group_key, device_label):
     body = '<section class="fleet-variant-summary"><h3>Observed configuration groups</h3>'
     if not variants:
         return body + '<p class="empty">No comparable effective configuration bodies were observed.</p></section>'
-    body += '<p>Devices in a group have identical captured effective settings. Group size is not a recommended baseline.</p>'
-    for variant in sorted(variants, key=lambda v: (-len(grouped[v["number"]]), v["number"])):
+    if include_notes:
+        from .workspace_ui import data_notes
+        body += data_notes("Devices in a group have identical captured effective settings. Group size is not a recommended baseline.")
+    ordered = sorted(variants, key=lambda v: (-len(grouped[v["number"]]), v["number"]))
+    keys = []
+    for variant in ordered:
+        if isinstance(variant.get("body"), dict):
+            keys.extend(key for key in variant["body"] if key not in keys)
+    headers = ("Setting",) + tuple("Variant " + str(variant["number"]) for variant in ordered)
+    diff_rows = []
+    for key in keys:
+        values = [variant.get("body", {}).get(key) if isinstance(variant.get("body"), dict) else None for variant in ordered]
+        differ = len({repr(value) for value in values}) > 1
+        diff_rows.append('<tr' + (' class="override-diff"' if differ else "") + '><th scope="row" class="mono">' + e(key) + '</th>'
+                         + "".join('<td class="mono">' + e(value) + '</td>' for value in values) + '</tr>')
+    body += '<div class="table-scroll"><table class="variant-diff-table"><thead><tr>' + "".join('<th>' + e(header) + '</th>' for header in headers) + '</tr></thead><tbody>' + "".join(diff_rows) + '</tbody></table></div>'
+    for variant in ordered:
         members = sorted(grouped[variant["number"]], key=lambda n: (n.casefold(), n))
         preview = ", ".join(members[:4])
         if len(members) > 4:
             preview += f" +{len(members)-4} more"
-        body += (f'<details class="fleet-variant"><summary><strong>Variant {variant["number"]}</strong>'
-                 f' · {len(members)} {e(device_label)}<br><small>{e(preview)}</small></summary>'
-                 + '<h4>Member devices</h4>' + table(("Device",), [tr(e(name)) for name in members], search=len(members)>30)
+        body += (f'<details class="fleet-variant" open><summary><strong>Variant {variant["number"]}</strong>'
+                 f' · {len(members)} {e(device_label)} · {e(preview)}</summary>'
                  + '<h4>Captured effective settings</h4>' + property_table(variant["body"]) + '</details>')
     other = sum(row.get(group_key) not in grouped for row in rows)
     if other:
