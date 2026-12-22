@@ -165,7 +165,9 @@ def committed_effective_projection_evidence(bundle, modules):
     overridden objects, so even exact historical agreement is not proof of
     equivalence for future requests.
     """
-    from .central_tool import NETWORK_PERSONAS, canonical
+    from .central_tool import CONFIG_MODULES, NETWORK_PERSONAS, annotated_committed_local, canonical
+    from .site_comparison import reported_id
+    from .switch_replacement import source_consistent
     totals = {}
     def complete_rows(view, object_type):
         raw = view.get("raw")
@@ -199,24 +201,61 @@ def committed_effective_projection_evidence(bundle, modules):
             return None
         return rows, counts
 
+    def direct_local_sources_match(rows, selector, sid):
+        for profile in rows:
+            ann = profile.get("@")
+            if (isinstance(ann, dict) and ann.get("aruba-annotation:object_type") == "LOCAL"
+                    and ann.get("aruba-annotation:inherited") is False
+                    and not source_consistent(ann, selector, sid, "local")):
+                return False
+        return True
+
+    def recovered_local_rows(module, view, selector, sid):
+        # Recovery retains the rejected selector response in `raw`. Reparse
+        # only the separate, fully counted committed GET with source annotations.
+        evidence = view.get("alternate_evidence")
+        if (view.get("status") != "list_parsed" or module not in CONFIG_MODULES
+                or sid is None or selector not in NETWORK_PERSONAS
+                or not isinstance(evidence, dict) or evidence.get("status") != "list_parsed"
+                or evidence.get("count_confirmed") is not True
+                or evidence.get("pagination_status") not in (None, "complete")
+                or evidence.get("http_error") is not None):
+            return None
+        raw = view.get("alternate_raw")
+        parsed = annotated_committed_local(raw, CONFIG_MODULES[module][0])
+        if parsed["status"] != "list_parsed":
+            return None
+        # The validated envelope is a single list or an explicit counted
+        # empty. Validate its direct LOCAL origins before discarding annotations.
+        records = next((v for k, v in raw.items() if k != "metadata" and isinstance(v, list)), ())
+        if not direct_local_sources_match(records, selector, sid):
+            return None
+        return list(parsed["profiles"].values()), {}
+
     def body(row):
         return canonical({k: v for k, v in row.items() if k != "@"})
 
-    def examine(module, kind, selector, source, committed, effective, local_only):
+    def examine(module, kind, selector, source, committed, effective, local_only, scope_id=None):
         key = (module if module in modules else "other", kind, selector, source)
         row = totals.setdefault(key, Counter())
         row["pairs"] += 1
-        if committed.get("raw") == {} and effective.get("raw") == {}:
-            row["both_empty_unqualified"] += 1
-        c = complete_rows(committed, "LOCAL" if local_only else "ANY")
+        recovered = local_only and committed.get("qualification") == "annotated_committed_local"
+        sid = reported_id(scope_id) if recovered else None
+        c = (recovered_local_rows(module, committed, selector, sid) if recovered
+             else complete_rows(committed, "LOCAL" if local_only else "ANY"))
         e = complete_rows(effective, "ANY")
-        if c is None or e is None:
+        if (c is None or e is None
+                or (recovered and not direct_local_sources_match(e[0], selector, sid))):
             row["unqualified_pair"] += 1
+            if committed.get("raw") == {} and effective.get("raw") == {}:
+                row["both_empty_unqualified"] += 1
             return
         row["count_qualified_pair"] += 1
         crows, _ = c
         erows, counts = e
-        if Counter(map(canonical, crows)) == Counter(map(canonical, erows)):
+        if recovered:
+            row["recovered_committed_pairs"] += 1
+        elif Counter(map(canonical, crows)) == Counter(map(canonical, erows)):
             row["identical_full_records"] += 1
         expected = counts.get("LOCAL")
         if type(expected) is not int or expected < 0:
@@ -257,7 +296,8 @@ def committed_effective_projection_evidence(bundle, modules):
                     kinds.setdefault(str(scope["scope"]), set()).add(kind)
                 examine(module, kind if kind in valid_kinds else "unknown",
                         persona if persona in NETWORK_PERSONAS else "other", "structured",
-                        scope.get("local_view", {}), scope.get("effective_view", {}), True)
+                        scope.get("local_view", {}), scope.get("effective_view", {}), True,
+                        scope.get("scope"))
     for module, entry in (bundle.get("unadapted_profiles") or {}).items():
         for scope in entry.get("source_views", []):
             known = kinds.get(str(scope.get("scope")), set())

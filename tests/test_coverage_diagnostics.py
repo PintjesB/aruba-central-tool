@@ -79,6 +79,121 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertFalse(result["projection_qualified"])
         self.assertNotIn("PRIVATE", json.dumps(result))
 
+    @staticmethod
+    def _recovered_projection(rejected_value, committed_value, effective_value, *, adjust=None,
+                              committed_source=None, effective_source=None, effective_extras=()):
+        """Generate saved views through the real readers using three synthetic GET bodies."""
+        from copy import deepcopy
+        from aruba_central.central_tool import read_module_view, recover_local_view
+
+        def raw(value, counts, *, annotate=True, source=None, extras=()):
+            record = {"name": "PRIVATE-RECONCILED-PROFILE", "value": value}
+            if annotate:
+                record["@"] = {"aruba-annotation:object_type": "LOCAL",
+                               "aruba-annotation:inherited": False,
+                               **{"aruba-annotation:" + key: item for key, item in (source or {}).items()}}
+            rows = [record, *extras]
+            return {"profiles": rows, "metadata": {
+                "total": len(rows), "count": len(rows), "count_objects_in_module": counts}}
+
+        class FixtureReader:
+            def __init__(self):
+                self.responses = iter([
+                    raw(rejected_value, {"LOCAL": None}, annotate=False),
+                    raw(effective_value, {"ANY": 1 + len(effective_extras), "LOCAL": 1},
+                        source=effective_source, extras=effective_extras),
+                    raw(committed_value, {"ANY": 1, "LOCAL": 1}, source=committed_source),
+                ])
+
+            def get(self, *_args, **_params):
+                return next(self.responses)
+
+        client = FixtureReader()
+        original = read_module_view(client, "dns", "name", {"object-type": "LOCAL"})
+        effective = read_module_view(client, "dns", "name", {})
+        committed = recover_local_view(client, "dns", "name", {}, original, effective)
+        if adjust:
+            adjust(committed)
+        bundle = {"schema": 1, "kind": "configuration_audit", "results": {
+            "ACCESS_SWITCH": {"modules": {"dns": {"scope_results": [{
+                "scope": "12", "scope_kind": "device", "local_view": committed,
+                "effective_view": effective,
+            }]}}}}}
+        unchanged = deepcopy(bundle)
+        report = diagnostics(bundle)["committed_effective_projection"]
+        return original, report, bundle == unchanged
+
+    def test_projection_uses_recovered_committed_records_not_rejected_local_body(self):
+        for rejected, committed, effective, expected in (
+                (1, 2, 1, "local_projection_differs"),
+                (1, 2, 2, "local_projection_matches")):
+            with self.subTest(expected=expected):
+                source, report, unchanged = self._recovered_projection(rejected, committed, effective)
+                self.assertEqual(source["status"], "count_mismatch")
+                row, = report["groups"]
+                self.assertEqual(row.get(expected, 0), 1)
+                opposite = "local_projection_matches" if expected.endswith("differs") else "local_projection_differs"
+                self.assertNotIn(opposite, row)
+                self.assertNotIn("identical_full_records", row)
+                self.assertFalse(report["projection_qualified"])
+                self.assertTrue(unchanged)
+                self.assertNotIn("PRIVATE-RECONCILED-PROFILE", json.dumps(report))
+
+    def test_projection_does_not_fall_back_to_rejected_local_if_alternate_unqualified(self):
+        for label, change in (
+                ("missing raw", lambda v: v.pop("alternate_raw")),
+                ("missing evidence", lambda v: v.pop("alternate_evidence")),
+                ("failed page", lambda v: v["alternate_evidence"].update(pagination_status="request_failed")),
+                ("uncounted exhaustion", lambda v: v["alternate_evidence"].update(pagination_status="pagination_exhausted")),
+                ("http error", lambda v: v["alternate_evidence"].update(http_error=500)),
+                ("status", lambda v: v["alternate_evidence"].update(status="read_failed")),
+                ("unconfirmed", lambda v: v["alternate_evidence"].update(count_confirmed=False)),
+                ("bad provenance", lambda v: v["alternate_raw"]["profiles"][0].pop("@"))):
+            with self.subTest(label=label):
+                _, report, _ = self._recovered_projection(1, 2, 1, adjust=change)
+                row, = report["groups"]
+                self.assertEqual(row.get("unqualified_pair", 0), 1)
+                self.assertNotIn("count_qualified_pair", row)
+                self.assertNotIn("local_projection_matches", row)
+                self.assertNotIn("local_projection_differs", row)
+
+    def test_projection_quarantines_explicit_wrong_local_origin_on_either_side(self):
+        for side in ("committed_source", "effective_source"):
+            for key, value in (("scope_id", 99), ("device_function", "CAMPUS_AP"),
+                               ("scope_id", None), ("scope_id", True), ("device_function", None)):
+                with self.subTest(side=side, key=key, value=value):
+                    _, report, unchanged = self._recovered_projection(
+                        1, 2, 2, **{side: {key: value}})
+                    row, = report["groups"]
+                    self.assertEqual(row.get("unqualified_pair", 0), 1)
+                    self.assertNotIn("count_qualified_pair", row)
+                    self.assertNotIn("local_projection_matches", row)
+                    self.assertNotIn("local_projection_differs", row)
+                    self.assertTrue(unchanged)
+
+    def test_projection_accepts_exact_local_origin_alongside_shared_and_inherited_origins(self):
+        def include_foreign_non_local(committed):
+            alternate = committed["alternate_raw"]
+            alternate["profiles"].append({"name": "PRIVATE-SHARED", "@": {
+                "aruba-annotation:object_type": "SHARED", "aruba-annotation:inherited": False,
+                "aruba-annotation:scope_id": "99", "aruba-annotation:device_function": "CAMPUS_AP"}})
+            alternate["metadata"].update(total=2, count=2,
+                                         count_objects_in_module={"ANY": 2, "LOCAL": 1})
+
+        inherited = {"name": "PRIVATE-INHERITED", "@": {
+            "aruba-annotation:object_type": "LOCAL", "aruba-annotation:inherited": True,
+            "aruba-annotation:scope_id": 99, "aruba-annotation:device_function": "CAMPUS_AP"}}
+        _, report, unchanged = self._recovered_projection(
+            1, 2, 2, committed_source={"scope_id": 12, "device_function": "ACCESS_SWITCH"},
+            effective_source={"scope_id": "12", "device_function": "ACCESS_SWITCH"},
+            effective_extras=(inherited,), adjust=include_foreign_non_local)
+        row, = report["groups"]
+        self.assertEqual(row["local_projection_matches"], 1)
+        self.assertEqual(row["recovered_committed_pairs"], 1)
+        self.assertNotIn("identical_full_records", row)
+        self.assertNotIn("PRIVATE-", json.dumps(report))
+        self.assertTrue(unchanged)
+
     def test_supplemental_footprint_counts_scope_kind_and_selector_without_leaking_values(self):
         bundle = {"schema": 1, "kind": "configuration_audit",
                   "results": {"ACCESS_SWITCH": {"scopes": [{"id": "PRIVATE-A", "kind": "device"},
