@@ -9,7 +9,8 @@ from .local_network import topology
 from .log_review import RULES, health_tasks
 from .nac_review import normalized_mac
 from .network_telemetry import COUNTERS, evaluate, number
-from .operations_review import capture_time, captured_inventory
+from .inventory_reconciliation import captured_inventory
+from .operations_review import capture_time
 
 
 def digest(value):
