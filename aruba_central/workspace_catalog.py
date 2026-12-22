@@ -99,3 +99,7 @@ TOOL_GROUPS = (
     ("Consolidation and planning", ("Duplicate shared profiles", "Combined consolidation scenario", "Engineering projects", "Configuration placement optimizer", "Multi-profile placement", "Single-profile placement", "Library assignment matrix")),
     ("Audit, history and reporting", ("Audit rule collections", "Custom configuration audit", "Network architecture documentation", "Customer assessment report", "Profile history timeline", "Optimization workload history")),
 )
+
+# Patch-cord jacket colour that identifies each drawer wherever its tools appear.
+TOOL_JACKETS = dict(zip((group for group, _ in TOOL_GROUPS),
+                        ("blue", "aqua", "orange", "yellow", "green", "slate"), strict=True))

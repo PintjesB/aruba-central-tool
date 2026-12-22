@@ -129,7 +129,7 @@ When the observed assignment or scope-map inventories identify a module without 
 
 ## Development roadmap
 
-See [functional capability audit](docs/FEATURE_AUDIT.md) for implemented workflows and historical technical evidence. Quick navigation also exposes secondary policy, precedence, reference, single-profile placement, identity, health, workload history and customer-report workbenches without adding more default dashboard cards.
+See [functional capability audit](docs/FEATURE_AUDIT.md) for implemented workflows and historical technical evidence. The sidebar toolbox holds every focused workbench in six colour-coded drawers on every page. **Find a tool or setting** (Ctrl K) also exposes secondary policy, precedence, reference, single-profile placement, identity, health, workload history and customer-report workbenches without adding more default dashboard cards.
 
 See [ACTIVE_ROADMAP.md](docs/ACTIVE_ROADMAP.md) for current product delivery, usability priorities and acceptance. The original engineering roadmap is retained for historical reference.
 

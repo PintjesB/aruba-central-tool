@@ -702,6 +702,53 @@ class ToolboxSearchTests(unittest.TestCase):
                 browser.close()
 
 
+class SidebarDrawerTests(unittest.TestCase):
+    def test_every_drawer_tool_is_linked_from_navigation_with_a_named_jacket(self):
+        from html import escape
+        from aruba_central.workspace_catalog import TOOL_GROUPS, TOOL_JACKETS
+        from aruba_central.workspace_ui import navigation
+        self.assertEqual(list(TOOL_JACKETS), [group for group, _ in TOOL_GROUPS])
+        self.assertEqual(len(set(TOOL_JACKETS.values())), len(TOOL_GROUPS))
+        html = navigation("/local/", "config-audit-example.json")
+        sidebar = html.split('<template id="workspace-tool-commands">')[0]
+        self.assertEqual(sidebar.count("data-nav-tool"), sum(len(labels) for _, labels in TOOL_GROUPS))
+        for group, labels in TOOL_GROUPS:
+            self.assertIn(f'data-nav-group="{escape(group)}"', sidebar)
+            for label in labels:
+                self.assertEqual(sidebar.count(">" + escape(label) + "</a>"), 1)
+
+    @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
+    def test_open_tool_shows_its_drawer_and_closed_drawers_open_on_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name = "config-audit-example.json"
+            Path(directory, name).write_text(json.dumps(synthetic_bundle()))
+            with served(Workspace(directory)) as root, sync_playwright() as pw:
+                browser = audit_browser(pw)
+                try:
+                    tab = browser.new_page(viewport={"width": 1440, "height": 900})
+                    tab.goto(root + "?" + urlencode({"snapshot": name}))
+                    self.assertEqual(tab.locator("a[data-nav-tool]:visible").count(), 0)
+                    drawer = tab.locator('.nav-drawer[data-nav-group="Switching and routing"]')
+                    drawer.locator(".nav-group-toggle").click()
+                    self.assertEqual(drawer.locator("a:visible").count(), 5)
+                    with tab.expect_navigation() as opened:
+                        drawer.get_by_role("link", name="VLAN lifecycle review").click()
+                    self.assertEqual(opened.value.status, 200)
+                    current = tab.locator("a[data-nav-tool][aria-current=true]")
+                    self.assertEqual(current.count(), 1)
+                    self.assertEqual(current.inner_text(), "VLAN lifecycle review")
+                    self.assertTrue(current.is_visible())
+                    self.assertEqual(tab.locator("main").get_attribute("data-jacket"), "aqua")
+                    # Quick search lists a drawer tool once and names its drawer.
+                    tab.keyboard.press("Control+k")
+                    tab.locator("#command-query").fill("vlan lifecycle")
+                    match = tab.locator('#command-results a[data-command-kind="tool"]')
+                    self.assertEqual(match.count(), 1)
+                    self.assertIn("Switching and routing", match.inner_text())
+                finally:
+                    browser.close()
+
+
 def _png_rgba(data):
     import struct
     import zlib

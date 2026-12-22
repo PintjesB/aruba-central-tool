@@ -212,17 +212,17 @@ HEAD = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Central Configuration Explorer</title><style>
-:root{color-scheme:light;--bg:#f3f6fa;--surface:#fff;--text:#17253b;--muted:#64748b;--line:#dbe3ed;--accent:#1365bf;--soft:#eaf2fc;--green:#176847;--green-bg:#e5f5eb;--warn:#8a4b08;--warn-bg:#fff0d7;--shadow:0 3px 14px #142a4610}
-:root[data-theme=dark]{color-scheme:dark;--bg:#101a2a;--surface:#182538;--text:#e7edf8;--muted:#a1b0c5;--line:#33445d;--accent:#8dc2ff;--soft:#223b5c;--green:#8cdbb2;--green-bg:#173f36;--warn:#ffd08a;--warn-bg:#503821;--shadow:none}
+:root{color-scheme:light;--bg:#f1f3f6;--surface:#fff;--text:#1c2430;--muted:#566171;--line:#d9dee5;--accent:#8a2768;--soft:#f8edf4;--green:#1c6b40;--green-bg:#e4f3ea;--warn:#855310;--warn-bg:#fcf0d8;--shadow:none}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1a1e25;--surface:#22272f;--text:#e9ecf1;--muted:#a9b2bf;--line:#39414d;--accent:#f0a3cf;--soft:#3a2b38;--green:#8bdcab;--green-bg:#203a2c;--warn:#f0c67c;--warn-bg:#43361f;--shadow:none}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{background:#18304c;color:#fff;padding:20px max(24px,calc((100vw - 1500px)/2));display:flex;justify-content:space-between;align-items:center;gap:20px}
-header h1{font-size:22px;margin:0;letter-spacing:-.5px}header p{margin:3px 0 0;color:#c7d6ea}
-header button{background:#274666;color:#fff;border-color:#456580}main{max-width:1500px;margin:auto;padding:24px}
+header{background:#1c2430;color:#fff;padding:20px max(24px,calc((100vw - 1500px)/2));display:flex;justify-content:space-between;align-items:center;gap:20px}
+header h1{font-size:22px;margin:0}header p{margin:3px 0 0;color:#d3d9e2}
+header button{background:#39414d;color:#fff;border-color:#566171}main{max-width:1500px;margin:auto;padding:24px}
 .captured,.muted{color:var(--muted);margin:0 0 12px}.notice{border-left:4px solid var(--accent);background:var(--surface);padding:12px 16px;border-radius:6px;margin-bottom:18px}
 .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
 button,select,input{font:inherit;color:var(--text)}button{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:8px 12px;cursor:pointer}
 button:hover{border-color:var(--accent)}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button:disabled{opacity:.45;cursor:default}.metric{text-align:left;padding:18px;box-shadow:var(--shadow);display:grid;gap:7px;border-top:3px solid var(--accent)}
+button:disabled{opacity:.45;cursor:default}.metric{text-align:left;padding:18px;box-shadow:var(--shadow);display:grid;gap:7px;}
 .metric span{color:var(--muted);font-weight:600}.metric strong{font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}.metric small{color:var(--muted);font-size:12px}
 .workspace{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
 .section-head{display:flex;justify-content:space-between;align-items:center;padding:20px;gap:12px}h2{margin:0 0 4px;font-size:19px}h4{margin:0 0 6px;font-size:13px}

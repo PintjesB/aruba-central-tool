@@ -5,8 +5,8 @@ from .workspace_ui import e,page,intro,metrics,table,tr,pretty
 
 CSS="""
 .scope-topology-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.scope-topology-group {padding:12px;border:1px solid var(--line);border-radius:10px}
-.scope-topology-node {display:block;border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0;overflow-wrap:anywhere}
+.scope-topology-group {padding:12px;border:1px solid var(--line);border-radius:var(--radius)}
+.scope-topology-node {display:block;border:1px solid var(--line);border-radius:var(--radius);padding:8px;margin:6px 0;overflow-wrap:anywhere}
 .scope-topology-node[aria-current=true]{border-color:var(--accent);background:var(--soft)}
 .scope-topology-node small{display:block;color:var(--muted)}
 @media(max-width:700px){.scope-topology-grid{grid-template-columns:1fr}}

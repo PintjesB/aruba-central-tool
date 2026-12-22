@@ -52,7 +52,7 @@ def overview_panel(overview, categories, states):
 OVERVIEW_CSS = """
 .assessment-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
 .review-overview { margin:14px 0; }
-.assessment-diagnostics { margin-top:18px; border:1px solid var(--line); border-radius:10px; padding:12px 16px; }
+.assessment-diagnostics { margin-top:18px; border:1px solid var(--line); border-radius:var(--radius); padding:12px 16px; }
 .assessment-diagnostics > summary,.assessment-tools > summary { cursor:pointer; font-weight:650; }
 .assessment-diagnostics > section { margin-top:18px; }
 .assessment-tools { margin:16px 0; }

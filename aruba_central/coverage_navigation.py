@@ -59,12 +59,12 @@ COVERAGE_CSS = """
 .gap-reason-filter .gap-filter-grid{margin:8px 0}
 
 .coverage-nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:0 0 18px; }
-.coverage-nav > div { border:1px solid var(--line); border-radius:9px; padding:12px; background:var(--surface); }
+.coverage-nav > div { border:1px solid var(--line); border-radius:var(--radius); padding:12px; background:var(--surface); }
 .coverage-nav strong { display:block; margin-bottom:8px; }
 .coverage-nav a { display:flex; justify-content:space-between; align-items:center; padding:4px 0; gap:5px; }
 .coverage-nav a .ui-icon { width:14px; height:14px; }
 .gap-filter-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:12px 0; }
-.gap-filter { border:1px solid var(--line); border-radius:8px; padding:9px 12px; display:flex; gap:5px; flex-direction:column; color:var(--text); text-decoration:none; min-width:0; }
+.gap-filter { border:1px solid var(--line); border-radius:var(--radius); padding:9px 12px; display:flex; gap:5px; flex-direction:column; color:var(--text); text-decoration:none; min-width:0; }
 .gap-filter strong { font-size:21px; font-variant-numeric:tabular-nums; }
 .gap-filter span { font-size:12px; overflow-wrap:anywhere; }
 .gap-filter[aria-current=true],.gap-filter:hover { border-color:var(--accent); background:var(--soft); text-decoration:none; }

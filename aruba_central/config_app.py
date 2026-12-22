@@ -1265,8 +1265,8 @@ if(panel.dataset.state==='running')poll();
             override_href = root + "overrides?" + urlencode({"snapshot": name})
             override_html = ('<section class="overview-overrides"><h2>Device overrides snapshot</h2>'
                              + (table(("Switch", "Profile", "Comparison", ""), override_rows, mobile_records=True) if override_rows else "<p>No device-local overrides in this capture.</p>")
-                             + f'<p><a href="{e(override_href)}">Open overrides</a></p></section>')
-            overview += task_html + findings_html + override_html + launcher + summary
+                             + f'<p class="section-link"><a href="{e(override_href)}">Open overrides</a></p></section>')
+            overview += task_html + findings_html + launcher + override_html + summary
         else:
             overview += summary
         return page("Snapshots", overview + connection + script, self.nav(name))

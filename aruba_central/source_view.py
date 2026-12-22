@@ -112,7 +112,7 @@ def inheritance_path(result, root, snapshot, persona):
 
 SOURCE_CSS = """
 .source-path { list-style:none; padding:0; margin:12px 0 24px; display:grid; gap:10px; }
-.source-path li { position:relative; display:grid; grid-template-columns:minmax(130px,1fr) minmax(170px,2fr) auto; align-items:start; gap:12px; border:1px solid var(--line); border-radius:9px; padding:13px; background:var(--surface); }
+.source-path li { position:relative; display:grid; grid-template-columns:minmax(130px,1fr) minmax(170px,2fr) auto; align-items:start; gap:12px; border:1px solid var(--line); border-radius:var(--radius); padding:13px; background:var(--surface); }
 .source-path li:not(:last-child)::after { content:""; position:absolute; width:2px; height:10px; bottom:-11px; left:24px; background:var(--line); }
 .source-path .source-winner { border-color:var(--accent); background:var(--soft); }
 .source-path .source-gap { border-left:3px solid var(--warn); }

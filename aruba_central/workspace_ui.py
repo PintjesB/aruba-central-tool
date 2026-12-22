@@ -463,7 +463,7 @@ ICONS = {
     "moon": '<path d="M20.5 14.2A9 9 0 0 1 9.8 3.5 9 9 0 1 0 20.5 14.2Z"/>',
     "database": '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     "close": '<path d="m6 6 12 12M18 6 6 18"/>',
-    "brand": '<path d="M3 12 8 3h9l4 9-4 9H8L3 12Z"/><path d="m8 12 4-5 4 5-4 5-4-5Z"/>',
+    "brand": '<path d="M8 7V5a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 16 5v2"/><rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M3 12.5h18M9 11v3m6-3v3"/>',
 }
 
 
@@ -473,6 +473,10 @@ def icon(name):
             + ICONS.get(name, ICONS["chevron"]) + '</svg>')
 
 
+# Decorative: the drawer name always sits beside its swatch.
+JACKET = '<span class="jacket" aria-hidden="true"></span>'
+
+
 def tool_target(root, snapshot, entry):
     route, _, _, _, _, params = entry
     query = {**({"snapshot": snapshot} if snapshot else {}), **params}
@@ -480,7 +484,7 @@ def tool_target(root, snapshot, entry):
 
 
 def tool_launcher(root, snapshot, *, inventory=False):
-    from .workspace_catalog import WORKBENCHES, QUICK_WORKBENCHES, TOOL_GROUPS
+    from .workspace_catalog import WORKBENCHES, QUICK_WORKBENCHES, TOOL_GROUPS, TOOL_JACKETS
     entries = {entry[1]: entry for entry in (*WORKBENCHES, *QUICK_WORKBENCHES)
                if not inventory or entry[0] == "scopes"}
     groups = []
@@ -490,14 +494,13 @@ def tool_launcher(root, snapshot, *, inventory=False):
             if label not in entries:
                 continue
             entry = entries[label]
-            _, _, glyph, description, aliases, _ = entry
+            _, _, _, description, aliases, _ = entry
             action_label = "Review " + label[0].lower() + label[1:] if inventory else label
             cards.append(f'<a class="tool-card" aria-label="{e(action_label)}" href="{e(tool_target(root,snapshot,entry))}" data-tool-search="{e(label+" "+description+" "+aliases)}">'
-                         '<span class="tool-glyph">' + icon(glyph) + '</span><span class="tool-description"><strong>' + e(label)
-                         + '</strong><small>' + e(description) + '</small></span>' + icon("chevron") + '</a>')
+                         '<strong>' + e(label) + '</strong><small>' + e(description) + '</small></a>')
         if cards:
-            groups.append(f'<details class="tool-category" data-tool-category open><summary><strong>{e(group)}</strong>'
-                          f'<span class="muted" data-tool-group-count>{len(cards)} tools</span></summary>'
+            groups.append(f'<details class="tool-category" data-jacket="{e(TOOL_JACKETS[group])}" data-tool-category open><summary>{JACKET}<strong>{e(group)}</strong>'
+                          f'<span class="muted" data-tool-group-count>{len(cards)} tool{"" if len(cards) == 1 else "s"}</span></summary>'
                           '<div class="tool-grid">' + "".join(cards) + '</div></details>')
     heading = "Device and scope workbenches" if inventory else "Engineering toolbox"
     return ('<section class="tool-launcher" data-tool-launcher><div class="tool-launcher-head"><div><h2>' + heading
@@ -544,17 +547,29 @@ WORKSPACE_TABS = {
 
 
 def navigation(root, snapshot=None):
-    from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
+    from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES, TOOL_GROUPS, TOOL_JACKETS
     links = ['<div class="nav-group" data-nav-group="Workspace"><button class="nav-group-toggle" type="button" aria-expanded="true" aria-label="Workspace">Workspace' + icon("chevron") + '</button><div class="nav-group-items">']
     for label, route, glyph in PRIMARY_NAV:
         href = root + route + (("?snapshot=" + snapshot) if snapshot else "")
         links.append(f'<a data-nav="{e(label)}" aria-label="{e(label)}" title="{e(label)}" href="{e(href)}">'
                      f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
-    links.append('</div></div><template id="workspace-tool-commands">')
+    links.append('</div></div><p class="nav-section-label">Toolbox</p>')
+    # Every drawer is reachable from every page. These links carry no data-nav,
+    # so quick search still lists each tool once, from the template below.
+    tools = {entry[1]: entry for entry in (*WORKBENCHES, *QUICK_WORKBENCHES)}
+    drawers = {label: group for group, labels in TOOL_GROUPS for label in labels}
+    for group, labels in TOOL_GROUPS:
+        links.append(f'<div class="nav-group nav-drawer" data-nav-group="{e(group)}" data-jacket="{e(TOOL_JACKETS[group])}">'
+                     f'<button class="nav-group-toggle" type="button" aria-expanded="true">{JACKET}{e(group)}{icon("chevron")}</button><div class="nav-group-items">'
+                     + "".join(f'<a data-nav-tool href="{e(tool_target(root, snapshot, tools[label]))}">{e(label)}</a>' for label in labels)
+                     + '</div></div>')
+    links.append('<template id="workspace-tool-commands">')
     catalog = tuple(entry for _, items in NAVIGATION for entry in items) + WORKBENCHES + QUICK_WORKBENCHES
     for entry in catalog:
         _, label, glyph, description, aliases, _ = entry
-        links.append(f'<a data-nav="{e(label)}" aria-label="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="Workbenches" href="{e(tool_target(root,snapshot,entry))}">'
+        group = drawers.get(label, "Pages")
+        jacket = f' data-jacket="{e(TOOL_JACKETS[group])}"' if group in TOOL_JACKETS else ""
+        links.append(f'<a data-nav="{e(label)}" aria-label="{e(label)}" data-command-description="{e(description)}" data-command-search="{e(aliases)}" data-command-group="{e(group)}"{jacket} href="{e(tool_target(root,snapshot,entry))}">'
                      f'{icon(glyph)}<span class="nav-label">{e(label)}</span></a>')
     links.append('</template>')
     return "".join(links)
@@ -601,7 +616,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             f'<title>{e(context)} · Central Workspace</title><style>{extra_css}\n{CSS}</style></head>'
             '<body class="app-shell"><a class="skip-link" href="#main-content">Skip to content</a>'
             '<aside class="sidebar" id="workspace-sidebar"><div class="brand"><span class="brand-mark">' + icon("brand") + '</span>'
-            '<div><strong>Central<span class="brand-accent">.</span></strong><small>Configuration intelligence</small></div>'
+            '<div><strong>Central</strong><small>Configuration toolbox</small></div>'
             '<button class="nav-close icon-button" id="workspace-nav-close" type="button" aria-label="Close navigation">' + icon("close") + '</button></div>'
             f'<nav aria-label="Main navigation">{nav}</nav>'
             '<div class="nav-footer"><details class="readonly-badge"><summary>' + icon("shield") + '<span><strong>Read-only</strong><small>Private local data</small></span></summary><p>' + e(READ_ONLY_NOTE) + '</p></details></div></aside>'
@@ -609,8 +624,9 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<div class="app-body"><header class="topbar"><div class="topbar-left">'
             '<button id="workspace-menu" class="icon-button" type="button" aria-label="Toggle navigation" aria-controls="workspace-sidebar" aria-expanded="false">' + icon("menu") + '</button>'
             + breadcrumb + icon("chevron") + f'<strong id="workspace-context" title="{e(context)}">{e(context)}</strong></div>'
-            '<div class="topbar-actions"><div id="snapshot-slot"></div>'
-            '<button id="workspace-command" class="command-trigger" type="button" aria-label="Quick navigation" aria-haspopup="dialog">' + icon("search") + '<span>Quick navigation</span><kbd>Ctrl K</kbd></button>'
+            '<div class="topbar-actions">'
+            '<button id="workspace-command" class="command-trigger" type="button" aria-label="Find a tool or setting" aria-haspopup="dialog">' + icon("search") + '<span>Find a tool or setting</span><kbd>Ctrl K</kbd></button>'
+            '<div id="snapshot-slot"></div>'
             '<button id="workspace-theme" class="icon-button" type="button" aria-label="Switch color theme" aria-pressed="false">' + '<span class="theme-moon">' + icon("moon") + '</span><span class="theme-sun">' + icon("sun") + '</span></button></div></header>'
             f'<main id="main-content" tabindex="-1">{workspace_tabs(active, nav)}{content}</main></div>'
             '<dialog class="inspector" id="workspace-inspector" aria-labelledby="workspace-inspector-title"><div class="inspector-head">'
@@ -618,7 +634,7 @@ def page(title, content, nav="", extra_css="", *, context_title=None):
             '<div class="inspector-actions"><button type="button" class="quiet" id="workspace-inspector-back" hidden>Back</button>'
             '<button type="button" class="icon-button" id="workspace-close" autofocus aria-label="Close inspector">' + icon("close") + '</button></div></div>'
             '<div id="workspace-inspector-body"></div></dialog>'
-            '<dialog id="workspace-palette" class="command-palette" aria-label="Quick navigation"><div class="command-input">' + icon("search")
+            '<dialog id="workspace-palette" class="command-palette" aria-label="Find a tool or setting"><div class="command-input">' + icon("search")
             + '<input id="command-query" type="search" placeholder="Find a tool or search captured configuration..." maxlength="200" aria-label="Find a workspace page"><kbd>Esc</kbd></div>'
             '<div id="command-results" class="command-results"></div><p id="command-empty" class="empty" hidden>No matching tools.</p>'
             '<p id="command-selection-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>'

@@ -108,7 +108,17 @@ const appBody=document.querySelector('.app-body');
 const skipLink=document.querySelector('.skip-link');
 try{if(sessionStorage.getItem('central-compact-nav')==='true')shell.classList.add('compact-nav');}catch{}
 const navGroups=[...sidebar.querySelectorAll('[data-nav-group]')];
-let collapsedGroups=new Set(['Assurance']);
+// Mark the open tool by its fixed route parameters and show its drawer.
+const openTool=[...sidebar.querySelectorAll('a[data-nav-tool]')].find(link=>{
+ const [path,search='']=link.getAttribute('href').split('?');
+ const here=new URLSearchParams(location.search);
+ return path===location.pathname&&[...new URLSearchParams(search)].every(([key,value])=>key==='snapshot'||here.get(key)===value);
+});
+if(openTool){
+ openTool.setAttribute('aria-current','true');
+ document.getElementById('main-content').dataset.jacket=openTool.closest('[data-jacket]').dataset.jacket;
+}
+let collapsedGroups=new Set(navGroups.filter(group=>group.classList.contains('nav-drawer')).map(group=>group.dataset.navGroup));
 try{const raw=sessionStorage.getItem('central-nav-groups');if(raw!==null){const stored=JSON.parse(raw);if(Array.isArray(stored))collapsedGroups=new Set(stored.filter(name=>navGroups.some(group=>group.dataset.navGroup===name)));}}catch{}
 function setGroup(group,collapsed){
  group.classList.toggle('collapsed',collapsed);
@@ -116,7 +126,7 @@ function setGroup(group,collapsed){
 }
 for(const group of navGroups){
  const name=group.dataset.navGroup;
- setGroup(group,collapsedGroups.has(name)&&!group.querySelector('[aria-current=page]'));
+ setGroup(group,collapsedGroups.has(name)&&!group.querySelector('[aria-current]'));
  group.querySelector('.nav-group-toggle').addEventListener('click',()=>{
   const collapsed=!group.classList.contains('collapsed');
   setGroup(group,collapsed);
@@ -125,7 +135,7 @@ for(const group of navGroups){
  });
 }
 function scrollActiveNav(){
- const nav=sidebar.querySelector('nav'),active=nav.querySelector('[aria-current=page]');
+ const nav=sidebar.querySelector('nav'),active=openTool||nav.querySelector('[aria-current=page]');
  if(active){const a=active.getBoundingClientRect(),s=nav.getBoundingClientRect();if(a.bottom>s.bottom||a.top<s.top)nav.scrollTop+=a.top-s.top-12;}
 }
 function syncMenu(){
@@ -226,14 +236,14 @@ function highlight(){
 }
 function renderCommands(){
  const terms=query.value.trim().toLowerCase().split(/\s+/);
- matching=pages.filter(a=>terms.every(term=>[a.dataset.nav,a.dataset.commandDescription,a.dataset.commandSearch,a.dataset.commandGroup].join(' ').toLowerCase().includes(term))).map(a=>{
+ matching=pages.filter(a=>terms.every(term=>[a.dataset.nav,a.dataset.commandDescription,a.dataset.commandSearch].join(' ').toLowerCase().includes(term))).map(a=>{
   const item=a.cloneNode(true);
   item.removeAttribute('aria-current');
   item.removeAttribute('data-nav');
   item.className='command-result';item.dataset.commandKind='tool';
   const label=item.querySelector('.nav-label');
   if(label){const stack=document.createElement('span');stack.className='command-text';label.className='command-label';stack.append(label);const description=document.createElement('small');description.textContent=a.dataset.commandDescription||'';stack.append(description);item.append(stack);}
-  if(a.dataset.commandGroup){const group=document.createElement('small');group.className='command-group';group.textContent=a.dataset.commandGroup;item.append(group);}
+  if(a.dataset.commandGroup){const group=document.createElement('small');group.className='command-group';group.textContent=a.dataset.commandGroup;if(a.dataset.jacket){const swatch=document.createElement('span');swatch.className='jacket';swatch.setAttribute('aria-hidden','true');group.prepend(swatch);}item.append(group);}
   return item;
  });
  const searchText=query.value.trim();

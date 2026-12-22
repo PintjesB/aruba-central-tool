@@ -190,7 +190,7 @@ def reference_path(path):
 
 IMPACT_CSS = """
 .impact-flow { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap:12px; }
-.impact-direction,.impact-focus { display:flex; flex-direction:column; gap:6px; border:1px solid var(--line); border-radius:9px; padding:15px; color:var(--text); overflow-wrap:anywhere; }
+.impact-direction,.impact-focus { display:flex; flex-direction:column; gap:6px; border:1px solid var(--line); border-radius:var(--radius); padding:15px; color:var(--text); overflow-wrap:anywhere; }
 .impact-direction { text-decoration:none; }
 .impact-direction:hover,.impact-direction[aria-current=true] { border-color:var(--accent); background:var(--soft); text-decoration:none; }
 .impact-direction strong { font-size:26px; }

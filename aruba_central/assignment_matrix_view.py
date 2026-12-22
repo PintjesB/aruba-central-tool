@@ -12,7 +12,7 @@ CSS="""
 
 .assignment-matrix td{min-width:110px;vertical-align:top}
 .assignment-matrix td:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
-.matrix-cell{display:block;border-radius:6px;padding:6px;background:var(--bg);color:var(--text)}
+.matrix-cell{display:block;border-radius:var(--radius-control);padding:6px;background:var(--bg);color:var(--text)}
 .matrix-cell[data-state=matching_body]{background:var(--green-bg);color:var(--green)}
 .matrix-cell[data-state=different_body],.matrix-cell[data-state=individual_evidence_conflict]{background:var(--warn-bg);color:var(--warn)}
 .matrix-cell small{display:block;color:inherit}
