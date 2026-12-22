@@ -15,6 +15,75 @@ class CatalogReconciliationTests(unittest.TestCase):
         self.assertEqual(len(report["changed_query_variants"]),1)
         self.assertNotIn("private",str(report))
         self.assertFalse(report["safe_to_collect"])
+    def test_diff_scans_each_signature_set_a_bounded_number_of_times(self):
+        from unittest.mock import patch
+        from aruba_central.catalog_reconciliation import catalog_signatures
+
+        class CountedSignatures(set):
+            iterations = 0
+
+            def __iter__(self):
+                self.iterations += 1
+                return super().__iter__()
+
+        checked = []
+
+        def observe(catalog):
+            signatures, quality = catalog_signatures(catalog)
+            counted = CountedSignatures(signatures)
+            checked.append(counted)
+            return counted, quality
+
+        for size in (20, 200):
+            with self.subTest(paths=size):
+                before = {"get_requests": [{"method": "GET", "path": f"/network-config/v1/profile-{i}",
+                                             "query": ["scope-id"]} for i in range(size)]}
+                after = {"get_requests": before["get_requests"] + [
+                    {"method": "GET", "path": "/network-config/v1/profile-0", "query": ["view-type"]}]}
+                with patch("aruba_central.catalog_reconciliation.catalog_signatures", side_effect=observe):
+                    diff = compare_catalogs(before, after)
+                self.assertEqual(diff["changed_query_variants"], [{
+                    "path": "/network-config/v1/profile-0",
+                    "previous_query_variants": [("scope-id",)],
+                    "current_query_variants": [("scope-id",), ("view-type",)],
+                }])
+                self.assertTrue(all(signatures.iterations <= 2 for signatures in checked[-2:]),
+                                [signatures.iterations for signatures in checked[-2:]])
+
+    def test_diff_output_order_and_duplicate_quality_are_independent_of_input_order(self):
+        import json
+
+        def row(path, keys=(), method="GET"):
+            return {"method": method, "path": "/network-config/" + path, "query": list(keys)}
+
+        previous = [
+            row("v1/dns/:name", ["scope-id"]), row("v1/dns/{name}", ["effective", "scope-id"]),
+            row("v1/legacy"), row("v1/pair/:id/other/:id"), row("v1/dns/{name}", ["scope-id"]),
+        ]
+        current = [
+            row("v1/dns/{name}", ["effective", "scope-id"]), row("v1/dns/{name}", ["effective"]),
+            row("v1/new"), row("v1/pair/{a}/other/{b}"), row("v1/dns/{name}", ["effective", "scope-id", "scope-id"]),
+            row("v1/not-a-read", method="POST"), row("v1/new", ["PRIVATE-INVALID=KEY"]),
+        ]
+
+        diff = compare_catalogs({"get_requests": previous}, {"get_requests": current})
+        reordered = compare_catalogs({"get_requests": list(reversed(previous))},
+                                     {"get_requests": list(reversed(current))})
+        self.assertEqual(json.dumps(diff), json.dumps(reordered))
+        self.assertEqual(diff["added_paths"], ["/network-config/v1/new", "/network-config/v1/pair/{a}/other/{b}"])
+        self.assertEqual(diff["no_longer_listed_paths"], ["/network-config/v1/legacy", "/network-config/v1/pair/{id}/other/{id}"])
+        self.assertEqual(diff["changed_query_variants"], [{
+            "path": "/network-config/v1/dns/{name}",
+            "previous_query_variants": [("effective", "scope-id"), ("scope-id",)],
+            "current_query_variants": [("effective",), ("effective", "scope-id")],
+        }])
+        self.assertEqual(diff["previous_input_quality"]["duplicate_signatures"], 1)
+        self.assertEqual(diff["current_input_quality"]["duplicate_signatures"], 1)
+        self.assertEqual(diff["current_input_quality"]["invalid_query"], 1)
+        self.assertEqual(diff["selector_change_candidates"], [])
+        self.assertFalse(diff["diff_input_qualified"])
+        self.assertNotIn("PRIVATE-", json.dumps(diff))
+
     def test_release_review_preserves_exclusions(self):
         report=release_review()
         rows={r["path"]:r for r in report["paths"]}

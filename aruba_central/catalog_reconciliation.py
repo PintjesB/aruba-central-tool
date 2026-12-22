@@ -54,15 +54,24 @@ def get_signatures(catalog):
     return catalog_signatures(catalog)[0]
 
 
+def _queries_by_path(signatures):
+    variants = {}
+    for path, query in signatures:
+        variants.setdefault(path, []).append(query)
+    return variants
+
+
 def compare_catalogs(previous,current):
     old,previous_quality=catalog_signatures(previous)
     new,current_quality=catalog_signatures(current)
-    before={p for p,_ in old}
-    after={p for p,_ in new}
+    old_queries = _queries_by_path(old)
+    new_queries = _queries_by_path(new)
+    before = old_queries.keys()
+    after = new_queries.keys()
     changed=[]
     for path in sorted(before & after):
-        a=sorted(q for p,q in old if p==path)
-        b=sorted(q for p,q in new if p==path)
+        a = sorted(old_queries[path])
+        b = sorted(new_queries[path])
         if a!=b:
             changed.append({"path":path,"previous_query_variants":a,"current_query_variants":b})
     return {"added_paths":sorted(after-before),"no_longer_listed_paths":sorted(before-after),
