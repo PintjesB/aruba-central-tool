@@ -3,6 +3,20 @@ from collections import Counter
 from .central_tool import PERSONAS
 from .switch_security_review import FIELDS, switch_security_review
 from .workspace_ui import e, page, intro, metrics, table, tr, pretty, module_label, setting_value, data_notes
+
+SECURITY_LABELS = {
+    "dhcpv4-snooping": "DHCPv4 snooping",
+    "dhcpv6-snooping": "DHCPv6 snooping",
+    "dynamic-arp-inspection": "Dynamic ARP inspection",
+    "nd-snooping": "ND snooping",
+    "ip-source-lockdown": "IP source lockdown",
+    "destination-guard": "Destination guard",
+    "port-security": "Port security",
+}
+
+
+def security_label(field):
+    return SECURITY_LABELS.get(field, pretty(field))
 from .workspace_views import load, url, scope_filter_form, device_options, select
 
 
@@ -11,8 +25,9 @@ def switch_security_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Switch security evidence", "Review captured system, VLAN and interface security settings without inferring omitted defaults.", picker)
-    body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Return to inventory</a></p>'
+    body = '<p class="back-link"><a href="' + url(root, "scopes", snapshot=name) + '">Back to inventory</a></p>'
+    body += intro("Switch security evidence", "", picker)
+    body += data_notes("A returned object does not establish enabled protection. Missing fields, empty objects and null values remain distinct. Saved and effective collections and direct individual responses are independent observations. No operational or security compliance verdict is made.")
     functions = {p: v for p, v in bundle["results"].items() if p in PERSONAS}
     if not functions:
         return page("Switch security evidence", body + '<section class="empty">No switch functions captured.</section>', workspace.nav(name), context_title="Switch security")
@@ -30,11 +45,11 @@ def switch_security_view(workspace, query):
         (("device", "Switch", device, lambda entry: device_options(entry, "Select switch")),),
         submit="Review security", extra_fields=(("mode", "Workspace", "security", [("security", "Switch security")]),
         ("module", "Profile family", module, [("", "All profile families")] + [(m, module_label(m)) for m in FIELDS]),
-        ("field", "Security setting", field, [("", "All settings")] + [(f, pretty(f)) for f in sorted({f for fields in FIELDS.values() for f in fields})]),
+        ("field", "Security setting", field, [("", "All settings")] + [(f, security_label(f)) for f in sorted({f for fields in FIELDS.values() for f in fields})]),
         ("security_state", "Evidence", state, list(states.items()))))
     controls = controls.replace('class="button reset-link" href="' + url(root, "scopes", snapshot=name) + '"',
         'class="button reset-link" href="' + url(root, "scopes", snapshot=name, mode="security") + '"')
-    body += '<section class="compact-toolbar-shell">' + controls + data_notes("A returned object does not establish enabled protection. Missing fields, empty objects and null values remain distinct. Saved and effective collections and direct individual responses are independent observations. No operational or security compliance verdict is made.") + '</section>'
+    body += '<section class="compact-toolbar-shell">' + controls + '</section>'
     if not device:
         return page("Switch security evidence", body, workspace.nav(name), context_title="Switch security")
     result = switch_security_review(bundle, persona, device)
@@ -65,7 +80,7 @@ def switch_security_view(workspace, query):
             return e(pretty(v["state"])) + (setting_value(v["value"]) if "value" in v else "")
         return "<small>Collection</small>" + render(source["collection"]) + "<small>Individual: " + e(pretty(source["individual_status"])) + "</small>" + (render(source["individual"]) if source["individual_status"] == "identity_observed" else "")
     body += '<section><h2>Exact security setting evidence</h2>' + table(("Profile family", "Identity", "Setting", "Saved", "Effective", "Review"), [
-        tr(e(module_label(row["module"])), e(row["identity"]), e(pretty(row["field"])),
+        tr(e(module_label(row["module"])), e(row["identity"]), e(security_label(row["field"])),
            evidence(row, "local"), evidence(row, "effective"),
            ("<strong>Individual read conflict</strong><small>Review both sources</small>" if row["conflict"] else "")
            + f'<a href="{url(root, "report", snapshot=name, persona=persona, module=row["module"], scope=device, identity=row["identity"], view="all")}">Open profile</a>')

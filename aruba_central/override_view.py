@@ -300,24 +300,26 @@ def override_card(finding, label, state, next_step, action_label, inspect_contro
         chain_items.append('<li><strong>' + e(layer) + '</strong> · ' + e(item.get("state") or "Unknown") + '</li>')
     chain = "".join(chain_items)
     actions = []
-    safe = (finding.get("removal") == "review_removal" and state in ("identical", "nearest_match", "effective_match", "partial_match")
+    removal = finding.get("removal")
+    safe = (removal == "review_removal" and state in ("identical", "nearest_match", "effective_match", "partial_match")
             and finding.get("fallback", {}).get("status") == "matching_fallback")
-    if global_body is not None:
-        plan = override_plan(finding, label, "Global", global_body, profile.get("global_differences") or [])
-        if safe:
-            actions.append('<button type="button" class="primary copy-action" data-copy-text="' + e(plan)
-                           + '" data-plan-preview="' + e(plan) + '">Remove override (use Global)</button>')
-        else:
-            actions.append('<button type="button" class="copy-action warn" data-copy-text="' + e(plan)
-                           + '" data-plan-preview="' + e(plan) + '">Copy revert plan (verify scope)</button>')
-    if source and source.get("kind") and source.get("kind") != "global":
-        layer = source["kind"].title() + " / " + (source.get("name") or source["kind"])
-        plan = override_plan(finding, label, layer, source.get("body"), fallback.get("differences") or [])
-        actions.append('<button type="button" class="copy-action" data-copy-text="' + e(plan)
-                       + '" data-plan-preview="' + e(plan) + '">Use ' + e(layer) + '</button>')
+    if state == "different" or action_label.startswith("Retain"):
+        actions.append('<button type="button" class="quiet" data-open-guide>Why keep</button>')
+    elif safe or action_label.startswith("Matching fallback"):
+        actions.append('<button type="button" class="primary" data-open-guide>Removal steps</button>')
+    else:
+        actions.append('<button type="button" class="copy-action warn" data-open-guide>Check before removing</button>')
     actions.append(inspect_control)
-    diff_keys = [ ".".join(map(str, item.get("path") or [])) or "(root)" for item in (differences or [])[:3] ]
-    summary = ", ".join(diff_keys) if diff_keys else ("Identical" if differences == [] else "No reference")
+    unavailable = (finding.get("assessment") or {}).get("counts", {}).get("unavailable", 0)
+    if state in ("identical", "nearest_match", "effective_match", "partial_match") and not differences:
+        summary = "Matches Global" + (f" ({unavailable} fields missing)" if unavailable else "")
+    elif differences:
+        keys = ", ".join(".".join(map(str, item.get("path") or [])) or "(root)" for item in differences[:3])
+        summary = "Different from Global · " + keys
+    elif global_body is None:
+        summary = "No Global profile to compare"
+    else:
+        summary = RESULTS[state]
     return (finding, label, state, action_label, summary, compare, chain, actions, evidence_line, fallback_summary)
 
 
@@ -330,13 +332,45 @@ def override_rows_html(cards):
                     '<td data-label="Switch"><strong class="override-switch">' + e(finding["device_name"]) + '</strong></td>'
                     '<td class="mono" data-label="Profile">' + e(label) + '</td>'
                     '<td data-label="Verdict">' + badge(action_label, "warn" if "Keep" in action_label or "Verify" in action_label else "info") + '</td>'
-                    '<td class="mono" data-label="Diff">' + e(RESULTS[state]) + evidence_line + ' · ' + e(summary) + '</td>'
+                    '<td class="mono" data-label="Diff">' + e(summary) + '</td>'
                     '<td data-label="Actions">' + finding_actions(*actions) + '</td></tr>')
+        unavailable = (finding.get("assessment") or {}).get("counts", {}).get("unavailable", 0)
+        if finding.get("removal") == "higher_scope_differs":
+            plain = "Matches Global, but a Group or Site override differs. Confirm which scope wins before removing."
+        elif finding.get("removal") == "verification_required":
+            plain = "Not verified in this snapshot — check Group/Site in Central before removing."
+        elif state == "different":
+            plain = "This device setting differs from Global. Keep it unless you have confirmed the difference is unnecessary."
+        elif finding.get("removal") == "review_removal":
+            plain = "The captured settings match and the higher scope looks consistent. Still confirm Group/Site in Central before removing."
+        else:
+            plain = "Review the captured settings before changing this device override."
+        if unavailable:
+            plain += f" {unavailable} fields weren't captured in this snapshot."
+        if state == "different":
+            steps = (
+                "Compare this device setting with Global and decide whether the difference is intentional.",
+                "If the difference is unnecessary, plan the change in Aruba Central and keep a copy of the current device settings.",
+                "After any change, verify the switch still has the expected settings.",
+                "If traffic or settings shift, restore the previous device override.",
+            )
+        else:
+            steps = (
+                "Check Group and Site scope in Aruba Central before removing anything.",
+                "Remove the device-level override only if the higher scope is confirmed.",
+                "Verify the switch keeps the expected settings and traffic.",
+                "If anything shifts, restore the previous device override.",
+            )
+        plan = "\n".join((plain, *steps, "Live Central push is disabled in this workspace."))
+        guide = ('<section class="override-guide"><p>' + e(plain) + '</p><ol>'
+                 + "".join("<li>" + e(step) + "</li>" for step in steps) + '</ol>'
+                 + '<button type="button" class="quiet copy-action" data-copy-text="' + e(plan) + '">Copy steps</button></section>')
         rows.append('<tr class="override-detail"' + ("" if expanded else " hidden") + '><td colspan="5">'
-                    + compare
+                    + compare + guide
+                    + '<details class="technical-details"><summary>Technical details</summary>'
                     + '<p class="override-meta">Comparison: ' + e(RESULTS[state]) + evidence_line + ' · Observed fallback: ' + fallback_summary + '</p>'
                     + ('<ol class="override-chain">' + chain + '</ol>' if chain else "")
-                    + '<pre class="override-plan" hidden></pre></td></tr>')
+                    + '</details><pre class="override-plan" hidden></pre></td></tr>')
     return ('<div class="table-scroll"><table class="override-worklist"><thead><tr>'
             '<th>Switch</th><th>Profile</th><th>Verdict</th><th>Diff</th><th>Actions</th>'
             '</tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>')
@@ -385,7 +419,7 @@ def overrides_view(workspace, query):
             [("cleanup", "Redundant and likely redundant"), ("all", "All local definitions")] + list(RESULTS.items())),
             ("readiness", "Removal readiness", readiness, [("", "All assessments")] + list(REMOVAL_FILTERS.items()))))
     filters = filters.replace('<button type="submit">Apply</button>',
-        f'<label>Search all findings<input name="q" type="search" value="{e(search)}" maxlength="200" placeholder="Device, profile or module"></label>'
+        f'<label>Search overrides<input name="q" type="search" value="{e(search)}" maxlength="200" placeholder="Device, profile, or module"></label>'
         '<button type="submit">Apply</button>', 1)
     secondary = (
         select("device",device_options(entry),device,"Device"),
@@ -424,7 +458,7 @@ def overrides_view(workspace, query):
     for f in selected["rows"]:
         p = f["profile"]
         label = title_profile(f["identity"], p["local"])
-        if f["module"] == "layer2-vlan":
+        if (f["module"] == "layer2-vlan" or label[:1].isdigit()) and not label.startswith("VLAN "):
             label = "VLAN " + label
         state = f["result"]
         next_step = NEXT_STEP[state]

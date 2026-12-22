@@ -879,7 +879,7 @@ class NavigationAccessibilityTests(unittest.TestCase):
                         grid.get_by_role("button", name="Export filtered CSV").press("Enter")
                     with downloaded.value.path().open(encoding="utf-8-sig", newline="") as stream:
                         exported = list(csv.reader(stream))
-                    self.assertEqual([int(row[0].split()[0]) for row in exported[1:]], [*range(1149,999,-1),30,20,10])
+                    self.assertEqual([int(row[0].removeprefix("VLAN ").split()[0]) for row in exported[1:]], [*range(1149,999,-1),30,20,10])
                     self.assertEqual(denied, [])
                     self.assertEqual(capture.read_bytes(), original)
                 finally:

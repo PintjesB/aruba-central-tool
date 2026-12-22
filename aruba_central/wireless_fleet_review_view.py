@@ -11,9 +11,16 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
     report = ssid_fleet(bundle, persona, identity, cohort)
     selection = report["cohort"]
     from .workspace_ui import data_notes
-    body = '<section id="wireless-fleet-comparison"><h2>SSID consistency across access points</h2>' + data_notes(
+    notes = [
         "Compare one exact SSID profile identity across captured APs. Different literal bodies may be intentional. This does not establish broadcast or client behavior.",
-        "Devices in a group have identical captured effective settings. Group size is not a recommended baseline.")
+        "Devices in a group have identical captured effective settings. Group size is not a recommended baseline.",
+        "Membership completeness is not established.",
+        f"Unresolved membership excluded: {selection['excluded_unknown']}.",
+    ]
+    if identity:
+        preview_counts = Counter(r["effective"] for r in report["rows"])
+        notes.append(f'{preview_counts["count_confirmed_absent"]} count-confirmed absent. {len(report["rows"])-preview_counts["observed"]-preview_counts["count_confirmed_absent"]} other evidence states. Effective body variants: {len(report["groups"])}.')
+    body = '<section id="wireless-fleet-comparison"><h2>SSID consistency across access points</h2>' + data_notes(*notes)
     body += (f'<form class="filter-bar" method="get" action="{e(root + "scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(snapshot)}">'
              f'<input type="hidden" name="mode" value="wireless"><input type="hidden" name="wireless_task" value="compare">'
@@ -21,14 +28,12 @@ def ssid_fleet_view(root, snapshot, bundle, persona, identity="", cohort="", lef
              + select("fleet_cohort", selection["options"], cohort, "Membership cohort")
              + select("fleet_identity", [("", "Select observed SSID")] + [(i, i) for i in report["identities"]], identity, "SSID identity")
              + '<button type="submit">Compare across APs</button></form>')
-    body += f'<p class="note">Selected captured devices: {len(selection["devices"])} / {selection["total"]}. Unresolved membership excluded: {selection["excluded_unknown"]}. Membership completeness is not established.</p>'
+    body += f'<p class="note">Selected captured devices: {len(selection["devices"])} / {selection["total"]}. Membership is not fully verified in this snapshot.</p>'
     if not identity:
         return body + '</section>'
     rows, groups = report["rows"], report["groups"]
     counts = Counter(r["effective"] for r in rows)
-    body += access_summary([("APs compared",len(rows)),("Effective body variants",len(groups)),
-                            ("count-confirmed absent",counts["count_confirmed_absent"]),
-                            ("other evidence states",len(rows)-counts["observed"]-counts["count_confirmed_absent"])])
+    body += access_summary([("APs compared",len(rows)),("different configs",len(groups))])
     def link(row):
         params = {"snapshot":snapshot,"mode":"wireless","persona":persona,"device":row["device"],"fleet_cohort":cohort}
         if row["detail_observed"]:

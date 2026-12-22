@@ -27,7 +27,7 @@ class AssessmentOverviewTests(unittest.TestCase):
             self.assertNotIn("category=remove_override#optimization-worklist", html)
             self.assertIn("Check source", html)
             self.assertIn("Preview blocked", html)
-            self.assertIn("Blocked:</strong>", html)
+            self.assertIn("Hold:</strong>", html)
             self.assertIn("Check source", html)
             filtered = workspace.assessment({"snapshot": name, "state": "investigate"})
             self.assertEqual(filtered.count('data-bulk-key="'), 1)
@@ -46,7 +46,7 @@ class AssessmentOverviewTests(unittest.TestCase):
             (Path(directory) / name).write_text(json.dumps(fixture()))
             html = Workspace(directory).assessment({"snapshot": name})
             self.assertIn('class="compact-review-table"', html)
-            for label in ("Copies / records", "Recipients", "Conditional reduction",
+            for label in ("Copies / records", "Recipients", "Est. reduction",
                           "Preview blocked", "Review finding", "Set status", "How to interpret the counts"):
                 self.assertIn(label, html)
 
@@ -72,7 +72,8 @@ class AssessmentOverviewTests(unittest.TestCase):
             html = workspace.assessment({"snapshot":name})
             self.assertTrue(rows)
             for row in rows:
-                self.assertIn("<strong>"+escape(row["profile"])+"</strong> · ",html)
+                shown = ("VLAN " + row["profile"]) if row["module"] == "layer2-vlan" and not str(row["profile"]).startswith("VLAN ") else row["profile"]
+                self.assertIn("<strong>"+escape(shown)+"</strong> · ",html)
             self.assertIn('<details class="assessment-diagnostics" id="assessment-evidence" open>',html)
             self.assertIn('<details class="assessment-tools" open>',html)
             self.assertNotIn("Prioritized optimization worklist",html)

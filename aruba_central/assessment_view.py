@@ -169,7 +169,10 @@ def assessment_view(workspace, query):
                 + f'<label>Review note<input name="note" maxlength="500" value="{e(disposition["note"])}"></label>'
                 + '<button type="submit">Save review status</button></form>'
                 '<p class="note">Local review record only. It is not approval or change authorization. A changed snapshot requires review again.</p>')
-        finding_label = f'<strong>{e(row["profile"])}</strong> · {e(categories[row["category"]])}'
+        profile_label = row["profile"]
+        if row["module"] == "layer2-vlan" and not str(profile_label).startswith("VLAN "):
+            profile_label = "VLAN " + str(profile_label)
+        finding_label = f'<strong>{e(profile_label)}</strong> · {e(categories[row["category"]])}'
         finding = findings_by_id.get(row["params"].get("group"),{})
         if finding.get("local") is not None or finding.get("reference") is not None:
             finding_label += '<div class="inline-compare">' + inline_diff(finding.get("differences"), "Local / override", "Parent / target") + '</div>'
@@ -188,7 +191,15 @@ def assessment_view(workspace, query):
                 "unqualified_fallback": "Inheritance unverified",
                 "other_evidence": "Evidence required",
             }
-            next_step = '<strong title="Preview blocked">Blocked:</strong> ' + e("; ".join(short_reasons[reason] for reason in reasons))
+            plain_reasons = {
+                "protected_routing": "protected SVI",
+                "contradictory_reads": "conflicting reads",
+                "destination_conflict": "destination conflict",
+                "different_fallback": "inherited settings differ",
+                "unqualified_fallback": "inheritance not verified",
+                "other_evidence": "more evidence needed",
+            }
+            next_step = '<strong title="Preview blocked">Hold:</strong> ' + e("; ".join(plain_reasons[reason] for reason in reasons))
             guidance = '<section><h3>Preview blocked</h3><ul>' + "".join(
                 '<li>'+e(BLOCKER_GUIDANCE[reason])+'</li>' for reason in reasons) + '</ul>'
             if "protected_routing" in reasons:
@@ -241,8 +252,8 @@ def assessment_view(workspace, query):
                        '<label><input type="checkbox" name="confirmed" value="yes" required>Confirm local status update only</label>'
                        '<button type="submit" id="bulk-review-submit" disabled>Update selected findings</button></form>'
                        '<p class="note" id="bulk-review-help">Maximum 200 findings per update. Selections persist across table pages and searches. Existing notes are preserved by default. Category and review-status filters remain active after saving; updated findings may leave the filtered list. No Central changes or approvals.</p></details></div>')
-    body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Conditional reduction", "Recipients", "Next step", "Review status", "Actions"),
-                   [row for row in review_rows if row is not None], search=True, style="compact-review-table", force_search=True,
+    body += '<div id="bulk-review-table">' + table(("", "Finding", "Context", "Copies / records", "Est. reduction", "Recipients", "Next step", "Review status", "Actions"),
+                   [row for row in review_rows if row is not None], search=True, label="Search", style="compact-review-table", force_search=True,
                    toolbar_prefix=filters, view_options=False, sticky_action=False, before_rows=selection_panel, order_visible_page=True,
                    toolbar_actions='<button type="button" id="bulk-select-page">Select visible page</button>') + '</div>'
     body += '</div><script>' + BULK_REVIEW_JS + '</script>'

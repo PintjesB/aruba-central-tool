@@ -2186,7 +2186,7 @@ def library_view(workspace, query):
         rows.append(tr(f'<a href="{link}">{e(module_label(key))}</a>',
                        str(len(view["profiles"])) if view["status"] == "list_parsed" else "Unavailable",
                        status(view["status"])))
-    body = intro("Library", "Shared profiles and their observed assignments.", picker)
+    body = intro("Library", "", picker)
     actions = [f'<a class="button" href="{url(root,"library",snapshot=name,mode="assignment-matrix",**({"module":module} if module else {}))}">Assignment matrix</a>']
     if "net-services" in modules and module in ("", "net-services"):
         actions.append(f'<a class="button" href="{url(root, "library", snapshot=name, mode="services")}">Review service port relationships</a>')
@@ -2210,7 +2210,11 @@ def library_view(workspace, query):
                            "Unavailable", status(read.get("status", "not_collected"))))
         body += f'<section data-snapshot-binding="{e(binding)}"><h2>Profile collections</h2>' + table(("Module", "Parsed profiles", "State"), rows, search=True, mobile_records=True) + '</section>'
     else:
-        body += (f'<div class="library-toolbar" id="library-toolbar"><a href="{url(root, "library", snapshot=name)}">← All collections</a>'
+        body += data_notes(
+            "Counts are profiles with at least one observation of the selected type. Categories can overlap; none establishes whether a profile is unused.",
+            "Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.",
+        )
+        body += (f'<p class="back-link"><a href="{url(root, "library", snapshot=name)}">Back to all collections</a></p><div class="library-toolbar" id="library-toolbar">'
                  + f'<form class="auto-select compact-toolbar" method="get" action="{root}library"><input type="hidden" name="snapshot" value="{e(name)}">'
                  + select("module", [(k, module_label(k)) for k in sorted(modules)], module, "Collection")
                  + '<noscript><button type="submit">Open</button></noscript></form>')
@@ -2273,10 +2277,9 @@ def library_view(workspace, query):
                                                                         "Different bodies: " + str(conflict),
                                                                         "Review Library usage and local variants before any consolidation.")))))
         body += f'<section data-snapshot-binding="{e(binding)}"><h2>{e(module_label(module))} · {len(rows)} of {len(usage)} profiles</h2>' + table(("Profile", "Observed assignments", "Shared devices", "Referencing objects", "Unknown device reads", "Local instances", "Different bodies", ""), rows, search=True) + '</section>'
-    body += data_notes(
-        "Counts are profiles with at least one observation of the selected type. Categories can overlap; none establishes whether a profile is unused.",
-        "Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.",
-    ) + raw(assignments, "Assignment capture diagnostics")
+    if not module:
+        body += data_notes("Assignments link a Library profile to a scope and device function. A zero count means no assignment was observed in this snapshot, not that the profile is unused.")
+    body += raw(assignments, "Assignment capture diagnostics")
     return page("Library", body, workspace.nav(name))
 
 

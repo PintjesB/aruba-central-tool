@@ -13,7 +13,7 @@ def wireless_review_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Wireless access review", "Compare SSIDs and access dependencies.", picker)
+    body = intro("Wireless access review", "", picker)
     functions = {p: entry for p, entry in bundle["results"].items() if p in AP_PERSONAS}
     if not functions:
         return page("Scopes",body+'<section class="empty">No AP functions captured.</section>',workspace.nav(name), context_title="Wireless access")

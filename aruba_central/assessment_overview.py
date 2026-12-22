@@ -105,7 +105,7 @@ OVERVIEW_CSS = """
   #optimization-worklist .compact-review-table td:nth-child(7) { grid-column:2/-1; }
   #optimization-worklist .compact-review-table td:nth-child(n+4):nth-child(-n+8)::before { display:block; color:var(--muted); font-size:11px; font-weight:600; margin-bottom:2px; }
   #optimization-worklist .compact-review-table td:nth-child(4)::before { content:"Copies / records"; }
-  #optimization-worklist .compact-review-table td:nth-child(5)::before { content:"Conditional reduction"; }
+  #optimization-worklist .compact-review-table td:nth-child(5)::before { content:"Est. reduction"; }
   #optimization-worklist .compact-review-table td:nth-child(6)::before { content:"Recipients"; }
   #optimization-worklist .compact-review-table td:nth-child(7)::before { content:"Next step"; }
   #optimization-worklist .compact-review-table td:nth-child(8)::before { content:"Review status"; }

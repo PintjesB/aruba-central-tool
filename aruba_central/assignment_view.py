@@ -61,8 +61,10 @@ def assignments_view(workspace, query):
     body = intro("Library assignments", "Review assignments, recipients and overlapping scopes.", picker)
     planning = f'<p class="workspace-actions"><a class="button" href="{url(root, "assignments", snapshot=name, mode="plan")}">Plan bulk assignments</a> <a class="button" href="{url(root, "assignments", snapshot=name, mode="batch")}">Plan multiple Library profiles</a></p>'
     conflict_count = sum(bool(r.get("library_individual_conflict") or any(d.get("individual_conflict") for d in r["recipients"])) for r in rows)
-    summary = [("observed assignments", len(rows)), ("unresolved scopes", sum(not row["scope_resolved"] for row in rows)),
-               ("overlapping observations", len(result["overlaps"])), ("invalid capture records", len(result["invalid_rows"])),
+    unresolved = sum(not row["scope_resolved"] for row in rows)
+    invalid = len(result["invalid_rows"])
+    summary = [("observed assignments", len(rows)), ("unresolved scope" if unresolved == 1 else "unresolved scopes", unresolved),
+               ("overlapping observations", len(result["overlaps"])), ("invalid capture record" if invalid == 1 else "invalid capture records", invalid),
                ("individual evidence conflicts", conflict_count),
                ("conflicting inventory bodies", sum(r.get("inventory_body_conflict",False) for r in rows))]
     body += '<p class="compact-review-summary">' + " · ".join(f'<strong>{value}</strong> {label}' for index,(label,value) in enumerate(summary) if index==0 or value) + '</p>'
@@ -124,9 +126,9 @@ def assignments_view(workspace, query):
         profile = '<strong>' + e(row["identity"]) + '</strong>'
         findings = []
         if not row["library_present"]:
-            findings.append("Library unverified")
+            findings.append("Not checked vs Library")
         if row.get("assignment_evidence_state") != "identity_observed":
-            findings.append("Individual read: " + pretty(row.get("assignment_evidence_state", "not_collected")))
+            findings.append("device read missing")
         if row.get("inventory_body_conflict"):
             findings.append("Conflicting inventory bodies")
         from .vlan_operational_review import assignment_operational_attention
@@ -141,12 +143,12 @@ def assignments_view(workspace, query):
         if not row["scope_resolved"]:
             scope_label += ' · Scope unresolved: ' + e(pretty(row["scope_resolution"]))
         listing.append(tr(e(module_label(row["module"])), profile, e(persona_label(row["persona"])),
-                          scope_label, e(pretty(row["scope_kind"])), str(row["known_count"]) if row["scope_resolved"] else "Unknown",
-                          str(row["unknown_count"]) if row["scope_resolved"] else "Unknown",
-                          str(counts["matching_shared"]) if row["scope_resolved"] else "Unknown",
-                          str(counts["different_body"]) if row["scope_resolved"] else "Unknown",
-                          str(counts["not_visible"]) if row["scope_resolved"] else "Unknown",
-                          str(counts["unverified"] + counts["matching_source_unverified"] + counts["individual_evidence_conflict"] + counts["individual_only"] + counts["ambiguous_collection"]) if row["scope_resolved"] else "Unknown",
+                          scope_label, ('<span class="muted" title="Unknown" aria-label="Unknown">—</span>' if str(row["scope_kind"]).lower() == "unknown" else e(pretty(row["scope_kind"]))), str(row["known_count"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
+                          str(row["unknown_count"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
+                          str(counts["matching_shared"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
+                          str(counts["different_body"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
+                          str(counts["not_visible"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
+                          str(counts["unverified"] + counts["matching_source_unverified"] + counts["individual_evidence_conflict"] + counts["individual_only"] + counts["ambiguous_collection"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
                           finding_actions(control("assignment", index), copy_button(remediation_text(
                               row["identity"], module_label(row["module"]), row["scope_name"],
                               "Different recipients: " + str(counts["different_body"]),

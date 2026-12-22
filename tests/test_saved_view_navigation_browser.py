@@ -52,11 +52,11 @@ class SavedViewNavigationTests(unittest.TestCase):
                     self.assertTrue(menu.get_by_role("link",name="VLAN review").is_visible())
                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
                     tab.goto(address+"scopes?"+urlencode({"snapshot":name,"mode":"membership"}))
-                    back=tab.locator(".task-heading .task-back")
+                    back=tab.get_by_role("link", name="Return to inventory")
                     self.assertTrue(back.is_visible())
                     target=back.get_attribute("href")
                     self.assertEqual(parse_qs(urlsplit(target).query)["snapshot"],[name])
-                    self.assertEqual(tab.locator("main > p > a").filter(has_text="Return to").count(),0)
+                    self.assertEqual(tab.locator(".task-heading .task-back").count(),0)
                     back.click()
                     self.assertTrue(urlsplit(tab.url).path.endswith("/scopes"))
                 finally:

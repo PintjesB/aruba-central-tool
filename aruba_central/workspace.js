@@ -187,12 +187,14 @@ if(taskTitle){
  if(!back&&parentLabel&&parentNav){
   back=parentNav.cloneNode(false);back.removeAttribute('data-nav');back.removeAttribute('aria-current');back.removeAttribute('title');back.removeAttribute('aria-label');back.textContent='Return to '+parentLabel.textContent;back.dataset.parentBack='';
  }
- if(back){
+ if(returns){
+  returns.p.classList.add('back-link');
+  taskIntro.before(returns.p);
+ }else if(back){
   const label=back.textContent.trim();
   back.className='task-back';back.setAttribute('aria-label',label);back.title=label;
   back.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg>';
   const heading=document.createElement('div');heading.className='task-heading';taskTitle.before(heading);heading.append(back,taskTitle);
-  returns?.p.remove();
  }
 }
 for(const menu of document.querySelectorAll('[data-saved-view-menu]')){
@@ -797,11 +799,34 @@ function revealPageAnchor(){
 window.addEventListener('hashchange',revealPageAnchor);
 revealPageAnchor();
 document.addEventListener('click',event=>{
+ const guide=event.target.closest('[data-open-guide]');
+ if(guide){
+  const row=guide.closest('tr.override-summary');
+  const detail=row&&row.nextElementSibling;
+  if(detail&&detail.classList.contains('override-detail')){
+   detail.hidden=false;
+   detail.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+  return;
+ }
  const row=event.target.closest('tr.override-summary');
  if(!row||event.target.closest('button,a'))return;
  const detail=row.nextElementSibling;
  if(detail&&detail.classList.contains('override-detail'))detail.hidden=!detail.hidden;
 });
+const pageIntro=main.querySelector('.page-intro');
+const pageNotes=main.querySelector('.data-notes');
+if(pageIntro&&pageNotes&&pageIntro.nextElementSibling!==pageNotes)pageIntro.after(pageNotes);
+if(location.protocol==='http:'||location.protocol==='https:'){
+ for(const link of document.querySelectorAll('.workspace-tabs a')){
+  const target=new URL(link.href, location.href);
+  const here=new URL(location.href);
+  const samePath=target.pathname===here.pathname;
+  const mode=(target.searchParams.get('mode')||'')===(here.searchParams.get('mode')||'');
+  const task=(target.searchParams.get('wireless_task')||'')===(here.searchParams.get('wireless_task')||'');
+  if(samePath&&mode&&task)link.setAttribute('aria-current','page');
+ }
+}
 for(const form of document.querySelectorAll('form.compact-toolbar')){
  form.addEventListener('change',event=>{
   if(event.target.matches('select')&&event.target.name!=='persona')form.requestSubmit();

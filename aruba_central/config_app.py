@@ -1207,6 +1207,15 @@ if(panel.dataset.state==='running')poll();
         # Keep common tasks, named findings and the open toolbox ahead of secondary metrics.
         overview = intro("Overview", "", picker) + capture_note
         if bundle:
+            tasks = (
+                ("Remove a device override", "Check whether a device-local setting matches the standard and follow safe removal steps.", "overrides"),
+                ("Add or standardize a profile", "Assign or reuse an existing shared profile instead of creating one-offs.", "library"),
+                ("Check a device's config", "Inspect a switch or AP's current settings, wireless variants, or switch security.", "scopes"),
+                ("Fix or mitigate a finding", "Review flagged issues, impact, and plain-English next steps.", "assessment"),
+            )
+            task_html = '<section class="maintenance-tasks"><h2>Common maintenance tasks</h2><div class="maintenance-task-grid">' + "".join(
+                f'<a class="maintenance-task" href="{e(root + route + "?" + urlencode({"snapshot": name}))}"><strong>{e(title)}</strong><span>{e(detail)}</span></a>'
+                for title, detail, route in tasks) + '</div></section>'
             findings_html = ""
             if bundle["findings_available"]:
                 reviewed = self.reviewed_snapshot(name)
@@ -1222,10 +1231,13 @@ if(panel.dataset.state==='running')poll();
                     comparison = ""
                     if finding.get("local") is not None or finding.get("reference") is not None:
                         comparison = '<div class="inline-compare">' + inline_diff(finding.get("differences"), "Local / override", "Parent / target") + '</div>'
+                    profile_label = row["profile"]
+                    if row["module"] == "layer2-vlan" and not str(profile_label).startswith("VLAN "):
+                        profile_label = "VLAN " + str(profile_label)
                     rows.append(tr(
-                        f'<strong>{e(row["profile"])}</strong><span class="row-context">{e(categories[row["category"]])}</span>' + comparison,
+                        f'<strong>{e(profile_label)}</strong><span class="row-context">{e(categories[row["category"]])}</span>' + comparison,
                         e(context),
-                        e(row["next_step"]),
+                        e("Hold: more evidence needed" if row["next_step"] == "Evidence blocks preview" else row["next_step"]),
                         finding_actions(
                             f'<a href="{e(href)}">Review finding</a>',
                             copy_button(remediation_text(row["profile"], categories[row["category"]], context, row["next_step"])))))
@@ -1242,14 +1254,14 @@ if(panel.dataset.state==='running')poll();
                 for item in found[:6]:
                     override_rows.append(tr(
                         e(item["device_name"]),
-                        e(item["identity"]),
+                        e(("VLAN " + item["identity"]) if item["module"] == "layer2-vlan" and not str(item["identity"]).startswith("VLAN ") else item["identity"]),
                         badge(OVERRIDE_RESULTS[item["result"]], "warn" if item["result"] == "different" else "info"),
                         f'<a href="{e(root + "overrides?" + urlencode({"snapshot": name, "device": item["device"], "module": item["module"]}))}">Open</a>'))
             override_href = root + "overrides?" + urlencode({"snapshot": name})
             override_html = ('<section class="overview-overrides"><h2>Device overrides snapshot</h2>'
                              + (table(("Switch", "Profile", "Comparison", ""), override_rows, mobile_records=True) if override_rows else "<p>No device-local overrides in this capture.</p>")
                              + f'<p><a href="{e(override_href)}">Open overrides</a></p></section>')
-            overview += findings_html + override_html + launcher + summary
+            overview += task_html + findings_html + override_html + launcher + summary
         else:
             overview += summary
         return page("Snapshots", overview + connection + script, self.nav(name))

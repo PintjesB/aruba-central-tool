@@ -148,7 +148,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
         table_class += ' data-sticky-action="true"'
     controls = ""
     if search:
-        search_control = (f'<div class="searchbox table-search"><label><span class="sr-only">{e(label)}</span>'
+        search_control = (f'<div class="searchbox table-search"><label><span class="search-label">{e(label)}</span>'
                     + icon("search") + '<input type="search" data-table-search placeholder="Search records"></label>'
                     '<button type="button" class="table-search-clear" data-clear-table-search aria-label="Clear table search" title="Clear table search" hidden>' + icon("close") + '</button></div>') if show_search else ""
         controls = ('<div class="table-toolbar">' + toolbar_prefix + search_control +
