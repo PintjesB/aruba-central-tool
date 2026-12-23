@@ -904,7 +904,7 @@ function initSectionIndex(){
  const top=document.createElement('button');top.type='button';top.textContent='Back to top';top.className='section-top';
  top.addEventListener('click',()=>{for(const other of links.querySelectorAll('[aria-current]'))other.removeAttribute('aria-current');summary.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
  links.append(top);index.append(summary,links);
- const intro=main.querySelector(':scope > .page-intro');if(intro)intro.after(index);else main.prepend(index);
+ const intro=main.querySelector(':scope > .page-intro'),lead=main.querySelector(':scope > .page-intro ~ .page-lead');if(lead||intro)(lead||intro).after(index);else main.prepend(index);
 }
 initSectionIndex();
 document.addEventListener('click',async event=>{

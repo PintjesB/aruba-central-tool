@@ -43,8 +43,8 @@ class AssignmentReviewTests(unittest.TestCase):
             name = "config-audit-test.json"
             (Path(directory) / name).write_text(json.dumps(snapshot()))
             html = Workspace(directory).assignments({"snapshot": name})
-            self.assertIn("Assignment worklist", html)
-            self.assertIn("Overlapping assignment observations", html)
+            self.assertIn('id="assignment-worklist"', html)
+            self.assertIn("This does not show that none exist.", html)
             self.assertIn("Export private report JSON", html)
 
 
@@ -205,11 +205,11 @@ class AssignmentReviewTests(unittest.TestCase):
             (Path(directory)/name).write_text(json.dumps(data))
             w=Workspace(directory)
             html=w.assignments({"snapshot":name})
-            self.assertIn("Unresolved scope groups",html)
-            self.assertIn("3 distinct function/scope pairs",html)
+            self.assertIn("Scopes this snapshot cannot match",html)
+            self.assertIn("3 scopes could not be matched",html)
             self.assertIn("scope=999",html)
             filtered=w.assignments({"snapshot":name,"persona":"ACCESS_SWITCH","scope":"999"})
-            self.assertIn("1 distinct function/scope pairs",filtered)
+            self.assertIn("1 scope could not be matched",filtered)
             self.assertNotIn("scope=998",filtered)
 
     def test_uncollected_assignment_functions_distinguish_inventory_and_adapter_gaps(self):

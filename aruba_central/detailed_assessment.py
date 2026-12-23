@@ -9,7 +9,7 @@ from ipaddress import ip_address, ip_interface
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
-from .workspace_ui import e
+from .workspace_ui import e, module_label, persona_label
 from .customer_assessment import REPORT_CSS, PRINT_CSS
 from .central_tool import field_differences, canonical, classify_vlan_difference
 from .private_xlsx import workbook
@@ -569,16 +569,16 @@ def variant_cards(sections):
         gid,module,identity,persona,status,number,present,absent,unknown,conflicts,recommendation = g
         explicit, omitted = by_diff[gid], by_omission[gid]
         projection_count, unresolved_count, zero_count = conflict_counts(g)
-        heading = '<div class="variant-heading"><div><small>'+e(module)+' / '+e(persona)+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(str(number)+' comparable bodies' if number else 'No comparable bodies')+'</span></div>'
+        heading = '<div class="variant-heading"><div><small>'+e(module_label(module))+' on '+e(persona_label(persona))+'</small><h3>'+e(identity)+'</h3></div><span class="variant-count">'+e(str(number)+' comparable bodies' if number else 'No comparable bodies')+'</span></div>'
         totals = '<p><strong>'+e(len(explicit))+'</strong> returned field differences · '+e(len(omitted))+' omitted/null fields · '+e(unresolved_count)+' unresolved conflicts · '+e(projection_count)+' consistent count omissions · '+e(zero_count)+' zero-count membership gaps</p>'
         body = '<div class="variant-card">'
         if collapsed:
-            body += '<details class="variant-evidence-only"><summary>'+e(module)+' / '+e(identity)+' ('+e(persona)+') · '+e(len(omitted))+' omitted/null fields · '+e(projection_count)+' count omissions · '+e(zero_count)+' zero-count membership gaps</summary>'
+            body += '<details class="variant-evidence-only"><summary>'+e(module_label(module))+' '+e(identity)+' on '+e(persona_label(persona))+' · '+e(len(omitted))+' omitted/null fields · '+e(projection_count)+' count omissions · '+e(zero_count)+' zero-count membership gaps</summary>'
         body += heading + totals
         body += '<p class="report-muted">'+e(gid)+' · '+e(status.replace("_"," "))+' · '+e(present)+' observed device pairs · '+e(absent)+' absent · '+e(unknown)+' unknown</p>'
         body += '<div class="variant-grid"><div><h4>Device observations</h4>'
         for row in by_member[gid][:12]:
-            body += '<div class="variant-member"><span>'+e("Variant "+str(row[1]) if row[1]!="" else row[6])+'</span><strong>'+e(row[5])+'</strong><small>'+e(row[2])+'</small></div>'
+            body += '<div class="variant-member"><span>'+e("Variant "+str(row[1]) if row[1]!="" else row[6])+'</span><strong>'+e(row[5])+'</strong><small>'+e(persona_label(row[2]))+'</small></div>'
         if len(by_member[gid])>12:
             body += '<p class="report-muted">Additional '+str(len(by_member[gid])-12)+' device observations in Excel.</p>'
         body += '</div><div><h4>Explicit returned differences</h4>'
@@ -624,7 +624,7 @@ def variant_cards(sections):
 
 def detailed_html(sections, captured_at, filenames):
     body = '<article class="customer-report"><div class="report-actions"><button type="button" onclick="window.print()">Print / save PDF</button></div>'
-    body += '<header class="customer-masthead"><span class="report-kicker">PRIVATE CUSTOMER DATA / ENGINEERING ANNEX</span><h1>Detailed configuration assessment</h1><p>Actual review findings, affected scopes and configuration differences</p><small>Capture: '+e(captured_at or "Unknown")+'</small></header>'
+    body += '<header class="customer-masthead"><h1>Detailed configuration assessment</h1><p>Every finding with the profiles, scopes and settings it affects. Contains private customer data.</p><small>Capture: '+e(captured_at or "Unknown")+'</small></header>'
     body += '<section class="customer-section"><h2>Review index</h2><p>This private annex includes real profile and device names. Share only with authorized recipients. No raw profile bodies or arbitrary field values are exported. Findings are evidence, not deployment approval.</p><p>HTML displays the first '+str(HTML_ROW_LIMIT)+' rows per table. All rows are in the Excel annex'+('es' if len(filenames)>1 else '')+'. Oversized text cells are marked if shortened.</p>'
     body += '<p>Excel: '+', '.join('<a href="'+e(name)+'">'+e(name)+'</a>' for name in filenames)+'</p><div class="detail-index">'
     for i,(_,title,_,_,rows) in enumerate(sections):
@@ -671,42 +671,42 @@ document.querySelectorAll('.detail-filter').forEach(function (bar) {
 
 DETAIL_CSS = """
 .standalone-report main { max-width:1440px; }
-.detail-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:10px; }
-.detail-index a { display:flex; align-items:center; gap:12px; text-decoration:none; color:#8a2768; background:#f8edf4; padding:12px; border-radius:6px; border:1px solid #dce4ec; }
-.detail-index strong { font-size:22px; font-variant-numeric:tabular-nums; }
-.customer-report h2 small { font-size:13px; font-weight:normal; color:#475569; }
-.variant-card { border:1px solid #dce4ec; border-radius:8px; padding:16px; margin:14px 0; background:#f8fafc; }
+.detail-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:0 28px; }
+.detail-index a { display:flex; align-items:center; gap:12px; text-decoration:none; color:var(--r-ink); padding:8px 0; border-bottom:1px solid var(--r-border); align-items:baseline; }
+.detail-index a:hover span { color:var(--r-accent); text-decoration:underline; }
+.detail-index strong { min-width:48px; text-align:right; font:600 18px/1.3 var(--r-label); font-variant-numeric:tabular-nums; }
+.customer-report h2 small { font-size:13px; font-weight:normal; color:#566171; }
+.variant-card { border-top:1px solid var(--r-border); padding:16px 0; margin:14px 0 0; }
 .variant-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .variant-heading>div { min-width:0; overflow-wrap:anywhere; }
 .variant-heading h3 { font-size:19px; margin:3px 0; overflow-wrap:anywhere; }
-.variant-heading small { color:#475569; }
+.variant-heading small { color:#566171; }
 .variant-count { color:#8a2768; background:#f8edf4; border-radius:5px; padding:6px 10px; white-space:nowrap; }
 .variant-grid { display:grid; grid-template-columns:1fr 1.4fr; gap:20px; }
 .variant-grid>div { min-width:0; }
 .variant-grid h4 { margin:8px 0; color:#1c2430; }
-.variant-member,.variant-diff { background:white; border:1px solid #dce4ec; padding:8px; margin-bottom:5px; border-radius:4px; font-size:12px; overflow-wrap:anywhere; }
+.variant-member,.variant-diff { border-bottom:1px solid var(--r-border); padding:8px 0; font-size:12px; overflow-wrap:anywhere; }
 .variant-member { display:grid; grid-template-columns:1fr 1.5fr; gap:4px; }
-.variant-member small { grid-column:2; color:#475569; }
-.variant-member span,.variant-diff small { color:#475569; }
+.variant-member small { grid-column:2; color:#566171; }
+.variant-member span,.variant-diff small { color:#566171; }
 .variant-diff small { display:block; margin:3px 0; }
 .variant-values { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-.variant-values span { min-width:0; overflow-wrap:anywhere; padding:5px; background:#fff3db; border-left:2px solid #b86b16; }
+.variant-values span { min-width:0; overflow-wrap:anywhere; padding:5px; background:#fcf0d8; border-left:2px solid #855310; }
 .variant-values span+span { background:#f8edf4; border-left-color:#8a2768; }
 .variant-omissions,.variant-evidence-only { margin:10px 0; }
-.variant-omissions summary,.variant-evidence-only summary { cursor:pointer; font-weight:600; color:#475569; padding:6px; }
+.variant-omissions summary,.variant-evidence-only summary { cursor:pointer; font-weight:600; color:#566171; padding:6px; }
 .variant-omissions .variant-values span { background:#edf2f7; border-left-color:#94a3b8; }
 @media(max-width:700px) { .variant-grid { grid-template-columns:1fr; } }
 @media print { .variant-member,.variant-diff { break-inside:avoid; } }
 .detail-filter:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; font-size:13px; }
-.detail-filter input { min-width:0; max-width:100%; flex:1 1 200px; border:1px solid #94a3b8; border-radius:4px; padding:7px; color:#172554; background:white; }
-.detail-filter span { color:#475569; font-variant-numeric:tabular-nums; }
+.detail-filter input { min-width:0; max-width:100%; flex:1 1 200px; border:1px solid #7c8797; border-radius:5px; padding:7px 10px; color:#1c2430; background:white; }
+.detail-filter span { color:#566171; font-variant-numeric:tabular-nums; }
 .detail-filtered { display:none; }
 .detail-table-scroll { overflow-x:auto; }
 .detail-table { border-collapse:collapse; width:100%; font-size:12px; table-layout:auto; }
-.detail-table th { background:#1c2430; color:white; text-align:left; font-weight:600; }
-.detail-table td,.detail-table th { padding:9px; vertical-align:top; border-bottom:1px solid #dce4ec; overflow-wrap:anywhere; min-width:80px; }
-.detail-table td:first-child { font-weight:600; color:#8a2768; }
-.detail-table tr:nth-child(even) td { background:#f1f5f9; }
+.detail-table th { background:#f1f3f6; color:var(--r-ink); text-align:left; font-weight:600; border-bottom:1px solid #7c8797; }
+.detail-table td,.detail-table th { padding:9px; vertical-align:top; border-bottom:1px solid #d9dee5; overflow-wrap:anywhere; min-width:80px; }
+.detail-table td:first-child { font-weight:600; }
 @media print { .detail-filter { display:none !important; } .detail-filtered { display:table-row !important; } .detail-table-scroll { overflow:visible; } .detail-table { table-layout:fixed; font-size:7pt; } .detail-table td,.detail-table th { padding:3px; min-width:0; } .detail-table thead { display:table-header-group; } @page { size:A4 landscape; } }
 """
 

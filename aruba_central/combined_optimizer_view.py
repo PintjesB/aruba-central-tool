@@ -3,7 +3,7 @@ import json
 from .combined_optimizer import combined_optimization,compare_objectives,objective_selection_differences
 from .placement_optimizer import OBJECTIVES
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,persona_label,module_label
+from .workspace_ui import e,page,profile_cell,intro,table,tr,pretty,persona_label,module_label
 from .scenario_ui import SCENARIO_CSS, scenario_summary
 from .history_view import private_export
 
@@ -52,18 +52,18 @@ def combined_optimizer_view(workspace,query):
             return "Library" if cell["destination"]=="library" else "Scope "+str(cell["destination"])
         comparison_body+='<section><h2>Exact objective selection differences</h2><p>Compare proposal IDs and exact destination selectors, not names. Non-selection is not proof of an unsuitable placement; inspect the search budget and exclusions.</p>'+table(
             ("Profile","Function","Comparison",*(pretty(o) for o in OBJECTIVES)),[
-                tr(e(r["module"]+" / "+r["identity"]),e(r["persona"]),e(pretty(r["state"])),
+                tr(profile_cell(r),e(persona_label(r["persona"])),e(pretty(r["state"])),
                    *(e(selection_label(cell)) for cell in r["objectives"])) for r in differences["rows"]],search=True)+'</section>'
     else:result=combined_optimization(workspace,name,bundle,objective=objective,allow_additional=propagation=="review",persona=persona,module=module,limit=limit,alternative_limit=alternative_limit,search_width=search_width,validation_budget=validation_budget)
     body+='<section class="scenario-results" id="scenario-results"><h2>Selected review scenario</h2>'
     body+=scenario_summary([("selected",len(result["selected"])),("conditional reduction",result["conditional_reduction"]),("alternatives checked",result["attempts"]),("pruned paths",result["pruned_paths"])])
     body+=table(("Profile","Function","Placement","Additional recipients","Not confirmed matching","Conditional reduction"),[
-        tr(e(r["module"]+" / "+r["identity"]),e(r["persona"]),e(r["placement"]),str(r["additional"]),str(r["additional_not_confirmed_matching"]),str(r["conditional_reduction"])) for r in result["selected"]],search=True,mobile_records=True)
+        tr(profile_cell(r),e(persona_label(r["persona"])),e(r["placement"]),str(r["additional"]),str(r["additional_not_confirmed_matching"]),str(r["conditional_reduction"])) for r in result["selected"]],search=True,mobile_records=True)
     if result["manifest"]:
         body+=f'<button type="button" id="scenario-manifest" data-manifest="{e(json.dumps(result["manifest"],ensure_ascii=False))}">Download selection manifest</button><script>document.getElementById("scenario-manifest").addEventListener("click",event=>{{const u=URL.createObjectURL(new Blob([event.currentTarget.dataset.manifest],{{type:"application/json"}}));const a=document.createElement("a");a.href=u;a.download="consolidation-selection.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}});</script>'
         body+=f'<details><summary>Save as engineering project</summary><form method="post" action="{e(root+"save-project")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="manifest" value="{e(json.dumps(result["manifest"],ensure_ascii=False))}"><label>Project name<input name="name" maxlength="100" required></label><label>Review notes<textarea name="note" maxlength="2000"></textarea></label><button>Save project</button></form></details>'
         body+=private_export("private-combined-optimization",{"snapshot":name,"scenario":result})
-    body+='</section>'+comparison_body+'<section><h2>Excluded proposals</h2>'+table(("Profile","Reason","Search coverage"),[tr(e(r["module"]+" / "+r["identity"]),e(pretty(r["reason"])),e("Unexamined alternatives remain" if r["alternative_search_limited"] else "Ranked alternatives examined")) for r in result["skipped"]],search=True)+'</section>'
+    body+='</section>'+comparison_body+'<section><h2>Excluded proposals</h2>'+table(("Profile","Reason","Search coverage"),[tr(profile_cell(r),e(pretty(r["reason"])),e("Unexamined alternatives remain" if r["alternative_search_limited"] else "Ranked alternatives examined")) for r in result["skipped"]],search=True)+'</section>'
     if result["validation_budget_exhausted"]:body+='<p class="note">Validation budget reached. Unexamined alternatives remain.</p>'
     if result["pruned_paths"]:body+='<p class="note">The bounded search discarded lower-ranked partial paths. No global optimum is established.</p>'
     if result["truncated"]:body+='<p class="note">Only the first '+str(limit)+' eligible proposals were considered.</p>'

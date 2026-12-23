@@ -53,7 +53,7 @@ class AssignmentPlanTests(unittest.TestCase):
             name = "config-audit-example.json"
             (Path(directory) / name).write_text(json.dumps(self.fixture()))
             workspace = Workspace(directory)
-            self.assertIn("Plan bulk assignments", workspace.assignments({"snapshot": name}))
+            self.assertIn("Plan one assignment", workspace.assignments({"snapshot": name}))
             selection = {"snapshot": name, "mode": "plan", "persona": "ACCESS_SWITCH",
                 "module": "layer2-vlan", "identity": "30", "scope_ids": "6,7,3"}
             editor = workspace.assignments({**selection, "edit": "1"})

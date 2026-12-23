@@ -128,7 +128,7 @@ def nac_sample(bundle):
 def report_acceptance(workspace,name,bundle):
     detail=customer_qualification(bundle)
     html=report_view(workspace,{"snapshot":name})
-    if "Named adapter collection qualification" not in html or "Detailed module rows are included in Excel" not in html:
+    if "Every expected read" not in html or "Detailed module rows are included in Excel" not in html:
         raise ValueError("Printable report not generated")
     data=customer_assessment_xlsx(workspace.assessment_snapshot(bundle),bundle=bundle)
     ns={"s":NS}

@@ -1,5 +1,5 @@
 """Local search of captured configuration evidence, without inferring profile presence."""
-from .workspace_ui import e, page, intro, table, tr, setting_value, badge, property_table, raw, persona_label, module_label
+from .workspace_ui import e, page, intro, pretty, table, tr, setting_value, badge, property_table, raw, persona_label, module_label
 from .workspace_views import load, select, url
 from .central_tool import canonical
 import hashlib
@@ -371,7 +371,7 @@ def search_view(workspace, query):
             for row in result["groups"]:
                 function, mod, view, source, path, value = row["selector"]
                 link = url(root, "report", **common, group=row["id"])
-                rows.append(tr(e(function), e(mod), e(view), e(source.replace("_", " ")), e(display_path(path)),
+                rows.append(tr(e(persona_label(function)), e(module_label(mod)), e(pretty(view)), e(pretty(source)), e(display_path(path)),
                                setting_value(value), str(row["devices"]), str(row["scopes"]), str(row["observations"]),
                                f'<a href="{link}">Inspect matching observations</a>'))
             body += f'<section><h2>{result["total_groups"]} distinct field/value groups</h2><p>{result["total"]} matching observations. Counts are observed device/function pairs, not an inferred deployment impact. Higher-scope observations are not expanded into recipients.</p>'
@@ -389,9 +389,9 @@ def search_view(workspace, query):
         for row in result["matches"]:
             link = url(root, "report", snapshot=name, mode="evidence", persona=row["persona"],
                        module=row["module"], scope=row["scope"], evidence=row["evidence_id"])
-            rows.append(tr(e(row["name"] or "Library"), e(row["persona"]), e(row["module"]), e(row["identity"] or "Raw response"),
-                           e(row["view"]), e(display_path(row["path"])), setting_value(row["value"]),
-                           badge(row["source"].replace("_", " ")), f'<a href="{link}">Inspect source</a>'))
+            rows.append(tr(e(row["name"] or "Library"), e(persona_label(row["persona"])), e(module_label(row["module"])), e(row["identity"] or "Raw response"),
+                           e(pretty(row["view"])), e(display_path(row["path"])), setting_value(row["value"]),
+                           badge(pretty(row["source"])), f'<a href="{link}">Inspect source</a>'))
         first = offset + 1 if rows else 0
         last = offset + len(rows) if rows else 0
         body += f'<section><h2>{result["total"]} matching fields</h2><p>{result["sources_searched"]} captured sources searched. Showing {first}–{last}.</p>'

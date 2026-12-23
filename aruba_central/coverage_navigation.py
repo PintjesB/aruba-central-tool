@@ -1,82 +1,91 @@
 """Compact navigation for the diagnostic coverage page."""
+import re
 from collections import Counter
-from .workspace_ui import e, icon
-from .workspace_views import url
+from .workspace_ui import e, persona_label
+from .workspace_views import select, url
 
 
-def coverage_navigation(bundle, transport, additional):
-    groups = [
-        ("Review gaps", [("coverage-qualification", "Expected collection qualification"), ("coverage-contracts", "Named module contracts"), ("coverage-module-references", "Named module reference evidence"), ("coverage-unavailable", "Known unavailable evidence"), ("coverage-gaps", "Collection gaps"),
-                          ("coverage-health", "Deployment health"),
-                          ("coverage-keyed", "Individual profile reads")]),
-        ("Configuration sources", [("coverage-structured", "Scoped configuration"),
-                                   ("coverage-library", "Library collections"),
-                                   ("coverage-visibility", "Library visibility"),
-                                   ("coverage-assignments", "Assignments"),
-                                   ("coverage-nac", "NAC configuration")]),
-        ("API diagnostics", [("coverage-operations", "Documented GET operations"),
-                             ("coverage-release-review", "API release review")]),
-    ]
-    if additional:
-        groups[1][1].append(("coverage-supplemental", "Supplemental scopes"))
-    if bundle.get("nac_portal_assets"):
-        groups[1][1].append(("coverage-assets", "Portal assets"))
-    if bundle.get("scope_hierarchy_evidence") or bundle.get("keyed_assignment_details"):
-        groups[1][1].append(("coverage-hierarchy", "Hierarchy and direct assignments"))
-    if (bundle.get("profile_type_discovery") or {}).get("documented_catalog"):
-        groups[2][1].append(("coverage-catalog", "Vendor catalog"))
-    if isinstance(transport, dict):
-        groups[2][1].append(("coverage-performance", "Request performance"))
-    return '<nav class="coverage-nav" aria-label="Coverage sections">' + "".join(
-        '<div><strong>' + e(label) + '</strong>' + "".join(
-            f'<a href="#{e(target)}">{e(title)} {icon("chevron")}</a>' for target, title in links)
-        + '</div>' for label, links in groups) + '</nav>'
+def section_links(content):
+    """Link the sections inside one group; a single section needs no index."""
+    sections = re.findall(r'<section id="(coverage-[a-z-]+)"><h2>([^<]+)</h2>', content)
+    if len(sections) < 2:
+        return ""
+    return '<nav class="coverage-nav" aria-label="Sections in this group">' + "".join(
+        f'<a href="#{target}">{title}</a>' for target, title in sections) + '</nav>'
 
 
-def gap_summary(root, snapshot, gaps, selected):
+def gap_label(reason):
+    """Name a captured gap and say what it leaves unknown, never that settings are absent."""
+    if reason.startswith("HTTP "):
+        return f"Request failed ({reason})", "Central did not return these settings, so they are unknown."
+    if reason == "Unverified empty response":
+        return "Empty answer", "Central returned nothing. That does not prove nothing is configured."
+    if reason == "Record count unverified":
+        return "May be incomplete", "Central gave no matching total, so some profiles may be missing."
+    if reason.startswith("Pagination unverified: "):
+        return "Pages may be missing", "Not every page was confirmed: " + reason.partition(": ")[2] + "."
+    if reason == "Scopes not surveyed":
+        return "Not checked", "These scopes were not read in this capture."
+    return reason, "No usable answer was captured, so these settings are unknown."
+
+
+def gap_place(source):
+    """Split a captured context into a readable place and the view that was read."""
+    parts = source.split(" / ")
+    if parts[0] == "Supplemental" and len(parts) == 3:
+        return persona_label(parts[1]) + " (additional type)", parts[2]
+    if len(parts) == 2:
+        return persona_label(parts[0]), parts[1]
+    return {"Supplemental Library": "Library (additional type)",
+            "Supplemental scope survey": "All scopes (additional type)"}.get(source, source), ""
+
+
+def gap_groups(gaps):
+    """Join views of one type and place: they share a cause and open the same reads."""
+    groups = {}
+    for gap in gaps:
+        place, view = gap_place(gap["source"])
+        group = groups.setdefault((gap["module"], place, gap["reason"]),
+            {"module": gap["module"], "source": gap["source"], "place": place, "reason": gap["reason"], "observations": 0, "views": []})
+        group["observations"] += gap["observations"]
+        if view:
+            group["views"].append((view, gap["observations"]))
+    return sorted(groups.values(), key=lambda g: (
+        0 if g["reason"].startswith("HTTP ") else 2 if g["reason"] == "Record count unverified" else 1,
+        -g["observations"], g["module"], g["place"]))
+
+
+def gap_filter(gaps, selected):
+    """Choose one kind of gap; counts are reads, not table rows."""
     counts = Counter()
     for row in gaps:
         counts[row["reason"]] += row["observations"]
-    def item(reason, label, count):
-        href = url(root, "coverage", snapshot=snapshot, **({"gap_reason": reason} if reason else {})) + "#coverage-gaps"
-        current = ' aria-current="true"' if reason == selected else ""
-        return f'<a class="gap-filter"{current} href="{href}"><strong>{count}</strong><span>{e(label)}</span></a>'
-    label=selected or "All reasons"
-    total=counts[selected] if selected else sum(counts.values())
-    return ('<details class="gap-reason-filter"><summary>Gap reason: '+e(label)+' · '+str(total)+' observations</summary>'
-            + '<div class="gap-filter-grid">' + item("", "All gap observations", sum(counts.values())) + "".join(
-        item(reason, reason, count) for reason, count in sorted(counts.items(), key=lambda x: (-x[1], x[0]))) + '</div></details>')
+    return select("gap_reason", [("", f"All gaps ({sum(counts.values())})")] + [
+        (reason, f"{gap_label(reason)[0]} ({count})")
+        for reason, count in sorted(counts.items(), key=lambda x: (-x[1], x[0]))], selected, "Show")
 
 
 COVERAGE_CSS = """
 .coverage-warning{margin:0 0 8px;font-size:13px}
 .coverage-inline-summary{font-size:13px;line-height:1.55;margin:0 0 12px}
 .coverage-inline-summary strong{font-variant-numeric:tabular-nums}
-.gap-reason-filter{margin:0 0 10px}
-.gap-reason-filter > summary{font-weight:600;overflow-wrap:anywhere}
-.gap-reason-filter .gap-filter{flex-direction:row;align-items:baseline;gap:8px;padding:6px 9px}
-.gap-reason-filter .gap-filter strong{font-size:14px}
-.gap-reason-filter .gap-filter-grid{margin:8px 0}
-
-.coverage-nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:0 0 18px; }
-.coverage-nav > div { border:1px solid var(--line); border-radius:var(--radius); padding:12px; background:var(--surface); }
-.coverage-nav strong { display:block; margin-bottom:8px; }
-.coverage-nav a { display:flex; justify-content:space-between; align-items:center; padding:4px 0; gap:5px; }
-.coverage-nav a .ui-icon { width:14px; height:14px; }
+#coverage-gaps td small{color:var(--muted)}
+.coverage-nav { display:flex; flex-wrap:wrap; gap:4px 16px; margin:0 0 16px; }
 .gap-filter-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:12px 0; }
 .gap-filter { border:1px solid var(--line); border-radius:var(--radius); padding:9px 12px; display:flex; gap:5px; flex-direction:column; color:var(--text); text-decoration:none; min-width:0; }
 .gap-filter strong { font-size:21px; font-variant-numeric:tabular-nums; }
 .gap-filter span { font-size:12px; overflow-wrap:anywhere; }
 .gap-filter[aria-current=true],.gap-filter:hover { border-color:var(--accent); background:var(--soft); text-decoration:none; }
-.coverage-group { margin:12px 0; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); padding:12px 16px; }
+.coverage-group { border-top:1px solid var(--line); padding:10px 0; }
 .coverage-group > summary { cursor:pointer; font-weight:650; color:var(--text); }
+.coverage-group > summary small { display:block; font-weight:400; color:var(--muted); }
 .coverage-group[open] > summary { margin-bottom:14px; }
 .coverage-group > section:last-child { margin-bottom:0; }
 [id^=coverage-] { scroll-margin-top:80px; }
 """
 
 
-def coverage_batch(root, snapshot, query, section, records, search_text, *, page_size=100):
+def coverage_batch(root, snapshot, query, section, records, search_text, *, page_size=100, filters=""):
     """Search the complete selected table, then render only one bounded batch."""
     active = query.get("coverage_table") == section
     keyword = query.get("coverage_q", "") if active else ""
@@ -98,9 +107,10 @@ def coverage_batch(root, snapshot, query, section, records, search_text, *, page
     if query.get("gap_reason"):
         params["gap_reason"] = query["gap_reason"]
     anchor = "#coverage-" + section
-    hidden = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">' for key, value in params.items())
-    controls = (f'<form class="filter-bar" method="get" action="{e(root + "coverage" + anchor)}">'
-                + hidden + f'<label>Search all rows<input type="search" name="coverage_q" maxlength="200" value="{e(keyword)}"></label>'
+    hidden = "".join(f'<input type="hidden" name="{e(key)}" value="{e(value)}">' for key, value in params.items()
+                     if not (filters and key == "gap_reason"))
+    controls = (f'<form class="filter-bar"{" data-refresh-on=gap_reason" if filters else ""} method="get" action="{e(root + "coverage" + anchor)}">'
+                + hidden + filters + f'<label>Search all rows<input type="search" name="coverage_q" maxlength="200" value="{e(keyword)}"></label>'
                 + '<button type="submit">Search</button></form>')
     if keyword:
         params["coverage_q"] = keyword

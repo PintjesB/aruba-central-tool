@@ -57,10 +57,10 @@ class DriftWorklistTests(unittest.TestCase):
             w=Workspace(directory)
             query={"snapshot":names[1],"previous":names[0],"confirmed":"yes"}
             html=w.drift(query)
-            self.assertIn("Observed changes: 3",html)
-            self.assertNotIn("Request rejected → Request rejected",html)
+            self.assertIn("3 observed changes and",html)
+            self.assertNotIn("Request rejected to Request rejected",html)
             gaps=w.drift({**query,"record_state":"gaps"})
-            self.assertIn("Request rejected → Request rejected",gaps)
+            self.assertIn("Request rejected to Request rejected",gaps)
             self.assertIn("Showing 1–2 of 2",gaps)
             additional=w.drift({**query,"additional_family":"supplemental","additional_q":"no-match"})
             self.assertIn("No changed or newly unqualified observations for this source",additional)

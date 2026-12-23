@@ -15,7 +15,13 @@ def load(workspace, query, title, route, *, presets=True, include_fingerprint=Fa
     root = "/" + workspace.token + "/"
     files = audit_files(workspace.directory)
     if not files:
-        return None, page(title, intro(title) + '<section class="empty">No snapshots available. Connect from Overview.</section>', workspace.nav())
+        heading = {"Scopes": "Inventory", "Module coverage": "Coverage", "Consolidation advisor": "Consolidation",
+                   "Configuration explorer": "Configuration", "Profile identities": "Similar profile names",
+                   "Engineering review": "Engineering"}.get(title, title)
+        return None, page(title, intro(heading)
+                          + '<section class="empty"><h2>No snapshot to look at yet</h2><p>Collect one from Central first. '
+                            'It only reads your configuration and stays on this computer.</p>'
+                          + f'<a class="button primary" href="{root}">Collect a snapshot</a></section>', workspace.nav())
     name = query.get("snapshot", files[0].name)
     # Capture the file identity before reading. Compare validates it after rendering;
     # a different tab evicting this bundle from the one-entry cache is not a file change.
@@ -2484,21 +2490,21 @@ def coverage_view(workspace, query):
     parsed = sum(v.get("status") == "list_parsed" for v in scoped_reads)
     from .standard_evidence import collection_count_qualified
     counted = sum(collection_count_qualified(v) for v in scoped_reads)
-    body = intro("Coverage", "Identify what was collected, what could be interpreted and what remains unavailable.", picker)
-    body += data_notes("Full configuration coverage is not verified. Missing values remain unavailable.")
-    body += '<p class="coverage-inline-summary">'+ " · ".join(
-        '<strong>'+e(value)+'</strong> '+e(label) for value,label in (
-            (f"{parsed}/{len(scoped_reads)}","scoped reads parsed"),
-            (str(counted),"count-confirmed reads"),
-            (f"{counts['qualified']}/{len(records)}","qualified modules"),
-            (str(len(unknown)),"types without adapter"),
-            (str(len(set(library.get("modules", {})) | set(additional))),"Library collections")))+'</p>'
-    from .coverage_navigation import coverage_navigation, gap_summary, coverage_batch, COVERAGE_CSS
+    body = intro("Coverage", "See what this snapshot leaves out.", picker)
+    body += data_notes(
+        "Full configuration coverage is not verified. Missing values remain unavailable.",
+        f"{counts['qualified']} of {len(records)} profile types were read completely in every captured scope.",
+        f"{len(unknown)} profile types have no reader in this tool. "
+        f"{len(set(library.get('modules', {})) | set(additional))} Library collections were captured.",
+        "One gap row can cover several reads. A response reused from another scope counts once.")
+    body += (f'<p class="coverage-inline-summary"><strong>{parsed} of {len(scoped_reads)}</strong> site, group and device reads returned usable settings. '
+             f'For <strong>{counted}</strong> of them Central also confirmed the total.</p>')
+    from .coverage_navigation import section_links, gap_filter, gap_label, gap_groups, coverage_batch, COVERAGE_CSS
     transport = bundle.get("http_get_transport")
-    header = body + '<details data-page-section-nav><summary>Jump to coverage section</summary>' + coverage_navigation(bundle, transport, additional) + '</details>'
-    def coverage_group(title, content, tables=()):
+    header = body
+    def coverage_group(title, purpose, content, tables=()):
         opened = " open" if query.get("coverage_table") in tables else ""
-        return f'<details class="coverage-group" data-coverage-group{opened}><summary>{e(title)}</summary>{content}</details>'
+        return f'<details class="coverage-group" data-coverage-group{opened}><summary>{e(title)}<small>{e(purpose)}</small></summary>{section_links(content)}{content}</details>'
     body = ""
     if isinstance(transport, dict):
         body += '<section id="coverage-performance"><h2>Collection request performance</h2>' + metrics([
@@ -2575,11 +2581,12 @@ def coverage_view(workspace, query):
     if reason and reason not in reason_counts:
         raise ValueError("Unknown collection gap reason")
     supporting_evidence = body
-    body = '<section id="coverage-gaps"><h2>Collection gaps requiring review</h2><p>Counts are failed, incomplete or unverified observations, not missing profiles. Reused responses count once.</p>'
-    body += gap_summary(root, name, gaps, reason)
-    selected_gaps = [g for g in gaps if not reason or g["reason"] == reason]
+    body = '<section id="coverage-gaps" data-no-section-index><h2>What is missing or uncertain</h2>'
+    selected_gaps = gap_groups(g for g in gaps if not reason or g["reason"] == reason)
     gap_batch, gap_controls = coverage_batch(root, name, query, "gaps", selected_gaps,
-        lambda g: " ".join((g["module"], module_label(g["module"]), g["source"], g["reason"], str(g["observations"]))))
+        lambda g: " ".join((g["module"], module_label(g["module"]), g["source"], g["place"], *(view for view, _ in g["views"]),
+                            g["reason"], *gap_label(g["reason"]), str(g["observations"]))),
+        filters=gap_filter(gaps, reason))
     gap_rows = []
     for g in gap_batch:
         module, source = g["module"], g["source"]
@@ -2590,17 +2597,16 @@ def coverage_view(workspace, query):
         else:
             link = url(root, "report", snapshot=name, persona=source.split(" / ", 1)[0],
                        module=module, view="diagnostics")
-        gap_rows.append(tr(e(module_label(module)), e(source), e(g["reason"]),
-                           str(g["observations"]), finding_actions(
-                               '<a href="' + link + '">Inspect evidence</a>',
-                               copy_button(remediation_text(
-                                   module_label(module), source, g["reason"],
-                                   str(g["observations"]) + " observations",
-                                   "Inspect the saved capture evidence for this gap.")))))
-    if reason:
-        body += f'<p class="filter-hint">{len(selected_gaps)} of {len(gaps)} module/context/reason groups.</p>'
-    body += gap_controls
-    body += table(("Module", "Collection context", "Coverage gap", "Observations", "Action"), gap_rows, search=True, local_search=False, show_loaded_count=False) + '</section>'
+        label, meaning = gap_label(g["reason"])
+        gap_rows.append(tr(e(module_label(module)), e(g["place"]) +
+                           ("<small>" + e(", ".join(f"{n} {view}" for view, n in g["views"]).capitalize()) + "</small>" if g["views"] else ""),
+                           e(label) + "<small>" + e(meaning) + "</small>", str(g["observations"]),
+                           f'<a href="{link}" aria-label="{e("Show reads: " + module_label(module) + ", " + g["place"])}">Show reads</a>'))
+    body += gap_controls if gaps else ""
+    body += table(("Profile type", "Where", "What happened", "Reads", ""), gap_rows, search=True, local_search=False,
+                  show_loaded_count=False, mobile_records=True,
+                  empty_text="No gaps match this search." if gaps else
+                  "No gaps were recorded in this snapshot. Settings outside the captured scopes and types are still unknown.") + '</section>'
     gap_content = body
     body = ""
     health = bundle.get("configuration_health")
@@ -2896,19 +2902,18 @@ def coverage_view(workspace, query):
     active=query.get("coverage_table")
     collections.sort(key=lambda item:item[0]!=active)
     groups=[
-        ("Collection qualification and limitations",supporting_evidence,("qualification","contracts","module-references")),
-        ("Deployment, assignments and NAC evidence",source_evidence,("hierarchy","visibility")),
-        ("API catalog and operation evidence",api_evidence,("operations","versions","selectors")),
-        ("Scoped and Library collections","".join(content for _,content in collections),("structured","library","supplemental")),
+        ("Expected reads and known limits","What should have been read for each profile type, and what this tool cannot confirm.",supporting_evidence,("qualification","contracts","module-references")),
+        ("Deployment, assignments and NAC","What was read about deployment health, assignments, Library visibility and NAC.",source_evidence,("hierarchy","visibility")),
+        ("API requests and versions","Which documented Central requests were made, and which were not.",api_evidence,("operations","versions","selectors")),
+        ("Reads by scope and Library collection","The result of every configuration and Library read.","".join(content for _,content in collections),("structured","library","supplemental")),
     ]
-    if any(active in tables for _,_,tables in groups):
-        groups.sort(key=lambda item:active not in item[2])
-        title,content,tables=groups.pop(0)
-        body=header+coverage_group(title,content,tables)
-        body+='<details class="coverage-group"><summary>Collection gaps requiring review</summary>'+gap_content+'</details>'
+    if any(active in tables for *_,tables in groups):
+        groups.sort(key=lambda item:active not in item[3])
+        body=header+coverage_group(*groups.pop(0))
+        body+='<details class="coverage-group"><summary>What is missing or uncertain</summary>'+gap_content+'</details>'
     else:
         body=header+gap_content
-    body+="".join(coverage_group(title,content,tables) for title,content,tables in groups)
+    body+='<section data-no-section-index><h2>Read details</h2>'+"".join(coverage_group(*group) for group in groups)+'</section>'
     return page("Module coverage", body, workspace.nav(name), extra_css=COVERAGE_CSS)
 
 

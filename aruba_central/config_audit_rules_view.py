@@ -53,8 +53,7 @@ def audit_rules_view(workspace,query):
     typed_value=json.dumps(initial if kind=="string" else value,ensure_ascii=True)
     form=(f'<form id="custom-audit-form" class="filter-bar custom-audit-form" data-refresh-on="module" method="get" data-scope-filters="{e(json.dumps(options,ensure_ascii=False))}" '
           f'data-value-kind="{kind}" data-typed-value="{e(typed_value)}" action="{e(root+"assessment")}">'
-          f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">'
-          '<div class="workspace-actions"><button class="primary" type="submit">Evaluate rule</button></div>')
+          f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">')
     form+=select("persona",[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Device function")
     form+=select("module",[(m,module_label(m)) for m in modules],module,"Profile family")
     form+=f'<label>Setting<input name="field" list="captured-settings" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
@@ -71,7 +70,8 @@ def audit_rules_view(workspace,query):
            '<summary>Limit to a scope or profile</summary><div class="filter-bar">'
            +select("scope",options[persona]["scope"],scope,"Scope cohort")
            +f'<label>Exact profile identity<input name="identity" value="{e(identity)}" maxlength="512"></label></div></details>'
-           '<p id="audit-value-error" role="alert" hidden></p></form>'+VALUE_JS)
+           '<p id="audit-value-error" role="alert" hidden></p>'
+           '<div class="workspace-actions"><button class="primary" type="submit">Evaluate rule</button></div></form>'+VALUE_JS)
     help_text='<details class="context-help"><summary>Field paths and evidence limits</summary><p>Use / to select nested fields or a numeric array index. Arrays and objects use JSON. Missing fields are not defaults or proof of insecure behavior. No scripts or regex are evaluated.</p></details>'
     body+= '<section>'+form+'</section>'+help_text
     if path and module and query.get("audit_task")!="edit" and query.get("operation")!="context":

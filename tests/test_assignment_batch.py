@@ -50,7 +50,7 @@ class AssignmentBatchTests(unittest.TestCase):
             name="config-audit-example.json"
             (Path(directory)/name).write_text(json.dumps(self.fixture()))
             w=Workspace(directory)
-            self.assertIn("Plan multiple Library profiles",w.assignments({"snapshot":name}))
+            self.assertIn("Plan several assignments",w.assignments({"snapshot":name}))
             query={"snapshot":name,"mode":"batch","persona":"ACCESS_SWITCH",
                    "profiles":json.dumps([["roles","role"],["layer2-vlan","30"]]),"scope_ids":"6,7"}
             html=w.assignments(query)

@@ -45,19 +45,19 @@ def report_view(workspace, query, *, standalone=False):
     if not standalone:
         body += f'<a href="{url(root,"assessment",snapshot=name)}">Return to engineering assessment</a> <a href="{url(root,"customer-assessment-xlsx",snapshot=name)}">Export Excel</a>'
     body += '<button type="button" id="print-assessment">Print / save PDF</button></div>'
-    body += '<header class="customer-masthead"><span class="report-kicker">Customer assessment</span><h1>Network configuration assessment</h1><p>Captured configuration and optimization review</p><small>Capture: '+e(report.get("captured_at") or "Capture timestamp unavailable")+'</small></header>'
+    body += '<header class="customer-masthead"><h1>Network configuration assessment</h1><p>What this snapshot shows about the configuration, what could be simplified and what still needs checking.</p><small>Capture: '+e(report.get("captured_at") or "Capture timestamp unavailable")+'</small></header>'
     body += '<section class="customer-section"><h2>Executive overview</h2><div class="report-kpis">'
     for label,value,note,tone in (
-        ("Device/function pairs",f'{report["device_function_pairs"]:,}',"Captured inventory","neutral"),
+        ("Devices, by function",f'{report["device_function_pairs"]:,}',"Captured inventory","neutral"),
         ("Consolidation groups",f'{report["consolidation"]["groups"]:,}',"Review candidates, not approved changes","opportunity"),
-        ("Count-confirmed named views",percent(qualified,named_expected),f'{qualified:,} of {named_expected:,} expected, including Library',"confirmed"),
-        ("Named views not count-confirmed",f'{named_expected-qualified:,}',"Evidence incomplete; not a defect count","gap")):
+        ("Reads with a confirmed total",percent(qualified,named_expected),f'{qualified:,} of {named_expected:,} expected, including Library',"confirmed"),
+        ("Reads without a confirmed total",f'{named_expected-qualified:,}',"Evidence incomplete; not a defect count","gap")):
         body += f'<div class="report-kpi {tone}"><span>{e(label)}</span><strong>{e(value)}</strong><small>{e(note)}</small></div>'
-    body += '</div><div class="report-notice"><strong>Review only — no deployment approval</strong><p>Configuration evidence supports investigation, not verified savings, compliance or safe removals. Resolve relevant prerequisites before proposing changes.</p></div></section>'
-    body += '<section class="customer-section"><h2>Configuration evidence coverage</h2><div class="report-coverage-grid"><div><h3>Named adapter collection qualification</h3><p class="report-muted">'+e(qualification["basis"])+'</p>'
-    segments = [("Count-confirmed positive",total[2],"confirmed"),("Count-confirmed empty",total[3],"confirmed-empty"),
-                ("Parsed uncounted",total[4],"partial"),("Unqualified empty",total[5],"gap"),
-                ("Partial collection",total[6],"partial"),("Other unqualified",total[7],"other")]
+    body += '</div><div class="report-notice"><strong>Review only, not a deployment approval</strong><p>Configuration evidence supports investigation, not verified savings, compliance or safe removals. Resolve relevant prerequisites before proposing changes.</p></div></section>'
+    body += '<section class="customer-section"><h2>How complete the snapshot is</h2><div class="report-coverage-grid"><div><h3>Every expected read</h3><p class="report-muted">All supported profile types across the captured scopes, including Library.</p>'
+    segments = [("Settings read, total confirmed",total[2],"confirmed"),("Empty, total confirmed",total[3],"confirmed-empty"),
+                ("Settings read, total not confirmed",total[4],"partial"),("Empty, not confirmed",total[5],"gap"),
+                ("Partly read",total[6],"partial"),("Not usable or not collected",total[7],"other")]
     body += '<div class="report-stack" role="img" aria-label="'+e("; ".join(f"{label}: {n}" for label,n,_ in segments))+'">'
     for label,n,tone in segments:
         if n and named_expected:
@@ -65,8 +65,8 @@ def report_view(workspace, query, *, standalone=False):
     body += '</div><div class="report-legend">'
     for label,n,tone in segments:
         body += f'<div><span class="report-swatch {tone}"></span><span>{e(label)}</span><strong>{n:,}</strong><small>{percent(n,named_expected)}</small></div>'
-    body += '</div><p class="report-muted">Unexpected observations: '+f'{total[8]:,}'+'. Excluded from the expected-view denominator.</p></div><div><h3>Saved structured scope views</h3><p class="report-muted">Separate historical scope-only denominator; excludes Library.</p>'
-    body += coverage_bar("Parsed",parsed,expected,"opportunity")+coverage_bar("Count-confirmed",confirmed,expected,"confirmed")
+    body += '</div><p class="report-muted">Reads outside the expected set: '+f'{total[8]:,}'+'. These are not counted above.</p></div><div><h3>Site, group and device reads</h3><p class="report-muted">Scopes only. Library is not included.</p>'
+    body += coverage_bar("Read",parsed,expected,"opportunity")+coverage_bar("Total confirmed",confirmed,expected,"confirmed")
     body += '<p class="report-muted">'+e(qualification["limitation"])+' Detailed module rows are included in Excel.</p></div></div></section>'
     body += '<section class="customer-section"><h2>Optimization opportunities</h2><p class="report-muted">Ranked by observed group count, not expected savings or change priority.</p><div class="report-opportunities">'
     largest=max((n for _,n,_ in opportunities),default=0)
@@ -89,7 +89,7 @@ def report_view(workspace, query, *, standalone=False):
         ("Review dependencies","Confirm intended recipients, inherited configuration and dependencies."),
         ("Approve the preview","Approve the desired configuration and validate individual change previews."),
         ("Verify the result","Perform separately authorized changes and verify a fresh capture.")),1):
-        body += f'<div><span>{number:02}</span><strong>{e(label)}</strong><p>{e(note)}</p></div>'
+        body += f'<div><span>{number}</span><strong>{e(label)}</strong><p>{e(note)}</p></div>'
     body += '</div><p class="report-muted">Counts can overlap and must not be summed as unique defects or safe removals. This report contains aggregate observations only, not device names, profile bodies, addresses or credentials.</p>'
     if (report.get("checkpoint") or {}).get("mixed_capture_times"):
         body += '<div class="report-notice"><strong>Evidence limitation</strong><p>This capture reuses observations from different collection times. It is not valid for remediation verification.</p></div>'
@@ -117,67 +117,69 @@ def coverage_bar(label,n,total,tone,*,ratio=True):
 
 
 REPORT_CSS = """
-.standalone-report { margin:0; background:#edf2f6; color:#172334; font:15px/1.5 system-ui,sans-serif; }
-.standalone-report main { max-width:1100px; margin:auto; padding:24px; }
-.customer-report { --r-ink:#172334; --r-muted:#475569; --r-border:#dce4ec; --r-bg:#fff; --r-soft:#f1f5f9; color:var(--r-ink); line-height:1.5; min-width:0; }
+.standalone-report { margin:0; background:#fff; color:#1c2430; font:14px/1.5 "Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif; }
+.standalone-report main { max-width:1100px; margin:auto; padding:28px 24px 40px; }
+.customer-report { --r-ink:var(--text,#1c2430); --r-muted:var(--muted,#566171); --r-border:var(--line,#d9dee5); --r-soft:var(--bg,#f1f3f6);
+  --r-accent:var(--accent,#8a2768); --r-good:var(--green,#1c6b40); --r-warn:var(--warn,#855310); --r-warn-bg:var(--warn-bg,#fcf0d8);
+  --r-label:var(--font-label,Bahnschrift,"DIN Alternate","Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif); color:var(--r-ink); line-height:1.5; min-width:0; max-width:1100px; }
 .customer-report * { box-sizing:border-box; }
-.customer-report .report-actions { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:10px; align-items:center; }
-.customer-report .report-actions a,.customer-report .report-actions button { padding:7px 12px; border:1px solid #b6c6d3; border-radius:6px; background:white; color:#8a2768; text-decoration:none; font:inherit; cursor:pointer; }
-.customer-report .customer-masthead { display:block; background:#1c2430; color:#fff; padding:28px; border-radius:12px; margin-bottom:16px; }
-.customer-report .customer-masthead h1 { font-size:clamp(23px,3vw,34px); line-height:1.18; color:white; margin:9px 0; }
-.customer-report .customer-masthead p { margin:6px 0; color:#d3d9e2; }
-.customer-report .customer-masthead small,.customer-report .report-kicker { color:#d3d9e2; font-size:12px; font-weight:600; }
-.customer-report .customer-section { background:var(--r-bg); border:1px solid var(--r-border); border-radius:10px; padding:22px; margin:0 0 16px; color:var(--r-ink); }
-.customer-report h2 { font-size:20px; color:var(--r-ink); margin:0 0 14px; }
-.customer-report h3 { font-size:15px; color:var(--r-ink); margin:12px 0 8px; }
-.customer-report .report-muted { font-size:13px; color:var(--r-muted); margin:8px 0; }
-.customer-report .report-zero-summary { font-size:13px; color:var(--r-muted); line-height:1.55; margin:10px 0; padding:8px 10px; border-left:2px solid var(--r-border); overflow-wrap:anywhere; }
-.customer-report .report-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-.customer-report .report-kpi { display:flex; flex-direction:column; gap:5px; background:var(--r-soft); border:1px solid var(--r-border); border-top:4px solid #607c90; border-radius:8px; padding:14px; min-width:0; }
-.customer-report .report-kpi strong { font-size:clamp(21px,2.4vw,32px); line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.customer-report .report-kpi span { font-size:12px; font-weight:600; color:var(--r-muted); overflow-wrap:anywhere; min-width:0; }
+.customer-report p a { color:var(--r-accent); }
+.customer-report .report-actions { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:20px; align-items:center; }
+.customer-report .report-actions a,.customer-report .report-actions button { display:inline-flex; align-items:center; min-height:36px; padding:7px 13px; border:1px solid var(--r-border); border-radius:5px; background:transparent; color:var(--r-ink); text-decoration:none; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+.customer-report .report-actions :is(a,button):hover { border-color:var(--r-accent); color:var(--r-accent); }
+.customer-report .customer-masthead { display:block; border-left:8px solid var(--r-accent); padding:2px 0 2px 18px; margin-bottom:24px; }
+.customer-report .customer-masthead h1 { font:600 clamp(24px,3vw,34px)/1.15 var(--r-label); color:var(--r-ink); margin:0; }
+.customer-report .customer-masthead p { margin:8px 0 6px; max-width:68ch; color:var(--r-muted); }
+.customer-report .customer-masthead small { color:var(--r-muted); font-size:12px; font-weight:600; }
+.customer-report .customer-section { background:none; border:0; border-top:1px solid var(--r-border); border-radius:0; padding:20px 0 24px; margin:0; color:var(--r-ink); }
+.customer-report h2 { font:600 20px/1.25 var(--r-label); color:var(--r-ink); margin:0 0 12px; }
+.customer-report h3 { font-size:14px; color:var(--r-ink); margin:16px 0 8px; }
+.customer-report .report-muted { font-size:13px; color:var(--r-muted); margin:8px 0; max-width:80ch; }
+.customer-report .report-zero-summary { font-size:13px; color:var(--r-muted); line-height:1.55; margin:10px 0; overflow-wrap:anywhere; }
+.customer-report .report-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; }
+.customer-report .report-kpi { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.customer-report .report-kpi strong { order:-1; font:600 clamp(24px,2.6vw,34px)/1.1 var(--r-label); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.customer-report .report-kpi span { font-size:13px; font-weight:600; overflow-wrap:anywhere; min-width:0; }
 .customer-report .report-kpi small { font-size:12px; color:var(--r-muted); overflow-wrap:anywhere; min-width:0; }
-.customer-report .report-kpi.opportunity { border-top-color:#8a2768; }
-.customer-report .report-kpi.confirmed { border-top-color:#1c6b40; }
-.customer-report .report-kpi.gap { border-top-color:#b86b16; }
-.customer-report .report-notice { margin-top:14px; padding:12px 16px; background:#fff5e3; border-left:4px solid #b86b16; border-radius:4px; color:#663c13; }
-.customer-report .report-notice p,.customer-report .report-opportunity p,.customer-report .report-finding p,.customer-report .report-steps p { margin:4px 0 0; font-size:13px; }
-.customer-report .report-coverage-grid { display:grid; grid-template-columns:1.25fr 1fr; gap:24px; }
-.customer-report .report-stack,.customer-report .report-bar { display:flex; overflow:hidden; background:#e2e8f0; border-radius:5px; height:12px; margin:10px 0; }
-.customer-report .report-stack { height:20px; }
+.customer-report .report-kpi.opportunity strong { color:var(--r-accent); }
+.customer-report .report-kpi.confirmed strong { color:var(--r-good); }
+.customer-report .report-kpi.gap strong { color:var(--r-warn); }
+.customer-report .report-notice { margin-top:18px; padding:10px 14px; background:var(--r-warn-bg); border-left:3px solid var(--r-warn); color:var(--r-ink); }
+.customer-report .report-notice p,.customer-report .report-opportunity p,.customer-report .report-finding p,.customer-report .report-steps p { margin:3px 0 0; font-size:13px; }
+.customer-report .report-coverage-grid { display:grid; grid-template-columns:1.25fr 1fr; gap:36px; }
+.customer-report .report-coverage-grid h3 { margin-top:0; }
+.customer-report .report-stack,.customer-report .report-bar { display:flex; overflow:hidden; background:var(--r-border); border-radius:3px; height:8px; margin:8px 0; }
+.customer-report .report-stack { height:18px; margin:12px 0; }
 .customer-report .report-bar span { display:block; }
-.customer-report .report-stack .confirmed,.customer-report .report-swatch.confirmed,.customer-report .report-bar .confirmed { background:#1c6b40; }
+.customer-report .report-stack .confirmed,.customer-report .report-swatch.confirmed,.customer-report .report-bar .confirmed { background:#2c8253; }
 .customer-report .report-stack .confirmed-empty,.customer-report .report-swatch.confirmed-empty { background:#7fbd97; }
 .customer-report .report-stack .gap,.customer-report .report-swatch.gap { background:#c27d25; }
 .customer-report .report-stack .partial,.customer-report .report-swatch.partial { background:#e6bc76; }
 .customer-report .report-stack .other,.customer-report .report-swatch.other { background:#8798aa; }
-.customer-report .report-bar .opportunity { background:#8a2768; }
+.customer-report .report-bar .opportunity { background:var(--r-accent); }
 .customer-report .report-legend { display:grid; gap:6px; font-size:13px; }
 .customer-report .report-legend>div { display:grid; grid-template-columns:12px minmax(0,1fr) auto 60px; align-items:center; gap:8px; }
 .customer-report .report-legend small { text-align:right; color:var(--r-muted); }
 .customer-report .report-swatch { width:10px; height:10px; border-radius:2px; }
 .customer-report .report-bar-row>div:first-child { display:flex; justify-content:space-between; gap:10px; align-items:baseline; font-size:13px; }
 .customer-report .report-bar-row span { font-variant-numeric:tabular-nums; }
-.customer-report .report-opportunities,.customer-report .report-findings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.customer-report .report-opportunity,.customer-report .report-finding { border:1px solid var(--r-border); padding:12px; border-radius:7px; background:#f8fafc; min-width:0; }
-.customer-report .report-finding { display:flex; align-items:flex-start; gap:13px; border-left:4px solid #8798aa; }
-.customer-report .report-finding.gap { border-left-color:#b86b16; }
-.customer-report .report-finding.partial { border-left-color:#d4a653; }
-.customer-report .report-finding-count { font-size:23px; font-variant-numeric:tabular-nums; min-width:48px; }
+.customer-report .report-opportunities,.customer-report .report-findings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 36px; }
+.customer-report .report-opportunity,.customer-report .report-finding { min-width:0; }
+.customer-report .report-finding { display:flex; align-items:baseline; gap:12px; }
+.customer-report .report-finding-count { font:600 22px/1.2 var(--r-label); font-variant-numeric:tabular-nums; min-width:52px; text-align:right; }
+.customer-report .report-finding.gap .report-finding-count { color:var(--r-warn); }
 .customer-report .report-finding p,.customer-report .report-opportunity p,.customer-report .report-steps p { color:var(--r-muted); }
-.customer-report .report-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-.customer-report .report-steps>div { border-top:2px solid #8a2768; padding:8px 0; }
-.customer-report .report-steps span { display:block; color:#8a2768; font-weight:700; font-size:12px; }
-@media(max-width:850px) { .customer-report .report-kpis,.customer-report .report-steps { grid-template-columns:repeat(2,minmax(0,1fr)); } .customer-report .report-coverage-grid { grid-template-columns:1fr; } }
-@media(max-width:520px) { .standalone-report main { padding:12px; } .customer-report .customer-section,.customer-report .customer-masthead { padding:14px; } .customer-report .report-opportunities,.customer-report .report-findings { grid-template-columns:1fr; } .customer-report .report-kpi { padding:10px; } }
+.customer-report .report-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; }
+.customer-report .report-steps span { display:block; color:var(--r-accent); font:600 20px/1.3 var(--r-label); }
+@media(max-width:850px) { .customer-report .report-kpis,.customer-report .report-steps { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; } .customer-report .report-coverage-grid { grid-template-columns:1fr; } }
+@media(max-width:520px) { .standalone-report main { padding:16px 14px 28px; } .customer-report .report-opportunities,.customer-report .report-findings { grid-template-columns:1fr; } .customer-report .report-finding-count { min-width:40px; } }
 @media print {
  .customer-report { print-color-adjust:exact; -webkit-print-color-adjust:exact; font-size:10pt; }
  .standalone-report,.standalone-report main { background:white!important; margin:0!important; padding:0!important; }
  .customer-report .customer-masthead,.customer-report .report-kpi,.customer-report .report-opportunity,.customer-report .report-finding,.customer-report .report-notice,.customer-report .report-steps>div { break-inside:avoid; }
- .customer-report .customer-masthead { padding:16px; }
  .customer-report .report-execution { break-inside:avoid; }
  .customer-report h3 { break-after:avoid; }
- .customer-report .report-zero-summary { break-inside:avoid; padding:5px 8px; margin:6px 0; }
+ .customer-report .report-zero-summary { break-inside:avoid; margin:6px 0; }
  .customer-report .report-kpis,.customer-report .report-steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .customer-report .report-coverage-grid { grid-template-columns:1fr 1fr; }
  .customer-report .report-opportunities,.customer-report .report-findings { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -188,7 +190,7 @@ REPORT_CSS = """
 
 PRINT_CSS = """
 @media print {
- :root, :root[data-theme=dark], :root:not([data-theme=light]) { color-scheme: light !important; --bg: white !important; --surface: white !important; --text: #172334 !important; --muted: #455364 !important; --line: #c9cfd8 !important; }
+ :root, :root[data-theme=dark], :root:not([data-theme=light]) { color-scheme: light !important; --bg: white !important; --surface: white !important; --text: #172334 !important; --muted: #455364 !important; --line: #c9cfd8 !important; --accent: #8a2768 !important; --green: #1c6b40 !important; --warn: #855310 !important; --warn-bg: #fcf0d8 !important; --bg: white !important; }
  body.app-shell { display: block !important; background: white !important; color: #172334 !important; }
  .sidebar,.topbar,.skip-link,.report-actions,dialog { display:none !important; }
  .mobile-nav .app-body::before { display:none !important; }
