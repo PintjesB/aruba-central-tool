@@ -251,7 +251,7 @@ function renderCommands(){
  if(searchText&&searchText.length<=200){
   for(const [name,label,description] of [
    ['Find devices and profiles','Search captured objects','Find matching names, identities and scopes in the selected snapshot.'],
-   ['Configuration field search','Search configuration fields','Find matching captured paths and values in the selected snapshot.']
+   ['Find a setting','Search configuration fields','Find matching captured paths and values in the selected snapshot.']
   ]){
    const source=pages.find(a=>a.dataset.nav===name);
    if(!source)continue;
@@ -381,6 +381,19 @@ updateThemeLabel();
 // Open action instead of leaving the page as a keyboard user browses options.
 for(const picker of document.querySelectorAll('.auto-select')){
  picker.querySelector('select').addEventListener('change',()=>picker.requestSubmit());
+}
+// Pickers that depend on an earlier choice reload with the captured names for
+// that choice. Focus returns to the control that was changed.
+const refreshFocus='central-refresh-focus';
+for(const form of document.querySelectorAll('form[data-refresh-on]')){
+ const triggers=form.dataset.refreshOn.split(' ');
+ form.addEventListener('change',event=>{
+  if(!triggers.includes(event.target.name))return;
+  try{sessionStorage.setItem(refreshFocus,event.target.name);}catch{}
+  const operation=document.createElement('input');
+  operation.type='hidden';operation.name='operation';operation.value='context';
+  form.append(operation);form.submit();operation.remove();
+ });
 }
 for(const form of document.querySelectorAll('[data-scope-filters]')){
  const options=JSON.parse(form.dataset.scopeFilters);
@@ -926,4 +939,11 @@ for(const tabs of document.querySelectorAll('[data-tabs]')){
  for(const button of buttons)button.addEventListener('click',()=>select(button.dataset.tab));
  if(buttons.length)select(buttons[0].dataset.tab);
 }
+// Last, because earlier setup moves selects and would drop the focus again.
+try{
+ const name=sessionStorage.getItem(refreshFocus);
+ sessionStorage.removeItem(refreshFocus);
+ const field=name&&document.querySelector('form[data-refresh-on]')?.elements.namedItem(name);
+ if(field)field.focus({preventScroll:true});
+}catch{}
 })();

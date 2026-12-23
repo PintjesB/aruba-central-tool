@@ -20,7 +20,7 @@ def planning_routes(bundle):
     def add(label,route,params,heading):
         routes.append((label,route,params))
         checks[label]={"heading":heading,"state":"requested"}
-    add("engineering_projects","assessment",{"mode":"projects"},"Engineering projects")
+    add("engineering_projects","assessment",{"mode":"projects"},"Saved projects")
     add("customer_assessment","assessment",{"mode":"customer-report"},"Network configuration assessment")
     vlan=None;port=None
     for persona,entry in sorted(bundle["results"].items()):
@@ -41,7 +41,7 @@ def planning_routes(bundle):
     if vlan:
         persona,identity=vlan
         base={"persona":persona,"module":"layer2-vlan"}
-        add("vlan_lifecycle","scopes",{"mode":"vlan-lifecycle","persona":persona,"identity":identity},"Device lifecycle evidence")
+        add("vlan_lifecycle","scopes",{"mode":"vlan-lifecycle","persona":persona,"identity":identity},f"VLAN {identity} by device")
         add("configuration_consistency","assessment",{"mode":"consistency",**base,"keyword":identity},"Captured consistency evidence")
         add("vlan_combined_scenario","assessment",{"mode":"combined-optimizer",**base},"Selected review scenario")
         library=index.view("Library","","layer2-vlan")

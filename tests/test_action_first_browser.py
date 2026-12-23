@@ -269,7 +269,7 @@ class ActionFirstBrowserTests(unittest.TestCase):
                         tab.set_viewport_size({"width":width,"height":900})
                         self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
                     link.click()
-                    self.assertIn("Wireless access review",tab.locator("main h1").inner_text())
+                    self.assertIn("Wireless access",tab.locator("main h1").inner_text())
                     self.assertTrue(tab.locator("#wireless-detail").is_visible())
                     self.assertEqual(errors,[])
                 finally:
@@ -293,7 +293,7 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     count=tab.get_by_role("link",name="Open profile",exact=True).count()
                     self.assertGreater(count,0)
                     control.select_option("useful")
-                    tab.get_by_role("button",name="Review security").click()
+                    tab.get_by_role("button",name="Show security").click()
                     self.assertEqual(control.input_value(),"useful")
                     self.assertLessEqual(tab.get_by_role("link",name="Open profile",exact=True).count(),count)
                     evidence=tab.locator("details.security-family-evidence")
@@ -429,7 +429,7 @@ class ActionFirstBrowserTests(unittest.TestCase):
                         self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),width+2)
                     self.assertEqual(tab.goto(address+"scopes?"+urlencode({"snapshot":name,"persona":"ACCESS_SWITCH","mode":"vlan-lifecycle","identity":"1"})).status,200)
                     worklist=tab.locator("#vlan-lifecycle-worklist")
-                    self.assertEqual(worklist.locator("th").nth(1).inner_text().strip(),"Review state")
+                    self.assertEqual(worklist.locator("th").nth(1).inner_text().strip(),"Result")
                     self.assertGreater(worklist.locator("td:nth-child(2) .tag").count(),0)
                 finally:
                     browser.close()
@@ -515,7 +515,7 @@ class ActionFirstBrowserTests(unittest.TestCase):
                     browser.close()
             self.assertEqual(snapshot.read_bytes(),original)
 
-    def test_engineering_workflows_have_one_task_picker_and_heading(self):
+    def test_engineering_tools_match_their_sidebar_name_and_heading(self):
         with tempfile.TemporaryDirectory() as directory:
             name="config-audit-example.json"
             snapshot=Path(directory)/name
@@ -525,22 +525,24 @@ class ActionFirstBrowserTests(unittest.TestCase):
                 browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),args=["--no-sandbox"])
                 try:
                     tab=browser.new_page(viewport={"width":390,"height":844})
-                    for task,title in (("ports","Port consolidation"),("shadow","Scope precedence"),
-                                       ("variants","Policy variants"),("rules","Policy rule review"),
-                                       ("duplicates","Duplicate Library profiles"),("references","Reference review"),
-                                       ("resolved","Observed references")):
+                    for task,title in (("ports","Repeated port settings"),("shadow","Replaced settings"),
+                                       ("variants","Same name, different settings"),("rules","Policy rule overlaps"),
+                                       ("duplicates","Duplicate Library profiles"),("references","Unresolved references"),
+                                       ("resolved","Profile references")):
                         self.assertEqual(tab.goto(address+"advanced?"+urlencode({"snapshot":name,"workflow":task})).status,200)
                         self.assertEqual(tab.locator("main h1").inner_text(),title)
-                        picker=tab.locator(".engineering-task-picker")
-                        self.assertEqual(picker.count(),1)
-                        self.assertEqual(picker.locator("select").input_value(),task)
+                        self.assertEqual(tab.locator(".engineering-task-picker").count(),0)
+                        tool=tab.locator(".nav-drawer a[aria-current=true]")
+                        self.assertEqual(tool.count(),1)
+                        self.assertEqual(tool.text_content(),title)
                         self.assertEqual(tab.locator("main .workflow-tabs,main nav[aria-label='Engineering workbenches']").count(),0)
                         self.assertEqual(tab.locator("main").get_by_text("Saved filters",exact=True).count(),0)
                         self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"),392)
-                    self.assertEqual(picker.get_by_role("button",name="Open task").count(),0)
+                    tab.set_viewport_size({"width":1280,"height":900})
                     with tab.expect_navigation():
-                        picker.locator("select").select_option("variants")
-                    self.assertEqual(tab.locator("main h1").inner_text(),"Policy variants")
+                        tab.locator(".nav-drawer .nav-group-toggle[aria-expanded=false]",has_text="Wireless and policy").click()
+                        tab.locator(".nav-drawer a",has_text="Same name, different settings").click()
+                    self.assertEqual(tab.locator("main h1").inner_text(),"Same name, different settings")
                     self.assertEqual(parse_qs(urlsplit(tab.url).query)["snapshot"],[name])
                 finally:
                     browser.close()

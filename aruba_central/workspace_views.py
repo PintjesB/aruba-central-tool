@@ -1707,6 +1707,16 @@ def policy_evidence_count(group, selector):
     return sum(row["status"] == state for row in records)
 
 
+# An empty worklist says what was checked. It never claims the network is clean.
+PANEL_EMPTY = {
+    "ports": "No repeated port settings found in the ports this snapshot could read.",
+    "shadow": "No replaced settings found where both scopes could be compared.",
+    "variants": "No profiles with the same name and different settings found in the captured data.",
+    "rules": "No policy rules could be read in this snapshot. Coverage shows what was collected.",
+    "duplicates": "No Library profiles with identical settings found in the captured Library.",
+}
+
+
 def engineering_view(workspace, query):
     if query.get("workflow") == "port-designer":
         from .port_profile_designer_view import port_designer_view
@@ -1774,7 +1784,7 @@ def engineering_view(workspace, query):
     panels = []
     def panel(key, label, hint, headers, rows, count):
         content = (f'<section data-panel="{key}" data-group="engineering"><p class="filter-hint">{e(hint)}</p>'
-                   + table(headers, rows, search=True) + '</section>') if key == selected else ""
+                   + table(headers, rows, search=True, empty_text=PANEL_EMPTY.get(key, "")) + '</section>') if key == selected else ""
         panels.append((key, label, count, content))
     rows = []
     if selected == "ports":
@@ -1862,7 +1872,7 @@ def engineering_view(workspace, query):
                            f'<strong>{e(target)}</strong>' + (f'<small>{len(matches)} matching Library profiles</small>' if matches else ""),
                            badge(action, "warn" if evidence_conflict or record["unsupported_fields"] or unresolved or not library_available else "info"),
                            control))
-    panel("ports", "Port consolidation", "Review shared settings, choose a reusable profile and verify port mappings and dependencies.",
+    panel("ports", "Repeated port settings", "Review shared settings, choose a reusable profile and verify port mappings and dependencies.",
           ("Shared configuration", "Affected ports", "Proposed target", "Next step", ""), rows, counts["ports"])
     rows = []
     if selected == "shadow":
@@ -1878,7 +1888,7 @@ def engineering_view(workspace, query):
                            e(r["winning_scope"]), e(r["higher_scope"]), str(len({v["scope"] for v in members})),
                            badge("Identical settings" if same else "Different settings", "neutral"),
                            e("Review lower-scope redundancy" if same else "Retain if intentional"), inspect(r["identity"], details)))
-    panel("shadow", "Scope precedence", "Shows which configuration takes precedence over a higher-scope definition. This is normal inheritance, not necessarily a problem. Identical definitions may warrant reviewing the lower-scope copy; do not delete the higher-scope profile.",
+    panel("shadow", "Replaced settings", "Shows which configuration takes precedence over a higher-scope definition. This is normal inheritance, not necessarily a problem. Identical definitions may warrant reviewing the lower-scope copy; do not delete the higher-scope profile.",
           ("Profile", "Applied from", "Higher-scope definition", "Devices", "Settings compared", "Suggested next step", ""), rows, counts["shadow"])
     if selected == "shadow" and data.get("precedence_conflicts"):
         conflicts = data["precedence_conflicts"]
@@ -1927,7 +1937,7 @@ def engineering_view(workspace, query):
                         if finding["unknown"] or finding.get("individual_conflicts") else ""),
                      policy_control("variants", index, "Compare variants"))
             (rows if summary["review_groups"] else evidence_only_rows).append(row)
-    panel("variants", "Policy variants", "Review different settings and conflicting responses. Differences may be intentional; no common standard is assumed.",
+    panel("variants", "Same name, different settings", "Review different settings and conflicting responses. Differences may be intentional; no common standard is assumed.",
           variant_headers, rows, counts["variants"])
     if selected == "variants":
         key, label, count, content = panels[-1]
@@ -1951,7 +1961,7 @@ def engineering_view(workspace, query):
                            str(len(finding["locations"])), str(finding["rules"]), str(finding["unsupported_rules"]),
                            str(len(observations)), str(matches) if policy_filter else "—", badge(pretty(finding["status"])) + ('<small>'+e(pretty(finding["body_shape"]))+'</small>' if finding.get("body_shape") and finding["status"]=="rule_schema_unqualified" else ""),
                            policy_control("rules", index, "Review rules")))
-    panel("rules", "Policy rule review", "Inspect duplicate conditions, differing actions, partial intersections and broader matches within captured ordered policies. Role ACLs also compare literal IPv4 and IPv6 destinations within the same explicit source role and VRF. Unsupported matches and missing order remain unqualified; do not treat these as proven unreachable rules.",
+    panel("rules", "Policy rule overlaps", "Inspect duplicate conditions, differing actions, partial intersections and broader matches within captured ordered policies. Role ACLs also compare literal IPv4 and IPv6 destinations within the same explicit source role and VRF. Unsupported matches and missing order remain unqualified; do not treat these as proven unreachable rules.",
           ("Module", "Policy", "Function", "Locations", "Rules", "Unsupported", "Observations", "Matching evidence", "Evidence", ""), rows, counts["rules"])
     if selected == "rules":
         filter_form = (f'<form class="filter-bar" method="get" action="{e(root+"advanced")}">'
@@ -2032,24 +2042,15 @@ def engineering_view(workspace, query):
         raise ValueError("Finding or snapshot changed; reopen the worklist")
     panel("duplicates", "Duplicate Library profiles", "Compare observed usage for each name before choosing which profile to retain. Suggested names are based on observed migration effort, not safe deletion.",
           ("Module", "Profiles and observed usage", "Retention candidate", "Action"), rows, counts["duplicates"])
-    for key, label in (("references", "Reference review"), ("resolved", "Observed references")):
+    for key, label in (("references", "Unresolved references"), ("resolved", "Profile references")):
         content = ('<section>' + data_notes("Observed references are not a complete dependency graph. Not observed does not prove a broken dependency.")
                    + reference_worklist(workspace, root, name, bundle, query, reference_rows[key], key) + '</section>') if selected == key else ""
         panels.append((key, label, counts[key], content))
-    # Each engineering entry point is one task. The shared navigation remains
-    # available globally; do not render a second wall of task buttons.
+    # One tool per page; the sidebar toolbox and search lead to the others.
     active = next(p for p in panels if p[0] == selected)
-    choices = [(key, f"{label} ({count})") for key, label, count, _ in panels]
-    choices += [("flow", "Policy flow analyzer"), ("acl-flow", "Role ACL destination analyzer"),
-                ("port-designer", "Port profile designer")]
-    task_picker = (f'<form class="filter-bar engineering-task-picker auto-select" method="get" action="{e(root+"advanced")}">'
-                   f'<input type="hidden" name="snapshot" value="{e(name)}">'
-                   + select("workflow", choices, selected, "Engineering task")
-                   + '<noscript><button type="submit">Open task</button></noscript></form>')
     return page("Engineering review", intro(active[1], "", picker)
-                + '<div data-no-section-index>' + task_picker + active[3] + '</div><script>' + DUPLICATE_JS + '</script>',
-                workspace.nav(name), context_title=active[1],
-                extra_css=".engineering-task-picker{margin-bottom:var(--space-content)}.engineering-task-picker label{flex:0 1 360px;min-width:0}.engineering-task-picker select{width:100%;min-width:0}")
+                + '<div data-no-section-index>' + active[3] + '</div><script>' + DUPLICATE_JS + '</script>',
+                workspace.nav(name), context_title=active[1])
 
 
 
@@ -2783,7 +2784,7 @@ def coverage_view(workspace, query):
     keyed = bundle.get("keyed_profile_details")
     if keyed:
         outcomes = keyed.get("outcomes", {})
-        body += '<section id="coverage-keyed"><h2>Individual profile evidence</h2>' + metrics([
+        body += '<section id="coverage-keyed"><h2>Individual profile reads</h2>' + metrics([
             ("Supported keyed modules", len(keyed.get("supported_modules", [])), "Documented single-key selectors"),
             ("Individual reads", sum(outcomes.values()), "Includes failed or invalid selectors"),
             ("Collection-only observations", sum(keyed.get("collection_only_by_module", {}).values()), "Adaptive verification; no individual GET"),
@@ -2792,7 +2793,7 @@ def coverage_view(workspace, query):
         body += f'<p><a class="button" href="{url(root, "assessment", snapshot=name, mode="keyed")}">Review individual profile discrepancies</a></p>'
         body += '<p>' + e(", ".join(f"{pretty(k)}: {v}" for k, v in sorted(outcomes.items())) or "No observed profile identities") + '</p></section>'
     else:
-        body += '<section id="coverage-keyed"><h2>Individual profile evidence</h2><p class="muted">Not collected. Select Deep catalog collection to retrieve additional individual profile settings.</p></section>'
+        body += '<section id="coverage-keyed"><h2>Individual profile reads</h2><p class="muted">Not collected. Select Deep catalog collection to retrieve additional individual profile settings.</p></section>'
     ledger = bundle.get("api_read_coverage")
     if ledger:
         operations = ledger.get("operations", [])

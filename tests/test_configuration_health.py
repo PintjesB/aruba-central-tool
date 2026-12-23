@@ -24,7 +24,7 @@ class ConfigurationHealthTests(unittest.TestCase):
             (Path(directory) / name).write_text(json.dumps(bundle))
             html = Workspace(directory).assessment({"snapshot": name, "mode": "health", "group_by": "site"})
             self.assertIn("Membership not established", html)
-            self.assertIn("Unparsed views", html)
+            self.assertIn("Unreadable views", html)
             self.assertIn("not a health score", html)
 
     def test_drilldown_only_shows_selected_members(self):

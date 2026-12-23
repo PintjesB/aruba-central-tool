@@ -146,7 +146,7 @@ def device_view(workspace, query):
                f'<a href="{url(root, "report", snapshot=name, mode="search", persona=row["selector"], module=row["module"], scope=device, q=device)}">Search captured settings</a>')
             for row in supplemental], search=True) + '</details>'
     if report["keyed"]:
-        body += '<details><summary>Individual profile evidence</summary><p>Individual reads and collection-only markers are separate. Review discrepancies in the exact device scope and request selector.</p>'
+        body += '<details><summary>Individual profile reads</summary><p>Individual reads and collection-only markers are separate. Review discrepancies in the exact device scope and request selector.</p>'
         rows = []
         for row in report["keyed"]:
             c = row["counts"]

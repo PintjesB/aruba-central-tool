@@ -25,15 +25,15 @@ class WorkbenchContextTests(unittest.TestCase):
             (Path(directory)/name).write_text(json.dumps(fixture()))
             w=Workspace(directory)
             for mode,title in (("routing","Routing configuration"),("wireless","Wireless access"),
-                               ("membership","Scope membership"),("security","Switch security"),("groups","Device groups")):
+                               ("membership","Site and group members"),("security","Switch security"),("groups","Device groups")):
                 with self.subTest(mode=mode):
                     html=w.scopes({"snapshot":name,"mode":mode})
                     self.assertIn("<title>"+title+" · Central Workspace</title>",html)
                     self.assertIn('data-nav="Inventory" aria-current="page"',html)
                     self.assertEqual(html.count('aria-current="page"'),1)
             html=w.comparison({"snapshot":name,"mode":"matrix"})
-            self.assertIn("<title>Multi-scope comparison · Central Workspace</title>",html)
+            self.assertIn("<title>Compare several scopes · Central Workspace</title>",html)
             self.assertIn('data-nav="Compare" aria-current="page"',html)
             html=w.assignments({"snapshot":name,"mode":"batch"})
-            self.assertIn("<title>Multi-profile placement · Central Workspace</title>",html)
+            self.assertIn("<title>Plan several assignments · Central Workspace</title>",html)
             self.assertIn('data-nav="Library" aria-current="page"',html)

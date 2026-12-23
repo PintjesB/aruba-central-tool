@@ -11,7 +11,7 @@ def routing_review_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Routing configuration review", "", picker)
+    body = intro("Routing configuration", "", picker)
     functions = {p: entry for p, entry in bundle["results"].items() if p in ROUTING_FUNCTIONS}
     if not functions:
         return page("Scopes",body+'<section class="empty">No switch or gateway functions captured.</section>',workspace.nav(name), context_title="Routing configuration",extra_css=ACCESS_REVIEW_CSS)

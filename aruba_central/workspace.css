@@ -197,7 +197,7 @@ main td a { text-decoration: underline; }
 .workspace-tabs a[aria-current=page] { color:var(--text); font-weight:750; border-bottom-color:var(--accent); }
 .maintenance-tasks { margin: 0 0 16px; }
 .section-link { margin-top: 12px; }
-.maintenance-task-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 0 24px; }
+.maintenance-task-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px 24px; }
 .maintenance-task { display: flex; flex-direction: column; gap: 3px; padding: 2px 0; color: var(--text); text-decoration: none; }
 .maintenance-task span { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .maintenance-task strong { color: var(--accent); font-weight: 650; }
@@ -897,4 +897,18 @@ main > .read-only-banner + * .read-only-banner, main .read-only-banner:not(.work
   main:has(#coverage-gaps) section { padding: 10px; }
   .override-card { padding: 8px; }
   .override-card-head { margin-bottom: 6px; }
+}
+
+/* Tools explain themselves: one plain sentence, then the choice they need. */
+.page-lead { margin: -8px 0 16px; max-width: 72ch; color: var(--muted); font-size: 14px; }
+.start-here > h2 { margin-bottom: 8px; }
+.start-here > p { margin: 0 0 8px; color: var(--muted); }
+.quick-find { display: flex; gap: 8px; max-width: 620px; margin: 0 0 16px; }
+.quick-find label { flex: 1; min-width: 0; margin: 0; }
+.quick-find input[type="search"] { width: 100%; }
+@media (max-width: 560px) {
+  .page-lead { display: none; }
+  /* Long tool names stay on one line even in a wide fallback font. */
+  .app-shell .page-intro h1 { font-size: 21px; }
+  .app-shell main .workspace-tabs { margin: -8px 0 12px; }
 }

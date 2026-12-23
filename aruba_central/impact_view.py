@@ -20,14 +20,23 @@ def impact_view(workspace, query):
     modules = sorted(set(modules) | {r["target_module"] for r in refs} | {r["source_module"] for r in refs})
     functions = sorted(set(bundle["results"]) | {r["persona"] for r in refs if r["persona"]!="Library"})
     body = intro("Dependency impact", "Trace observed consumers and prerequisites.", picker)
+    # Scopes belong to one function, so offer them once a function is chosen.
+    from .tool_start import choice_field, referenced_start
+    scopes = [(str(s["id"]), s["kind"].capitalize() + " / " + str(s.get("name") or s["id"]))
+              for s in bundle["results"].get(persona, {}).get("scopes", [])]
+    scope_field = (choice_field("scope", "Device or scope", scope, sorted(scopes, key=lambda item: item[1].casefold()),
+                                placeholder="All scopes", required=False)
+                   if scopes else f'<input type="hidden" name="scope" value="{e(scope)}">' if scope else "")
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "impact")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
-             + select("module", [("", "Select a module")] + [(m, module_label(m)) for m in modules], module, "Profile module")
-             + f'<label>Exact profile name or ID<input name="identity" value="{e(identity)}" required maxlength="512"></label>'
+             + select("module", [("", "Select a type")] + [(m, module_label(m)) for m in modules], module, "Profile type")
+             + f'<label>Profile name<input name="identity" value="{e(identity)}" placeholder="Exact name or ID" required maxlength="512"></label>'
              + select("persona", [("", "All functions"), ("Library", "Library")] + [(p, persona_label(p)) for p in functions], persona, "Device function")
-             + f'<label>Scope ID (optional)<input name="scope" value="{e(scope)}" maxlength="128"></label>'
-             + '<button type="submit">Trace dependencies</button></form>'
+             + scope_field
+             + '<button type="submit">Show impact</button></form>'
              + '<details class="context-help"><summary>Same name does not prove a shared source</summary><p>Matches remain separate by scope and device function.</p></details></section>')
+    if not (module and identity):
+        body += referenced_start(root, name, refs)
     if module and identity:
         if module not in modules or persona not in ("", "Library", *functions):
             raise ValueError("Invalid dependency selection")

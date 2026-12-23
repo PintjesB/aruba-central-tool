@@ -15,7 +15,7 @@ def network_group_workbench_view(workspace,query):
     scopes=[] if persona=="Library" else bundle["results"][persona]["scopes"]
     scope_options={"Library":{"scope":[("","Library")]}}
     scope_options.update({p:{"scope":[("","Choose a captured scope")]+[(s["id"],s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in entry["scopes"]]} for p,entry in bundle["results"].items()})
-    body=intro("Network group definitions","Review literal address components independently of observed policy references.",picker)
+    body=intro("Network groups","Review literal address components independently of observed policy references.",picker)
     body+=f'<p><a href="{url(root,"library",snapshot=name,module="net-groups")}">Return to Library network groups</a></p>'
     body+=(f'<form class="filter-bar" data-scope-filters="{e(json.dumps(scope_options,ensure_ascii=False))}" method="get" action="{e(root+"library")}">'
            f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="network-groups">'
@@ -29,7 +29,7 @@ def network_group_workbench_view(workspace,query):
     result=network_group_workbench(bundle,persona,scope)
     if not result["definitions"]:
         body+=empty_collection_evidence(result,"network group definitions",url(root,"coverage",snapshot=name))
-        return page("Library",body,workspace.nav(name),context_title="Network group definitions")
+        return page("Library",body,workspace.nav(name),context_title="Network groups")
     body+='<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
         ("observed definitions",len(result["definitions"])),("literal union candidates",len(result["unions"]["pairs"])),
         ("qualified literal exclusions",result["exclusions"]["qualified"])))+' · '+e(pretty(result["collection_status"]))+'</p>'
@@ -72,4 +72,4 @@ def network_group_workbench_view(workspace,query):
            str(r.get("unqualified_items","Unavailable")),property_table(r.get("components",{})),
            f'<a href="{url(root,"impact",snapshot=name,module="net-groups",identity=r["identity"],persona=persona,scope=scope)}">Trace consumers</a>')
         for r in result["definitions"]],search=True)+'</section>'
-    return page("Library",body,workspace.nav(name),context_title="Network group definitions")
+    return page("Library",body,workspace.nav(name),context_title="Network groups")

@@ -105,7 +105,7 @@ class ProfileTemplateTests(unittest.TestCase):
         choices=template_selector_choices(data,"Library","","layer2-vlan","ACCESS_SWITCH")
         self.assertIn(("30","30"),choices["identity"])
         self.assertEqual(choices["source_scope"],[])
-        self.assertIn(("layer2-vlan","layer2-vlan"),choices["module"])
+        self.assertIn(("layer2-vlan","VLANs"),choices["module"])
         self.assertEqual(template_selector_choices(data,"ACCESS_SWITCH","missing","layer2-vlan","ACCESS_SWITCH")["identity"],[])
 
     def test_ambiguous_target_cohort_cannot_be_saved_as_template(self):

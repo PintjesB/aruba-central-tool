@@ -8,7 +8,7 @@ def coverage_navigation(bundle, transport, additional):
     groups = [
         ("Review gaps", [("coverage-qualification", "Expected collection qualification"), ("coverage-contracts", "Named module contracts"), ("coverage-module-references", "Named module reference evidence"), ("coverage-unavailable", "Known unavailable evidence"), ("coverage-gaps", "Collection gaps"),
                           ("coverage-health", "Deployment health"),
-                          ("coverage-keyed", "Individual profile evidence")]),
+                          ("coverage-keyed", "Individual profile reads")]),
         ("Configuration sources", [("coverage-structured", "Scoped configuration"),
                                    ("coverage-library", "Library collections"),
                                    ("coverage-visibility", "Library visibility"),

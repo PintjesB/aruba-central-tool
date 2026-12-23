@@ -2,7 +2,7 @@
 import json
 from .audit_rule_collections import evaluate_collection,compose_collections,rebind_collection
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,metrics,audit_rule_criteria,FormValidationError
+from .workspace_ui import e,page,intro,table,tr,pretty,metrics,audit_rule_criteria,FormValidationError,persona_label
 from .history_view import private_export
 from .audit_collection_editor import editor_html, EDITOR_CSS
 from .audit_collection_history import MATCH,DIFFERENCE
@@ -17,7 +17,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
     loaded,empty=load(workspace,query,"Configuration assessment","assessment")
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Audit rule collections","Review reusable configuration checks against captured evidence.",picker)
+    body=intro("Saved audit rules","Review reusable configuration checks against captured evidence.",picker)
     heading=body
     history_error=""
     collection_url=url(root,"assessment",snapshot=name,mode="audit-collections")
@@ -51,7 +51,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
         body=intro("Edit audit collection" if document else "Create audit collection","",picker)
         body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a></div>'
         body+='<section>'+editor_html(root,name,workspace.csrf,bundle,document,draft=draft,error=error,pending=bool(document and not saved) or draft is not None)+'</section>'
-        return page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")
+        return page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Saved audit rules")
     if saved and document is not None:
         from .profile_template_view import template_selector_choices
         choices = {}
@@ -68,7 +68,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
         for i,rule in enumerate(document["rules"]):
             functions=[p for p,entry in sorted(bundle["results"].items()) if rule["module"] in entry["modules"]]
             body+=f'<fieldset data-rebind-module="{e(rule["module"])}" data-rebind-index="{i}"><legend>'+e(rule["name"])+'</legend><p class="muted">'+e(rule["module"])+' · original scope '+e(rule.get("scope","All"))+' · original identity '+e(rule.get("identity","All"))+'</p>'
-            body+=select(f"target_persona_{i}",[("","Choose target function")]+[(p,p) for p in functions],"","Function")
+            body+=select(f"target_persona_{i}",[("","Choose target function")]+[(p,persona_label(p)) for p in functions],"","Function")
             body+=f'<label>Target scope ID or all<input name="target_scope_{i}" list="rebind-scope-{i}" maxlength="256" required></label><datalist id="rebind-scope-{i}"><option value="all" label="All scopes"></option></datalist>'
             body+=select(f"identity_mode_{i}",[("","Choose identity mode"),("exact","Exact identity"),("all","All profiles")],"","Profile selection")
             body+=f'<label>Exact profile identity<input name="target_identity_{i}" list="rebind-identity-{i}" maxlength="256"></label><datalist id="rebind-identity-{i}"></datalist></fieldset>'
@@ -110,7 +110,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
     if document is None:
         body+=f'<div class="workspace-actions"><a class="button primary" href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_task="edit")}">Create or import collection</a></div>'
         body+='<section><h2>Saved reusable collections</h2>'+table(("Collection","Rules","Review"),[
-            tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True)+'</section>'
+            tr(e(r["name"]),str(r["rules"]),f'<a href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=r["id"])}">Open and evaluate</a>') for r in records],search=True,empty_text="No saved audit rules yet. Create a collection, or start with Check a setting everywhere.")+'</section>'
     elif saved:
         body+=f'<div class="workspace-actions"><a href="{collection_url}">Saved collections</a><a class="button" href="{url(root,"assessment",snapshot=name,mode="audit-collections",collection_id=saved,collection_task="edit")}">Edit a copy</a></div>'
     else:
@@ -201,7 +201,7 @@ def collection_view(workspace,query,document=None,*,draft=None,error=""):
             body+='</details>'
         body+=private_export("private-audit-collection-result",{"snapshot":name,"collection":document,"report":report})+'</section>'
         body+=support
-    rendered=page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Audit rule collections")
+    rendered=page("Configuration assessment",body,workspace.nav(name),extra_css=EDITOR_CSS,context_title="Saved audit rules")
     if history_error:
         raise FormValidationError(rendered)
     return rendered

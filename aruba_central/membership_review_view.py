@@ -11,7 +11,7 @@ def membership_review_view(workspace, query):
         return empty
     root, name, bundle, picker = loaded
     report = membership_review(bundle)
-    body = intro("Scope membership evidence", "Reconcile captured inventory membership with Central-reported counts.", picker)
+    body = intro("Site and group members", "Reconcile captured inventory membership with Central-reported counts.", picker)
     body += f'<p><a href="{url(root,"scopes",snapshot=name)}">Return to inventory</a></p>'
     kinds = ("site", "group", "collection")
     states = ("observed_count_matches", "observed_below_reported", "observed_above_reported",
@@ -101,4 +101,4 @@ def membership_review_view(workspace, query):
                    " · ".join(f'<a href="{url(root,"scopes",snapshot=name,mode="device",persona=p,device=sid)}">Review {e(persona_label(p))}</a>' for p in captured.get(sid,[])))
                 for sid in row["observed_members"]],search=True)
         body += '</section>'
-    return page("Scopes", body, workspace.nav(name), context_title="Scope membership")
+    return page("Scopes", body, workspace.nav(name), context_title="Site and group members")

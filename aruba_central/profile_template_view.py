@@ -3,7 +3,7 @@ import json
 from .profile_template import profile_template,template_field_choices
 from .audit_rule_collections import evaluate_collection
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty
+from .workspace_ui import e,page,intro,table,tr,pretty,persona_label,module_label
 from .history_view import private_export
 
 def template_selector_choices(bundle,source,scope,module,target):
@@ -28,7 +28,7 @@ def template_selector_choices(bundle,source,scope,module,target):
         return sorted({identity for view in views if view.get("status")=="list_parsed" for identity in view.get("profiles",{})})[:500]
     targets=[r.get("effective_view",{}) for r in target_entry["modules"].get(module,{}).get("scope_results",[])]
     return {"source_scope":source_scopes,"cohort":scopes(target_entry),
-            "module":[(m,m) for m in sorted(set(modules)&set(target_entry["modules"]))],
+            "module":[(m,module_label(m)) for m in sorted(set(modules)&set(target_entry["modules"]))],
             "identity":[(i,i) for i in identities(views)],"target_identity":[(i,i) for i in identities(targets)]}
 
 def profile_template_view(workspace,query):
@@ -45,8 +45,8 @@ def profile_template_view(workspace,query):
     scope=query.get("source_scope","");identity=query.get("identity","")
     cohort=query.get("cohort","");fields=query.get("fields","")
     body+=f'<section><form method="get" id="profile-template-form" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="profile-template">'
-    body+=select("source_persona",[("Library","Library")]+[(p,p) for p in personas],source,"Source function")
-    body+=select("target_persona",[(p,p) for p in personas],target,"Target function")
+    body+=select("source_persona",[("Library","Library")]+[(p,persona_label(p)) for p in personas],source,"Source function")
+    body+=select("target_persona",[(p,persona_label(p)) for p in personas],target,"Target function")
     selectors=template_selector_choices(bundle,source,scope,module,target)
     for key,label,value in (("source_scope","Source scope ID (empty for Library)",scope),("module","Exact configuration family",module),("identity","Source profile identity",identity),("target_identity","Target identity (optional)",query.get("target_identity","")),("cohort","Target scope ID (optional)",cohort)):
         body+=f'<label>{e(label)}<input name="{key}" list="template-{key}" value="{e(value)}" maxlength="256" {"required" if key in ("module","identity") else ""}></label>'

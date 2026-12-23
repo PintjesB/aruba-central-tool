@@ -16,14 +16,14 @@ def scope_topology_view(workspace,query):
     loaded,empty=load(workspace,query,"Scopes","scopes",presets=False)
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Configuration topology","Explore captured membership and observed assignment records. This is not physical topology or precedence.",picker)
+    body=intro("Scope map","Explore captured membership and observed assignment records. This is not physical topology or precedence.",picker)
     if not bundle["results"]:return page("Scopes",body,workspace.nav(name))
     persona=query.get("persona") or sorted(bundle["results"])[0]
     if persona not in bundle["results"]:raise ValueError("Unknown function")
     selected=query.get("selected","")
     controls=scope_filter_form(root,"scopes",name,bundle,persona,(
         ("selected","Focus scope",selected,lambda entry:[("","All scopes")]+scope_topology_options(entry)),),
-        extra_fields=(("mode","Workspace","topology",[("topology","Configuration topology")]),),submit="Explore")
+        extra_fields=(("mode","Workspace","topology",[("topology","Scope map")]),),submit="Explore")
     result=scope_topology(bundle,persona,selected=selected)
     body+='<div data-no-section-index><section>'+controls+'</section>'
     body+='<p><strong>'+str(len(result["nodes"]))+'</strong> captured scopes · <strong>'+str(result["counts"].get("observed_membership",0))+'</strong> observed relationships · <strong>'+str(result["counts"].get("unverified",0))+'</strong> unresolved</p>'
@@ -60,4 +60,4 @@ def scope_topology_view(workspace,query):
             body+='</a>'
         body+='</div>'
     body+='</div></details></div>'
-    return page("Scopes",body,workspace.nav(name),CSS,context_title="Configuration topology")
+    return page("Scopes",body,workspace.nav(name),CSS,context_title="Scope map")

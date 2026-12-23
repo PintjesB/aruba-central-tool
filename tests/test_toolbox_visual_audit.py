@@ -318,14 +318,14 @@ class ToolboxVisualAudit(unittest.TestCase):
                             elif label == "Configuration":
                                 self.assertTrue(tab.get_by_role("heading",name="Captured profiles").is_visible())
                                 self.assertFalse(tab.get_by_role("link",name="Search all captured configuration").is_visible())
-                            elif label == "Multi-scope comparison":
+                            elif label == "Compare several scopes":
                                 self.assertTrue(tab.locator("select[name=scope1]").is_visible())
                                 self.assertTrue(tab.locator("select[name=scope2]").is_visible())
                                 self.assertFalse(tab.locator("select[name=scope3]").is_visible())
-                            elif label == "Custom configuration audit":
+                            elif label == "Check a setting everywhere":
                                 self.assertTrue(tab.locator("#audit-typed-value").is_visible())
                                 self.assertFalse(tab.locator("#audit-raw-value").is_visible())
-                            elif label == "Individual profile evidence":
+                            elif label == "Conflicting profile reads":
                                 self.assertEqual(tab.locator("main input[name=q]").count(),1)
                                 self.assertEqual(tab.locator("main [data-table-search]").count(),0)
                             elif label == "Coverage":
@@ -384,7 +384,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 }""")
                                 task_surface=task_surface_metrics(tab)
                                 self.assertNotIn("wrapped_selected_value_defect",task_surface["review_flags"],(label,task_surface["selected_value_review"]))
-                                if width in (1280,1440) and label in ("Library assignments","Routing configuration","Scope health"):
+                                if width in (1280,1440) and label in ("Library assignments","Routing configuration","Site and group health"):
                                     self.assertNotIn("sticky_action_clips_columns",task_surface["review_flags"],(label,task_surface["worklists"]))
                                 if width==768:
                                     for flag in ('sticky_action_clips_columns',):
@@ -395,13 +395,13 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     assert_mobile_layout(self,task_surface,label)
                                     if label=="Library":
                                         self.assertTrue(tab.locator("main [data-mobile-records]").first.is_visible())
-                                if width==390 and label in ("Engineering","Unresolved references","Observed references","Configuration placement optimizer","Network architecture documentation"):
+                                if width==390 and label in ("Engineering","Unresolved references","Profile references","Placement ranking","Network documentation"):
                                     self.assertLessEqual(tab.evaluate("document.documentElement.scrollWidth"), width+2, label)
-                                if width==390 and label in ("Engineering","Unresolved references","Observed references"):
+                                if width==390 and label in ("Engineering","Unresolved references","Profile references"):
                                     observations=tab.locator("#reference-observations")
                                     self.assertTrue(observations.locator("[data-mobile-records]").is_visible())
                                     self.assertLess(observations.bounding_box()["y"],780)
-                                if width==390 and label=="Configuration placement optimizer":
+                                if width==390 and label=="Placement ranking":
                                     records=tab.locator("#scenario-results [data-mobile-records]")
                                     self.assertTrue(records.is_visible())
                                     self.assertLessEqual(records.locator(".table-scroll").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
@@ -413,7 +413,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                                     self.assertTrue(compare.evaluate("el=>document.activeElement===el"))
                                 entry["viewports"].append({"width":width,"height":height,"theme":theme,**metrics,
                                                            "task_surface":task_surface})
-                                if output and (width in (390,1440) or (width==320 and label in ("Coverage","Device overrides","Remediation verification","Switch security","Customer assessment report")) or (width==768 and label in ("Configuration assessment","Consolidation","Device overrides","Inventory","Library assignments","Routing configuration","Scope health","Scope membership")) or (width in (1280,1920,2560) and label in ("Overview","Configuration","Coverage","Consolidation","Configuration assessment","Compare","Customer assessment report","Library assignments","Scope health")) or metrics["width"]>width+2):
+                                if output and (width in (390,1440) or (width==320 and label in ("Coverage","Device overrides","Remediation verification","Switch security","Customer report")) or (width==768 and label in ("Configuration assessment","Consolidation","Device overrides","Inventory","Library assignments","Routing configuration","Site and group health","Site and group members")) or (width in (1280,1920,2560) and label in ("Overview","Configuration","Coverage","Consolidation","Configuration assessment","Compare","Customer report","Library assignments","Site and group health")) or metrics["width"]>width+2):
                                     tab.screenshot(path=str(output/(slug+"-"+str(width)+"-"+theme+".png")),animations="disabled")
                                 self.assertLessEqual(metrics["width"],width+2, str(metrics["overflow_candidates"]))
                                 for grid in metrics["worklists"]:
@@ -426,9 +426,9 @@ class ToolboxVisualAudit(unittest.TestCase):
                                         self.assertFalse(grid["toolbar_visible"],grid)
                                 if label == "Coverage":
                                     self.assertEqual(len(metrics["worklists"]),1,metrics)
-                                if label == "Multi-profile placement":
+                                if label == "Plan several assignments":
                                     self.assertEqual(metrics["pickers"],2)
-                                if label == "Multi-profile placement" and width == 1440:
+                                if label == "Plan several assignments" and width == 1440:
                                     self.assertLessEqual(tab.locator("#batch-review").bounding_box()["y"],height-60)
                             self.assertEqual(errors,[])
                             results.append(entry)
@@ -569,7 +569,7 @@ class ToolboxVisualAudit(unittest.TestCase):
                             if "standard" in params:
                                 self.assertEqual(change.locator("select[name=standard]").input_value(),params["standard"])
                             if slug=="historical-timeline":
-                                self.assertEqual(change.locator("input[name=identity]").input_value(),"20")
+                                self.assertEqual(change.locator("select[name=identity]").input_value(),"20")
                             change.locator(":scope > summary").click()
                             self.assertFalse(change.evaluate("el=>el.open"))
                             if slug=="historical-workload":
@@ -626,12 +626,12 @@ class WorkflowLauncherTests(unittest.TestCase):
     def test_specialist_tools_are_browsable_and_inventory_is_scope_specific(self):
         from aruba_central.workspace_ui import tool_launcher
         html=tool_launcher("/local/","config-audit-example.json")
-        self.assertIn('aria-label="Scope health"',html)
-        self.assertIn('aria-label="Configuration topology"',html)
+        self.assertIn('aria-label="Site and group health"',html)
+        self.assertIn('aria-label="Scope map"',html)
         inventory=tool_launcher("/local/","config-audit-example.json",inventory=True)
-        self.assertIn('aria-label="Review configuration topology"',inventory)
-        self.assertNotIn('aria-label="Review scope health"',inventory)
-        self.assertNotIn('aria-label="Review policy variants"',inventory)
+        self.assertIn('aria-label="Review scope map"',inventory)
+        self.assertNotIn('aria-label="Review site and group health"',inventory)
+        self.assertNotIn('aria-label="Review same name, different settings"',inventory)
 
 
 @unittest.skipUnless(sync_playwright, "Browser test dependency unavailable")
@@ -659,7 +659,7 @@ class ToolboxSearchTests(unittest.TestCase):
                 expect(launcher.locator("[data-tool-empty]")).to_be_visible()
                 expect(status).to_have_text("No matching tools.")
                 field.evaluate("""el => {
-                  el.value='Scope health';
+                  el.value='Site and group health';
                   el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
                 }""")
                 expect(status).to_have_text("No matching tools.")
@@ -686,7 +686,7 @@ class ToolboxSearchTests(unittest.TestCase):
                 tab = browser.new_page()
                 tab.set_content(page("Overview", tool_launcher("/local/", "config-audit-example.json")))
                 field = tab.locator("[data-tool-filter]")
-                card = tab.locator('.tool-card[aria-label="Scope health"]')
+                card = tab.locator('.tool-card[aria-label="Site and group health"]')
                 self.assertTrue(card.is_visible())
                 field.fill("scope health")
                 self.assertTrue(card.is_visible())
@@ -732,11 +732,11 @@ class SidebarDrawerTests(unittest.TestCase):
                     drawer.locator(".nav-group-toggle").click()
                     self.assertEqual(drawer.locator("a:visible").count(), 5)
                     with tab.expect_navigation() as opened:
-                        drawer.get_by_role("link", name="VLAN lifecycle review").click()
+                        drawer.get_by_role("link", name="VLAN usage").click()
                     self.assertEqual(opened.value.status, 200)
                     current = tab.locator("a[data-nav-tool][aria-current=true]")
                     self.assertEqual(current.count(), 1)
-                    self.assertEqual(current.inner_text(), "VLAN lifecycle review")
+                    self.assertEqual(current.inner_text(), "VLAN usage")
                     self.assertTrue(current.is_visible())
                     self.assertEqual(tab.locator("main").get_attribute("data-jacket"), "aqua")
                     # Quick search lists a drawer tool once and names its drawer.

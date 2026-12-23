@@ -30,8 +30,8 @@ TITLES = {"Snapshots": "Overview", "Consolidation advisor": "Consolidation",
           "Engineering review": "Compare", "Module coverage": "Coverage",
           "Library": "Library", "Scopes": "Inventory", "Compare devices": "Compare",
           "Configuration explorer": "Inventory", "Profile evidence": "Coverage",
-          "Compare": "Compare", "Switch security evidence": "Inventory", "Device groups": "Inventory",
-          "Bulk assignment planning": "Library", "Device overrides": "Overrides",
+          "Compare": "Compare", "Switch security": "Inventory", "Device groups": "Inventory",
+          "Plan one assignment": "Library", "Device overrides": "Overrides",
           "Configuration assessment": "Findings", "Standards compliance": "Findings",
           "Configuration drift": "Findings", "Compliance trends": "Findings",
           "Library assignments": "Library", "NAC identities": "Compare",
@@ -128,7 +128,7 @@ def status(value):
     return badge(labels.get(value, pretty(value)), tone)
 
 
-def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows="", show_loaded_count=True, order_visible_page=False):
+def table(headers, rows, *, search=False, label="Search", style="", default_hidden=(), local_search=True, export_csv=True, view_options=True, force_search=False, toolbar_prefix="", sticky_action=True, mobile_records=None, toolbar_actions="", before_rows="", show_loaded_count=True, order_visible_page=False, empty_text=""):
     rows = list(rows)
     # Default visibility affects presentation only; search and CSV retain every cell.
     fixed = {"action", "actions", "review", "evidence", "select"}
@@ -162,7 +162,7 @@ def table(headers, rows, *, search=False, label="Search", style="", default_hidd
                        if local_search else '<button type="button" data-export-csv title="Download every record in this loaded batch">Export batch CSV</button>') if export_csv else "") + '</div></div>')
     pager = ('<div class="table-toolbar paging"><button type="button" data-prev aria-label="Previous page">Previous</button>'
              '<span data-page class="muted" tabindex="-1"></span><button type="button" data-next aria-label="Next page">Next</button></div>') if search else ""
-    empty = ('<p data-table-empty class="empty-grid-message">No records in this view.</p>' if no_records else
+    empty = ('<p data-table-empty class="empty-grid-message">' + e(empty_text or "No records in this view.") + '</p>' if no_records else
              '<p data-table-empty class="empty" hidden>No matching records.</p>' if search else "")
     narrow = not style and len(headers) <= 3
     select_column = bool(headers and headers[0].casefold() == "select")
@@ -362,9 +362,25 @@ def verification_tabs(root,snapshot,route,active,tasks):
         for task,label in tasks)+'</nav>'
 
 
+def page_purpose(title):
+    """One plain sentence per catalog page, so a tool explains itself on arrival."""
+    from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
+    title = {"Compare devices": "Compare"}.get(title, title)
+    catalog = (*(entry for _, entries in NAVIGATION for entry in entries), *WORKBENCHES, *QUICK_WORKBENCHES)
+    return next((entry[3] for entry in catalog if entry[1] == title), "")
+
+
 def intro(title, subtitle="", action=""):
-    # Page subtitles that only restate the title stay out of the main flow.
-    return f'<div class="page-intro"><div><h1>{e(title)}</h1></div>' + action + '</div>'
+    # The catalog sentence is the visible lead; longer evidence caveats passed as
+    # subtitles belong beside the result they qualify.
+    lead = page_purpose(title)
+    return (f'<div class="page-intro"><div><h1>{e(title)}</h1></div>' + action + '</div>'
+            + (f'<p class="page-lead">{e(lead)}</p>' if lead else ""))
+
+
+def start_here(title, detail, content=""):
+    """First-visit guidance for a tool that needs one choice before it can answer."""
+    return (f'<section class="start-here"><h2>{e(title)}</h2>' + (f'<p>{e(detail)}</p>' if detail else "") + content + '</section>')
 
 
 def data_notes(*paragraphs):
@@ -540,7 +556,7 @@ WORKSPACE_TABS = {
     "Inventory": (("Devices", "scopes", {}), ("Switch security", "scopes", {"mode": "security"}),
                   ("Wireless", "scopes", {"mode": "wireless"}), ("Configuration", "report", {})),
     "Library": (("Profiles", "library", {}), ("Assignments", "assignments", {})),
-    "Compare": (("Diff", "compare", {}), ("Engineering", "advanced", {}), ("NAC", "nac", {}),
+    "Compare": (("Diff", "compare", {}), ("References", "advanced", {}), ("NAC", "nac", {}),
                 ("Dependencies", "impact", {}), ("Sources", "sources", {})),
     "Coverage": (("Gaps", "coverage", {}), ("Saved filters", "filters", {})),
 }
