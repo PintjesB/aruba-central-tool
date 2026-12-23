@@ -31,7 +31,7 @@ class PracticalReviewTests(unittest.TestCase):
             w = Workspace(directory)
             base = {"snapshot": name, "mode": "practical"}
             initial = w.scopes(base)
-            self.assertIn("Select the required captured context", initial)
+            self.assertIn("Choose each field above", initial)
             self.assertNotIn('name="review_report"', initial)
             result = w.scopes({**base, "practical_task": "result"})
             self.assertIn('name="review_report"', result)
@@ -119,7 +119,7 @@ class PracticalReviewTests(unittest.TestCase):
                     form.locator('[name="persona"]').select_option("ACCESS_SWITCH")
                     form.locator('[name="scope"]').select_option("3")
                     form.locator('[name="module"]').select_option("layer2-vlan")
-                    form.get_by_role("button",name="Prepare command").click()
+                    form.get_by_role("button",name="Get command").click()
                     self.assertIn("--scope '3' --module 'layer2-vlan'",tab.locator("main pre").inner_text())
                 finally:
                     browser.close()

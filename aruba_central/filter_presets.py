@@ -166,5 +166,5 @@ def filters_view(workspace, query):
                   '<button type="submit" class="quiet">Delete</button></form>')
         rows.append(tr(e(record["name"]), e(LABELS[record["route"]]), e(", ".join(f"{k}: {v}" for k, v in record["params"].items()) or "Default view"),
                        e("Exact snapshot" if record.get("binding") else "Reusable"), open_link, remove))
-    body += '<section><h2>Saved selections</h2>' + table(("Name", "Page", "Filters", "Scope", "", ""), rows, search=True) + '</section>'
+    body += '<section><h2>Saved selections</h2>' + table(("Name", "Page", "Filters", "Scope", "", ""), rows, search=True, empty_text="No saved filters yet. On any page with filters, open Views and save the current one.") + '</section>'
     return page("Saved filters", body, workspace.nav(name))

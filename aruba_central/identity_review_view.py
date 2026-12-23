@@ -43,7 +43,7 @@ def identity_view(workspace,query):
               (state=="all" or (state=="same_context" and r["same_context_collisions"]>0)
                or (state=="separate_context" and r["collection_collision_observed"] and not r["same_context_collisions"])
                or (state=="individual_only" and not r["collection_collision_observed"]))]
-    body=intro("Profile identity review","Find distinct captured names and unresolved individual name responses. Returned names alone never establish an alias or collection collision.",picker)
+    body=intro("Similar profile names","Find distinct captured names and unresolved individual name responses. Returned names alone never establish an alias or collection collision.",picker)
     if rows:
         body+='<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
             ("collection collision groups",sum(r["collection_collision_observed"] for r in rows)),

@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from .assignment_plan import assignment_plan_preview
 from .consolidation import placement_index
+from .tool_start import choice_field, refresh_button
 from .workspace_ui import e, page, intro, metrics, review_table, tr, pretty, module_label, persona_label, choice_list
 from .workspace_views import load, select, url
 
@@ -11,11 +12,11 @@ def assignment_plan_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Bulk assignment planning", "Select an existing Library profile and one or more destination scopes. Review observed recipients and placement overlaps.", picker)
+    body = intro("Plan one assignment", "Select an existing Library profile and one or more destination scopes. Review observed recipients and placement overlaps.", picker)
     body += f'<p><a href="{url(root, "assignments", snapshot=name)}">Return to observed assignments</a></p>'
     personas = sorted(bundle["results"])
     if not personas:
-        return page("Bulk assignment planning", body, workspace.nav(name), context_title="Bulk assignment planning")
+        return page("Plan one assignment", body, workspace.nav(name), context_title="Plan one assignment")
     persona = query.get("persona") or personas[0]
     if persona not in personas:
         raise ValueError("Unknown device function")
@@ -31,13 +32,17 @@ def assignment_plan_view(workspace, query):
     allowed = {sid for sid, s in scopes.items() if s["kind"] in ("global", "collection", "site", "group", "device")}
     if any(sid not in allowed for sid in targets) or len(targets) > 100 or len(set(targets)) != len(targets):
         raise ValueError("Unknown, duplicate or excessive assignment destinations")
+    reloading = query.get("operation") == "context"
+    if reloading and identity not in modules.get(module, {}):
+        identity = ""
     common = {"snapshot": name, "mode": "plan", "persona": persona, "module": module, "identity": identity}
-    if not (module and identity and targets) or query.get("edit") == "1":
-        controls = (f'<form class="single-placement-form" data-placement-form style="display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
+    if not (module and identity and targets) or query.get("edit") == "1" or reloading:
+        controls = (f'<form class="single-placement-form" data-placement-form data-refresh-on="module" style="display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="plan">'
                     '<div class="filter-bar">' + select("persona", [(p, persona_label(p)) for p in personas], persona, "Device function")
-                    + select("module", [("", "Select Library collection")] + [(m, module_label(m)) for m in sorted(modules)], module, "Library collection")
-                    + f'<label>Exact Library identity<input name="identity" value="{e(identity)}" maxlength="512" list="assignment-plan-identities"></label>'
-                    + '<datalist id="assignment-plan-identities">' + "".join(f'<option value="{e(i)}"></option>' for i in sorted(modules.get(module, {}))) + '</datalist>'
+                    + select("module", [("", "Choose a type")] + [(m, module_label(m)) for m in sorted(modules)], module, "Profile type")
+                    + (choice_field("identity", "Profile", identity, [(i, i) for i in sorted(modules[module])], placeholder="Choose a profile", required=False)
+                       if module else f'<input type="hidden" name="identity" value="{e(identity)}">')
+                    + refresh_button()
                     + '</div>'
                     + f'<details class="context-help"><summary>Exact destination IDs</summary><label>Selected scope IDs (comma separated)<input id="assignment-plan-targets" name="scope_ids" value="{e(",".join(targets))}" maxlength="4096"></label></details>')
         scope_groups = defaultdict(list)
@@ -49,7 +54,7 @@ def assignment_plan_view(workspace, query):
                 display += " (" + sid + ")"
             scope_groups[pretty(scopes[sid]["kind"])].append((sid, "Select "+names[sid]+" ("+sid+")", display,
                 f"{len(known)} known · {len(unknown)} unknown", sid in targets))
-        editor = '<h2>Proposed destinations</h2>'
+        editor = '<h2>Choose a profile and where it should apply</h2>'
         body += '<section class="placement-selection">' + editor + controls + '<div style="width:min(100%,660px)">' + choice_list(
             list(scope_groups.items()), label="Proposed destinations", attribute="data-assignment-target", placeholder="Find a scope") + '</div>'
         body += '<div class="toolbar"><button id="single-placement-review" type="submit">Preview selected scopes</button><span id="single-placement-count" class="muted" aria-live="polite"></span> <a class="button" href="' + url(root, "assignments", **common) + '">Clear destinations</a></div><p data-placement-feedback class="placement-feedback" role="status" hidden></p></form>'
@@ -59,9 +64,6 @@ def assignment_plan_view(workspace, query):
     const boxes=Array.from(document.querySelectorAll('[data-assignment-target]'));
     const form=field.form;
     const originalPersona=form.elements.namedItem('persona').value;
-    const originalModule=form.elements.namedItem('module').value;
-    const identities=document.getElementById('assignment-plan-identities');
-    const originalIdentities=Array.from(identities.children);
     const valid=new Set(boxes.map(b=>b.dataset.assignmentTarget));
     function read(){const keys=field.value.split(',').map(x=>x.trim()).filter(Boolean),set=new Set(keys);
      return keys.length===set.size&&keys.length<=100&&keys.every(key=>valid.has(key))?set:null;}
@@ -70,22 +72,16 @@ def assignment_plan_view(workspace, query):
      document.getElementById('single-placement-count').textContent=ids?ids.size+' selected':'Invalid selection';
      const review=document.getElementById('single-placement-review');
      const module=form.elements.namedItem('module').value;
-     const changedModule=module!==originalModule;
-     review.textContent=stale?'Load destinations':changedModule?'Load profiles':'Preview selected scopes';
-     review.disabled=!ids||(!stale&&!changedModule&&(!ids.size||!module||!form.elements.namedItem('identity').value.trim()));
+     review.textContent=stale?'Load destinations':'Preview selected scopes';
+     review.disabled=!ids||(!stale&&(!ids.size||!module||!form.elements.namedItem('identity').value.trim()));
      const status=form.querySelector('[data-placement-feedback]');
-     status.textContent=!ids?'Invalid destination identifiers. Correct the exact selection or clear it.':stale?'Load destinations for the selected function.':changedModule?'Load profiles from the selected collection.':ids.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
+     status.textContent=!ids?'Invalid destination identifiers. Correct the exact selection or clear it.':stale?'Load destinations for the selected function.':ids.size>=100?'Maximum 100 destinations selected. Deselect a destination to add another.':'';
      status.hidden=!status.textContent;
     }
     form.elements.namedItem('persona').addEventListener('change',()=>{
      field.value='';
      const stale=form.elements.namedItem('persona').value!==originalPersona;
      field.readOnly=stale;sync();
-    });
-    form.elements.namedItem('module').addEventListener('change',()=>{
-     form.elements.namedItem('identity').value='';
-     identities.replaceChildren(...(form.elements.namedItem('module').value===originalModule?originalIdentities:[]));
-     sync();
     });
     boxes.forEach(b=>b.addEventListener('change',()=>{const ids=read()||new Set();if(b.checked){if(ids.size>=100){b.checked=false;return;}ids.add(b.dataset.assignmentTarget);}else ids.delete(b.dataset.assignmentTarget);field.value=Array.from(ids).join(',');sync();}));
     field.addEventListener('input',sync);form.elements.namedItem('identity').addEventListener('input',sync);sync();
@@ -94,12 +90,12 @@ def assignment_plan_view(workspace, query):
         body += '<p class="note">Review only. Scope applicability, complete membership, precedence, permissions and deployment are unverified.</p>' + '</section>'
         if query.get("export"):
             raise ValueError("Select a complete assignment review before exporting")
-        return page("Bulk assignment planning", body, workspace.nav(name), context_title="Bulk assignment planning")
+        return page("Plan one assignment", body, workspace.nav(name), context_title="Plan one assignment")
     result = assignment_plan_preview(bundle, persona, module, identity, targets)
     from .management_review_export import management_export
     selection = {"mode": "plan", "persona": persona, "module": module, "identity": identity, "scope_ids": ",".join(sorted(targets))}
     exported, export_content = management_export(workspace, root, name, bundle, picker, "assignments", selection, result, query,
-        kind="library-assignment-review", title="Bulk assignment planning")
+        kind="library-assignment-review", title="Plan one assignment")
     if exported:
         return export_content
     body = intro("Assignment review", f"{module_label(module)} / {identity} · {len(targets)} selected scope" + ("s" if len(targets) != 1 else ""), picker)
@@ -177,4 +173,4 @@ def assignment_plan_view(workspace, query):
             tr(e(names[sid]), f'<a href="{url(root, "scopes", snapshot=name, mode="device", persona=persona, device=sid)}">Review device</a>')
             for sid in result["unknown_members"]], search=True) + '</section>'
     body += '<section><h2>Capture limitations</h2><p>Unresolved relevant existing assignment scopes: ' + str(len(result["unresolved_existing_placements"])) + '. Invalid assignment records in capture: ' + str(result["invalid_assignment_records"]) + '. Existing same-profile assignments with unknown device membership: ' + str(len(result["existing_same_profile_unknown"])) + ' distinct devices. These observations do not establish assignment completeness.</p><p>No operations generated. Review supported scope and module semantics, exact membership, current assignments and deployment before any change.</p></section>'
-    return page("Bulk assignment planning", body+"</details></div>", workspace.nav(name), context_title="Assignment review")
+    return page("Plan one assignment", body+"</details></div>", workspace.nav(name), context_title="Assignment review")

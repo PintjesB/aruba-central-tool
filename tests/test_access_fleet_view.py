@@ -34,9 +34,9 @@ class AccessFleetTests(unittest.TestCase):
                 name="config-audit-example.json"
                 (Path(directory)/name).write_text(json.dumps(bundle))
                 html=Workspace(directory).scopes({"snapshot":name,"mode":mode,"persona":persona})
-                self.assertIn("Fleet configuration evidence",html)
-                self.assertIn("Review device evidence",html)
-                self.assertIn("Unqualified collections",html)
+                self.assertIn("Devices in this snapshot",html)
+                self.assertIn("Show device",html)
+                self.assertIn("Incomplete reads",html)
                 self.assertIn("device=1",html)
 
     def test_profile_filters_do_not_hide_devices_or_collection_gaps(self):
@@ -51,5 +51,5 @@ class AccessFleetTests(unittest.TestCase):
             name="config-audit-example.json"
             (Path(directory)/name).write_text(json.dumps(bundle))
             html=Workspace(directory).scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","body_comparison":"different_body"})
-            self.assertIn("Matching / total profiles",html)
+            self.assertIn("Profiles shown",html)
             self.assertIn("body_comparison=different_body",html)

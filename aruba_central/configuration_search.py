@@ -1,5 +1,5 @@
 """Local search of captured configuration evidence, without inferring profile presence."""
-from .workspace_ui import e, page, intro, table, tr, setting_value, badge, property_table, raw
+from .workspace_ui import e, page, intro, table, tr, setting_value, badge, property_table, raw, persona_label, module_label
 from .workspace_views import load, select, url
 from .central_tool import canonical
 import hashlib
@@ -336,7 +336,7 @@ def search_view(workspace, query):
                          if isinstance(v.get("persona"), str) and v["persona"]})
     if (module and module not in modules) or (persona and persona not in personas):
         raise ValueError("Unknown search filter")
-    body = intro("Configuration search", "Find captured profiles, fields and values.", picker)
+    body = intro("Find a setting", "Find captured profiles, fields and values.", picker)
     body += f'<p><a href="{url(root, "report", snapshot=name)}">Return to configuration explorer</a></p>'
     if scope is not None:
         body += '<p class="note">Restricted to exact scope: ' + e(scope) + '</p>'
@@ -344,10 +344,10 @@ def search_view(workspace, query):
     body += (f'<section><form class="filter-bar" method="get" action="{e(root + "report")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="search">'
              + scope_field
-             + f'<label>Search terms<input name="q" type="search" value="{e(text)}" maxlength="200" required></label>'
-             + select("module", [("", "All modules")] + [(m, m) for m in modules], module, "Module")
-             + select("persona", [("", "All functions")] + [(p, p) for p in personas], persona, "Device function")
-             + '<button type="submit">Search configuration</button></form>'
+             + f'<label>Setting name or value<input name="q" type="search" placeholder="dot1x, 10.1.20.1, trunk" value="{e(text)}" maxlength="200" required></label>'
+             + select("module", [("", "All modules")] + [(m, module_label(m)) for m in modules], module, "Type")
+             + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in personas], persona, "Device function")
+             + '<button type="submit">Search</button></form>'
              '<details class="context-help"><summary>Search coverage and exclusions</summary><p>Search is local and includes parsed structured profiles, unparsed structured responses, supplemental raw responses, incomplete collection pages, NAC configuration and individual responses (including unresolved raw evidence). Sampled markers, NAC registrations, operational telemetry and uncaptured configuration are not searched. Repeated observations may appear independently.</p></details></section>')
     presentation = query.get("presentation", "fields")
     group = query.get("group", "")

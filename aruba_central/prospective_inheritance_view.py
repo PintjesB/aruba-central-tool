@@ -2,7 +2,8 @@
 from .prospective_inheritance import prospective_inheritance,prospective_cohort,prospective_alternatives
 from .prospective_inheritance import REVIEW_FAMILIES
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,property_table,diff_table
+from .tool_start import choice_field,refresh_button
+from .workspace_ui import e,page,intro,table,tr,pretty,property_table,diff_table,module_label,persona_label
 
 def prospective_choices(entry,module):
     """Offer exact captured identities and unique scope IDs, not inferred matches."""
@@ -21,23 +22,26 @@ def prospective_view(workspace,query):
     loaded,empty=load(workspace,query,"Scopes","scopes")
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Prospective inheritance review","Compare a captured device's inherited profile with an explicitly selected existing ancestor definition. Unknown higher precedence blocks the candidate. This does not simulate assignment or scope writes.",picker)
+    body=intro("Inheritance preview","Compare a captured device's inherited profile with an explicitly selected existing ancestor definition. Unknown higher precedence blocks the candidate. This does not simulate assignment or scope writes.",picker)
     personas=sorted(bundle["results"])
     if not personas:return page("Scopes",body,workspace.nav(name))
     persona=query.get("persona") or personas[0]
     if persona not in personas:raise ValueError("Unknown function")
     device=query.get("device","");destination=query.get("destination","");identity=query.get("identity","");module=query.get("module","layer2-vlan")
-    body+=f'<section><form method="get" class="filter-bar" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="prospective">'
-    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in sorted(REVIEW_FAMILIES)],module,"Profile family")
+    body+=f'<section><form method="get" class="filter-bar" data-refresh-on="persona module" action="{e(root+"scopes")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="prospective">'
+    body+=select("persona",[(p,persona_label(p)) for p in personas],persona,"Device function")+select("module",[(m,module_label(m)) for m in sorted(REVIEW_FAMILIES,key=module_label)],module,"Profile type")
     choices=prospective_choices(bundle["results"][persona],module)
-    for key,label,value in (("device","Device (name or scope ID)",device),("destination","Ancestor (name or scope ID)",destination),("identity","Profile identity",identity)):
-        body+=f'<label>{e(label)}<input name="{key}" list="prospective-{key}" value="{e(value)}" maxlength="256" {"required" if key=="identity" else ""}></label>'
-        body+=f'<datalist id="prospective-{key}">'+"".join(f'<option value="{e(sid)}" label="{e(name)}"></option>' for sid,name in choices[key])+'</datalist>'
-    if choices["truncated"]:body+='<p class="muted">First 500 captured identities suggested; other exact identities can be entered manually.</p>'
-    body+='<button name="operation" value="context" formnovalidate>Refresh context choices</button>'
-    body+='<button>Review candidate source</button><p class="muted">Leave destination empty to compare all existing ancestors of a device. Leave device empty to review known recipients of the selected ancestor.</p></form></section>'
     if query.get("operation")=="context":
-        return page("Scopes",body,workspace.nav(name),context_title="Prospective inheritance review")
+        device,destination,identity=(value if value in dict(choices[key]) else "" for key,value in (("device",device),("destination",destination),("identity",identity)))
+    names=dict(choices["device"])
+    body+=choice_field("identity","Profile",identity,choices["identity"],placeholder="Choose a profile")
+    body+=choice_field("device","Device",device,choices["device"],placeholder="All devices below the scope",required=False)
+    body+=choice_field("destination","Compare with",destination,choices["destination"],placeholder="Every higher scope",required=False)
+    body+=refresh_button()+'<button>Compare</button></form>'
+    if choices["truncated"]:body+='<p class="muted">Only the first 500 profile names are listed.</p>'
+    body+='<p class="filter-hint">Choose a device, a higher scope, or both. Nothing is changed in Central.</p></section>'
+    if query.get("operation")=="context":
+        return page("Scopes",body,workspace.nav(name),context_title="Inheritance preview")
     if not device and destination and identity:
         report=prospective_cohort(bundle,persona,module,identity,destination,offset=int(query.get("offset","0")))
         from .workspace_ui import metrics
@@ -63,4 +67,4 @@ def prospective_view(workspace,query):
             if result["review_mode"]=="atomic_singleton":
                 body+='<h3>Singleton identity comparison</h3><p>'+e(result["current_identity"])+' → '+e(result["candidate_identity"])+'</p><p class="note">A different singleton identity requires reference and assignment review, even when settings match. Topology-sensitive families remain excluded.</p>'+diff_table(result["setting_differences"],"Current settings","Candidate settings")
         body+='<h3>Current observed settings</h3>'+property_table(result["current"].get("body",{}))+'</section>'
-    return page("Scopes",body,workspace.nav(name),context_title="Prospective inheritance review")
+    return page("Scopes",body,workspace.nav(name),context_title="Inheritance preview")

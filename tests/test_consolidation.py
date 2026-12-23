@@ -484,7 +484,7 @@ class ConsolidationTests(unittest.TestCase):
             html = w.advisor({"snapshot": name, "persona": "ACCESS_SWITCH", "module": "layer2-vlan", "scope": "3", "identity": "10"})
             self.assertIn('data-action="remove_override"', html)
             self.assertNotIn('data-plan="{&quot;action&quot;: &quot;promote_local&quot;', html)
-            self.assertIn("Scope precedence", w.advanced({"snapshot": name}))
+            self.assertIn("Replaced settings", w.advanced({"snapshot": name}))
             self.assertIn('aria-label="Review device"', w.scopes({"snapshot": name}))
             self.assertIn("Review local overrides", w.scopes({"snapshot": name, "mode":"device", "persona":"ACCESS_SWITCH", "device":"3"}))
 

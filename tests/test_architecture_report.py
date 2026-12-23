@@ -19,6 +19,6 @@ class ArchitectureReportTests(unittest.TestCase):
             name="config-audit-test.json"
             (Path(d)/name).write_text(json.dumps(data))
             html=Workspace(d).assessment({"snapshot":name,"mode":"architecture"})
-            self.assertIn("Captured network architecture",html)
+            self.assertIn("Network documentation",html)
             self.assertIn("Print / save PDF",html)
             self.assertNotIn("never-export",html)

@@ -28,7 +28,7 @@ class EngineeringWorkflowIntegrationTests(unittest.TestCase):
             self.assertEqual(list_projects(directory),[record])
             self.assertEqual(project_review(w,record)["state"],"review_gates_passed")
             self.assertIn("Synthetic project",w.assessment({"snapshot":name,"mode":"projects","project":record["id"]}))
-            self.assertIn("Combined consolidation scenario",w.assessment({"snapshot":name,"mode":"combined-optimizer"}))
+            self.assertIn("Combined cleanup plan",w.assessment({"snapshot":name,"mode":"combined-optimizer"}))
             path.write_text(path.read_text(encoding="utf-8")+" ",encoding="utf-8")
             self.assertEqual(project_review(w,record)["state"],"snapshot_or_selection_unverified")
 

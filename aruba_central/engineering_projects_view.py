@@ -12,7 +12,7 @@ def projects_view(workspace,query):
     task=query.get("project_task","browse")
     if task not in ("browse","create","import") or (identity and task!="browse"):
         raise ValueError("Unknown project task")
-    body=intro("Engineering projects","",picker)
+    body=intro("Saved projects","",picker)
     body+='<nav class="project-tasks" aria-label="Project task">'+"".join(
         f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project_task=key)}"'+(' aria-current="page"' if key==task else '')+'>'+e(label)+'</a>'
         for key,label in (("browse","Projects"),("create","New project"),("import","Import template")))+'</nav>'
@@ -39,7 +39,7 @@ def projects_view(workspace,query):
       });
     })();
     </script>"""
-        return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
+        return page("Configuration assessment",body,workspace.nav(name),context_title="Saved projects",extra_css=css)
     if task=="import":
         body+=f'<div><form class="project-editor" method="post" id="portable-template-form" action="{e(root+"project-template")}">{hidden}<label>Import template JSON<input id="portable-template-file" type="file" accept=".json,application/json"></label><label>Portable review template JSON<textarea name="template" maxlength="16000" rows="4" required></textarea></label><p id="portable-template-status" role="status"></p><button name="operation" value="map">Choose target proposals</button></form><p class="filter-hint">Map review intent to this capture. Every selection is independently validated.</p></div>'
         body+="""<script>
@@ -51,15 +51,15 @@ def projects_view(workspace,query):
       }catch(error){status.textContent='Invalid template file. Existing form contents were retained.';}});
     })();
     </script>"""
-        return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
+        return page("Configuration assessment",body,workspace.nav(name),context_title="Saved projects",extra_css=css)
     rows=[]
     records=list_projects(workspace.directory)
     for r in records:
         link=f'<a href="{url(root,"assessment",snapshot=name,mode="projects",project=r["id"])}">Open project</a>'
         rows.append(tr(e(r["name"])+(" <small>Revision</small>" if r.get("parent") else ""),e(r["manifest"].get("snapshot","Unknown")),link))
     if not identity:
-        body+='<div data-no-section-index><h2 class="sr-only">Saved projects</h2>'+table(("Project","Bound snapshot","Review"),rows,search=True,mobile_records=True)+'</div>'
-        return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
+        body+='<div data-no-section-index><h2 class="sr-only">Projects for this snapshot</h2>'+table(("Project","Bound snapshot","Review"),rows,search=True,empty_text="No saved projects yet. Open New project to group findings you want to work on together.",mobile_records=True)+'</div>'
+        return page("Configuration assessment",body,workspace.nav(name),context_title="Saved projects",extra_css=css)
     if identity:
         selected=next((r for r in records if r["id"]==identity),None)
         if selected is None:raise ValueError("Unknown project")
@@ -116,7 +116,7 @@ def projects_view(workspace,query):
             else:
                 body+='<p>Collect a separate fresh capture to revalidate or compare manual changes.</p>'
         body+=f'<form method="post" action="{e(root+"delete-project")}">{hidden}<input type="hidden" name="id" value="{e(identity)}"><label><span><input type="checkbox" name="confirmed" value="yes" required> Delete this local project</span></label><button>Delete project</button></form></section>'
-    return page("Configuration assessment",body,workspace.nav(name),context_title="Engineering projects",extra_css=css)
+    return page("Configuration assessment",body,workspace.nav(name),context_title="Saved projects",extra_css=css)
 
 
 def portable_template_view(workspace,snapshot,template,*,mappings=None,expected_binding=None):

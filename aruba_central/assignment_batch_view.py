@@ -12,11 +12,11 @@ def assignment_batch_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Multi-profile assignment planning", "Review several Library profiles together at the same destination scopes.", picker)
+    body = intro("Plan several assignments", "Review several Library profiles together at the same destination scopes.", picker)
     body += f'<p><a href="{url(root,"assignments",snapshot=name,mode="plan")}">Single-profile planning</a> · <a href="{url(root,"assignments",snapshot=name)}">Observed assignments</a></p>'
     personas = sorted(bundle["results"])
     if not personas:
-        return page("Library assignments",body,workspace.nav(name), context_title="Multi-profile placement")
+        return page("Library assignments",body,workspace.nav(name), context_title="Plan several assignments")
     persona = query.get("persona") or personas[0]
     if persona not in personas:
         raise ValueError("Unknown device function")
@@ -119,11 +119,11 @@ def assignment_batch_view(workspace, query):
     </script>"""
         if query.get("export"):
             raise ValueError("Select profiles and destinations before exporting")
-        return page("Library assignments",body,workspace.nav(name), context_title="Multi-profile placement")
+        return page("Library assignments",body,workspace.nav(name), context_title="Plan several assignments")
     result = assignment_batch_review(bundle,persona,sorted(selected),targets)
     from .management_review_export import management_export
     exported, content = management_export(workspace,root,name,bundle,picker,"assignments",selection,result,query,
-        kind="multi-profile-assignment-review",title="Multi-profile assignment planning")
+        kind="multi-profile-assignment-review",title="Plan several assignments")
     if exported:
         return content
     body = intro("Multi-profile assignment review", f"{len(selected)} selected profiles / {len(targets)} destinations", picker)

@@ -1213,14 +1213,20 @@ if(panel.dataset.state==='running')poll();
         overview = intro("Overview", "", picker) + capture_note
         if bundle:
             tasks = (
-                ("Remove a device override", "Check whether a device-local setting matches the standard and follow safe removal steps.", "overrides"),
-                ("Add or standardize a profile", "Assign or reuse an existing shared profile instead of creating one-offs.", "library"),
-                ("Check a device's config", "Inspect a switch or AP's current settings, wireless variants, or switch security.", "scopes"),
-                ("Fix or mitigate a finding", "Review flagged issues, impact, and plain-English next steps.", "assessment"),
+                ("What is configured on a device?", "Open a switch, AP or gateway and see its settings.", "scopes", {"kind": "device"}),
+                ("Where is a VLAN used?", "See which devices have it, what refers to it and what protects it.", "scopes", {"mode": "vlan-lifecycle"}),
+                ("Which device overrides can go?", "Compare local settings with the inherited standard.", "overrides", {}),
+                ("How do two devices differ?", "Pick two devices and see only the settings that differ.", "compare", {}),
+                ("Which policy rules match this traffic?", "Pick two roles and a port to see the matching rules.", "advanced", {"workflow": "flow"}),
+                ("What should I clean up?", "Find repeated profiles that could become one shared profile.", "advisor", {}),
             )
-            task_html = '<section class="maintenance-tasks"><h2>Common maintenance tasks</h2><div class="maintenance-task-grid">' + "".join(
-                f'<a class="maintenance-task" href="{e(root + route + "?" + urlencode({"snapshot": name}))}"><strong>{e(title)}</strong><span>{e(detail)}</span></a>'
-                for title, detail, route in tasks) + '</div></section>'
+            task_html = (f'<section class="maintenance-tasks"><h2>What do you want to know?</h2>'
+                f'<form class="quick-find" method="get" action="{e(root + "report")}" role="search"><input type="hidden" name="snapshot" value="{e(name)}">'
+                '<input type="hidden" name="mode" value="entities"><label><span class="sr-only">Find a device, VLAN, role or profile</span>'
+                '<input type="search" name="q" maxlength="200" placeholder="Find a device, VLAN, role or profile" required></label><button type="submit">Find</button></form>'
+                '<div class="maintenance-task-grid">' + "".join(
+                f'<a class="maintenance-task" href="{e(root + route + "?" + urlencode({"snapshot": name, **params}))}"><strong>{e(title)}</strong><span>{e(detail)}</span></a>'
+                for title, detail, route, params in tasks) + '</div></section>')
             findings_html = ""
             if bundle["findings_available"]:
                 reviewed = self.reviewed_snapshot(name)
@@ -1265,8 +1271,8 @@ if(panel.dataset.state==='running')poll();
             override_href = root + "overrides?" + urlencode({"snapshot": name})
             override_html = ('<section class="overview-overrides"><h2>Device overrides snapshot</h2>'
                              + (table(("Switch", "Profile", "Comparison", ""), override_rows, mobile_records=True) if override_rows else "<p>No device-local overrides in this capture.</p>")
-                             + f'<p><a href="{e(override_href)}">Open overrides</a></p></section>')
-            overview += task_html + findings_html + override_html + launcher + summary
+                             + f'<p class="section-link"><a href="{e(override_href)}">Open overrides</a></p></section>')
+            overview += task_html + findings_html + launcher + override_html + summary
         else:
             overview += summary
         return page("Snapshots", overview + connection + script, self.nav(name))
@@ -1304,7 +1310,7 @@ if(panel.dataset.state==='running')poll();
                        .get(persona, {}).get(str(scope), {}).get(module, {}))
             if not records:
                 return ""
-            return '<section><h3>Individual profile evidence</h3>' + "".join(
+            return '<section><h3>Individual profile reads</h3>' + "".join(
                 '<details><summary>' + e(identity) + '</summary>' +
                 keyed_profile_evidence(bundle, persona, scope, module, identity) + '</details>'
                 for identity in sorted(records)) + '</section>'

@@ -74,10 +74,10 @@ def matrix_view(workspace, query):
         return empty
     root, name, bundle, picker = loaded
     personas = sorted(bundle["results"])
-    body = intro("Multi-scope comparison", "Compare the same captured profile across two to five devices or configuration scopes.", picker)
+    body = intro("Compare several scopes", "Compare the same captured profile across two to five devices or configuration scopes.", picker)
     body += f'<p><a href="{url(root, "compare", snapshot=name)}">Return to two-device comparison</a></p>'
     if not personas:
-        return page("Compare devices", body, workspace.nav(name), context_title="Multi-scope comparison")
+        return page("Compare devices", body, workspace.nav(name), context_title="Compare several scopes")
     persona = query.get("persona", personas[0])
     if persona not in personas:
         raise ValueError("Unknown device function")
@@ -87,15 +87,15 @@ def matrix_view(workspace, query):
         raise ValueError("Unknown comparison depth")
     slots = [query.get("scope" + str(i), "") for i in range(1, 6)]
     def scope_options(entry):
-        return [("", "Select scope")] + [(s["id"], s["kind"].title() + " / " + (s.get("name") or s["id"])) for s in entry["scopes"]]
+        return [("", "Choose a scope")] + [(s["id"], s["kind"].title() + " / " + (s.get("name") or s["id"])) for s in entry["scopes"]]
     from .workspace_views import select
     controls = scope_filter_form(root, "compare", name, bundle, persona,
         tuple(("scope" + str(i), "Scope " + str(i), value, scope_options) for i, value in enumerate(slots, 1)) +
-        (("module", "Configuration module", module, lambda entry: module_options(entry, "Select module")),),
+        (("module", "Profile type", module, lambda entry: module_options(entry, "Choose a type")),),
         submit="Compare scopes", extra_fields=(("mode", "Comparison", "matrix", [("matrix", "Multi-scope")]),
         ("view", "Configuration view", view, [("effective", "Effective"), ("local", "Saved local")])),
         secondary_fields=("scope3","scope4","scope5"), secondary_label="Add up to three more scopes")
-    # Suggest only observed identities, while retaining manual entry for absence checks.
+    # Offer names seen anywhere in this function, so a scope without one can be checked.
     entry = bundle["results"][persona]
     scopes = [sid for sid in slots if sid]
     if module and module not in entry["modules"]:
@@ -105,8 +105,6 @@ def matrix_view(workspace, query):
     observed = set()
     if module:
         for record in entry["modules"][module]["scope_results"]:
-            if scopes and record["scope"] not in scopes:
-                continue
             capture = record.get(view + "_view", {})
             if capture.get("status") == "list_parsed":
                 observed.update(capture.get("profiles", {}))
@@ -114,18 +112,20 @@ def matrix_view(workspace, query):
         direct = (bundle.get("keyed_profile_details") or {}).get("profiles", {}).get(persona, {})
         known_scopes = {s["id"] for s in entry["scopes"]}
         for sid, modules in direct.items():
-            if sid not in known_scopes or (scopes and sid not in scopes):
+            if sid not in known_scopes:
                 continue
             observed.update(identity for identity, sides in modules.get(module, {}).items()
                             if sides.get(view, {}).get("status") == "identity_observed"
                             and isinstance(sides[view].get("profile"), dict))
-    options = "".join(f'<option value="{e(value)}"></option>' for value in sorted(observed))
+    from .tool_start import choice_field
+    profile_field = (choice_field("identity", "Profile", identity, [(value, value) for value in sorted(observed)], placeholder="Choose a profile", required=False)
+                     if module else "")
+    controls = controls.replace('data-scope-filters=', 'data-refresh-on="module" data-scope-filters=', 1)
     controls = controls.replace('<button type="submit">Compare scopes</button>',
-        f'<label>Exact profile identity<input name="identity" list="matrix-identities" value="{e(identity)}" maxlength="512"></label>'
-        f'<datalist id="matrix-identities">{options}</datalist><input type="hidden" name="depth" value="{e(depth)}"><button type="submit">Compare scopes</button>')
+        profile_field + f'<input type="hidden" name="depth" value="{e(depth)}"><button type="submit">Compare scopes</button>')
     controls = controls.replace('class="button reset-link" href="' + url(root, "compare", snapshot=name) + '"',
         'class="button reset-link" href="' + url(root, "compare", snapshot=name, mode="matrix") + '"')
-    controls += '<p class="filter-hint">Submit scopes and a module to load captured profile suggestions. Manual identities remain valid for absence checks.</p>'
+    controls += '<p class="filter-hint">Choose a type first, then the profile to compare. The list includes every captured scope, so you can also see where a profile is missing.</p>'
     scopes = [sid for sid in slots if sid]
     ready = bool(module and identity and 2 <= len(scopes) <= 5 and len(set(scopes)) == len(scopes))
     if ready:
@@ -176,4 +176,4 @@ def matrix_view(workspace, query):
                     if column["collection_conflict"]:
                         body += raw(column["collection_conflict"], "Exact contradiction evidence")
                 body += '</section>'
-    return page("Compare devices", body, workspace.nav(name), context_title="Multi-scope comparison")
+    return page("Compare devices", body, workspace.nav(name), context_title="Compare several scopes")

@@ -54,7 +54,7 @@ class RoutingReviewTests(unittest.TestCase):
             w=Workspace(directory)
             html=w.scopes({"snapshot":name,"mode":"routing","persona":"ACCESS_SWITCH","device":"1",
                            "module":"vlan-interfaces","identity":"vlan10"})
-            self.assertIn("Routing configuration review",html)
+            self.assertIn("Routing configuration",html)
             self.assertIn("Explicit VLAN interface associations",html)
             self.assertIn("Routing collection coverage",html)
             self.assertIn("Trace observed dependencies",html)

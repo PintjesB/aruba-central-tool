@@ -45,7 +45,7 @@ def report_view(workspace, query, *, standalone=False):
     if not standalone:
         body += f'<a href="{url(root,"assessment",snapshot=name)}">Return to engineering assessment</a> <a href="{url(root,"customer-assessment-xlsx",snapshot=name)}">Export Excel</a>'
     body += '<button type="button" id="print-assessment">Print / save PDF</button></div>'
-    body += '<header class="customer-masthead"><span class="report-kicker">CONFIGURATION INTELLIGENCE / CUSTOMER ASSESSMENT</span><h1>Network configuration assessment</h1><p>Captured configuration and optimization review</p><small>Capture: '+e(report.get("captured_at") or "Capture timestamp unavailable")+'</small></header>'
+    body += '<header class="customer-masthead"><span class="report-kicker">Customer assessment</span><h1>Network configuration assessment</h1><p>Captured configuration and optimization review</p><small>Capture: '+e(report.get("captured_at") or "Capture timestamp unavailable")+'</small></header>'
     body += '<section class="customer-section"><h2>Executive overview</h2><div class="report-kpis">'
     for label,value,note,tone in (
         ("Device/function pairs",f'{report["device_function_pairs"]:,}',"Captured inventory","neutral"),
@@ -122,13 +122,13 @@ REPORT_CSS = """
 .customer-report { --r-ink:#172334; --r-muted:#475569; --r-border:#dce4ec; --r-bg:#fff; --r-soft:#f1f5f9; color:var(--r-ink); line-height:1.5; min-width:0; }
 .customer-report * { box-sizing:border-box; }
 .customer-report .report-actions { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:10px; align-items:center; }
-.customer-report .report-actions a,.customer-report .report-actions button { padding:7px 12px; border:1px solid #b6c6d3; border-radius:6px; background:white; color:#164e63; text-decoration:none; font:inherit; cursor:pointer; }
-.customer-report .customer-masthead { display:block; background:#12334d; color:#fff; padding:28px; border-radius:12px; margin-bottom:16px; }
-.customer-report .customer-masthead h1 { font-size:clamp(23px,3vw,34px); line-height:1.18; color:white; margin:9px 0; letter-spacing:-.03em; }
-.customer-report .customer-masthead p { margin:6px 0; color:#d5e5ef; }
-.customer-report .customer-masthead small,.customer-report .report-kicker { color:#b9dbe9; font-size:12px; font-weight:600; letter-spacing:.04em; }
+.customer-report .report-actions a,.customer-report .report-actions button { padding:7px 12px; border:1px solid #b6c6d3; border-radius:6px; background:white; color:#8a2768; text-decoration:none; font:inherit; cursor:pointer; }
+.customer-report .customer-masthead { display:block; background:#1c2430; color:#fff; padding:28px; border-radius:12px; margin-bottom:16px; }
+.customer-report .customer-masthead h1 { font-size:clamp(23px,3vw,34px); line-height:1.18; color:white; margin:9px 0; }
+.customer-report .customer-masthead p { margin:6px 0; color:#d3d9e2; }
+.customer-report .customer-masthead small,.customer-report .report-kicker { color:#d3d9e2; font-size:12px; font-weight:600; }
 .customer-report .customer-section { background:var(--r-bg); border:1px solid var(--r-border); border-radius:10px; padding:22px; margin:0 0 16px; color:var(--r-ink); }
-.customer-report h2 { font-size:20px; color:var(--r-ink); margin:0 0 14px; letter-spacing:-.02em; }
+.customer-report h2 { font-size:20px; color:var(--r-ink); margin:0 0 14px; }
 .customer-report h3 { font-size:15px; color:var(--r-ink); margin:12px 0 8px; }
 .customer-report .report-muted { font-size:13px; color:var(--r-muted); margin:8px 0; }
 .customer-report .report-zero-summary { font-size:13px; color:var(--r-muted); line-height:1.55; margin:10px 0; padding:8px 10px; border-left:2px solid var(--r-border); overflow-wrap:anywhere; }
@@ -137,8 +137,8 @@ REPORT_CSS = """
 .customer-report .report-kpi strong { font-size:clamp(21px,2.4vw,32px); line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .customer-report .report-kpi span { font-size:12px; font-weight:600; color:var(--r-muted); overflow-wrap:anywhere; min-width:0; }
 .customer-report .report-kpi small { font-size:12px; color:var(--r-muted); overflow-wrap:anywhere; min-width:0; }
-.customer-report .report-kpi.opportunity { border-top-color:#167699; }
-.customer-report .report-kpi.confirmed { border-top-color:#187c68; }
+.customer-report .report-kpi.opportunity { border-top-color:#8a2768; }
+.customer-report .report-kpi.confirmed { border-top-color:#1c6b40; }
 .customer-report .report-kpi.gap { border-top-color:#b86b16; }
 .customer-report .report-notice { margin-top:14px; padding:12px 16px; background:#fff5e3; border-left:4px solid #b86b16; border-radius:4px; color:#663c13; }
 .customer-report .report-notice p,.customer-report .report-opportunity p,.customer-report .report-finding p,.customer-report .report-steps p { margin:4px 0 0; font-size:13px; }
@@ -146,12 +146,12 @@ REPORT_CSS = """
 .customer-report .report-stack,.customer-report .report-bar { display:flex; overflow:hidden; background:#e2e8f0; border-radius:5px; height:12px; margin:10px 0; }
 .customer-report .report-stack { height:20px; }
 .customer-report .report-bar span { display:block; }
-.customer-report .report-stack .confirmed,.customer-report .report-swatch.confirmed,.customer-report .report-bar .confirmed { background:#187c68; }
-.customer-report .report-stack .confirmed-empty,.customer-report .report-swatch.confirmed-empty { background:#70b9a2; }
+.customer-report .report-stack .confirmed,.customer-report .report-swatch.confirmed,.customer-report .report-bar .confirmed { background:#1c6b40; }
+.customer-report .report-stack .confirmed-empty,.customer-report .report-swatch.confirmed-empty { background:#7fbd97; }
 .customer-report .report-stack .gap,.customer-report .report-swatch.gap { background:#c27d25; }
 .customer-report .report-stack .partial,.customer-report .report-swatch.partial { background:#e6bc76; }
 .customer-report .report-stack .other,.customer-report .report-swatch.other { background:#8798aa; }
-.customer-report .report-bar .opportunity { background:#167699; }
+.customer-report .report-bar .opportunity { background:#8a2768; }
 .customer-report .report-legend { display:grid; gap:6px; font-size:13px; }
 .customer-report .report-legend>div { display:grid; grid-template-columns:12px minmax(0,1fr) auto 60px; align-items:center; gap:8px; }
 .customer-report .report-legend small { text-align:right; color:var(--r-muted); }
@@ -166,8 +166,8 @@ REPORT_CSS = """
 .customer-report .report-finding-count { font-size:23px; font-variant-numeric:tabular-nums; min-width:48px; }
 .customer-report .report-finding p,.customer-report .report-opportunity p,.customer-report .report-steps p { color:var(--r-muted); }
 .customer-report .report-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-.customer-report .report-steps>div { border-top:2px solid #167699; padding:8px 0; }
-.customer-report .report-steps span { display:block; color:#167699; font-weight:700; font-size:12px; }
+.customer-report .report-steps>div { border-top:2px solid #8a2768; padding:8px 0; }
+.customer-report .report-steps span { display:block; color:#8a2768; font-weight:700; font-size:12px; }
 @media(max-width:850px) { .customer-report .report-kpis,.customer-report .report-steps { grid-template-columns:repeat(2,minmax(0,1fr)); } .customer-report .report-coverage-grid { grid-template-columns:1fr; } }
 @media(max-width:520px) { .standalone-report main { padding:12px; } .customer-report .customer-section,.customer-report .customer-masthead { padding:14px; } .customer-report .report-opportunities,.customer-report .report-findings { grid-template-columns:1fr; } .customer-report .report-kpi { padding:10px; } }
 @media print {

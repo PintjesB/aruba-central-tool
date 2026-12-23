@@ -89,7 +89,7 @@ def history_view(workspace, query):
     others = [(p.name, p.name) for p in audit_files(workspace.directory) if p.name != name]
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
-    body = intro("Optimization workload history", "Compare observed review workloads between two captures, not verified configuration removals.", picker)
+    body = intro("Cleanup progress", "Compare observed review workloads between two captures, not verified configuration removals.", picker)
     related = f'<p><a href="{url(root, "assessment", snapshot=name)}">Optimization worklist</a></p>'
     selection = (f'<form method="get" class="filter-bar" action="{e(root + "assessment")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="history">'

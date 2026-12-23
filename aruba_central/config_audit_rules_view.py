@@ -4,11 +4,28 @@ from .config_audit_rules import audit_rule,OPERATORS
 from .workspace_views import load,url,select
 from .workspace_ui import e,page,intro,table,tr,pretty,persona_label,module_label,FormValidationError,audit_rule_criteria
 
+def captured_settings(entry,module,limit=300):
+    """Setting paths returned for this type, as suggestions for an exact path."""
+    paths=set()
+    def walk(value,prefix,depth):
+        for key,item in value.items():
+            key=str(key)
+            if "/" in key or len(paths)>=limit:continue
+            path=prefix+key
+            paths.add(path)
+            if isinstance(item,dict) and depth<2:walk(item,path+"/",depth+1)
+    for record in entry["modules"].get(module,{}).get("scope_results",[]):
+        view=record.get("effective_view",{})
+        if view.get("status")!="list_parsed":continue
+        for body in view.get("profiles",{}).values():
+            if isinstance(body,dict):walk(body,"",0)
+    return sorted(paths)
+
 def audit_rules_view(workspace,query):
     loaded,empty=load(workspace,query,"Configuration assessment","assessment")
     if empty:return empty
     root,name,bundle,picker=loaded
-    heading=intro("Custom configuration audit","Check a captured effective setting.",picker)
+    heading=intro("Check a setting everywhere","Check a captured effective setting.",picker)
     body=heading
     if not bundle["results"]:
         body+='<section><h2>Device configuration unavailable</h2><p>No device functions were captured. A missing result is not a match.</p></section>'
@@ -34,13 +51,14 @@ def audit_rules_view(workspace,query):
         initial=None
         kind="json"
     typed_value=json.dumps(initial if kind=="string" else value,ensure_ascii=True)
-    form=(f'<form id="custom-audit-form" class="filter-bar custom-audit-form" method="get" data-scope-filters="{e(json.dumps(options,ensure_ascii=False))}" '
+    form=(f'<form id="custom-audit-form" class="filter-bar custom-audit-form" data-refresh-on="module" method="get" data-scope-filters="{e(json.dumps(options,ensure_ascii=False))}" '
           f'data-value-kind="{kind}" data-typed-value="{e(typed_value)}" action="{e(root+"assessment")}">'
           f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="audit-rules">'
           '<div class="workspace-actions"><button class="primary" type="submit">Evaluate rule</button></div>')
     form+=select("persona",[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Device function")
     form+=select("module",[(m,module_label(m)) for m in modules],module,"Profile family")
-    form+=f'<label>Exact field path<input name="field" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
+    form+=f'<label>Setting<input name="field" list="captured-settings" value="{e(path)}" placeholder="switchport/access-vlan" maxlength="512" required></label>'
+    form+='<datalist id="captured-settings">'+"".join(f'<option value="{e(name)}"></option>' for name in captured_settings(bundle["results"][persona],module))+'</datalist>'
     form+=select("operator",[(o,pretty(o)) for o in OPERATORS],operator,"Check")
     form+=('<div class="audit-literal-controls"><label id="audit-raw-value">Expected JSON value<textarea name="expected" rows="2" maxlength="4096" required>'
            +e(value)+'</textarea></label><div id="audit-typed-value" hidden>'
@@ -56,11 +74,11 @@ def audit_rules_view(workspace,query):
            '<p id="audit-value-error" role="alert" hidden></p></form>'+VALUE_JS)
     help_text='<details class="context-help"><summary>Field paths and evidence limits</summary><p>Use / to select nested fields or a numeric array index. Arrays and objects use JSON. Missing fields are not defaults or proof of insecure behavior. No scripts or regex are evaluated.</p></details>'
     body+= '<section>'+form+'</section>'+help_text
-    if path and module and query.get("audit_task")!="edit":
+    if path and module and query.get("audit_task")!="edit" and query.get("operation")!="context":
         def invalid(message):
             error = '<p class="note" role="alert">' + e(message) + '</p>'
             corrected = body.replace('<section>', '<section>' + error, 1)
-            raise FormValidationError(page("Configuration assessment",corrected,workspace.nav(name),extra_css=VALUE_CSS,context_title="Custom configuration audit"))
+            raise FormValidationError(page("Configuration assessment",corrected,workspace.nav(name),extra_css=VALUE_CSS,context_title="Check a setting everywhere"))
         if len(value)>4096:
             invalid("Expected value exceeds 4096 characters. Shorten it and try again.")
         try:
@@ -112,7 +130,7 @@ def audit_rules_view(workspace,query):
                +str(counts["selected_not_inspected"])+' selected devices not inspected. '
                'A missing result is not a match. Parsed collections do not imply count completeness.</p>')
         body+=table(("State","Device scopes"),[tr(e(pretty(k)),str(v)) for k,v in sorted(result["coverage"].items())])+'</details>'
-    return page("Configuration assessment",body,workspace.nav(name),extra_css=VALUE_CSS,context_title="Custom configuration audit")
+    return page("Configuration assessment",body,workspace.nav(name),extra_css=VALUE_CSS,context_title="Check a setting everywhere")
 
 
 VALUE_CSS = """

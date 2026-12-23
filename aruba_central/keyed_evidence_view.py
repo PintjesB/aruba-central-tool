@@ -137,7 +137,7 @@ def keyed_view(workspace, query):
         raise ValueError("Unknown individual evidence module")
     if persona and persona not in personas:
         raise ValueError("Unknown individual evidence function")
-    body = intro("Individual profile evidence", "Investigate collection versus individual GET discrepancies and unresolved responses.", picker)
+    body = intro("Conflicting profile reads", "Investigate collection versus individual GET discrepancies and unresolved responses.", picker)
     body += f'<p><a href="{url(root, "assessment", snapshot=name)}">Back to configuration assessment</a></p>'
     if scope:
         body += '<p class="note">Exact scope filter: ' + e(scope) + '</p>'

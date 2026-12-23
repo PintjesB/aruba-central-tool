@@ -2,7 +2,7 @@
 from collections import Counter
 import json
 from .configuration_history import configuration_drift, reference_compliance, snapshot_identity_checks, STANDARD_MODULES, STANDARD_TEMPLATES
-from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty, verification_tabs, copy_button, finding_actions, remediation_text, inline_diff
+from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty, verification_tabs, copy_button, finding_actions, remediation_text, inline_diff, start_here
 from .workspace_views import load, select, scope_filter_form, url
 
 
@@ -104,9 +104,9 @@ def drift_view(workspace, query):
     previous = query.get("previous", "")
     confirmed = query.get("confirmed") == "yes"
     body = intro("Configuration drift", "Compare configuration and assignments across snapshots.", picker)
-    timeline_link = f'<p><a href="{url(root,"drift",snapshot=name,mode="timeline")}">Profile history timeline</a></p>'
+    timeline_link = f'<p><a href="{url(root,"drift",snapshot=name,mode="timeline")}">Profile history</a></p>'
     if not others:
-        return page("Configuration drift", body + "<section>Collect a second snapshot to compare historical changes.</section>" + timeline_link, workspace.nav(name))
+        return page("Configuration drift", body + start_here("Only one snapshot so far", "Collect another snapshot from Overview, then come back to see what changed between them.") + timeline_link, workspace.nav(name))
     selection = (f'<form class="filter-bar" method="get" action="{e(root + "drift")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("previous", [("", "Select an earlier snapshot")] + others, previous, "Previous snapshot")

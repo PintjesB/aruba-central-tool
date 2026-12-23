@@ -59,10 +59,10 @@ class MembershipReviewTests(unittest.TestCase):
             bundle = self.fixture()
             (Path(directory)/name).write_text(json.dumps(bundle))
             w = Workspace(directory)
-            self.assertIn("Review scope membership", w.scopes({"snapshot": name}))
+            self.assertIn("Review site and group members", w.scopes({"snapshot": name}))
             query = {"snapshot": name, "mode": "membership", "kind": "group", "scope": "6"}
             html = w.scopes(query)
-            self.assertIn("Scope membership evidence", html)
+            self.assertIn("Site and group members", html)
             self.assertIn("Configuration members", html)
             self.assertIn("Not captured", html)
             self.assertIn("Source · observed members", html)

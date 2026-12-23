@@ -61,9 +61,9 @@ def assessment_view(workspace, query):
     body += data_notes("Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals.")
     related_tools = '<details class="assessment-tools" open><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
-        for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Scope health"), ("keyed", "Individual API evidence"),
+        for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Site and group health"), ("keyed", "Individual API evidence"),
                             ("history", "Workload history"), ("customer-report", "Customer report"),
-                            ("optimizer", "Placement optimizer"), ("combined-optimizer", "Combined scenario"), ("audit-rules", "Custom audit"), ("audit-collections", "Audit collections"), ("projects", "Engineering projects"), ("architecture", "Architecture documentation"))) + '</nav></details>'
+                            ("optimizer", "Placement optimizer"), ("combined-optimizer", "Combined scenario"), ("audit-rules", "Custom audit"), ("audit-collections", "Audit collections"), ("projects", "Saved projects"), ("architecture", "Architecture documentation"))) + '</nav></details>'
     def linked(label, value, next_step, route, **params):
         return tr(f'<strong>{e(label)}</strong>', str(value), e(next_step),
                   f'<a href="{url(root, route, snapshot=name, **params)}">Open worklist</a>')

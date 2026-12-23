@@ -21,10 +21,15 @@ def source_view(workspace, query):
     device, module, identity = (query.get(k, "") for k in ("device", "module", "identity"))
     fields = scope_filter_form(root, "sources", name, bundle, persona, (
         ("device", "Device", device, device_options),
-        ("module", "Module", module, module_options)), submit="Choose device and module")
-    body += f'<p><a class="button" href="{url(root,"sources",snapshot=name,mode="cohort",persona=persona)}">Trace sources across a cohort</a></p>'
+        ("module", "Module", module, module_options)), submit="Show profiles")
+    body += f'<p><a class="button" href="{url(root,"sources",snapshot=name,mode="cohort",persona=persona)}">Trace one profile across many devices</a></p>'
     body += '<section>' + fields + '</section>'
     if not device or not module:
+        from .tool_start import device_start, device_profiles_start
+        if device and sum(s["id"] == device for s in bundle["results"][persona]["scopes"]) == 1:
+            body += device_profiles_start(root, name, persona, device, bundle["results"][persona])
+        elif not device:
+            body += device_start(root, "sources", name, persona, bundle["results"][persona], noun="device", action="Show profiles", params={})
         return page("Configuration sources", body, workspace.nav(name), extra_css=SOURCE_CSS)
     entry = bundle["results"][persona]
     data = entry["modules"].get(module)
@@ -112,7 +117,7 @@ def inheritance_path(result, root, snapshot, persona):
 
 SOURCE_CSS = """
 .source-path { list-style:none; padding:0; margin:12px 0 24px; display:grid; gap:10px; }
-.source-path li { position:relative; display:grid; grid-template-columns:minmax(130px,1fr) minmax(170px,2fr) auto; align-items:start; gap:12px; border:1px solid var(--line); border-radius:9px; padding:13px; background:var(--surface); }
+.source-path li { position:relative; display:grid; grid-template-columns:minmax(130px,1fr) minmax(170px,2fr) auto; align-items:start; gap:12px; border:1px solid var(--line); border-radius:var(--radius); padding:13px; background:var(--surface); }
 .source-path li:not(:last-child)::after { content:""; position:absolute; width:2px; height:10px; bottom:-11px; left:24px; background:var(--line); }
 .source-path .source-winner { border-color:var(--accent); background:var(--soft); }
 .source-path .source-gap { border-left:3px solid var(--warn); }

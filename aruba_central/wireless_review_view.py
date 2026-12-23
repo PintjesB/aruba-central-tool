@@ -13,7 +13,7 @@ def wireless_review_view(workspace, query):
     if empty:
         return empty
     root, name, bundle, picker = loaded
-    body = intro("Wireless access review", "", picker)
+    body = intro("Wireless access", "", picker)
     functions = {p: entry for p, entry in bundle["results"].items() if p in AP_PERSONAS}
     if not functions:
         return page("Scopes",body+'<section class="empty">No AP functions captured.</section>',workspace.nav(name), context_title="Wireless access")
@@ -29,7 +29,7 @@ def wireless_review_view(workspace, query):
     for label,params,active in (("Device configuration",{},not compare),("Compare SSIDs",{"wireless_task":"compare"},compare)):
         nav += f'<a class="button" href="{url(root,"scopes",snapshot=name,mode="wireless",persona=persona,**params)}"'+(' aria-current="true"' if active else '')+'>'+label+'</a>'
     nav += '</nav>'
-    body = body.replace('<div class="page-intro"><div><h1>Wireless access review</h1></div>', '<div class="page-intro"><div><h1>Wireless access review</h1></div>' + nav, 1)
+    body = body.replace('<div class="page-intro"><div><h1>Wireless access</h1></div>', '<div class="page-intro"><div><h1>Wireless access</h1></div>' + nav, 1)
     body += '<div data-no-section-index>'
     if compare:
         from .wireless_fleet_review_view import ssid_fleet_view

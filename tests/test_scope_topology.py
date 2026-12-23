@@ -19,7 +19,7 @@ class ScopeTopologyTests(unittest.TestCase):
             name="config-audit-test.json"
             (Path(d)/name).write_text(json.dumps(data))
             html=Workspace(d).scopes({"snapshot":name,"mode":"topology","persona":"ACCESS_SWITCH"})
-            self.assertIn("Configuration topology",html)
+            self.assertIn("Scope map",html)
             self.assertIn("Membership evidence",html)
 
     def test_focused_ancestor_reports_uncertain_recipients(self):

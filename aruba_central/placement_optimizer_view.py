@@ -1,7 +1,7 @@
 """Review ranked placement alternatives without constructing deployment changes."""
 from .placement_optimizer import placement_optimizer,OBJECTIVES
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,inspect
+from .workspace_ui import e,page,intro,table,tr,pretty,inspect,persona_label,module_label
 from .scenario_ui import SCENARIO_CSS, scenario_summary
 
 def optimizer_view(workspace,query):
@@ -14,8 +14,8 @@ def optimizer_view(workspace,query):
     findings=scenario_findings(bundle,workspace.consolidation_snapshot(bundle),persona,module)
     report=placement_optimizer(bundle,findings,objective=objective)
     modules=sorted({m for entry in bundle["results"].values() for m in entry["modules"]})
-    body=intro("Configuration placement optimizer","Rank existing review candidates. No Central changes.",picker)
-    body+=f'<section class="scenario-controls" data-no-section-index><form class="scenario-form" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+select("persona",[("","All functions")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")+select("module",[("","All families")]+[(m,m) for m in modules],module,"Family")+'<button class="primary">Rank alternatives</button></form></section>'
+    body=intro("Placement ranking","Rank existing review candidates. No Central changes.",picker)
+    body+=f'<section class="scenario-controls" data-no-section-index><form class="scenario-form" method="get" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="optimizer">'+select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")+select("persona",[("","All functions")]+[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Function")+select("module",[("","All families")]+[(m,module_label(m)) for m in modules],module,"Family")+'<button class="primary">Rank alternatives</button></form></section>'
     rows=[]
     for row in report["rows"]:
         options=row["options"]
@@ -29,4 +29,4 @@ def optimizer_view(workspace,query):
     body+=f'<p><a class="button quiet" href="{url(root,"assessment",snapshot=name,mode="combined-optimizer",objective=objective,persona=persona,module=module)}">Build combined scenario</a></p>'
     body+='<details class="scenario-support"><summary>Placement interpretation</summary><p>Unknown membership, missing references and truncation rank before the selected objective. Reduction is conditional per proposal. Do not sum overlapping proposals; assignments, module applicability and behavioral equivalence remain unverified.</p></details>'
     if report["truncated"]:body+='<p class="note">Only the largest 100 eligible proposals were compared.</p>'
-    return page("Configuration assessment",body,workspace.nav(name),extra_css=SCENARIO_CSS,context_title="Configuration placement optimizer")
+    return page("Configuration assessment",body,workspace.nav(name),extra_css=SCENARIO_CSS,context_title="Placement ranking")

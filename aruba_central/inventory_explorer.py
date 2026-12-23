@@ -86,7 +86,7 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
     counts = Counter(row["kind"] for row in rows)
     body = intro("Inventory", "Explore captured scopes, device membership and configuration read coverage.", picker)
     review_count = sum(row["evidence"]!="complete_observed_pairs" for row in rows)
-    body += '<div class="assignment-summary">' + f'<strong>{len(rows)}</strong> scope/function pairs · <strong>{counts["device"]}</strong> devices' + (f' · <strong>{review_count}</strong> need evidence review' if review_count else "") + '</div>'
+    body += '<div class="assignment-summary">' + f'<strong>{counts["device"]}</strong> devices · <strong>{len(rows)-counts["device"]}</strong> sites, groups and other scopes' + (f' · <strong>{review_count}</strong> with incomplete reads' if review_count else "") + '</div>'
     body += (f'<section class="inventory-filters" data-snapshot-binding="{e(binding)}"><h2>Captured inventory</h2><form class="filter-bar" method="get" action="{e(root+"scopes")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}">'
              + select("persona",[("","All device functions")]+[(p,persona_label(p)) for p in personas],persona,"Device function")
@@ -123,6 +123,6 @@ def inventory_explorer(workspace,root,name,bundle,picker,query):
             finding_actions(action(row), copy_button(remediation_text(
                 row["name"], row["scope"], pretty(row["kind"]), persona_label(row["persona"]), label,
                 "Review incomplete or unverified reads on Coverage before treating this scope as complete.")))))
-    body += table(("Scope / device","Scope ID","Subscription tier","Type","Function","Site","Device group","Reviewable pairs","Count-qualified pairs","Evidence","Review"),listing,search=True,default_hidden=("Scope ID","Subscription tier","Count-qualified pairs")) + '</section>'
+    body += table(("Scope / device","Scope ID","Subscription tier","Type","Function","Site","Device group","Reviewable pairs","Count-qualified pairs","Evidence","Review"),listing,search=True,default_hidden=("Scope ID","Subscription tier","Reviewable pairs","Count-qualified pairs")) + '</section>'
     body += '<details open><summary>Other inventory tasks</summary>' + tool_launcher(root,name,inventory=True) + '</details>'
     return page("Scopes",body,workspace.nav(name))

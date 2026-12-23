@@ -12,7 +12,7 @@ PORT_CSS="""
 #port-design-form h2,#port-selection-status{margin:0}
 #port-design-form > button{justify-self:start}
 #selected-port-list{display:flex;gap:6px;flex-wrap:wrap}
-.selected-port{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-radius:6px;padding:3px 6px;max-width:100%;overflow-wrap:anywhere}
+.selected-port{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-radius:var(--radius-control);padding:3px 6px;max-width:100%;overflow-wrap:anywhere}
 .selected-port button{min-height:28px;padding:2px 6px;background:transparent;color:var(--text);border:0}
 .port-field-options{margin:0;padding:0;border:0;min-width:0}
 .port-field-options legend{font-weight:600;margin-bottom:8px}

@@ -13,5 +13,5 @@ class RoutingFleetAssociationTests(unittest.TestCase):
         self.assertEqual(row["association_gaps"],{"vrf":{"observations":2,"review":1},"policy":{"observations":1,"review":1}})
         self.assertEqual(fleet_rows(bundle,"ACCESS_SWITCH","routing","bgp")[0]["association_gaps"]["vrf"],{"observations":0,"review":0})
         html=fleet_view("/","capture",bundle,"ACCESS_SWITCH","routing")
-        self.assertIn("VRF references to review",html)
-        self.assertIn("SVI policy references to review",html)
+        self.assertIn("VRF links to check",html)
+        self.assertIn("SVI policy links to check",html)

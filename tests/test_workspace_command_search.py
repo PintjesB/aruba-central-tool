@@ -37,7 +37,7 @@ class CommandSnapshotSearchTests(unittest.TestCase):
                     tab.locator("#command-query").fill("Local repeat")
                     tab.locator('#command-results a[data-command-kind="snapshot"]').last.click()
                     self.assertEqual(tab.locator('input[name="q"]').input_value(),"Local repeat")
-                    self.assertTrue(tab.get_by_role("heading",name="Configuration search",exact=True).is_visible())
+                    self.assertTrue(tab.get_by_role("heading",name="Find a setting",exact=True).is_visible())
                     self.assertTrue(tab.get_by_role("heading",name="matching fields",exact=False).is_visible())
                     tab.keyboard.press("Control+k")
                     term = '<b>private</b> & "quoted"'

@@ -1,7 +1,7 @@
 """Exact observed effective profile consistency by captured scope."""
 from .family_consistency import family_consistency,compare_variants
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,metrics,table,tr,pretty,diff_table
+from .workspace_ui import e,page,intro,metrics,table,tr,pretty,diff_table,persona_label,module_label
 from .history_view import private_export
 
 def consistency_view(workspace,query):
@@ -21,7 +21,7 @@ def consistency_view(workspace,query):
     report=family_consistency(bundle,persona,module,cohort=cohort,keyword=keyword,offset=int(query.get("offset","0")))
     choices=[("","All captured devices")]+[(s["id"],s.get("name") or s["id"]) for s in entry["scopes"] if s["kind"] in ("global","collection","site","group","device")]
     body+=f'<section><form method="get" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="consistency">'
-    body+=select("persona",[(p,p) for p in personas],persona,"Function")+select("module",[(m,m) for m in modules],module,"Family")+select("cohort",choices,cohort,"Cohort")
+    body+=select("persona",[(p,persona_label(p)) for p in personas],persona,"Function")+select("module",[(m,module_label(m)) for m in modules],module,"Family")+select("cohort",choices,cohort,"Cohort")
     body+=f'<label>Profile identity contains<input name="keyword" maxlength="256" value="{e(keyword)}"></label><button>Compare</button></form></section>'
     body+=metrics([("Observed identities",report["total"],"Filtered family"),("Devices",report["devices"],"Known cohort"),("Uncertain membership",report["uncertain_membership"],"Excluded")])
     body+='<section><h2>Captured consistency evidence</h2><p>Multiple literal body variants may reflect intentional local settings. Missing observations are not mismatches.</p>'

@@ -54,7 +54,7 @@ class WirelessReviewTests(unittest.TestCase):
             (Path(directory)/name).write_text(json.dumps(fixture()))
             w=Workspace(directory)
             html=w.scopes({"snapshot":name,"mode":"wireless","persona":"CAMPUS_AP","device":"1","identity":"Office"})
-            self.assertIn("Wireless access review",html)
+            self.assertIn("Wireless access",html)
             self.assertIn("Direct access references",html)
             self.assertIn("Trace downstream access dependencies",html)
             self.assertIn("radius",html)

@@ -20,7 +20,7 @@ def service_overlap_view(workspace, query):
         raise ValueError("Unknown service review scope")
     scope_options={"Library":{"scope":[("","Library")]}}
     scope_options.update({p:{"scope":[("","Choose a captured scope")]+[(s["id"],s["kind"].title()+" / "+(s.get("name") or s["id"])) for s in entry["scopes"]]} for p,entry in bundle["results"].items()})
-    body = intro("Service definition review", "Compare explicitly captured TCP/UDP port sets within a single configuration context.", picker)
+    body = intro("Service port overlaps", "Compare explicitly captured TCP/UDP port sets within a single configuration context.", picker)
     body += f'<p><a href="{url(root, "library", snapshot=name, module="net-services")}">Return to Library services</a></p>'
     body += (f'<section><form class="filter-bar" data-scope-filters="{e(json.dumps(scope_options,ensure_ascii=False))}" method="get" action="{e(root+"library")}">'
              f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="services">'
@@ -31,11 +31,11 @@ def service_overlap_view(workspace, query):
              + '</section>')
     if persona != "Library" and not scope:
         body += '<p class="filter-hint">Choose a captured scope to review services.</p>'
-        return page("Library", body, workspace.nav(name), context_title="Service definition review")
+        return page("Library", body, workspace.nav(name), context_title="Service port overlaps")
     result = service_overlap_review(bundle, persona, scope)
     if not result["definitions"]:
         body+=empty_collection_evidence(result,"service definitions",url(root,"coverage",snapshot=name))
-        return page("Library",body,workspace.nav(name),context_title="Service definition review")
+        return page("Library",body,workspace.nav(name),context_title="Service port overlaps")
     counts = Counter(row["status"] for row in result["definitions"])
     body += '<p class="compact-review-summary">'+" · ".join('<strong>'+str(value)+'</strong> '+label for label,value in (
         ("observed definitions",len(result["definitions"])),("explicit TCP/UDP",counts["literal_ports"]),
@@ -73,4 +73,4 @@ def service_overlap_view(workspace, query):
            f'<a href="{url(root,"impact",snapshot=name,module="net-services",identity=row["identity"],persona=persona,scope=scope)}">Trace consumers</a>')
         for row in sorted(result["definitions"],key=lambda row:(row["status"]=="literal_ports",row["identity"]))],search=True)+'</section>'
     body += '<details class="context-help"><summary>Qualification limits</summary><p>Missing operators, ALG and proxy settings remain unqualified. Equal explicit port sets do not establish equivalent service behavior or safe replacement.</p></details>'
-    return page("Library",body,workspace.nav(name), context_title="Service definition review")
+    return page("Library",body,workspace.nav(name), context_title="Service port overlaps")

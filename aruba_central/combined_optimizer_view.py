@@ -3,7 +3,7 @@ import json
 from .combined_optimizer import combined_optimization,compare_objectives,objective_selection_differences
 from .placement_optimizer import OBJECTIVES
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty
+from .workspace_ui import e,page,intro,table,tr,pretty,persona_label,module_label
 from .scenario_ui import SCENARIO_CSS, scenario_summary
 from .history_view import private_export
 
@@ -24,10 +24,10 @@ def combined_optimizer_view(workspace,query):
     if not 1<=search_width<=5 or not 1<=validation_budget<=500:raise ValueError("Invalid scenario search bounds")
     propagation=query.get("propagation","exclude")
     if propagation not in ("exclude","review"):raise ValueError("Invalid propagation choice")
-    body=intro("Combined consolidation scenario","Review bounded scenarios. No Central changes.",picker)
+    body=intro("Combined cleanup plan","Review bounded scenarios. No Central changes.",picker)
     primary=select("objective",[(o,pretty(o)) for o in OBJECTIVES],objective,"Objective")
-    primary+=select("persona",[("","All functions")]+[(p,p) for p in sorted(bundle["results"])],persona,"Function")
-    primary+=select("module",[("","All families")]+[(m,m) for m in modules],module,"Family")
+    primary+=select("persona",[("","All functions")]+[(p,persona_label(p)) for p in sorted(bundle["results"])],persona,"Function")
+    primary+=select("module",[("","All families")]+[(m,module_label(m)) for m in modules],module,"Family")
     advanced=select("propagation",[("exclude","Exclude additional recipients"),("review","Include for explicit review")],propagation,"Propagation")
     advanced+=select("limit",[(str(i),str(i)) for i in sorted({10,20,30,limit})],str(limit),"Proposal limit")
     advanced+=select("alternative_limit",[(str(i),str(i)) for i in sorted({3,5,10,alternative_limit})],str(alternative_limit),"Alternatives per proposal")
@@ -69,4 +69,4 @@ def combined_optimizer_view(workspace,query):
     if result["truncated"]:body+='<p class="note">Only the first '+str(limit)+' eligible proposals were considered.</p>'
     if result["excluded_with_unexamined_alternatives"]:body+='<p class="note">'+str(result["excluded_with_unexamined_alternatives"])+' excluded proposals have unexamined alternatives. A bounded search cannot establish that no suitable placement exists.</p>'
     body+='<details class="scenario-support"><summary>Scenario interpretation</summary><p>More reviewed non-overlapping proposals take priority, then the selected objective. Reduction counts definitions, not assignments. Alternatives checked are independent validation calls. Pruned paths do not establish unsuitability. This is not a global optimum or authorization to change Central.</p></details>'
-    return page("Configuration assessment",body,workspace.nav(name),extra_css=SCENARIO_CSS,context_title="Combined consolidation scenario")
+    return page("Configuration assessment",body,workspace.nav(name),extra_css=SCENARIO_CSS,context_title="Combined cleanup plan")

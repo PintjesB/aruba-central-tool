@@ -12,7 +12,7 @@ CSS="""
 
 .assignment-matrix td{min-width:110px;vertical-align:top}
 .assignment-matrix td:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
-.matrix-cell{display:block;border-radius:6px;padding:6px;background:var(--bg);color:var(--text)}
+.matrix-cell{display:block;border-radius:var(--radius-control);padding:6px;background:var(--bg);color:var(--text)}
 .matrix-cell[data-state=matching_body]{background:var(--green-bg);color:var(--green)}
 .matrix-cell[data-state=different_body],.matrix-cell[data-state=individual_evidence_conflict]{background:var(--warn-bg);color:var(--warn)}
 .matrix-cell small{display:block;color:inherit}
@@ -21,7 +21,7 @@ def assignment_matrix_view(workspace,query):
     loaded,empty=load(workspace,query,"Library","library",presets=False)
     if empty:return empty
     root,name,bundle,picker=loaded
-    body=intro("Library assignment matrix","Compare exact Library bodies with captured device visibility. Assignment observations and matching bodies are independent evidence.",picker)
+    body=intro("Library profiles by device","Compare exact Library bodies with captured device visibility. Assignment observations and matching bodies are independent evidence.",picker)
     personas=sorted(bundle["results"])
     modules=sorted((bundle.get("library") or {}).get("modules",{}))
     if not personas or not modules:return page("Library",body+"<section>No captured Library profiles or device functions.</section>",workspace.nav(name))
@@ -62,4 +62,4 @@ def assignment_matrix_view(workspace,query):
     body+=table(("Library profile",*[d["name"] for d in report["devices"]]),[
         tr(f'<a href="{url(root,"library",snapshot=name,module=module,profile=r["identity"])}">{e(r["identity"])}</a>',*[cell(r["identity"],c) for c in r["cells"]]) for r in report["rows"]],style="assignment-matrix",mobile_records=True)+paging+'<p class="filter-hint">Matching body does not establish inherited source, assignment effectiveness or deployment.</p></section>'
     body+='<details><summary>Current window summary</summary><p>Counts refer only to the displayed profile and device window. Assignment records remain separate from definition visibility.</p>'+table(("Profile","Matching","Different","Other evidence","Devices with assignment observations"),[tr(e(row["identity"]),str(row["states"].get("matching_body",0)),str(row["states"].get("different_body",0)),e(", ".join(pretty(k)+": "+str(v) for k,v in sorted(row["states"].items()) if k not in ("matching_body","different_body")) or "None observed"),str(row["devices_with_assignment_observations"])) for row in report["rows"]])+'</details>'
-    return page("Library",body,workspace.nav(name),CSS,context_title="Library assignment matrix")
+    return page("Library",body,workspace.nav(name),CSS,context_title="Library profiles by device")

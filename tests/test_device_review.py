@@ -75,7 +75,7 @@ class DeviceReviewTests(unittest.TestCase):
             name = "config-audit-example.json"
             (Path(directory) / name).write_text(json.dumps(bundle))
             html = Workspace(directory).scopes({"snapshot": name, "mode": "device", "persona": "ACCESS_SWITCH", "device": "3"})
-            self.assertIn("Individual profile evidence", html)
+            self.assertIn("Individual profile reads", html)
             self.assertIn("Review discrepancies", html)
             self.assertIn("mode=keyed", html)
             self.assertIn("scope=3", html)
