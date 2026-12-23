@@ -934,7 +934,7 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(workspace.status()["live_module_count"], 1)
                 self.assertIn("Browse collected modules", workspace.home())
                 html = workspace.live_preview({"persona": "ACCESS_SWITCH", "module": "dns", "scope": "12"})
-                self.assertIn("Partial read-only evidence", html)
+                self.assertIn("results are incomplete", html)
                 self.assertIn("&lt;private&gt;", html)
                 self.assertNotIn("<private>", html)
                 self.assertEqual(audit_files(Path(directory)), [])

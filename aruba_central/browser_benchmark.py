@@ -42,7 +42,7 @@ def planning_routes(bundle):
         persona,identity=vlan
         base={"persona":persona,"module":"layer2-vlan"}
         add("vlan_lifecycle","scopes",{"mode":"vlan-lifecycle","persona":persona,"identity":identity},f"VLAN {identity} by device")
-        add("configuration_consistency","assessment",{"mode":"consistency",**base,"keyword":identity},"Captured consistency evidence")
+        add("configuration_consistency","assessment",{"mode":"consistency",**base,"keyword":identity},"Results by profile")
         add("vlan_combined_scenario","assessment",{"mode":"combined-optimizer",**base},"Selected review scenario")
         library=index.view("Library","","layer2-vlan")
         if library.get("status")=="list_parsed" and library.get("profiles"):
@@ -133,7 +133,7 @@ def browser_benchmark(directory, snapshot, *, repeat=3, executable=None, previou
                         response = tab.goto(root + route + "?" + urlencode({"snapshot": snapshot, **params}), wait_until="load")
                         if response is None or response.status != 200:
                             raise ValueError("Local page unavailable: " + label)
-                        if label == "history_drift" and not tab.get_by_role("heading", name="Change worklist").is_visible():
+                        if label == "history_drift" and not tab.get_by_role("heading", name="Every change and gap").is_visible():
                             raise ValueError("Historical comparison unavailable")
                         if label in workflow_checks:
                             if not tab.get_by_role("heading",name=workflow_checks[label]["heading"],exact=True).is_visible():

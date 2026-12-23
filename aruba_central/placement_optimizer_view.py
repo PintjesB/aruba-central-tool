@@ -1,7 +1,7 @@
 """Review ranked placement alternatives without constructing deployment changes."""
 from .placement_optimizer import placement_optimizer,OBJECTIVES
 from .workspace_views import load,url,select
-from .workspace_ui import e,page,intro,table,tr,pretty,inspect,persona_label,module_label
+from .workspace_ui import e,page,profile_cell,intro,table,tr,pretty,inspect,persona_label,module_label
 from .scenario_ui import SCENARIO_CSS, scenario_summary
 
 def optimizer_view(workspace,query):
@@ -21,7 +21,7 @@ def optimizer_view(workspace,query):
         options=row["options"]
         detail=table(("Placement","Additional recipients","Additional not confirmed matching","Uncertain membership","Reference gaps","Conditional reduction"),[
             tr(e(o["label"]),str(o["additional"]),str(o["additional_not_confirmed_matching"]),str(o["unknown"]),str(o["reference_gaps"]),str(o["conditional_reduction"])) for o in options])
-        rows.append(tr(e(row["module"]+" / "+row["identity"]),e(row["persona"]),str(row["sources"]),
+        rows.append(tr(profile_cell(row),e(persona_label(row["persona"])),str(row["sources"]),
                        e(options[0]["label"] if options else "No option"),
                        inspect("Placement alternatives: "+row["identity"],detail,"Compare alternatives"),
                        f'<a href="{url(root,"advisor",snapshot=name,finding=row["action"],group=row["id"])}">Review proposal</a>'))

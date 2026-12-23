@@ -2,8 +2,18 @@
 from collections import Counter
 import json
 from .configuration_history import configuration_drift, reference_compliance, snapshot_identity_checks, STANDARD_MODULES, STANDARD_TEMPLATES
-from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, persona_label, pretty, verification_tabs, copy_button, finding_actions, remediation_text, inline_diff, start_here
+from .workspace_ui import e, page, intro, metrics, badge, raw, table, tr, inspect, diff_table, property_table, module_label, profile_cell, persona_label, pretty, verification_tabs, copy_button, finding_actions, remediation_text, inline_diff, start_here
 from .workspace_views import load, select, scope_filter_form, url
+
+
+def change_reach(group):
+    """Name only the places where this exact change was captured."""
+    parts = [f"{count} {one if count == 1 else many}" for count, one, many in (
+        (group["effective_device_count"], "device", "devices"),
+        (group["saved_scope_count"], "saved scope", "saved scopes"),
+        (group["higher_effective_count"], "site, group or Global read", "site, group or Global reads"),
+        (group["library_count"], "Library profile", "Library profiles")) if count]
+    return ", ".join(parts) or "Not established"
 
 
 def private_export(kind, data):
@@ -157,12 +167,12 @@ def drift_view(workspace, query):
                          ("Uncertain observations", sum(v for k, v in counts.items() if k not in ("changed", "source_changed", "added", "removed")), "Review coverage and membership"),
                          ("Common device serials", result["identity_checks"]["common_serial_count"], "Identity check, not independent tenant proof")])
         batch,total,offset,keyword=drift_batch(groups,query,"group",("module","identity","status"))
-        body += '<section id="group-drift"><h2>Profile change groups</h2>'
+        body += '<section id="group-drift"><h2>What changed</h2>'
         body += drift_batch_controls(root,common,"group",total,offset,keyword)
-        body += table(("Module", "Profile", "Change", "Device/function pairs", "Saved scopes", "Higher effective scopes", "Library observations", ""),[
-            tr(e(module_label(group["module"])),e(group["identity"]),
+        body += table(("Profile", "Change", "Where", ""),[
+            tr(profile_cell(group),
                badge(pretty(group["status"]))+('<small>Field evidence gaps</small>' if group["has_field_gaps"] else ""),
-               str(group["effective_device_count"]),str(group["saved_scope_count"]),str(group["higher_effective_count"]),str(group["library_count"]),
+               e(change_reach(group)),
                drift_control(root,common,"group",index,"Review impact")) for index,group in batch],mobile_records=True)
         body += '<details class="context-help"><summary>How change groups are formed</summary><p>Identical before/after profile transitions are grouped to reduce repeated review. Effective device counts describe captured changes, not inferred deployment or causality.</p></details></section>'
         state = query.get("record_state", "changes")
@@ -171,14 +181,15 @@ def drift_view(workspace, query):
         def in_state(row):
             return state == "all" or (row["status"] in OBSERVED_DRIFT) == (state == "changes")
         batch,total,offset,keyword=drift_batch(result["records"],query,"record",("persona","scope","scope_name","module","view","identity","status","before_status","after_status"),predicate=in_state)
-        body += '<section id="record-drift"><div class="section-head"><h2>Change worklist</h2>'
+        body += '<section id="record-drift"><div class="section-head"><h2>Every change and gap</h2>'
         body += f'<a class="button" href="{url(root,"drift",**common,export="1")}">Export private report JSON</a></div>'
         change_count = sum(r["status"] in OBSERVED_DRIFT for r in result["records"])
-        body += '<p>Observed changes: '+str(change_count)+' · Coverage and identity gaps: '+str(len(result["records"])-change_count)+'. All observations remain in the private export.</p>'
+        body += '<p>'+str(change_count)+' observed changes and '+str(len(result["records"])-change_count)+' coverage or identity gaps. The private export has all of them.</p>'
         body += drift_batch_controls(root,common,"record",total,offset,keyword,state=state)
-        body += table(("Function","Scope","Module","View","Profile","Change",""),[
-            tr(e(persona_label(row["persona"])),e(row["scope_name"]),e(module_label(row["module"])),e(pretty(row["view"])),
-               e(row["identity"] or "Collection"),badge(pretty(row["status"])) + (('<small>'+e(pretty(row["before_status"]))+' → '+e(pretty(row["after_status"]))+'</small>') if "before_status" in row and "after_status" in row else ""),drift_control(root,common,"record",index,"Compare"))
+        body += table(("Profile","Device or scope","Read","Change",""),[
+            tr(profile_cell({**row, "identity": row["identity"] or "Whole collection"}),
+               e(row["scope_name"])+'<small>'+e(persona_label(row["persona"]))+'</small>',e(pretty(row["view"])),
+               badge(pretty(row["status"])) + (('<small>'+e(pretty(row["before_status"]))+' to '+e(pretty(row["after_status"]))+'</small>') if "before_status" in row and "after_status" in row else ""),drift_control(root,common,"record",index,"Compare"))
             for index,row in batch],mobile_records=True)
         body += '<details class="context-help"><summary>Observed changes, not deployment or attribution</summary><p>Missing fields are not explicit defaults. Captures are not atomic and coverage remains incomplete.</p></details></section>'
         body += '<details class="context-help"><summary>Comparison evidence and counts</summary>' + evidence_counts + '</details>'
@@ -225,7 +236,8 @@ def standards_view(workspace, query):
     setup_start = len(body)
     if task=="saved":
         if not saved:
-            body+='<p class="empty">No saved standards. Create an assessment first.</p>'
+            body+=('<section class="empty"><h2>No saved standards</h2><p>Check devices against a reference, then save it to use again.</p>'
+                   f'<p><a class="button primary" href="{url(root,"standards",snapshot=name,task="assess")}">Create an assessment</a></p></section>')
             return page("Standards compliance",body,workspace.nav(name))
         body += (f'<form class="filter-bar" method="get" action="{e(root + "standards")}">'
                  f'<input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="task" value="saved">'

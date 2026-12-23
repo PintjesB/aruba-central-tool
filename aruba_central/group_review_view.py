@@ -50,7 +50,7 @@ def group_review_view(workspace, query):
         controls=controls.replace(url(root,"scopes",snapshot=name,mode="groups")+'"',url(root,"scopes",**context,group_task="plan")+'"')
         body+='<div class="group-task-controls">'+controls+'</div>'
     elif group:
-        body=intro(label(groups[group]),"",picker)
+        body=intro(label(groups[group]),"",picker,lead="See which devices belong to this group and what it configures.")
         body+=f'<p><a href="{browse}">Return to device groups</a></p>'
     else:
         controls=scope_filter_form(root,"scopes",name,bundle,persona,(),submit="Show groups",

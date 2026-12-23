@@ -22,7 +22,7 @@ class FamilyConsistencyTests(unittest.TestCase):
             name="config-audit-test.json"
             (Path(d)/name).write_text(json.dumps(data))
             html=Workspace(d).assessment({"snapshot":name,"mode":"consistency","persona":"ACCESS_SWITCH","module":"layer2-vlan"})
-            self.assertIn("Captured consistency evidence",html)
+            self.assertIn("Results by profile",html)
 
     def test_variant_difference_requires_qualified_current_window_devices(self):
         from aruba_central.family_consistency import compare_variants

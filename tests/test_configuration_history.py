@@ -149,9 +149,9 @@ class HistoryTests(unittest.TestCase):
                 (Path(directory) / name).write_text(json.dumps(data))
             w = Workspace(directory)
             html = w.drift({"snapshot": "config-audit-new.json", "previous": "config-audit-old.json", "confirmed": "yes"})
-            self.assertIn("Change worklist", html)
+            self.assertIn("Every change and gap", html)
             self.assertIn("Common device serials", html)
-            self.assertIn("Profile change groups", html)
+            self.assertIn("What changed", html)
             self.assertIn("Review impact", html)
             self.assertIn("Export private report JSON", html)
             html = w.standards({"snapshot": "config-audit-new.json", "persona": "ACCESS_SWITCH",

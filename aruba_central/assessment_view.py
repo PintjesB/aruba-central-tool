@@ -61,12 +61,21 @@ def assessment_view(workspace, query):
     body += data_notes("Within each review status, reviewable proposals precede blocked previews. Unknown impact is not zero. Conditional reduction counts exclude assignments and must not be summed across overlapping proposals.")
     related_tools = '<details class="assessment-tools" open><summary>Related assessment tools</summary><nav class="assessment-nav" aria-label="Assessment views">' + " ".join(
         f'<a class="button" href="{url(root, "assessment", snapshot=name, mode=mode)}">{e(label)}</a>'
-        for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Site and group health"), ("keyed", "Individual API evidence"),
-                            ("history", "Workload history"), ("customer-report", "Customer report"),
-                            ("optimizer", "Placement optimizer"), ("combined-optimizer", "Combined scenario"), ("audit-rules", "Custom audit"), ("audit-collections", "Audit collections"), ("projects", "Saved projects"), ("architecture", "Architecture documentation"))) + '</nav></details>'
+        for mode, label in (("profile-template","Profile field templates"), ("consistency","Configuration consistency"), ("health", "Site and group health"), ("keyed", "Conflicting profile reads"),
+                            ("history", "Cleanup progress"), ("customer-report", "Customer report"),
+                            ("optimizer", "Placement ranking"), ("combined-optimizer", "Combined cleanup plan"), ("audit-rules", "Check a setting everywhere"), ("audit-collections", "Saved audit rules"), ("projects", "Saved projects"), ("architecture", "Network documentation"))) + '</nav></details>'
     def linked(label, value, next_step, route, **params):
-        return tr(f'<strong>{e(label)}</strong>', str(value), e(next_step),
-                  f'<a href="{url(root, route, snapshot=name, **params)}">Open worklist</a>')
+        # A state that was never observed has no worklist to open, only a name.
+        if value == 0:
+            return label, None
+        return label, tr(f'<strong>{e(label)}</strong>', str(value), e(next_step),
+                         f'<a href="{url(root, route, snapshot=name, **params)}">Open worklist</a>')
+
+    def queue(headers, rows):
+        shown = [row for _, row in rows if row is not None]
+        empty = [label for label, row in rows if row is None]
+        return ((table(headers, shown, mobile_records=True) if shown else "")
+                + ('<p class="muted zero-queues"><strong>None recorded:</strong> ' + e("; ".join(empty)) + '.</p>' if empty else ""))
     evidence = [
         linked("Individual profile discrepancies", "Review", "Inspect unresolved schemas and exact field differences", "assessment", mode="keyed"),
         linked("Similar exact profile identities", report["identity_collisions"]["groups"], "Inspect case or whitespace collisions without merging names", "assessment", mode="identities"),
@@ -260,32 +269,32 @@ def assessment_view(workspace, query):
     body += '<details class="assessment-support" open><summary>Supporting evidence and related tools</summary>'
     body += count_help + overview_panel(overview, categories, STATES)
     body += related_tools
-    body += '<details open><summary>Related optimization worklists</summary>' + table(("Review queue", "Observed count", "Next step", ""), opportunities) + '</details>'
+    body += '<details open><summary>Related optimization worklists</summary>' + queue(("Review queue", "Observed count", "Next step", ""), opportunities) + '</details>'
     body += '<details class="assessment-diagnostics" id="assessment-evidence" open><summary>Technical evidence and collection limitations</summary><p class="note">These observations support engineering review. Counts may overlap; incomplete data is not a defect.</p>'
     body += metrics([("Parsed scope views", f"{parsed}/{expected}", "Saved and effective reads"),
                      ("Count-confirmed views", f"{confirmed}/{expected}", "Captured collection evidence")])
-    body += '<section><h2>Evidence to resolve</h2>' + table(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
-    body += '<section><h2>Evidence gap breakdown</h2><details class="context-help"><summary>Overlapping evidence counts, not unique defects</summary><p>Target evidence filters apply to the complete captured reference worklist.</p></details>' + table(("Evidence gap", "Observed count", "Next step", ""), evidence_breakdown) + "</section>"
-    body += '<section><h2>Server-group individual API discrepancies</h2><p>Counts refer to individual GET observations, not dependency references. One observation may affect many references. All discrepancies remain blocking evidence.</p>'+table(("Evidence","Individual observations","Next step",""),individual_count_rows)+'</section>'
+    body += '<section><h2>Evidence to resolve</h2>' + queue(("Review queue", "Observed count", "Next step", ""), evidence) + '</section>'
+    body += '<section><h2>Evidence gap breakdown</h2><details class="context-help"><summary>Overlapping evidence counts, not unique defects</summary><p>Target evidence filters apply to the complete captured reference worklist.</p></details>' + queue(("Evidence gap", "Observed count", "Next step", ""), evidence_breakdown) + "</section>"
+    body += '<section><h2>Server-group individual API discrepancies</h2><p>Counts refer to individual GET observations, not dependency references. One observation may affect many references. All discrepancies remain blocking evidence.</p>'+queue(("Evidence","Individual observations","Next step",""),individual_count_rows)+'</section>'
     service_rows=[
         ("Explicit TCP/UDP service definitions",rules.get("service_literal_service_observed",0),"Explicit port comparison or list"),
         ("Explicit IP protocol-only definitions",rules.get("service_protocol_only_observed",0),"No port or ALG semantics inferred"),
         ("Service definitions requiring interpretation",rules.get("service_service_schema_unqualified",0),"Omitted operators, ALG or other unsupported shapes"),
         ("Literal transport clauses",rules.get("transport_literal_clauses_observed",0),"Explicitly captured source/destination comparisons"),
         ("Unqualified transport port clauses",rules.get("transport_port_clause_unqualified",0),"Missing or unsupported operators")]
-    body += '<section><h2>Policy definition evidence</h2><p>Service observations may repeat across captured locations. Transport rows are grouped policy body records. Neither count establishes effective rule matching.</p>'+table(("Evidence","Observations","Interpretation",""),[
+    body += '<section><h2>Policy definition evidence</h2><p>Service observations may repeat across captured locations. Transport rows are grouped policy body records. Neither count establishes effective rule matching.</p>'+queue(("Evidence","Observations","Interpretation",""),[
         linked(label,count,hint,"advanced",workflow="rules",policy_filter=selector)
         for (label,count,hint),selector in zip(service_rows,(
             "service:literal_service_observed","service:protocol_only_observed","service:service_schema_unqualified",
-            "transport:literal_clauses_observed","transport:port_clause_unqualified"))], mobile_records=True)+'</section>'
+            "transport:literal_clauses_observed","transport:port_clause_unqualified"))])+'</section>'
     from .policy_network_group_review import NETWORK_GROUP_STATES
-    body += '<section><h2>Network group evidence</h2><p>Captured policy reference occurrences, not unique defects or verified address sets.</p>'+table(("Evidence","Observations","Next step",""),[
+    body += '<section><h2>Network group evidence</h2><p>Captured policy reference occurrences, not unique defects or verified address sets.</p>'+queue(("Evidence","Observations","Next step",""),[
         linked(pretty(state),rules.get("network_group_"+state,0),"Inspect exact group definitions and exclusion chain","advanced",workflow="rules",policy_filter="network_group:"+state)
         for state in NETWORK_GROUP_STATES])+'</section>'
     from .policy_clause_evidence import CLAUSE_FILTERS, clause_review_counts
     if "policy_clause_gaps" in report:
         clause_counts = clause_review_counts(report["policy_clause_gaps"])
-        body += '<section><h2>Vendor contract review</h2><p>Conditional single-port previews assume an omitted EQ operator, which is not verified. ALG configurations require separate interpretation. No packet predicate or migration is qualified.</p>'+table(("Evidence","Observations","Next step",""),[
+        body += '<section><h2>Vendor contract review</h2><p>Conditional single-port previews assume an omitted EQ operator, which is not verified. ALG configurations require separate interpretation. No packet predicate or migration is qualified.</p>'+queue(("Evidence","Observations","Next step",""),[
             linked(label,clause_counts[selector],"Inspect captured fields and unverified interpretation","advanced",workflow="rules",policy_filter=selector)
             for selector,label in CLAUSE_FILTERS.items()])+'</section>'
     body += '</details>'

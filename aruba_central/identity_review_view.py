@@ -17,7 +17,7 @@ def identity_view(workspace,query):
         if query.get("binding")!=binding:
             raise ValueError("Snapshot changed; reopen identity review")
         if query.get("export")=="1":
-            return page("Profile identities",intro("Private identity report","Exact observed names and bodies. Keep private.",picker)+private_export("identity-collisions",rows),workspace.nav(name))
+            return page("Profile identities",intro("Private identity report","Exact observed names and bodies. Keep private.",picker)+private_export("identity-collisions",{"snapshot":name,"groups":rows}),workspace.nav(name))
         try:
             i=int(query["detail"])
         except (ValueError,KeyError):

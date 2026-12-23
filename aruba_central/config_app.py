@@ -72,6 +72,14 @@ class SnapshotReadError(ValueError):
         self.reason = reason
 
 
+# Served without the private token: an old tab must not learn the new address.
+EXPIRED_LINK_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Link no longer works</title><style>
+:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;background:light-dark(#f1f3f6,#1a1e25);color:light-dark(#1c2430,#e9ecf1)}
+main{max-width:30rem;padding:28px 32px;margin:16px;border-radius:6px;border-left:8px solid #8a2768;background:light-dark(#fff,#22272f)}h1{font-size:24px;line-height:1.2;margin:0 0 10px}p{margin:0;color:light-dark(#566171,#a9b2bf)}
+</style></head><body><main><h1>This link no longer works</h1><p>The toolbox gets a new private address each time it starts. Use the tab it opened, or the address in the window where you started it.</p></main></body></html>"""
+
+
 def snapshot_fingerprint(directory, name):
     """Fingerprint one direct, regular capture without listing its neighbors."""
     unavailable = "The selected snapshot is no longer available."
@@ -128,7 +136,7 @@ def verify_workspace_identity(directory, incoming):
 from .workspace_ui import (page, navigation, intro, snapshot_picker, metrics, tool_launcher,
                            dashboard_tasks, snapshot_task_params, FormValidationError,
                            copy_button, finding_actions, remediation_text, READ_ONLY_NOTE,
-                           module_label, persona_label, table, tr, inline_diff, badge)
+                           module_label, persona_label, table, tr, inline_diff, badge, pretty, status)
 
 
 def options(items, selected=None):
@@ -1367,8 +1375,9 @@ if(panel.dataset.state==='running')poll();
         selected_persona, selected_scope = query.get("persona"), query.get("scope")
         body = intro(module_label(module), "System configuration and captured evidence." if "singleton_library" in evidence else
                      "Supplemental captured configuration evidence." if evidence.get("status") == "supplemental_raw" else
-                     "Captured configuration without a qualified comparison adapter.")
-        body += f'<div class="collection-nav"><a href="{e(root + "coverage?" + urlencode({"snapshot": name}))}">← Collection coverage</a></div>'
+                     "Captured configuration without a qualified comparison adapter.",
+                     lead="See everything Central returned for this profile type.")
+        body += f'<div class="collection-nav"><a href="{e(root + "coverage?" + urlencode({"snapshot": name}))}">Back to coverage</a></div>'
         body += '<p class="note">Read-only evidence. A captured value does not establish profile identity, source precedence or safe removal.</p>'
         if selected_persona is not None or selected_scope is not None:
             matches = [v for v in evidence["source_views"] if v["persona"] == selected_persona and v["scope"] == selected_scope]
@@ -1376,7 +1385,7 @@ if(panel.dataset.state==='running')poll();
                 raise ValueError("Unknown source scope")
             view = matches[0]
             label = names.get((selected_persona, selected_scope), selected_scope)
-            body += f'<section><a href="{link()}">← All captured scopes</a><h2>{e(label)} · {e(persona_label(selected_persona))}</h2>'
+            body += f'<section><a href="{link()}">All captured scopes</a><h2>{e(label)} · {e(persona_label(selected_persona))}</h2>'
             review = view.get("singleton_review")
             if review:
                 body += '<h3>System settings comparison</h3>'
@@ -1431,7 +1440,7 @@ if(panel.dataset.state==='running')poll();
                 continue
         baseline = records[0][1] if records else {}
         def display(value):
-            return e(value) if value is not None else "Unavailable"
+            return e(value) if value is not None else '<span class="muted">Not recorded</span>'
         for name, record in records:
             comparable = bool(record.get("topology") and record.get("topology") == baseline.get("topology")
                               and record.get("strategy") == baseline.get("strategy")
@@ -1441,16 +1450,19 @@ if(panel.dataset.state==='running')poll();
             attempts = record.get("attempts")
             duration = f"{elapsed / 60:.1f} min" if type(elapsed) in (int, float) and elapsed > 0 else None
             throughput = f"{attempts / elapsed:.2f}" if type(attempts) is int and type(elapsed) in (int, float) and elapsed > 0 else None
-            rows.append('<tr>' + ''.join(f'<td>{display(value)}</td>' for value in (
-                name, record.get("strategy"), record.get("detail_strategy"), duration, attempts, throughput,
-                record.get("scope_pairs"), record.get("detail_reads"), record.get("rate_limits"),
-                "Same scope/module plan" if comparable else "Different or unverified workload")) + '</tr>')
-        body = (f'<p><a href="{root}">Back to workspace</a></p>'
-                '<p>Latest five completed captures. Timing excludes final snapshot serialization. Matching topology and mode '
-                'do not guarantee identical configuration content. Resumed captures are not comparable.</p>'
-                '<table><thead><tr><th>Capture</th><th>Mode</th><th>Detail strategy</th><th>Duration</th>'
-                '<th>GET attempts</th><th>GET/s</th><th>Scope pairs</th><th>Detail reads</th><th>429s</th>'
-                '<th>Compared with latest</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>')
+            rows.append(tr(f'<strong>{e(name.removeprefix("config-audit-").removesuffix(".json"))}</strong>', *(display(value) for value in (
+                duration, attempts, throughput, record.get("rate_limits"), record.get("scope_pairs"),
+                record.get("detail_reads"), record.get("strategy"), record.get("detail_strategy"))),
+                "Same scopes and profile types" if comparable else "Different or unknown work"))
+        body = intro("Collection performance history")
+        body += f'<p><a href="{root}">Back to overview</a></p>'
+        body += '<section><h2>Last five snapshots</h2>'
+        body += table(("Snapshot", "Duration", "Requests", "Requests per second", "Rate limited", "Scope reads",
+                       "Profile reads", "Mode", "Detail strategy", "Compared with latest"), rows, search=True,
+                      default_hidden=("Mode", "Detail strategy"), mobile_records=True,
+                      empty_text="No snapshots yet. Collect one from Overview to see its timing.")
+        body += ('<p class="muted">Only compare durations when the work is the same. Saving the snapshot file is not timed, '
+                 'and a resumed collection cannot be compared.</p></section>')
         return page("Collection performance history", body, self.nav())
 
     def live_preview(self, query):
@@ -1460,29 +1472,29 @@ if(panel.dataset.state==='running')poll();
             modules = dict(self.live_modules)
             running = self.state == "running"
             snapshot = self.snapshot
-        intro = ('<p><a href="' + root + '">Back to audit progress</a></p>'
-                 '<p>Partial read-only evidence from the current audit. Library, individual profile reads, '
-                 'dependencies and operational verification may still be pending. No recommendations or changes '
-                 'are authorized from this preview.</p>')
+        heading = intro("Live collection") + f'<p><a href="{root}">Back to collection progress</a></p>'
         if not running:
-            link = (f'<p><a href="{root}report?{e(urlencode({"snapshot": snapshot}))}">Open completed snapshot</a></p>'
-                    if snapshot else "")
-            return page("Live collection preview", intro + '<p>No audit is running.</p>' + link, self.nav())
+            action = (f'<a class="button primary" href="{root}report?{e(urlencode({"snapshot": snapshot}))}">Open completed snapshot</a>'
+                      if snapshot else f'<a class="button primary" href="{root}">Collect a snapshot</a>')
+            return page("Live collection", heading + '<section class="empty"><h2>Nothing is being collected right now</h2>'
+                        '<p>Start a collection from Overview, then come back to watch what it reads.</p>' + action + '</section>', self.nav())
+        notice = ('<p class="note">This collection is still running, so results are incomplete. '
+                  'Wait for the finished snapshot before you plan a change.</p>')
         links = []
         for (persona, module), (data, scopes) in sorted(modules.items()):
             total = len(data["scope_results"])
             qualified = sum(row["review"]["qualified"] is True for row in data["scope_results"])
             href = root + "live?" + urlencode({"persona": persona, "module": module})
-            links.append(f'<tr><td>{e(persona)}</td><td><a href="{e(href)}">{e(module)}</a></td>'
-                         f'<td>{qualified}/{total}</td></tr>')
-        body = intro + f'<p>{len(modules)} structured modules available. <a href="{root}live">Refresh list</a></p>'
+            links.append(tr(f'<a href="{e(href)}">{e(module_label(module))}</a>', e(persona_label(persona)),
+                            f"{qualified} of {total}"))
+        body = heading + notice
         selected = (query.get("persona"), query.get("module"))
         if selected != (None, None):
             if selected not in modules:
                 raise ValueError("Module not yet collected")
             data, scopes = modules[selected]
             names = {str(scope["id"]): scope.get("name") or str(scope["id"]) for scope in scopes}
-            body += f'<h2>{e(selected[0])} / {e(selected[1])}</h2>'
+            body += f'<section><h2>{e(module_label(selected[1]))} on {e(persona_label(selected[0]))}</h2>'
             rows = []
             chosen = query.get("scope")
             selected_scope = None
@@ -1491,20 +1503,21 @@ if(panel.dataset.state==='running')poll();
                 href = root + "live?" + urlencode({"persona": selected[0], "module": selected[1], "scope": sid})
                 local = scope["local_view"]
                 effective = scope["effective_view"]
-                rows.append(f'<tr><td><a href="{e(href)}">{e(names.get(sid, sid))}</a></td>'
-                            f'<td>{e(scope["scope_kind"])}</td><td>{e(local["status"])} ({len(local.get("profiles", {}))})</td>'
-                            f'<td>{e(effective["status"])} ({len(effective.get("profiles", {}))})</td></tr>')
+                rows.append(tr(f'<a href="{e(href)}">{e(names.get(sid, sid))}</a>', e(pretty(scope["scope_kind"])),
+                               *(status(view["status"]) + f' {len(view.get("profiles", {}))} profiles' for view in (local, effective))))
                 if sid == chosen:
                     selected_scope = scope
             if chosen is not None and selected_scope is None:
                 raise ValueError("Unknown collected scope")
             if selected_scope is not None:
                 body += f'<h3>{e(names.get(chosen, chosen))}</h3>'
-                for label, key in (("Committed local", "local_view"), ("Effective", "effective_view")):
-                    body += f'<details open><summary>{label} evidence</summary><pre>{e(json.dumps(selected_scope[key], indent=2, ensure_ascii=False))}</pre></details>'
-            body += '<table><thead><tr><th>Scope</th><th>Level</th><th>Local status</th><th>Effective status</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>'
-        body += '<h2>Available modules</h2><table><thead><tr><th>Device function</th><th>Module</th><th>Qualified scopes</th></tr></thead><tbody>' + ''.join(links) + '</tbody></table>'
-        return page("Live collection preview", body, self.nav())
+                for label, key in (("Saved", "local_view"), ("Effective", "effective_view")):
+                    body += f'<details open><summary>{label} response</summary><pre>{e(json.dumps(selected_scope[key], indent=2, ensure_ascii=False))}</pre></details>'
+            body += table(("Scope", "Type", "Saved", "Effective"), rows, search=True, mobile_records=True) + '</section>'
+        body += '<section><div class="section-head"><h2>Read so far</h2>' + f'<a class="button" href="{root}live">Refresh</a></div>'
+        body += table(("Profile type", "Device function", "Usable scopes"), links, search=True,
+                      empty_text="Nothing has been read yet. Refresh in a moment.") + '</section>'
+        return page("Live collection", body, self.nav())
 
     def report(self, query):
         from .workspace_views import explorer_view
@@ -1634,8 +1647,11 @@ def handler_for(workspace):
 
         def do_GET(self):
             parsed = urlsplit(self.path)
-            if not self.valid_host() or not parsed.path.startswith(root):
+            if not self.valid_host():
                 self.reply("Not found", 404)
+                return
+            if not parsed.path.startswith(root):
+                self.reply(EXPIRED_LINK_PAGE, 404)
                 return
             query = {}
             try:
@@ -1756,7 +1772,9 @@ def handler_for(workspace):
                 elif parsed.path == root + "standards":
                     body = workspace.standards(query)
                 else:
-                    self.reply("Not found", 404)
+                    self.reply(page("Page not found", intro("Page not found")
+                                    + '<section class="empty"><h2>Pick a tool instead</h2><p>Use the menu, or start from Overview.</p>'
+                                    + f'<a class="button primary" href="{e(root)}">Open Overview</a></section>', workspace.nav()), 404)
                     return
                 self.reply(body)
             except FormValidationError as exc:
@@ -1765,9 +1783,9 @@ def handler_for(workspace):
                 self.snapshot_recovery(exc, parsed.path[len(root):], query)
             except (ValueError, KeyError, OSError, TypeError):
                 body = intro("Invalid request", "Invalid snapshot or selection.")
-                body += ('<section><p role="alert">Check the submitted values or reopen the task.</p>'
-                         '<button type="button" id="return-to-task" hidden>Return to previous page</button>'
-                         f'<p><a href="{e(root)}">Open workspace overview</a></p></section>'
+                body += ('<section class="empty"><p role="alert">Go back and choose again. If you followed a saved link, the snapshot may have changed since.</p>'
+                         '<div class="workspace-actions"><button type="button" class="primary" id="return-to-task" hidden>Return to previous page</button>'
+                         f'<a class="button" href="{e(root)}">Open Overview</a></div></section>'
                          '<script>(()=>{const b=document.getElementById("return-to-task");'
                          'try{const u=new URL(document.referrer);'
                          f'if(u.origin===location.origin&&u.pathname.startsWith({json.dumps(root)}))'

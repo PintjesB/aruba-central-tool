@@ -370,7 +370,19 @@ form,.toolbar,.table-toolbar,.snapshot-picker { display: flex; flex-wrap: wrap; 
 @media(max-width: 680px) { .override-table { min-width: 560px; } .worklist-summary { align-items: flex-start; flex-direction: column; } .value-object > div { grid-template-columns: 1fr; gap: 3px; } }
 .filter-section { padding: 15px 18px !important; }
 .filter-bar { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; }
-.filter-bar label { flex: 1 1 165px; min-width: 0; }
+/* A short form stays together: fields stop growing, so its button never drifts to the far edge. */
+.filter-bar label { flex: 1 1 165px; min-width: 0; max-width: 480px; }
+.filter-bar label:has(> input[type=search]), .filter-bar label.searchbox, .filter-bar .searchbox { max-width: none; }
+.filter-bar label:has(input[type=checkbox]) { display: flex; flex: 0 1 auto; align-items: center; gap: 7px; min-height: 36px;
+  color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.3; }
+.app-shell .template-form { display: block; }
+.template-form fieldset { border: 0; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); align-items: end; }
+.template-form legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+.template-form :is(input, select, textarea) { width: 100%; min-width: 0; }
+.template-form .template-fields { grid-column: span 2; }
+input[type=file]::file-selector-button { font: inherit; font-size: 12px; font-weight: 600; margin-right: 10px; padding: 5px 10px; border: 1px solid var(--line);
+  border-radius: var(--radius-control); background: var(--bg); color: var(--text); cursor: pointer; }
+section.empty > h2 { margin-bottom: 4px; }
 .filter-bar select,.filter-bar input:not([type=checkbox]):not([type=radio]) { width: 100%; min-width: 0; }
 .filter-bar label > span{overflow-wrap:anywhere}
 .filter-bar input:is([type=checkbox],[type=radio]){width:16px;flex:none}
@@ -556,7 +568,7 @@ main > details:not(.section-index) + details:not(.section-index) { margin-top:va
 th[aria-sort=ascending] .sort-indicator, th[aria-sort=descending] .sort-indicator { opacity:1; }
 th[aria-sort=ascending] .sort-indicator::after, th[aria-sort=descending] .sort-indicator::before { opacity:0; }
 
-.searchbox { flex: 1; max-width: 340px; } .searchbox input { width: 100%; }
+.searchbox { flex: 1; max-width: 480px; } .searchbox input { width: 100%; }
 .table-search { display: block; }
 .search-field { position: relative; display: block; }
 .table-search .ui-icon, .search-field .ui-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); width: 16px; height: 16px; }
@@ -805,7 +817,8 @@ html { scroll-padding-top:80px; }
 @media(prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* Sections are separated by rules. Only control trays and records get a container. */
-.app-shell :is(.filter-section,.evidence-empty,.empty-panel,section.empty) { border: 0; border-radius: var(--radius); background: var(--bg); padding: 14px 16px; }
+.app-shell .filter-section { border: 0; padding: 0 !important; }
+.app-shell :is(.evidence-empty,.empty-panel,section.empty) { border: 0; border-radius: var(--radius); background: var(--bg); padding: 14px 16px; }
 .app-shell .worklist { padding-inline: 0; }
 .app-shell .override-guide { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 12px 14px; }
 .inspector details.evidence-disclosure { border: 1px solid var(--line); padding: 8px 14px; }
@@ -912,3 +925,12 @@ main > .read-only-banner + * .read-only-banner, main .read-only-banner:not(.work
   .app-shell .page-intro h1 { font-size: 21px; }
   .app-shell main .workspace-tabs { margin: -8px 0 12px; }
 }
+@media (max-width: 560px) { .template-form .template-fields { grid-column: auto; } .filter-bar label { max-width: none; } }
+.zero-queues { max-width: 90ch; margin: 10px 0 0; }
+:is(.table-wrap,.data-grid,.table-scroll) + :is(button,.button,form) { margin-top: 12px; }
+main section > button + button { margin-top: 8px; }
+main .page-lead + .section-index { margin-top: 0; }
+/* The customer chooser comes before any workspace, so it has no menu to show. */
+.app-shell:has(.customer-hub) { display: block; }
+.app-shell:has(.customer-hub) :is(.sidebar,#workspace-menu,#workspace-command) { display: none; }
+.customer-hub { max-width: 760px; }

@@ -3,6 +3,11 @@ import json
 from collections import Counter, defaultdict
 from html import escape
 
+from .workspace_ui import module_label, persona_label
+
+
+COLUMNS = ("Device function", "Profile type", "Scope type", "Device or scope", "Profile", "Finding",
+           "Different settings", "Same profile on")
 
 LABELS = {
     "local_differs_from_global": "Differs from Global",
@@ -143,8 +148,11 @@ def render_dashboard(bundle, records, shape):
                      "qualified": "yes" if review["qualified"] else "no",
                      "review": "yes" if status in REVIEW else "no"}
             attributes = " ".join(f'data-{k}="{e(v)}"' for k, v in attrs.items())
-            cells = (persona, module, scope["scope_kind"], name, row["identity"] or "—")
-            cells_html = "".join(f"<td>{e(v)}</td>" for v in cells)
+            # Show names an engineer reads; exports and search keep the API codes.
+            cells = ((persona_label(persona), persona), (module_label(module), module),
+                     (scope["scope_kind"].capitalize(), scope["scope_kind"]), (name, None), (row["identity"] or "Not named", row["identity"] or "—"))
+            cells_html = "".join(f'<td data-label="{label}"' + (f' data-code="{e(code)}"' if code is not None else "") + f'>{e(text)}</td>'
+                                 for label, (text, code) in zip(COLUMNS, cells))
             details = (difference_table(fields) +
                        '<div class="evidence-grid">' +
                        "".join(f'<section><h4>{label}</h4><pre>{dump(body.get(key))}</pre></section>'
@@ -157,53 +165,49 @@ def render_dashboard(bundle, records, shape):
                     f"<li>{e(kind)} / {e(member)} ({e(LABELS.get(member_status, member_status))})</li>"
                     for _, (kind, member, member_status) in sorted(members.items())) + "</ul>"
             rows.append(f'<tr class="finding" {attributes}>' + cells_html +
-                        f'<td><span class="status {tone}">{e(LABELS.get(status, status))}</span></td>'
-                        f'<td class="numeric">{e(diff_count)}</td>'
-                        f'<td class="numeric">{len(members) if members else "—"}</td>'
+                        f'<td data-label="Finding"><span class="status {tone}">{e(LABELS.get(status, status))}</span></td>'
+                        f'<td class="numeric" data-label="Different settings">{e(diff_count)}</td>'
+                        f'<td class="numeric" data-label="Same profile on" data-code="{len(members) if members else "—"}">{str(len(members)) + " scopes" if members else "This scope only"}</td>'
                         f'<td><button class="inspect" type="button">Inspect</button>'
-                        f'<template><div class="detail-title"><h2>{e(module)} · {e(row["identity"] or name)}</h2>'
-                        f'<p>{e(persona)} / {e(scope["scope_kind"])} / {e(name)} · {e(LABELS.get(status, status))}</p></div>'
+                        f'<template><div class="detail-title"><h2>{e(module_label(module))} {e(row["identity"] or name)}</h2>'
+                        f'<p>{e(LABELS.get(status, status))} on {e(name)}, {e(persona_label(persona))}</p></div>'
                         + details + f'<details><summary>Raw evidence and source annotations</summary><pre>{dump(body)}</pre></details>'
                         '</template></td></tr>')
     selectors = [
-        ("persona", "Device function", [p for p, _, _, _ in records], None),
-        ("module", "Module", [m for _, m, _, _ in records], None),
-        ("scope", "Scope type", [s["scope_kind"] for _, _, _, s in records], None),
-        ("name", "Scope / device", [n for _, _, n, _ in records], None),
+        ("persona", "Device function", [p for p, _, _, _ in records], {p: persona_label(p) for p, _, _, _ in records}),
+        ("module", "Profile type", [m for _, m, _, _ in records], {m: module_label(m) for _, m, _, _ in records}),
+        ("scope", "Scope type", [s["scope_kind"] for _, _, _, s in records], {s["scope_kind"]: s["scope_kind"].capitalize() for _, _, _, s in records}),
+        ("name", "Device or scope", [n for _, _, n, _ in records], None),
         ("status", "Finding", list(counts), LABELS),
     ]
     filters = "".join(f'<label>{label}<select id="{key}">{option_list(values, labels)}</select></label>'
                       for key, label, values, labels in selectors)
-    metrics = [
-        ("all", "Qualified module scopes", f"{qualified}/{len(records)}", "Coverage of captured scope views"),
-        ("candidate", "Reusable-profile candidates", categories["candidate"], "Local instances; not verified redundant"),
-        ("repeated", "Repeated profile groups", len(repeated), "Identical local bodies across scopes"),
-        ("infrastructure", "Local infrastructure", categories["infrastructure"], "Ports, SVIs, LAGs and device-local objects"),
-        ("review", "Needs review", sum(counts[s] for s in REVIEW), "Includes incomplete or differing evidence"),
-        ("local", "All local instances", sum(categories[k] for k in ("candidate", "infrastructure", "global", "unclassified_local")), "Inventory count, not override count"),
+    views = [
+        ("candidate", "Can be consolidated", categories["candidate"]),
+        ("repeated", "Repeated profiles", len(repeated)),
+        ("different", "Differs from Global", counts["local_differs_from_global"]),
+        ("infrastructure", "Ports and interfaces", categories["infrastructure"]),
+        ("local", "All local settings", sum(categories[k] for k in ("candidate", "infrastructure", "global", "unclassified_local"))),
+        ("review", "Needs review", sum(counts[s] for s in REVIEW)),
+        ("unqualified", "Could not be read", counts["scope_unqualified"]),
+        ("all", "Everything", None),
     ]
-    cards = "".join(f'<button class="metric" data-quick="{k}"><span>{e(title)}</span>'
-                    f'<strong>{e(number)}</strong><small>{e(note)}</small></button>'
-                    for k, title, number, note in metrics)
-    return HEAD + f'<p class="captured">Captured {e(bundle.get("captured_at", "unknown"))} · Qualified module scopes: {qualified}/{len(records)}</p>' + (
-        '<section class="metrics" aria-label="Overview">' + cards + '</section>'
-        '<section class="workspace"><div class="section-head"><div><h2>Configuration explorer</h2>'
-        '<p class="muted">Start with reusable-profile candidates. Infrastructure is reviewed separately. Identical local bodies are not proof of redundancy.</p></div>'
-        '<button id="export">Export filtered summary CSV</button></div>'
-        '<div class="quick"><button data-quick="candidate" class="selected">Consolidation candidates</button><button data-quick="repeated">Repeated profiles</button><button data-quick="infrastructure">Infrastructure</button><button data-quick="all">All findings</button>'
-        '<button data-quick="local">All local instances</button><button data-quick="different">Global differences</button>'
-        '<button data-quick="review">Needs review</button><button data-quick="unqualified">Unqualified scopes</button></div>'
+    tabs = "".join(f'<button type="button" data-quick="{k}" aria-pressed="{str(k == "candidate").lower()}">{e(title)}'
+                   + (f' <span>{number}</span>' if number is not None else "") + '</button>' for k, title, number in views)
+    return HEAD + (
+        f'<p class="captured">Captured {e(bundle.get("captured_at", "at an unknown time"))}. Qualified module scopes: {qualified}/{len(records)}</p>'
+        '<section class="workspace" aria-label="Captured profiles">'
+        '<div class="quick" role="group" aria-label="Show">' + tabs + '</div>'
         '<div class="filters">' + filters +
-        '<label class="search">Search<input id="query" type="search" placeholder="Scope, profile, status or setting"></label>'
-        '<button id="reset">Reset filters</button></div>'
-        '<div class="table-bar"><span id="count" aria-live="polite"></span><label><input id="grouped" type="checkbox"> Group identical candidates</label><label><input id="diagnostics" type="checkbox"> Include unqualified evidence</label><label>Rows per page '
-        '<select id="page-size"><option>25</option><option selected>50</option><option>100</option></select></label></div>'
+        '<label class="search">Search<input id="query" type="search" placeholder="Device, profile or setting"></label>'
+        '<button id="reset" class="quiet">Reset</button></div>'
+        '<div class="table-bar"><span id="count" aria-live="polite"></span><label class="check"><input id="grouped" type="checkbox"> Group identical profiles</label><label class="check"><input id="diagnostics" type="checkbox"> Include incomplete reads</label><label class="check">Rows per page '
+        '<select id="page-size"><option>25</option><option selected>50</option><option>100</option></select></label><button id="export">Export CSV</button></div>'
         '<div class="table-wrap"><table id="findings"><thead><tr>' +
         "".join(f'<th><button data-sort="{i}">{label}</button></th>'
-                for i, label in enumerate(("Function", "Module", "Scope type", "Scope / device", "Profile",
-                                           "Finding", "Fields", "Matching scopes"))) +
-        '<th>Evidence</th></tr></thead><tbody>' + "".join(rows) +
-        '</tbody></table><p id="empty" hidden>No findings match your filters.</p></div>'
+                for i, label in enumerate(COLUMNS)) +
+        '<th><span class="sr-only">Details</span></th></tr></thead><tbody>' + "".join(rows) +
+        '</tbody></table><p id="empty" hidden>Nothing matches these filters. Reset them or pick another view.</p></div>'
         '<div class="pager"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div></section>'
         + TAIL)
 
@@ -211,39 +215,38 @@ def render_dashboard(bundle, records, shape):
 HEAD = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Central Configuration Explorer</title><style>
-:root{color-scheme:light;--bg:#f1f3f6;--surface:#fff;--text:#1c2430;--muted:#566171;--line:#d9dee5;--accent:#8a2768;--soft:#f8edf4;--green:#1c6b40;--green-bg:#e4f3ea;--warn:#855310;--warn-bg:#fcf0d8;--shadow:none}
-:root[data-theme=dark]{color-scheme:dark;--bg:#1a1e25;--surface:#22272f;--text:#e9ecf1;--muted:#a9b2bf;--line:#39414d;--accent:#f0a3cf;--soft:#3a2b38;--green:#8bdcab;--green-bg:#203a2c;--warn:#f0c67c;--warn-bg:#43361f;--shadow:none}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{background:#1c2430;color:#fff;padding:20px max(24px,calc((100vw - 1500px)/2));display:flex;justify-content:space-between;align-items:center;gap:20px}
-header h1{font-size:22px;margin:0}header p{margin:3px 0 0;color:#d3d9e2}
-header button{background:#39414d;color:#fff;border-color:#566171}main{max-width:1500px;margin:auto;padding:24px}
-.captured,.muted{color:var(--muted);margin:0 0 12px}.notice{border-left:4px solid var(--accent);background:var(--surface);padding:12px 16px;border-radius:6px;margin-bottom:18px}
-.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
-button,select,input{font:inherit;color:var(--text)}button{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:8px 12px;cursor:pointer}
-button:hover{border-color:var(--accent)}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button:disabled{opacity:.45;cursor:default}.metric{text-align:left;padding:18px;box-shadow:var(--shadow);display:grid;gap:7px;}
-.metric span{color:var(--muted);font-weight:600}.metric strong{font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}.metric small{color:var(--muted);font-size:12px}
-.workspace{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
-.section-head{display:flex;justify-content:space-between;align-items:center;padding:20px;gap:12px}h2{margin:0 0 4px;font-size:19px}h4{margin:0 0 6px;font-size:13px}
-.quick{display:flex;flex-wrap:wrap;gap:7px;padding:0 20px 16px}.selected{background:var(--soft);border-color:var(--accent);color:var(--accent);font-weight:600}
-.filters{display:flex;flex-wrap:wrap;gap:12px;padding:16px 20px;background:var(--bg);border-block:1px solid var(--line);align-items:end}
-label{display:grid;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}select,input{padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);min-width:110px;max-width:260px}
-.search{flex:1;min-width:180px}.search input{max-width:none;width:100%}.table-bar,.pager{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;gap:12px}.table-bar label{display:flex;align-items:center}
-.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th{background:var(--bg);color:var(--muted);white-space:nowrap;font-size:12px}
-th,td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}th button{padding:0;border:0;background:none;color:inherit;font-size:inherit;font-weight:650}th button:hover{color:var(--accent)}
-tr.finding:hover{background:var(--soft)}td{overflow-wrap:anywhere}.numeric{font-variant-numeric:tabular-nums}.status{display:inline-block;font-size:12px;font-weight:600;padding:4px 8px;border-radius:5px}
-.positive{background:var(--green-bg);color:var(--green)}.warning{background:var(--warn-bg);color:var(--warn)}.neutral{background:var(--soft);color:var(--accent)}
-.inspect{padding:4px 10px;color:var(--accent)}[hidden]{display:none!important}#empty{padding:24px;color:var(--muted)}
-dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;width:min(1200px,94vw);max-height:90vh;padding:24px;box-shadow:0 15px 70px #0005}dialog::backdrop{background:#08162799}
-.dialog-head{display:flex;justify-content:flex-end;position:sticky;top:0;z-index:1;background:var(--surface)}.detail-title p{color:var(--muted);margin:0 0 20px}
-.evidence-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
-pre,code{font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}pre{background:var(--bg);border:1px solid var(--line);padding:12px;border-radius:6px;max-height:400px;overflow:auto;margin:0}
-.diff-wrap{overflow:auto}.diff th,.diff td{padding:9px;border:1px solid var(--line)}summary{cursor:pointer;margin:12px 0;color:var(--accent)}
-@media(max-width:900px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence-grid{grid-template-columns:1fr}main{padding:14px}.section-head{align-items:start;flex-wrap:wrap}}
-@media(max-width:500px){.metrics{grid-template-columns:1fr}header{padding:14px}.filters select{max-width:100%}}
-</style></head><body><header><div><h1>Central Configuration Explorer</h1><p>Hierarchy · overrides · configuration evidence</p></div><button id="theme">Dark mode</button></header><main>
-<div class="notice"><strong>Confidential · offline · read-only</strong><br>Global comparisons do not prove inheritance or migration safety. Unqualified scopes are not empty scopes. Keep this report and exported files private.</div>
+<title>Full configuration report</title><style>
+:root{color-scheme:light;--bg:#f1f3f6;--surface:#fff;--text:#1c2430;--muted:#566171;--line:#d9dee5;--control:#7c8797;--accent:#8a2768;--primary:#8a2768;--soft:#f8edf4;--green:#1c6b40;--green-bg:#e4f3ea;--warn:#855310;--warn-bg:#fcf0d8;--label:Bahnschrift,"DIN Alternate","Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1a1e25;--surface:#22272f;--text:#e9ecf1;--muted:#a9b2bf;--line:#39414d;--control:#7f8a9a;--accent:#f0a3cf;--primary:#a5387d;--soft:#3a2b38;--green:#8bdcab;--green-bg:#203a2c;--warn:#f0c67c;--warn-bg:#43361f}
+*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--text);font:14px/1.5 "Segoe UI Variable Text","Segoe UI",Inter,system-ui,-apple-system,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 28px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:10px}
+.brand i{width:8px;height:26px;border-radius:2px;background:var(--primary)}.brand strong{font:600 19px/1.1 var(--label);display:block}.brand small{color:var(--muted);font-size:12px}
+main{max-width:1680px;margin:auto;padding:20px 28px 40px}main>p:first-child{margin:0 0 6px}a{color:var(--accent);font-weight:600;text-underline-offset:3px}h1{font:600 28px/1.2 var(--label);margin:0 0 6px}.lead{color:var(--muted);margin:0 0 6px;max-width:80ch}
+.captured,.muted{color:var(--muted);margin:0 0 14px}.captured{font-size:12px}h2{margin:0 0 4px;font:600 20px/1.25 var(--label)}h4{margin:0 0 6px;font-size:13px}
+button,select,input{font:inherit;font-size:13px;color:var(--text)}button{min-height:36px;background:transparent;border:1px solid var(--line);border-radius:5px;padding:7px 12px;font-weight:600;cursor:pointer}button:hover{border-color:var(--accent);color:var(--accent)}
+button.quiet{border-color:transparent;color:var(--muted)}:is(a,button,select,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:disabled{opacity:.45;cursor:default}
+.quick{display:flex;flex-wrap:wrap;gap:0 18px;border-block:1px solid var(--line);margin-bottom:14px}.quick button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 0;color:var(--muted)}.quick button:hover{color:var(--accent)}
+.quick button.selected{border-bottom-color:var(--accent);color:var(--text)}.quick span{font-variant-numeric:tabular-nums;font-weight:400;color:var(--muted);margin-left:3px}
+.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px}label{display:grid;gap:5px;font-size:12px;font-weight:600;color:var(--muted);min-width:0}.filters label{flex:1 1 150px}
+select,input:not([type=checkbox]){min-height:36px;padding:7px 10px;border:1px solid var(--control);border-radius:5px;background:var(--surface);min-width:0;width:100%}
+select{appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+input[type=checkbox]{accent-color:var(--primary);width:16px;height:16px;margin:0}.filters .search{flex:2 1 220px}
+.table-bar,.pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-bottom:12px}.table-bar #count{margin-right:auto;color:var(--muted)}.check{display:flex;align-items:center;gap:7px;color:var(--text);font-weight:500}.check select{width:auto}.pager{margin:12px 0 0;justify-content:center}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:6px}table{width:100%;border-collapse:collapse;text-align:left}th{background:var(--bg);color:var(--muted);white-space:nowrap;font-size:12px}
+th,td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:middle}tbody tr:last-child td{border-bottom:0}th button{min-height:0;padding:0;border:0;color:inherit;font-size:12px}th[aria-sort] button{color:var(--text)}th[aria-sort=ascending] button::after{content:" \\2191"}th[aria-sort=descending] button::after{content:" \\2193"}
+tr.finding:hover{background:var(--soft)}td{overflow-wrap:anywhere}td:nth-child(5){font-weight:600}.numeric{font-variant-numeric:tabular-nums}.status{display:inline-block;font-size:12px;font-weight:600;padding:3px 8px;border-radius:3px}
+.positive{background:var(--green-bg);color:var(--green)}.warning{background:var(--warn-bg);color:var(--warn)}.neutral{background:var(--bg);color:var(--muted)}
+.inspect{color:var(--accent);min-height:32px;padding:4px 10px}[hidden]{display:none!important}#empty{padding:20px;margin:0;color:var(--muted)}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;width:min(1100px,94vw);max-height:90vh;padding:0 24px 24px}dialog::backdrop{background:#1c243080}
+.dialog-head{display:flex;justify-content:flex-end;position:sticky;top:0;z-index:1;background:var(--surface);padding:14px 0 6px}.detail-title p{color:var(--muted);margin:0 0 16px}
+.evidence-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:16px 0}
+pre,code{font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}pre{background:var(--bg);padding:12px;border-radius:5px;max-height:400px;overflow:auto;margin:0}
+.diff-wrap{overflow:auto}summary{cursor:pointer;margin:12px 0;color:var(--accent);font-weight:600}
+@media(max-width:760px){header{padding:10px 16px}main{padding:16px 16px 32px}h1{font-size:23px}.filters label{flex-basis:calc(50% - 6px)}.filters .search{flex-basis:100%}.table-bar #count{flex-basis:100%}.evidence-grid{grid-template-columns:1fr}
+#findings thead{display:none}.table-wrap{border:0;overflow:visible}#findings,#findings tbody{display:block}#findings tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:10px}#findings td{border:0;padding:0;min-width:0}#findings td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:400}#findings td:last-child{grid-column:1/-1}}
+</style></head><body><header><div class="brand"><i aria-hidden="true"></i><div><strong>Central</strong><small>Configuration toolbox</small></div></div><button id="theme" type="button">Dark mode</button></header><main>
+<h1>Full configuration report</h1><p class="lead">Browse every captured profile and see how it compares with Global. This file works offline and changes nothing in Central.</p>
+<p class="lead">A match with Global does not prove a local copy is safe to remove. This report contains private data, so share it with care.</p>
 """
 
 
@@ -254,7 +257,7 @@ const $=id=>document.getElementById(id);
 const table=$('findings'), tbody=table.tBodies[0];
 const rows=Array.from(tbody.querySelectorAll('.finding'));
 const keys=['persona','module','scope','name','status'];
-const searchable=new Map(rows.map(row=>[row,(Array.from(row.cells).slice(0,7).map(c=>c.textContent).join(' ')+' '+row.querySelector('template').content.textContent).toLowerCase()]));
+const searchable=new Map(rows.map(row=>[row,(Array.from(row.cells).slice(0,7).map(c=>c.textContent+' '+(c.dataset.code||'')).join(' ')+' '+row.querySelector('template').content.textContent).toLowerCase()]));
 let quick='candidate', page=0, sort=0, ascending=true, filtered=[];
 const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 function matchQuick(r){
@@ -271,7 +274,7 @@ function update(reset=false){
   if(reset)page=0;
   const q=$('query').value.trim().toLowerCase();
   filtered=rows.filter(r=>($('diagnostics').checked||r.dataset.qualified==='yes')&&matchQuick(r)&&keys.every(k=>!$(k).value||r.dataset[k]===$(k).value)&&searchable.get(r).includes(q));
-  filtered.sort((a,b)=>(ascending?1:-1)*collator.compare(a.cells[sort].textContent,b.cells[sort].textContent));
+  filtered.sort((a,b)=>(ascending?1:-1)*collator.compare(a.cells[sort].dataset.code??a.cells[sort].textContent,b.cells[sort].dataset.code??b.cells[sort].textContent));
   // Preserve all matching instances for filtering and export.
   const seen=new Set();
   const display=$('grouped').checked?filtered.filter(r=>{
@@ -285,11 +288,11 @@ function update(reset=false){
   const visible=display.slice(page*size,(page+1)*size);
   for(const r of rows)r.hidden=true;
   for(const r of visible){r.hidden=false;tbody.appendChild(r);}
-  $('count').textContent=display.length.toLocaleString()+' displayed / '+filtered.length.toLocaleString()+' matching instances'+($('grouped').checked?' (grouped)':'');
+  $('count').textContent=display.length.toLocaleString()+(display.length===1?' profile':' profiles')+(display.length!==filtered.length?' grouped from '+filtered.length.toLocaleString():'');
   $('page').textContent='Page '+(page+1)+' of '+pages;
   $('prev').disabled=page===0;$('next').disabled=page>=pages-1;
   $('empty').hidden=display.length!==0;
-  for(const b of document.querySelectorAll('[data-quick]'))b.classList.toggle('selected',b.dataset.quick===quick);
+  for(const b of document.querySelectorAll('[data-quick]')){b.classList.toggle('selected',b.dataset.quick===quick);b.setAttribute('aria-pressed',String(b.dataset.quick===quick));}
   for(const b of table.querySelectorAll('[data-sort]')){
     b.parentElement.removeAttribute('aria-sort');
     if(Number(b.dataset.sort)===sort)b.parentElement.setAttribute('aria-sort',ascending?'ascending':'descending');
@@ -313,6 +316,8 @@ tbody.addEventListener('click',event=>{
   $('detail').showModal();
 });
 $('close').addEventListener('click',()=>$('detail').close());
+const setTheme=dark=>{document.documentElement.dataset.theme=dark?'dark':'light';$('theme').textContent=dark?'Light mode':'Dark mode';};
+setTheme(matchMedia('(prefers-color-scheme: dark)').matches);
 $('theme').addEventListener('click',()=>{
   const dark=document.documentElement.dataset.theme!=='dark';
   document.documentElement.dataset.theme=dark?'dark':'light';$('theme').textContent=dark?'Light mode':'Dark mode';
@@ -324,7 +329,7 @@ function csvCell(value){
 }
 $('export').addEventListener('click',()=>{
   const header=['Function','Module','Scope type','Scope','Profile','Finding','Global differences','Matching scopes'];
-  const csv=[header,...filtered.map(row=>Array.from(row.cells).slice(0,8).map(c=>c.textContent))].map(r=>r.map(csvCell).join(',')).join('\r\n');
+  const csv=[header,...filtered.map(row=>Array.from(row.cells).slice(0,8).map(c=>c.dataset.code??c.textContent))].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='central-config-summary.csv';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);

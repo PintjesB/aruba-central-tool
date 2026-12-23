@@ -75,7 +75,8 @@ def evidence_view(workspace, query, root, name, bundle, picker, binding):
         raise ValueError("Invalid coverage evidence selector") from None
     record = evidence_record(bundle, kind, index)
     title, anchor = KINDS[kind]
-    body = intro(title, "Exact captured evidence. This does not establish complete API coverage.", picker)
+    body = intro(title, "Exact captured evidence. This does not establish complete API coverage.", picker,
+                 lead="See exactly what Central returned for this read.")
     body += f'<p><a href="{url(root, "coverage", snapshot=name)}#{anchor}">Back to coverage section</a></p>'
     body += '<section><h2>Complete captured response</h2>' + raw(record, title) + '</section>'
     return page("Module coverage", body, workspace.nav(name))

@@ -47,6 +47,11 @@ def persona_label(value):
     return PERSONAS.get(value, str(value).replace("_", " ").capitalize())
 
 
+def profile_cell(row):
+    """The profile first, then its type, as engineers name it."""
+    return f'<strong>{e(row["identity"])}</strong><small>{e(module_label(row["module"]))}</small>'
+
+
 def audit_rule_criteria(rule):
     """Show the exact evaluated predicate without rounding or hiding its type."""
     body='<p class="compact-review-summary audit-criteria">'+e(persona_label(rule["persona"]))+' · '+e(module_label(rule["module"]))+' · '+e(rule["field"])+' · '+e(pretty(rule["operator"]))
@@ -71,10 +76,10 @@ def empty_collection_evidence(result, noun, coverage_href):
         explanation="This describes only the selected captured collection, not live configuration."
     elif status=="list_parsed":
         title=f"No {noun} returned"
-        explanation="The collection count is unverified. Absence is not established."
+        explanation="The collection count is unverified. Absence is not established. Treat it as unknown, not as empty."
     else:
         title=f"{noun.capitalize()} unavailable"
-        explanation="Collection evidence: "+pretty(status)+". Absence is not established."
+        explanation="Collection evidence: "+pretty(status)+". Absence is not established. Treat it as unknown, not as empty."
     return ('<section class="evidence-empty"><h2>'+e(title)+'</h2><p>'+e(explanation)
             +'</p><p><a href="'+coverage_href+'">Review capture coverage</a></p></section>')
 
@@ -362,18 +367,53 @@ def verification_tabs(root,snapshot,route,active,tasks):
         for task,label in tasks)+'</nav>'
 
 
+# Result, detail and export pages that have no catalog entry of their own.
+DETAIL_PURPOSES = {
+    "Invalid request": "This link or form selection does not match the open snapshot.",
+    "Page not found": "There is no tool at this address.",
+    "Snapshot unavailable": "The selected snapshot could not be opened.",
+    "Collection performance history": "See how long the last five snapshots took to collect.",
+    "Live collection": "See what the running collection has read so far.",
+    "Connection test": "See whether Central accepted the credentials. Nothing was saved.",
+    "Customer workspaces": "Pick the customer folder you want to work in.",
+    "Configuration consistency": "Compare one profile type across devices to see which ones differ.",
+    "Profile field templates": "Turn settings from a profile you trust into checks you can run on other devices.",
+    "Cohort configuration sources": "Pick a group of devices and a profile to see which scope each device gets it from.",
+    "Assignment review": "See which devices would receive this Library profile at the scopes you picked.",
+    "Multi-profile assignment review": "See which devices would receive these Library profiles at the scopes you picked.",
+    "Assignment evidence": "See the captured record behind this assignment.",
+    "Create audit collection": "Group several setting checks so you can run them together.",
+    "Edit audit collection": "Change the checks in this collection, then run or save it.",
+    "Review group changes": "See what a device move or a new group name would affect.",
+    "Port profile review": "See which settings the selected ports share.",
+    "Port template review": "See where the selected ports differ from the template.",
+    "Portable project template": "Match each item in the template to a profile in this snapshot.",
+    "VLAN identity review": "Compare the captured VLAN names with the name you propose.",
+    "Registration evidence": "See everything captured for this registered client.",
+    "NAC policy evidence": "See the conditions and results of this captured policy.",
+    "NAC tag review": "See which clients carry this tag and which policies use it.",
+    "Policy evidence": "See the captured rules in evaluation order.",
+    "Captured configuration evidence": "See the captured response that contains this setting.",
+    "Private reference report": "Save every reference that matches your filters as a JSON file.",
+    "Private dependency report": "Save everything that uses this profile, and everything it needs, as a JSON file.",
+    "Private identity report": "Save the exact profile names found in this snapshot as a JSON file.",
+    "Export private NAC report": "Save the captured clients, tags and policies as a JSON file.",
+    "Export private assignment review": "Save the captured assignments as a JSON file.",
+}
+
+
 def page_purpose(title):
-    """One plain sentence per catalog page, so a tool explains itself on arrival."""
+    """One plain sentence per page, so a tool explains itself on arrival."""
     from .workspace_catalog import NAVIGATION, WORKBENCHES, QUICK_WORKBENCHES
     title = {"Compare devices": "Compare"}.get(title, title)
     catalog = (*(entry for _, entries in NAVIGATION for entry in entries), *WORKBENCHES, *QUICK_WORKBENCHES)
-    return next((entry[3] for entry in catalog if entry[1] == title), "")
+    return next((entry[3] for entry in catalog if entry[1] == title), DETAIL_PURPOSES.get(title, ""))
 
 
-def intro(title, subtitle="", action=""):
+def intro(title, subtitle="", action="", *, lead=""):
     # The catalog sentence is the visible lead; longer evidence caveats passed as
     # subtitles belong beside the result they qualify.
-    lead = page_purpose(title)
+    lead = lead or page_purpose(title)
     return (f'<div class="page-intro"><div><h1>{e(title)}</h1></div>' + action + '</div>'
             + (f'<p class="page-lead">{e(lead)}</p>' if lead else ""))
 

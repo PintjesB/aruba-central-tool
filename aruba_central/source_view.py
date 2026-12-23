@@ -69,7 +69,7 @@ def source_view(workspace, query):
             rows.append(tr(e(pretty(row["kind"])), e(row["name"]), e(row.get("identity", "")),
                            badge(SOURCE_LABELS.get(row["status"], pretty(row["status"]))), inspect("Scope evidence", details, "Compare")))
         body += table(("Precedence", "Scope", "Identity", "Observed relationship", ""), rows)
-        body += '<h3>Uncertainty and restrictions</h3>' + ("<ul>" + "".join("<li>" + e(b) + "</li>" for b in result["blockers"]) + "</ul>" if result["blockers"] else "<p>No contradiction in the captured qualified chain. Coverage is not exhaustive.</p>") + '</section>'
+        body += '<h3>Uncertainty and restrictions</h3>' + ("<ul>" + "".join("<li>" + e(blocker_text(b)) + "</li>" for b in result["blockers"]) + "</ul>" if result["blockers"] else "<p>No contradiction in the captured qualified chain. Coverage is not exhaustive.</p>") + '</section>'
         body += '<section><h2>Library evidence</h2><p>' + e(pretty(result["library"]["state"])) + '</p>' + property_table(result["library"].get("body")) + (raw(result["library"]["individual_conflict"]) if result["library"].get("individual_conflict") else "") + '<h3>Observed assignments on the chain</h3>' + raw(result["observed_assignments"]) + '</section>'
         body += f'<section><a href="{url(root, "impact", snapshot=name, persona=persona, scope=device, module=module, identity=identity)}">Trace references on this device</a></section>'
     return page("Configuration sources", body, workspace.nav(name), extra_css=SOURCE_CSS)
@@ -87,6 +87,12 @@ SOURCE_LABELS = {
     "absence_unverified": "Profile absence unverified",
     "individual_evidence_conflict": "Contradictory individual evidence",
 }
+
+
+def blocker_text(blocker):
+    """Name the scope and the known state instead of printing an internal code."""
+    scope, separator, state = str(blocker).partition(": ")
+    return f"{pretty(scope)}: {SOURCE_LABELS[state][0].lower() + SOURCE_LABELS[state][1:]}" if separator and state in SOURCE_LABELS else str(blocker)
 
 
 def inheritance_path(result, root, snapshot, persona):
@@ -117,14 +123,15 @@ def inheritance_path(result, root, snapshot, persona):
 
 SOURCE_CSS = """
 .source-path { list-style:none; padding:0; margin:12px 0 24px; display:grid; gap:10px; }
-.source-path li { position:relative; display:grid; grid-template-columns:minmax(130px,1fr) minmax(170px,2fr) auto; align-items:start; gap:12px; border:1px solid var(--line); border-radius:var(--radius); padding:13px; background:var(--surface); }
+.source-path li { position:relative; display:grid; grid-template-columns:minmax(130px,1fr) minmax(170px,2fr) 170px; align-items:start; gap:12px; border:1px solid var(--line); border-radius:var(--radius); padding:13px; background:var(--surface); }
 .source-path li:not(:last-child)::after { content:""; position:absolute; width:2px; height:10px; bottom:-11px; left:24px; background:var(--line); }
 .source-path .source-winner { border-color:var(--accent); background:var(--soft); }
 .source-path .source-gap { border-left:3px solid var(--warn); }
 .source-node-head,.source-node-body { display:flex; flex-direction:column; gap:4px; min-width:0; overflow-wrap:anywhere; }
 .source-node-body .tag { align-self:start; }
 .source-path small { color:var(--muted); }
-@media(max-width:720px) { .source-path li { grid-template-columns:1fr; gap:6px; } }
+.source-path li > a { justify-self:end; }
+@media(max-width:720px) { .source-path li { grid-template-columns:1fr; gap:6px; } .source-path li > a { justify-self:start; } }
 """
 
 

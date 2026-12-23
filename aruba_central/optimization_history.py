@@ -116,15 +116,15 @@ def history_view(workspace, query):
         rows = []
         for key, label in labels.items():
             old, new = result["before"][key], result["after"][key]
-            rows.append(tr(e(label), str(old), str(new), f'{new-old:+d}'))
+            rows.append(tr(e(label), str(old), str(new), f'{new-old:+d}' if new != old else "0"))
         if not result["same_device_selectors"] or not result["same_structured_read_states"] or result["mixed_time"]:
             body += '<p class="note">Capture selectors, read states or timing differ. Review comparability before interpreting workload counts.</p>'
-        body += '<section id="workload-history-results"><h2>Observed workload change</h2>' + table(("Review category", "Baseline", "Current", "Count change"), rows,mobile_records=True) + '</section>'
+        body += '<section id="workload-history-results"><h2>Findings then and now</h2>' + table(("Review category", "Baseline", "Current", "Count change"), rows,mobile_records=True) + '</section>'
         body += '<details class="context-help"><summary>Comparability and device counts</summary>' + comparability + evidence_counts + '</details>'
-        from .workspace_ui import badge,pretty,inspect,raw,module_label,persona_label
+        from .workspace_ui import badge,pretty,inspect,raw,persona_label,profile_cell
         from .history_view import private_export
         transitions=result["transitions"]
-        body += '<section><h2>Individual worklist transitions</h2><p>Compare review descriptors by category, function, module and exact displayed profile. Multiple matching groups remain ambiguous. Identical descriptors do not establish identical configuration evidence or transfer review status.</p>'
+        body += '<section><h2>What happened to each finding</h2><p>Findings are matched by category, device function, profile type and profile name. A match does not prove the settings are the same, and review status is not carried over.</p>'
         body += table(("Transition","Groups"),[tr(e(pretty(status)),str(count)) for status,count in sorted(transitions["counts"].items())])
         changes=[]
         for row in transitions["records"]:
@@ -134,10 +134,10 @@ def history_view(workspace, query):
                 return "".join(f'<a href="{url(root,r["route"],snapshot=snapshot,**r["params"])}">{label}{(" "+str(i)) if len(items)>1 else ""}</a>' for i,r in enumerate(items,1))
             current_links=finding_links(row["after"],name,"Current finding")
             before_links=finding_links(row["before"],previous,"Prior finding")
-            changes.append(tr(e(pretty(row["category"])),e(persona_label(row["persona"])),e(module_label(row["module"])),
-                e(row["profile"]),badge(pretty(row["status"])),str(len(row["before"])),str(len(row["after"])),
+            changes.append(tr(profile_cell({"identity": row["profile"], "module": row["module"]}),e(pretty(row["category"])),e(persona_label(row["persona"])),
+                badge(pretty(row["status"])),str(len(row["before"])),str(len(row["after"])),
                 '<div class="workload-transition-actions">'+before_links+current_links+inspect("Workload transition",raw(row),"Evidence")+'</div>'))
-        body += table(("Category","Function","Module","Profile","Transition","Prior groups","Current groups",""),changes,search=True,mobile_records=True,sticky_action=False)
+        body += table(("Profile","Category","Device function","What happened","Before","Now",""),changes,search=True,mobile_records=True,sticky_action=False)
         body += private_export("optimization-workload-history",result)+'</section>'
         body += '<p class="note">A lower workload count does not establish successful remediation. Group boundaries, inventory, evidence availability and analysis logic can affect counts. Use Configuration drift and Remediation verification for exact changes. Same structured read states do not establish complete evidence equivalence.</p>'
         body += f'<p><a href="{url(root, "drift", snapshot=name, previous=previous, confirmed="yes")}">Review exact configuration drift</a></p>'

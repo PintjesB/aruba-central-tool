@@ -3,8 +3,8 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit
 import secrets
-from .config_app import Workspace, handler_for, audit_files
-from .workspace_ui import e, intro, page, table, tr
+from .config_app import EXPIRED_LINK_PAGE, Workspace, handler_for, audit_files
+from .workspace_ui import e, intro, page, pretty, table, tr
 
 MAX_WORKSPACES = 12
 
@@ -42,19 +42,19 @@ def customer_handler(root, workspaces):
                 self.reply("Not found", 404)
                 return
             if path == root:
-                content = intro("Customer workspaces", "Open an explicitly configured private directory. Directory labels are not verified Central tenant identities.")
-                content += '<p class="note">Every workspace has separate captures, standards, credentials entry, local review records and session tokens. Only one Central collection may run at a time in this process.</p>'
-                content += table(("Directory", "Saved snapshots", "Collection state", "Open"), [
-                    tr(e(w.directory.name), str(len(audit_files(w.directory))), e(w.status()["state"]),
+                content = intro("Customer workspaces", lead="Pick the customer you want to work on.")
+                content += '<p class="note">Each workspace keeps its own snapshots, standards, credentials and notes. Names come from the folder, not from Central. Only one collection can run at a time.</p>'
+                content += '<div class="customer-hub">' + table(("Customer folder", "Saved snapshots", "Collection", ""), [
+                    tr("<strong>" + e(w.directory.name) + "</strong>", str(len(audit_files(w.directory))), e(pretty(w.status()["state"])),
                        f'<a href="/{w.token}/">Open {e(w.directory.name)}</a>')
-                    for w in workspaces])
+                    for w in workspaces]) + '</div>'
                 self.reply(page("Customer workspaces", content))
                 return
             for prefix, handler in handlers.items():
                 if path.startswith(prefix):
                     handler.do_GET(self)
                     return
-            self.reply("Not found", 404)
+            self.reply(EXPIRED_LINK_PAGE, 404)
 
         def do_POST(self):
             for prefix, handler in handlers.items():

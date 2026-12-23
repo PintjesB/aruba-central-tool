@@ -15,7 +15,13 @@ def load(workspace, query, title, route, *, presets=True, include_fingerprint=Fa
     root = "/" + workspace.token + "/"
     files = audit_files(workspace.directory)
     if not files:
-        return None, page(title, intro(title) + '<section class="empty">No snapshots available. Connect from Overview.</section>', workspace.nav())
+        heading = {"Scopes": "Inventory", "Module coverage": "Coverage", "Consolidation advisor": "Consolidation",
+                   "Configuration explorer": "Configuration", "Profile identities": "Similar profile names",
+                   "Engineering review": "Engineering"}.get(title, title)
+        return None, page(title, intro(heading)
+                          + '<section class="empty"><h2>No snapshot to look at yet</h2><p>Collect one from Central first. '
+                            'It only reads your configuration and stays on this computer.</p>'
+                          + f'<a class="button primary" href="{root}">Collect a snapshot</a></section>', workspace.nav())
     name = query.get("snapshot", files[0].name)
     # Capture the file identity before reading. Compare validates it after rendering;
     # a different tab evicting this bundle from the one-entry cache is not a file change.

@@ -22,7 +22,7 @@ class OptimizationHistoryTests(unittest.TestCase):
             (Path(directory) / a).write_text(json.dumps(before))
             (Path(directory) / b).write_text(json.dumps(after))
             html = Workspace(directory).assessment({"snapshot": b, "mode": "history", "previous": a, "confirmed": "yes"})
-            self.assertIn("Observed workload change", html)
+            self.assertIn("Findings then and now", html)
             self.assertIn("Review exact configuration drift", html)
         after["inventory"] = [{"inventory": {"serial": "Other"}}]
         with self.assertRaises(ValueError):

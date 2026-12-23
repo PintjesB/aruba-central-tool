@@ -356,7 +356,7 @@ class DetailedAssessmentTests(unittest.TestCase):
                         # Hidden headings are excluded from accessibility locators
                         # until their enclosing details element has been opened.
                         radius_summary = outer.locator(".variant-card > details > summary").filter(
-                            has_text="server-groups / radius (ACCESS_SWITCH)")
+                            has_text="Server groups radius on Access switches")
                         self.assertEqual(radius_summary.count(), 1)
                         self.assertTrue(radius_summary.is_visible())
                         radius_summary.click()

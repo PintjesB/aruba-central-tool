@@ -79,11 +79,11 @@ def device_view(workspace, query):
     count = Counter()
     for row in modules:
         count.update(row["override_counts"])
-    body = intro(label, persona_label(persona) + " · Captured device configuration review", picker)
+    body = intro(label, "", picker, lead="See every profile type captured on this device and what to check next.")
     body += f'<p><a href="{url(root, "scopes", snapshot=name)}">Back to inventory</a></p>'
     missing_modules = sum(not row["qualified"] for row in modules)
     count_qualified=sum(r["local_count_qualified"] and r["effective_count_qualified"] for r in modules)
-    body += '<p class="scope-review-summary"><strong>'+str(len(modules)-missing_modules)+'/'+str(len(modules))+'</strong> comparable modules · <strong>'+str(missing_modules)+'</strong> need evidence review</p>'
+    body += '<p class="scope-review-summary"><strong>'+str(len(modules)-missing_modules)+' of '+str(len(modules))+'</strong> profile types can be compared. <strong>'+str(missing_modules)+'</strong> could not be read fully.</p>'
     actions_html = '<section><h2>Device review actions</h2>'
     if missing_modules:
         actions_html += '<div class="review-decision"><div><strong>' + e(missing_modules) + ' structured modules need evidence review</strong><p>Incomplete evidence, not a confirmed device fault.</p></div>'
@@ -129,11 +129,13 @@ def device_view(workspace, query):
         else:
             local_review = "Not assessed"
             cleanup = '<span class="muted">Not assessed</span>'
-        reads = '<div class="device-read-pair"><small>Saved</small>' + status(row["local"]) + '<small>'+("Count qualified" if row["local_count_qualified"] else "Count unverified")+'</small><small>Effective</small>' + status(row["effective"]) + '<small>'+("Count qualified" if row["effective_count_qualified"] else "Count unverified")+'</small></div>'
+        reads = '<dl class="device-read-pair">' + "".join(
+            f'<div><dt>{side}</dt><dd>{status(row[key])}<small>{"Total confirmed" if row[key + "_count_qualified"] else "Total not confirmed"}</small></dd></div>'
+            for side, key in (("Saved", "local"), ("Effective", "effective"))) + '</dl>'
         comparison = badge("Ambiguous collection" if row["ambiguous"] else "Comparable" if row["qualified"] else "Evidence gap", "good" if row["qualified"] else "warn")
         rows.append(tr(f'<strong>{e(module_label(module))}</strong><small>{e(module)}</small>', comparison,
                        cleanup, str(row["profiles"]) if row["qualified"] else "Unknown",
-                       local_review, '<details open><summary>Saved / effective</summary>' + reads + '</details>', actions))
+                       local_review, reads, actions))
     body += '<section id="device-module-worklist" data-no-section-index><h2>Configuration by module</h2>' + table(("Module", "Comparison", "Removal review", "Profiles", "Local definitions", "Collection evidence", "Actions"), rows, search=True) + '</section>'
     body += actions_html + membership_html
     supplemental = report["supplemental"]
@@ -165,7 +167,10 @@ DEVICE_CSS = """
 .scope-review-summary{margin:0 0 12px;color:var(--muted)}
 .scope-review-summary strong{color:var(--text);font-variant-numeric:tabular-nums}
 
-.device-read-pair { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:5px 8px; }
+.device-read-pair { display:grid; gap:6px; margin:0; }
+.device-read-pair > div { display:grid; grid-template-columns:64px minmax(0,1fr); gap:8px; align-items:baseline; }
+.device-read-pair dt { color:var(--muted); font-size:12px; }
+.device-read-pair dd { margin:0; display:flex; flex-wrap:wrap; gap:2px 8px; align-items:baseline; }
 .device-read-pair small { color:var(--muted); margin:0; }
-.device-read-pair .tag { justify-self:start; white-space:normal; }
+.device-read-pair .tag { white-space:normal; }
 """

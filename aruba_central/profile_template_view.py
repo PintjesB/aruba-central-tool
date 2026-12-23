@@ -44,21 +44,25 @@ def profile_template_view(workspace,query):
     module=query.get("module","layer2-vlan")
     scope=query.get("source_scope","");identity=query.get("identity","")
     cohort=query.get("cohort","");fields=query.get("fields","")
-    body+=f'<section><form method="get" id="profile-template-form" class="filter-bar" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="profile-template">'
-    body+=select("source_persona",[("Library","Library")]+[(p,persona_label(p)) for p in personas],source,"Source function")
-    body+=select("target_persona",[(p,persona_label(p)) for p in personas],target,"Target function")
     selectors=template_selector_choices(bundle,source,scope,module,target)
-    for key,label,value in (("source_scope","Source scope ID (empty for Library)",scope),("module","Exact configuration family",module),("identity","Source profile identity",identity),("target_identity","Target identity (optional)",query.get("target_identity","")),("cohort","Target scope ID (optional)",cohort)):
-        body+=f'<label>{e(label)}<input name="{key}" list="template-{key}" value="{e(value)}" maxlength="256" {"required" if key in ("module","identity") else ""}></label>'
-        body+=f'<datalist id="template-{key}">'+"".join(f'<option value="{e(sid)}" label="{e(label)}"></option>' for sid,label in selectors[key])+'</datalist>'
-    body+='<button name="operation" value="context" formnovalidate>Refresh context choices</button><p class="muted">Suggestions use captured selectors only (up to 500 profile identities). Enter other exact identities manually.</p>'
-    body+=f'<label>Explicit field paths, one per line<textarea name="fields" rows="4" maxlength="4096">{e(fields)}</textarea></label><label>Template name<input name="name" maxlength="100" value="{e(query.get("name","Profile field review"))}" required></label><button name="operation" value="inspect">Inspect source fields</button><button name="operation" value="build">Build review template</button></form></section>'
+    def selector(key,label,value,placeholder,required=False):
+        return (f'<label>{e(label)}<input name="{key}" list="template-{key}" value="{e(value)}" maxlength="256" placeholder="{e(placeholder)}" {"required" if required else ""}></label>'
+                +f'<datalist id="template-{key}">'+"".join(f'<option value="{e(sid)}" label="{e(label)}"></option>' for sid,label in selectors[key])+'</datalist>')
+    body+=f'<section><form method="get" id="profile-template-form" class="template-form" action="{e(root+"assessment")}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="mode" value="profile-template">'
+    body+='<fieldset><legend>Copy settings from</legend>'+select("source_persona",[("Library","Library")]+[(p,persona_label(p)) for p in personas],source,"Source function")
+    body+=selector("source_scope","Source scope ID",scope,"Leave empty for Library")
+    body+=selector("module","Profile type",module,"layer2-vlan",True)+selector("identity","Profile name or ID",identity,"Exact name or ID",True)+'</fieldset>'
+    body+='<fieldset><legend>Check them on</legend>'+select("target_persona",[(p,persona_label(p)) for p in personas],target,"Target function")
+    body+=selector("cohort","Target scope ID",cohort,"All scopes")+selector("target_identity","Target profile",query.get("target_identity",""),"All profiles")+'</fieldset>'
+    body+=f'<fieldset><legend>Settings to check</legend><label class="template-fields">Settings, one per line<textarea name="fields" rows="4" maxlength="4096" placeholder="switchport/access-vlan">{e(fields)}</textarea></label><label>Template name<input name="name" maxlength="100" value="{e(query.get("name","Profile field review"))}" required></label></fieldset>'
+    body+='<div class="workspace-actions"><button name="operation" value="inspect" class="primary">Show settings in this profile</button><button name="operation" value="build">Build template</button><button name="operation" value="context" formnovalidate>Refresh suggestions</button></div>'
+    body+='<p class="muted">Suggestions list up to 500 captured profiles. You can type any other exact name. Leave out passwords and secrets.</p></form></section>'
     if query.get("operation")=="context":
         return page("Configuration assessment",body,workspace.nav(name),context_title="Profile field templates")
     if identity and query.get("operation")=="inspect":
         if source not in ("Library",*personas) or source=="Library" and scope:raise ValueError("Invalid source context")
         choices=template_field_choices(bundle,source,scope,module,identity)
-        body+='<section><h2>Captured field paths</h2><p>'+e(pretty(choices["state"]))+'. Select only settings intended for reuse. Values are not displayed here.</p>'
+        body+='<section><h2>Settings in this profile</h2><p>'+e(pretty(choices["state"]))+'. Select only settings intended for reuse. Values are not displayed here.</p>'
         body+=table(("Field path","Select"),[tr(e(path),f'<button type="button" data-template-field="{e(path)}">Add field</button>') for path in choices["paths"]])
         if choices["truncated"]:body+='<p class="note">Field list is bounded; type other exact paths manually.</p>'
         body+="""<script>
@@ -76,7 +80,7 @@ def profile_template_view(workspace,query):
         if len(fields)>4096:raise ValueError("Field selection too large")
         document=profile_template(bundle,source,scope,module,identity,[p.strip() for p in fields.splitlines() if p.strip()],target,cohort=cohort,name=query.get("name","Profile field review"),target_identity=query.get("target_identity") or None)
         report=evaluate_collection(bundle,document)
-        body+='<section><h2>Prospective literal field review</h2><p>These comparisons describe observed values, not prospective behavior or deployment readiness.</p>'+table(("Rule","Selected value","Observed results"),[tr(e(rule["field"]),e(json.dumps(rule["expected"],ensure_ascii=False)),e(json.dumps(result["counts"],ensure_ascii=False))) for rule,result in zip(document["rules"],report["rules"])])
+        body+='<section><h2>Template results</h2><p>These results compare captured values only. They do not show what a change would do.</p>'+table(("Rule","Selected value","Observed results"),[tr(e(rule["field"]),e(json.dumps(rule["expected"],ensure_ascii=False)),e(", ".join(f"{pretty(k)}: {v}" for k,v in result["counts"].items()))) for rule,result in zip(document["rules"],report["rules"])])
         body+=f'<form method="post" action="{e(root+"audit-collection")}"><input type="hidden" name="csrf" value="{e(workspace.csrf)}"><input type="hidden" name="snapshot" value="{e(name)}"><input type="hidden" name="collection" value="{e(json.dumps(document,ensure_ascii=False))}"><button name="operation" value="save">Save reusable field template</button></form>'
         body+=private_export("private-profile-field-template",document)+'</section>'
     return page("Configuration assessment",body,workspace.nav(name),context_title="Profile field templates")
