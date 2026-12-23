@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from aruba_central.config_app import Workspace
-from aruba_central.coverage_navigation import gap_summary
+from aruba_central.coverage_navigation import gap_filter, gap_groups
 from aruba_central.workspace_views import collection_gap_rows
 from test_consolidation import fixture
 
@@ -20,21 +20,35 @@ class CoverageNavigationTests(unittest.TestCase):
             gaps = collection_gap_rows(workspace.reviewed_snapshot(name))
             self.assertTrue(any(g["reason"] == "HTTP 400" for g in gaps))
             html = workspace.coverage({"snapshot": name})
-            self.assertIn('aria-label="Coverage sections"', html)
-            for target in ("coverage-gaps", "coverage-health", "coverage-keyed", "coverage-library", "coverage-operations"):
+            self.assertIn('aria-label="Sections in this group"', html)
+            self.assertIn('id="coverage-gaps"', html)
+            for target in ("coverage-health", "coverage-keyed", "coverage-library", "coverage-operations"):
                 self.assertIn(f'href="#{target}"', html)
                 self.assertIn(f'id="{target}"', html)
             filtered = workspace.coverage({"snapshot": name, "gap_reason": "HTTP 400"})
-            self.assertIn('gap_reason=HTTP+400#coverage-gaps', filtered)
-            self.assertIn(f"1 of {len(gaps)} module/context/reason groups.", filtered)
+            self.assertIn('<option value="HTTP 400" selected>Request failed (HTTP 400) (1)</option>', filtered)
+            self.assertIn("Showing 1–1 of 1 rows.", filtered)
+            self.assertIn("so they are unknown.", filtered)
             with self.assertRaises(ValueError):
                 workspace.coverage({"snapshot": name, "gap_reason": "unknown"})
 
     def test_reason_counts_sum_observations_not_groups(self):
-        html = gap_summary("/test/", "config-audit-example.json",
-            [{"reason": "HTTP 400", "observations": 2}, {"reason": "HTTP 400", "observations": 5}], "HTTP 400")
-        self.assertIn('<strong>7</strong><span>HTTP 400</span>', html)
-        self.assertIn('aria-current="true"', html)
+        html = gap_filter([
+            {"reason": "HTTP 400", "observations": 2}, {"reason": "HTTP 400", "observations": 5}], "HTTP 400")
+        self.assertIn('<option value="HTTP 400" selected>Request failed (HTTP 400) (7)</option>', html)
+        self.assertIn("All gaps (7)", html)
+
+    def test_views_of_one_type_and_place_join_without_losing_counts(self):
+        gaps = [{"module": "roles", "source": source, "reason": reason, "observations": n} for source, reason, n in (
+            ("ACCESS_SWITCH / local", "Record count unverified", 5), ("ACCESS_SWITCH / effective", "Record count unverified", 4),
+            ("ACCESS_SWITCH / effective", "Unverified empty response", 1), ("CAMPUS_AP / local", "HTTP 503", 1),
+            ("Library", "Record count unverified", 1), ("Supplemental / ACCESS_SWITCH / committed", "Record count unverified", 2))]
+        groups = gap_groups(gaps)
+        self.assertEqual(sum(g["observations"] for g in groups), 14)
+        self.assertEqual([(g["place"], g["observations"], g["views"]) for g in groups], [
+            ("Campus APs", 1, [("local", 1)]), ("Access switches", 1, [("effective", 1)]),
+            ("Access switches", 9, [("local", 5), ("effective", 4)]),
+            ("Access switches (additional type)", 2, [("committed", 2)]), ("Library", 1, [])])
 
     def test_overview_previews_and_full_table_search(self):
         from aruba_central.coverage_navigation import coverage_batch
@@ -117,14 +131,13 @@ class CoverageNavigationTests(unittest.TestCase):
                     tab=browser.new_page(viewport={"width":1440,"height":900})
                     base=address+"coverage?"+urlencode({"snapshot":name})
                     self.assertEqual(tab.goto(base).status,200)
-                    self.assertEqual(tab.locator("main [data-page-section-nav]").count(),1)
                     self.assertEqual(tab.locator("main .section-index").count(),0)
                     self.assertEqual(tab.locator("[data-coverage-group]").count(),4)
                     self.assertEqual(tab.locator("[data-coverage-group][open]").count(),0)
                     self.assertTrue(tab.locator("#coverage-gaps").is_visible())
                     self.assertFalse(tab.locator("#coverage-library").is_visible())
-                    tab.locator("[data-page-section-nav] > summary").click()
-                    tab.locator('[aria-label="Coverage sections"] a[href="#coverage-library"]').click()
+                    tab.locator("[data-coverage-group] > summary").filter(has_text="Reads by scope and Library collection").click()
+                    tab.locator('.coverage-nav a[href="#coverage-library"]').click()
                     self.assertTrue(tab.locator("#coverage-library").is_visible())
                     tab.locator("#coverage-library input[name=coverage_q]").fill("layer2-vlan")
                     tab.locator("#coverage-library").get_by_role("button",name="Search",exact=True).click()

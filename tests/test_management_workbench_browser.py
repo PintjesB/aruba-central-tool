@@ -71,7 +71,7 @@ class ManagementWorkbenchBrowserTests(unittest.TestCase):
                     self.assertTrue(tab.get_by_text("Observed case-insensitive name collision", exact=False).is_visible())
                     layout()
                     go("assignments")
-                    tab.get_by_role("link", name="Plan bulk assignments", exact=True).click()
+                    tab.get_by_role("link", name="Plan one assignment", exact=True).click()
                     self.assertEqual(tab.locator(".single-placement-form button[type=submit]").count(), 1)
                     self.assertTrue(tab.locator("#single-placement-review").is_disabled())
                     with tab.expect_navigation():
@@ -106,7 +106,7 @@ class ManagementWorkbenchBrowserTests(unittest.TestCase):
                         self.assertEqual("example" in tab.locator('select[name="identity"] option').evaluate_all("(items)=>items.map(o=>o.value)"), listed)
                     self.assertTrue(tab.locator("#single-placement-review").is_disabled())
                     go("assignments")
-                    tab.get_by_role("link", name="Plan multiple Library profiles", exact=True).click()
+                    tab.get_by_role("link", name="Plan several assignments", exact=True).click()
                     review = tab.get_by_role("button", name="Review selected profiles and scopes", exact=True)
                     self.assertTrue(review.is_disabled())
                     self.assertLess(review.bounding_box()["y"], tab.locator(".batch-placement-pickers").bounding_box()["y"])

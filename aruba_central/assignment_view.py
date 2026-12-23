@@ -59,22 +59,20 @@ def assignments_view(workspace, query):
         return (f'<button type="button" class="quiet inspect-trigger" data-inspect data-inspect-url="{endpoint}">Review</button>'
                 f'<noscript><a href="{href}">Review</a></noscript>')
     body = intro("Library assignments", "Review assignments, recipients and overlapping scopes.", picker)
-    planning = f'<p class="workspace-actions"><a class="button" href="{url(root, "assignments", snapshot=name, mode="plan")}">Plan bulk assignments</a> <a class="button" href="{url(root, "assignments", snapshot=name, mode="batch")}">Plan multiple Library profiles</a></p>'
+    planning = f'<p class="workspace-actions"><a class="button" href="{url(root, "assignments", snapshot=name, mode="plan")}">Plan one assignment</a> <a class="button" href="{url(root, "assignments", snapshot=name, mode="batch")}">Plan several assignments</a></p>'
     conflict_count = sum(bool(r.get("library_individual_conflict") or any(d.get("individual_conflict") for d in r["recipients"])) for r in rows)
     unresolved = sum(not row["scope_resolved"] for row in rows)
     invalid = len(result["invalid_rows"])
-    summary = [("observed assignments", len(rows)), ("unresolved scope" if unresolved == 1 else "unresolved scopes", unresolved),
-               ("overlapping observations", len(result["overlaps"])), ("invalid capture record" if invalid == 1 else "invalid capture records", invalid),
-               ("individual evidence conflicts", conflict_count),
-               ("conflicting inventory bodies", sum(r.get("inventory_body_conflict",False) for r in rows))]
+    summary = [("assignment" if len(rows) == 1 else "assignments", len(rows)),
+               ("with a scope this snapshot cannot match", unresolved),
+               ("overlapping", len(result["overlaps"])),
+               ("unreadable assignment record" if invalid == 1 else "unreadable assignment records", invalid),
+               ("with conflicting profile reads", conflict_count),
+               ("with conflicting assignment records", sum(r.get("inventory_body_conflict",False) for r in rows))]
     summary_html = " · ".join(f'<strong>{value}</strong> {label}' for index,(label,value) in enumerate(summary) if index==0 or value)
     body += data_notes("Summary counts cover the scope filters.", "Showing a page of matching assignments does not change those scope counts.")
     diagnostic_html = ""
-    scope_counts=Counter(r["scope_resolution"] for r in rows if not r["scope_resolved"])
-    if scope_counts:
-        diagnostic_html += '<section><h2>Why assignment scopes are unresolved</h2><p>Exact scope IDs in another function are diagnostic evidence only. They do not establish recipients in the requested function.</p>'+table(("Reason","Assignments"),[
-            tr(f'<a href="{url(root, "assignments", snapshot=name, module=module, persona=persona, identity=identity, scope=scope, state=reason)}">{e(pretty(reason))}</a>',str(count)) for reason,count in sorted(scope_counts.items())])+'</section>'
-    if scope_counts:
+    if unresolved:
         groups = defaultdict(list)
         for row in rows:
             if not row["scope_resolved"]:
@@ -85,10 +83,13 @@ def assignments_view(workspace, query):
             exact = states["identity_observed"] + states["body_difference_observed"]
             contexts = sorted({c["persona"] for r in members for c in r.get("other_scope_contexts", [])})
             link = url(root, "assignments", snapshot=name, module=module, persona=function, identity=identity, scope=sid, state=state)
-            group_rows.append(tr(e(persona_label(function)), e(sid), e(pretty(members[0]["scope_resolution"])) + '<small>' + e(pretty(members[0].get("function_context","unknown"))) + '</small>',
+            group_rows.append(tr(e(persona_label(function)), e(sid), f'<a href="{url(root, "assignments", snapshot=name, module=module, persona=persona, identity=identity, scope=scope, state=members[0]["scope_resolution"])}">' + e(ASSIGNMENT_FILTERS.get(members[0]["scope_resolution"], pretty(members[0]["scope_resolution"]))) + '</a>' + '<small>' + e(pretty(members[0].get("function_context","unknown"))) + '</small>',
                 str(len(members)), str(len({r["module"] for r in members})), str(exact),
-                e(", ".join(persona_label(p) for p in contexts) or "None observed"), f'<a href="{link}">Inspect assignments</a>'))
-        diagnostic_html += '<section><h2>Unresolved scope groups</h2><p>'+str(len(groups))+' distinct function/scope pairs. An exact individual identity confirms an assignment observation, not the device recipients.</p>'+table(("Function","Scope ID","Reason","Assignments","Modules","Exact individual identities","Other observed functions",""), group_rows, search=True)+'</section>'
+                e(", ".join(persona_label(p) for p in contexts) or "None seen"), f'<a href="{link}">Show assignments</a>'))
+        diagnostic_html += ('<section><h2>Scopes this snapshot cannot match</h2><p>' + str(len(groups)) + (' scope' if len(groups) == 1 else ' scopes')
+            + ' could not be matched for the assigned device function, so the devices reached are unknown. A scope found under another function does not show who receives the profile.</p>'
+            + table(("Device function","Scope ID","Why","Assignments","Profile types","Confirmed one by one","Scope found under",""), group_rows, search=True,
+                    default_hidden=("Profile types","Confirmed one by one")) + '</section>')
     # Search the complete filtered assignment set before bounding rendered rows.
     # Inspector indices remain relative to the original filtered result so
     # paging and searching cannot rebind an evidence link to another profile.
@@ -105,15 +106,15 @@ def assignments_view(workspace, query):
     if offset<0 or offset%50 or (offset and offset>=len(selected)):
         raise ValueError("Invalid assignment page")
     controls = (f'<form class="filter-bar compact-toolbar" method="get" action="{e(root + "assignments")}"><input type="hidden" name="snapshot" value="{e(name)}">'
-             + select("module", [("", "All modules")] + [(m, module_label(m)) for m in sorted(modules)], module, "Module")
+             + select("module", [("", "All types")] + [(m, module_label(m)) for m in sorted(modules)], module, "Profile type")
              + select("persona", [("", "All functions")] + [(p, persona_label(p)) for p in sorted(functions)], persona, "Device function")
              + f'<label>Search assignments<span class="search-field">{icon("search")}<input name="assignment_q" maxlength="200" value="{e(keyword)}"></span></label>'
-             + '<details class="secondary-review-filters"><summary>Exact identity and evidence'
+             + '<details class="secondary-review-filters"><summary>More filters'
              + (f' ({sum((bool(identity),bool(scope),state!="all"))} active)' if identity or scope or state!="all" else "")
              + '</summary><div class="filter-bar">'
-             + f'<label>Exact profile name<input name="identity" value="{e(identity)}" maxlength="512"></label>'
-             + f'<label>Exact scope ID<input name="scope" value="{e(scope)}" maxlength="128"></label>'
-             + select("state", list(ASSIGNMENT_FILTERS.items()), state, "Evidence") + '</div></details>'
+             + f'<label>Profile name (exact)<input name="identity" value="{e(identity)}" maxlength="512"></label>'
+             + f'<label>Scope ID (exact)<input name="scope" value="{e(scope)}" maxlength="128"></label>'
+             + select("state", list(ASSIGNMENT_FILTERS.items()), state, "Result") + '</div></details>'
              + '<button type="submit">Filter</button>'
              + f'<a href="{url(root,"assignments",snapshot=name)}">Reset</a></form>')
     pager = ""
@@ -122,49 +123,71 @@ def assignments_view(workspace, query):
             pager+=f'<a class="button" href="{url(root,"assignments",**common,assignment_q=keyword,assignment_offset=position)}">{label}</a> '
     if pager:
         controls += '<p>' + pager + '</p>'
+    unknown = '<span class="muted">Unknown</span>'
+    from .vlan_operational_review import assignment_operational_attention
     listing = []
     for index, row in selected[offset:offset+50]:
         counts = Counter(d["status"] for d in row["recipients"])
-        profile = '<strong>' + e(row["identity"]) + '</strong>'
-        findings = []
+        resolved = row["scope_resolved"]
+        unconfirmed = sum(counts[key] for key in ("unverified","matching_source_unverified","individual_evidence_conflict","individual_only","ambiguous_collection"))
+        gaps = sum(assignment_operational_attention(d) for d in row["recipients"])
+        conflict = row.get("library_individual_conflict") or any(d.get("individual_conflict") for d in row["recipients"])
+        # Say the outcome first; the separate counts stay available under View.
+        if not resolved:
+            result_text = badge("Scope unresolved", "warn")
+            context = [ASSIGNMENT_FILTERS.get(row["scope_resolution"], pretty(row["scope_resolution"]))]
+        else:
+            outcomes = [badge(f"{count} {label}", tone) for count, label, tone in (
+                (counts["different_body"], "different", "warn"), (counts["not_visible"], "without the profile", "warn"),
+                (unconfirmed, "not confirmed", "neutral"),
+                (counts["matching_shared"], "matching", "good")) if count]
+            result_text = " ".join(outcomes) or badge("No known devices")
+            context = []
         if not row["library_present"]:
-            findings.append("Not checked vs Library")
-        if row.get("assignment_evidence_state") != "identity_observed":
-            findings.append("device read missing")
+            context.append("Library profile not captured, so not compared")
         if row.get("inventory_body_conflict"):
-            findings.append("Conflicting inventory bodies")
-        from .vlan_operational_review import assignment_operational_attention
-        monitoring_gaps = sum(assignment_operational_attention(d) for d in row["recipients"])
-        if monitoring_gaps:
-            findings.append(str(monitoring_gaps) + " configured VLANs not observed in monitoring")
-        if row.get("library_individual_conflict") or any(d.get("individual_conflict") for d in row["recipients"]):
-            findings.append("Individual evidence conflict")
-        if findings:
-            profile += '<span class="row-context">' + e("; ".join(findings)) + '</span>'
-        scope_label = e(row["scope_name"])
-        if not row["scope_resolved"]:
-            scope_label += ' · Scope unresolved: ' + e(pretty(row["scope_resolution"]))
-        listing.append(tr(e(module_label(row["module"])), profile, e(persona_label(row["persona"])),
-                          scope_label, ('<span class="muted" title="Unknown" aria-label="Unknown">—</span>' if str(row["scope_kind"]).lower() == "unknown" else e(pretty(row["scope_kind"]))), str(row["known_count"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
-                          str(row["unknown_count"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
-                          str(counts["matching_shared"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
-                          str(counts["different_body"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
-                          str(counts["not_visible"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
-                          str(counts["unverified"] + counts["matching_source_unverified"] + counts["individual_evidence_conflict"] + counts["individual_only"] + counts["ambiguous_collection"]) if row["scope_resolved"] else '<span class="muted" title="Unknown" aria-label="Unknown">—</span>',
-                          finding_actions(control("assignment", index), copy_button(remediation_text(
-                              row["identity"], module_label(row["module"]), row["scope_name"],
-                              "Different recipients: " + str(counts["different_body"]),
-                              "Review Library versus device settings before any assignment change.")))))
+            context.append("Conflicting assignment records")
+        if conflict:
+            context.append("Conflicting profile reads")
+        if gaps:
+            context.append(f"{gaps} configured VLANs not observed in monitoring")
+        if context:
+            result_text += '<span class="row-context">' + e("; ".join(context)) + '</span>'
+        kind = unknown if str(row["scope_kind"]).lower() == "unknown" else e(pretty(row["scope_kind"]))
+        devices = str(row["known_count"]) if resolved else unknown
+        if resolved and row["unknown_count"]:
+            devices += f'<span class="row-context">{row["unknown_count"]} more may be in this scope</span>'
+        def count(value):
+            return str(value) if resolved else unknown
+        listing.append(tr(
+            '<strong>' + e(row["identity"]) + '</strong><span class="row-context">' + e(module_label(row["module"])) + '</span>',
+            e(row["scope_name"]) + ('' if kind == unknown else '<span class="row-context">' + kind + '</span>'),
+            e(persona_label(row["persona"])), devices, result_text,
+            count(row["unknown_count"]), count(counts["matching_shared"]), count(counts["different_body"]),
+            count(counts["not_visible"]), count(unconfirmed),
+            e(pretty(row.get("assignment_evidence_state", "not_collected"))),
+            finding_actions(control("assignment", index), copy_button(remediation_text(
+                row["identity"], module_label(row["module"]), row["scope_name"],
+                "Different recipients: " + str(counts["different_body"]),
+                "Review Library versus device settings before any assignment change.")))))
     shown = f'{offset+1 if selected else 0}–{min(offset+50,len(selected))} of {len(selected)} matching assignments'
-    body += '<section id="assignment-worklist"><div class="worklist-summary"><h2>Assignment worklist</h2><p class="compact-review-summary">' + summary_html + ' · ' + shown + '</p></div>' + controls + table(("Module", "Profile", "Function", "Scope", "Type", "Known recipients", "Unknown membership", "Shared matches", "Different", "Not visible", "Unverified", ""), listing, search=True, default_hidden=("Shared matches",), local_search=False, show_loaded_count=False) + '</section>'
+    detail_columns = ("Membership unknown", "Matching", "Different", "Without the profile", "Not confirmed", "Assignment read")
+    filtered = bool(module or persona or identity or scope or keyword or state != "all")
+    body += ('<section id="assignment-worklist"><h2 class="sr-only">Assignments</h2><p class="compact-review-summary">' + summary_html + '</p>' + controls
+             + f'<p class="filter-hint">Showing {shown}</p>'
+             + table(("Profile", "Assigned to", "Device function", "Devices", "Result", *detail_columns, ""), listing, search=True,
+                     default_hidden=detail_columns, local_search=False, show_loaded_count=False,
+                     empty_text="No assignments match these filters." if filtered else
+                     "No Library assignments were captured. This does not show that none exist.") + '</section>')
     body += planning
-    body += '<details open><summary>Supporting assignment evidence</summary>' + diagnostic_html
-    body += '<section><h2>Overlapping assignment observations</h2><details class="context-help"><summary>Overlaps may be intentional, not proven conflicts</summary><p>Complete groups include other profile names outside the filter. Atomic modules are grouped by module; overlap does not establish precedence.</p></details>'
-    body += table(("Function", "Device", "Module", "Identity", "Assignments", ""), [
-        tr(e(persona_label(row["persona"])), e(row["device"]), e(module_label(row["module"])), e(row["identity"]),
-           str(len(row["assignments"])), control("overlap", index))
-        for index, row in enumerate(result["overlaps"])], search=True) + '</section>'
-    body += '</details><details><summary>Capture limitations and private report</summary><p>Assignment capture: ' + e(pretty(result["capture_status"])) + '. Counts are observed lower bounds. Unknown membership is not non-membership. Invalid records are capture-wide because their selectors are incomplete.</p>' + raw(result["invalid_rows"]) + f'<p><a class="button" href="{url(root, "assignments", **common, export="1")}">Export private report JSON</a></p></details>'
+    body += diagnostic_html
+    if result["overlaps"]:
+        body += '<section><h2>Devices that get the same profile more than once</h2><p>An overlap can be intentional. This does not show which assignment wins.</p>'
+        body += table(("Device", "Profile", "Profile type", "Device function", "Assignments", ""), [
+            tr('<strong>' + e(row["device"]) + '</strong>', e(row["identity"]), e(module_label(row["module"])), e(persona_label(row["persona"])),
+               str(len(row["assignments"])), control("overlap", index))
+            for index, row in enumerate(result["overlaps"])], search=True) + '</section>'
+    body += '<details><summary>Capture details and private report</summary><p>Assignment capture: ' + e(pretty(result["capture_status"])) + '. Counts are observed lower bounds. Unknown membership is not non-membership. Invalid records are capture-wide because their selectors are incomplete.</p>' + raw(result["invalid_rows"]) + f'<p><a class="button" href="{url(root, "assignments", **common, export="1")}">Export private report JSON</a></p></details>'
     return page("Library assignments", body, workspace.nav(name))
 
 

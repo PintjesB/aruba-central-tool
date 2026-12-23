@@ -313,7 +313,8 @@ class ToolboxVisualAudit(unittest.TestCase):
                                 self.assertEqual(tab.locator(".worklist [data-table-search]").count(),0)
                             elif label == "Library assignments":
                                 self.assertEqual(tab.locator("main input[name=assignment_q]").count(),1)
-                                worklist=tab.locator("section").filter(has=tab.get_by_role("heading",name="Assignment worklist",exact=True))
+                                worklist=tab.locator("#assignment-worklist")
+                                self.assertEqual(worklist.count(),1)
                                 self.assertEqual(worklist.locator("[data-table-search]").count(),0)
                             elif label == "Configuration":
                                 self.assertTrue(tab.get_by_role("heading",name="Captured profiles").is_visible())
