@@ -102,7 +102,7 @@ def vlan_start(root, snapshot, persona, entry, cohort):
         listing.append(tr(f'<a href="{href}"><strong>{e("VLAN " + number)}</strong></a>',
                           e(shown) if names else '<span class="muted">No name returned</span>', str(devices),
                           f'<a href="{href}" aria-label="Show usage of VLAN {e(number)}">Show usage</a>'))
-    note = (f'<p class="muted">{unread} devices had no readable VLAN list and are not counted.</p>' if unread else "")
+    note = (f'<p class="muted">{unread} {"device" if unread == 1 else "devices"} had no readable VLAN list and {"is" if unread == 1 else "are"} not counted.</p>' if unread else "")
     return start_here("Choose a VLAN", "", table(("VLAN", "Name", "Devices", ""), listing, search=True, mobile_records=True,
         empty_text="No VLAN list could be read for this function. You can still type a VLAN ID above.") + note)
 

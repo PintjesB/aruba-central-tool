@@ -50,6 +50,9 @@ class ToolStartTests(unittest.TestCase):
         rows, unread = vlan_rows(entry)
         self.assertEqual(rows, [("20", ["Staff", "Users"], 2), ("100", ["Voice"], 1)])
         self.assertEqual(unread, 1)
+        with tempfile.TemporaryDirectory() as directory:
+            html = self.workspace(directory).scopes({"snapshot": NAME, "mode": "vlan-lifecycle"})
+        self.assertIn("1 device had no readable VLAN list and is not counted.", html)
 
     def test_picker_keeps_an_unlisted_value_and_falls_back_to_typing(self):
         html = choice_field("identity", "Profile", "gone", [("a", "a")], placeholder="Choose")
