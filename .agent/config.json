@@ -1,0 +1,34 @@
+{
+  "critical_paths": [
+    "AGENTS.md",
+    ".agent/**",
+    ".agents/**",
+    ".codex/**",
+    ".github/workflows/**",
+    "aruba_central/live*",
+    "aruba_central/*access*",
+    "aruba_central/*session*",
+    "aruba_central/*credentials*"
+  ],
+  "full": [
+    [
+      "python3",
+      "-B",
+      "-c",
+      "import sys\nimport unittest\n\npattern = sys.argv[1]\nsuite = unittest.defaultTestLoader.discover('tests', pattern)\nif not suite.countTestCases():\n    raise SystemExit(f'No tests discovered for {pattern}')\nresult = unittest.TextTestRunner(verbosity=1).run(suite)\nif result.testsRun <= len(result.skipped):\n    raise SystemExit(f'No tests ran for {pattern}')\nraise SystemExit(0 if result.wasSuccessful() else 1)",
+      "test*.py"
+    ]
+  ],
+  "notes": "Use Python 3.12. Quick exercises synthetic consolidation and partial evidence fixtures. Full mirrors tests.yml, which provisions Playwright, Chromium, protobuf and websockets. It also needs loopback for local preview tests. Check skips and use ui-qualification.yml for browser acceptance. Live API probes require separate approval.",
+  "project": "aruba-central-tool",
+  "quick": [
+    [
+      "python3",
+      "-B",
+      "-c",
+      "import sys\nimport unittest\n\npattern = sys.argv[1]\nsuite = unittest.defaultTestLoader.discover('tests', pattern)\nif not suite.countTestCases():\n    raise SystemExit(f'No tests discovered for {pattern}')\nresult = unittest.TextTestRunner(verbosity=1).run(suite)\nif result.testsRun <= len(result.skipped):\n    raise SystemExit(f'No tests ran for {pattern}')\nraise SystemExit(0 if result.wasSuccessful() else 1)",
+      "test_consolidation.py"
+    ]
+  ],
+  "version": 1
+}
