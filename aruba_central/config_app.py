@@ -95,9 +95,11 @@ def snapshot_fingerprint(directory, name):
 
 
 def read_audit(directory, name):
-    path = next((p for p in audit_files(directory) if p.name == name), None)
+    # Match the actual entry spelling, including on case-insensitive filesystems.
+    path = next((p for p in directory.glob("config-audit-*.json") if p.name == name), None)
     if path is None:
         raise SnapshotReadError(name, "The selected snapshot is no longer available.")
+    snapshot_fingerprint(directory, name)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (ValueError, UnicodeError, OSError) as exc:

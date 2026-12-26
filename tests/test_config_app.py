@@ -375,6 +375,53 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual([p.name for p in audit_files(folder)],
                              ["config-audit-newest.json", "config-audit-b.json", "config-audit-a.json"])
 
+    def test_read_audit_stats_only_the_selected_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            selected = folder / "config-audit-selected.json"
+            selected.write_text(json.dumps(self.fixture()), encoding="utf-8")
+            (folder / "config-audit-unrelated.json").write_text("{}", encoding="utf-8")
+            inspected = []
+            real_lstat = Path.lstat
+
+            def track_lstat(path):
+                inspected.append(path)
+                return real_lstat(path)
+
+            with patch.object(Path, "lstat", track_lstat):
+                self.assertEqual(read_audit(folder, selected.name), self.fixture())
+            self.assertEqual(inspected, [selected])
+
+    def test_read_audit_requires_an_exact_regular_capture_name(self):
+        from aruba_central.config_app import SnapshotReadError
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            selected = folder / "config-audit-Selected.json"
+            selected.write_text(json.dumps(self.fixture()), encoding="utf-8")
+            (folder / "config-audit-invalid_name.json").write_text(
+                json.dumps(self.fixture()), encoding="utf-8")
+            (folder / "config-audit-directory.json").mkdir()
+            for name in ("config-audit-selected.json", "config-audit-invalid_name.json",
+                         "config-audit-directory.json"):
+                with self.subTest(name=name), self.assertRaisesRegex(SnapshotReadError, "no longer available"):
+                    read_audit(folder, name)
+
+    def test_read_audit_rejects_a_symlink_to_a_valid_capture(self):
+        from aruba_central.config_app import SnapshotReadError
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            selected = folder / "config-audit-selected.json"
+            selected.write_text(json.dumps(self.fixture()), encoding="utf-8")
+            alias = folder / "config-audit-alias.json"
+            try:
+                alias.symlink_to(selected)
+            except (OSError, NotImplementedError):
+                self.skipTest("Test workspace cannot create symlinks")
+            with self.assertRaisesRegex(SnapshotReadError, "no longer available"):
+                read_audit(folder, alias.name)
+
     def test_selected_capture_opens_while_an_unrelated_capture_is_removed(self):
         from test_consolidation import fixture
 
