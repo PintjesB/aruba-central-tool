@@ -22,7 +22,8 @@ except ImportError:
 @contextmanager
 def served(workspace):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(workspace))
-    thread = Thread(target=server.serve_forever, daemon=True)
+    # Keep shutdown from waiting up to half a second for an idle test server.
+    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_port}/{workspace.token}/"
