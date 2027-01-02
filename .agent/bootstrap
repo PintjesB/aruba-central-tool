@@ -8,7 +8,7 @@ for directory in .agent .agents .agents/skills .agents/skills/engineering-workfl
         exit 1
     fi
 done
-for file in AGENTS.md .agent/agentctl .agent/config.json .agent/managed.json \
+for file in AGENTS.md TESTS.md .agent/agentctl .agent/config.json .agent/managed.json \
     .agents/skills/engineering-workflow/SKILL.md \
     .codex/agents/harness-explorer.toml .codex/agents/harness-worker.toml \
     .codex/agents/harness-verifier.toml .codex/agents/harness-reviewer.toml \

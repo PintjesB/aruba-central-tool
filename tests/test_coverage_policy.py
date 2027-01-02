@@ -119,6 +119,25 @@ class CoveragePolicyTests(unittest.TestCase):
                     {"api_read_coverage": {"operations": rows}})), "alternate_unqualified")
 
 
+    def test_alternate_scope_evidence_requires_a_single_valid_response(self):
+        from unittest.mock import patch
+        from aruba_central.coverage_policy import endpoint_disposition, keyed_gap_context, SCOPE_ALTERNATES
+
+        old, current = "/test/legacy-scope", "/test/current-scope"
+        row = {"path": old, "attempted": 0, "received": 0}
+        evidence = {"path": current, "attempted": 2, "received": 1}
+        with patch.dict(SCOPE_ALTERNATES, {old: current}):
+            def disposition(operations):
+                return endpoint_disposition(row, keyed_gap_context(
+                    {"api_read_coverage": {"operations": operations}}))
+
+            self.assertEqual(disposition([]), "alternate_unqualified")
+            self.assertEqual(disposition([evidence]), "alternate_observed")
+            for operations in ([evidence, evidence], [{**evidence, "received": True}],
+                               [{**evidence, "received": 3}]):
+                with self.subTest(operations=operations):
+                    self.assertEqual(disposition(operations), "alternate_unqualified")
+
     def test_release_lifecycle_dispositions_preserve_historical_read_evidence(self):
         from aruba_central.coverage_policy import endpoint_disposition, keyed_gap_context, gap_handling
         context=keyed_gap_context({})
