@@ -1,6 +1,8 @@
 <!-- agent-harness:begin -->
 ## Engineering workflow
 
+Read and follow [TESTS.md](TESTS.md) before creating, modifying or reviewing tests. Never remove, skip, consolidate away or weaken any security or contract test.
+
 Classify the request as read-only, diagnosis, planning, implementation, or a repository operation. Preserve existing work and establish evidence for the root cause of a defect before editing. Record HEAD, branch, and Git status before the first write. Keep one implementation owner, leave unrelated changes alone, and preserve valid tests. Get explicit authorization for commits, pushes, deployments, migrations, destructive actions, and changes to external systems.
 
 Use the configured specialist roles when available. A checkout without personal agent configuration includes the corresponding `harness-` roles under `.codex/agents/`. Substantial read-only investigations use an explorer. Non-trivial implementations use a worker and independent verification followed by independent review of the verified snapshot. Use a critical implementer and deep reviewer for changes to authorization, data integrity, concurrency, recovery, failover, or destructive behavior. Use an architect for unresolved design, invariants, or root cause. Keep permitted mechanical edits local when independent review would add little. Subagents must stay within the parent task's authorization and must not delegate. If delegation is unavailable or the user requests root-only work, disclose which independent checks could not take place.
